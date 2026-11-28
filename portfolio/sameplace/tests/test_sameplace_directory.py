@@ -191,3 +191,39 @@ def test_catalogue_shows_only_authorized_rooms_and_opt_in_presence(context):
     assert result["interior"] == "apartment"
     assert result["people"][0]["public_id"] == public_id(friend.uid)
     assert "uid" not in result["people"][0]
+
+
+def test_pending_invitation_and_room_access(context):
+    _, core, social, directory, _, owner, friend, other, _, room, _, _ = context
+    connect_friends(social, owner, friend)
+    sent = directory.invite(owner, room["slug"], cmd(d.InviteFriend, target=public_id(friend.uid)))
+    assert sent["sent"] is True
+    assert directory.contact_rooms(owner, public_id(friend.uid))["rooms"][0]["status"] == "pending"
+    assert directory.inbox(friend)["invitations"][0]["slug"] == room["slug"]
+    assert directory.inbox(other) == {"invitations": []}
+    with pytest.raises(RoomError):
+        core.get(friend, room["slug"])
+    directory.answer(friend, cmd(d.AnswerInvite, invitation_id=sent["id"], accept=True))
+    assert core.get(friend, room["slug"])["id"] == room["id"]
+    assert directory.contact_rooms(owner, public_id(friend.uid))["rooms"][0]["status"] == "active"
+    assert (
+        directory.invite(owner, room["slug"], cmd(d.InviteFriend, target=public_id(friend.uid)))[
+            "sent"
+        ]
+        is False
+    )
+
+
+def test_pending_invitation_revoked_is_not_exposed(context):
+    _, core, social, directory, _, owner, friend, _, _, room, _, _ = context
+    connect_friends(social, owner, friend)
+    sent = directory.invite(owner, room["slug"], cmd(d.InviteFriend, target=public_id(friend.uid)))
+    current = core.get(owner, room["slug"])
+    core.change(
+        owner,
+        room["slug"],
+        "revoke_invite",
+        cmd(r.RevokeInvite, version=current["version"], invite_id=sent["id"]),
+    )
+    assert directory.inbox(friend) == {"invitations": []}
+    assert directory.contact_rooms(owner, public_id(friend.uid))["rooms"][0]["status"] == "none"
