@@ -176,6 +176,10 @@ test("SP05.1 discovery and direct invitation allowlist is method-scoped",()=>{
   assert.equal(roomOperation("POST",["social","all_users"]),null);
   assert.equal(roomOperation("POST",["rooms","../secret","invite_friend"]),null);
 });
+test("SP05.2 company settings transport remains POST-only",()=>{
+  for(const action of ["contact","contact_rooms"]){assert.equal(roomOperation("POST",["social",action]),`social/${action}`);assert.equal(roomOperation("GET",["social",action]),null);}
+  for(const key of ["retro.profile","retro.notifications","retro.statistics","company.directory_note","company.more","company.photo_link","company.room_access","company.close"])assert.ok(ru[key],key);
+});
 test("SP05.1 navigation and privacy labels exist",()=>{
   for(const key of ["retro.places","retro.friends","retro.workshop","retro.audio","retro.diagnostics","discovery.query","discovery.opt_in","discovery.add","discovery.invite","discovery.inbox"]) assert.ok(ru[key],key);
 });

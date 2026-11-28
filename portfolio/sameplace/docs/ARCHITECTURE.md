@@ -1,4 +1,6 @@
-# Architecture — SP01–SP05.1
+# Architecture — SP01–SP05.2
+
+SP05.2 adds a host-owned bounded SamePlace grant roster port, injected through the existing router composition. The project owns public card projection, contact preferences and existing room authorization. The production directory no longer relies on profile opt-in or previous visits. See ADR 0008. The black retro hi-fi shell and dedicated Company/Profile/Notifications/Workshop views remain independent of the media lifecycle.
 
 SP05.1 adds a project-local retro application shell, authorized room catalogue and opt-in social directory. The host owns only the route chrome and injected UID eligibility lookup. Directory and invitation commands remain project-owned, use existing private BFF/transaction boundaries and share redemption invariants with targeted links. See ADR 0007 and UX_ACCEPTANCE.
 

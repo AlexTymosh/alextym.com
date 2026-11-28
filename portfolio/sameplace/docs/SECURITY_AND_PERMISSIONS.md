@@ -1,5 +1,7 @@
 # Security and permissions — SP02
 
+SP05.2 policy supersession: the grant-scoped roster replaces the previous explicit opt-in directory for production. It includes active granted accounts that have never visited; no global user enumeration. Raw account email is server-only and exact-match lookup is not proof of ownership. Contact-specific restrictions only narrow global privacy; notes and Google Photos links are private to their owner. Room access and roles continue to require actual owner authorization. See ADR 0008.
+
 SP05.1 directory search requires current SamePlace eligibility (Owner, creator approval, room membership or explicit active project grant) and target opt-in. Host policy reads only specific UIDs and honors explicit Lab denial. Discovery never lists all website users or returns email/UID. Direct room invitations require bilateral friendship and recipient consent at send and accept, use the same membership admission checks and invite revocation/version rules as links, and grant no other project access. See ADR 0007. Existing targeted bootstrap links remain private and recipient-bound.
 
 ## Trust boundaries
