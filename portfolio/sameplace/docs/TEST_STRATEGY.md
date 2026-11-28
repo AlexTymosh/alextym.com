@@ -1,5 +1,7 @@
 # Test strategy — foundation and room core
 
+SP05.1 adds domain regressions for opt-in, exact email lookup, grant revocation, blocking, recipient binding, idempotency, decline/expiry and room preview privacy. The compiled transport tests assert exact method allowlists. Playwright disabled-route tests verify no public endpoints when flags are off. Full host CI and real two-user UI/visual/media acceptance remain mandatory; see UX_ACCEPTANCE.md.
+
 ## Commands (repository root unless noted)
 
 - `node --test portfolio/sameplace/tests/freeze.test.mjs`

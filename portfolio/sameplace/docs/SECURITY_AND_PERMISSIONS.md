@@ -1,5 +1,7 @@
 # Security and permissions — SP02
 
+SP05.1 directory search requires current SamePlace eligibility (Owner, creator approval, room membership or explicit active project grant) and target opt-in. Host policy reads only specific UIDs and honors explicit Lab denial. Discovery never lists all website users or returns email/UID. Direct room invitations require bilateral friendship and recipient consent at send and accept, use the same membership admission checks and invite revocation/version rules as links, and grant no other project access. See ADR 0007. Existing targeted bootstrap links remain private and recipient-bound.
+
 ## Trust boundaries
 
 The original SP01 `/api/sameplace/status` remains protected by the existing project grant. Room Core has a separate composition dependency `require_sameplace_identity`: exact server feature flags first, verified Firebase ID token or Firebase session cookie, provider and admission checks. An explicitly denied/revoked/expired Lab record is never bypassed. A new account with no Lab record must have a verified email and a supported sign-in provider (OAuth also requires a current bound provider subject). Only the configured, verified platform Owner UID receives platform authority; never accept role, UID, email, or owner from a client body. Admitted accounts keep the existing password/OAuth policy; only verified email claims can satisfy email-targeted invitations. Authentication alone does not allow any room access. No Lab record, generic grant, or project Test/Admin permission is minted by SamePlace.

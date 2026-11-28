@@ -168,3 +168,14 @@ test("SP05 controller uses one offer, explicit capture, moderator mute and teard
     assert.equal(view.camera,false);assert.equal(view.local,null);assert.equal(peers[0].closed,true);assert.deepEqual(view.remote,{});
   }finally{provider.dispose();for(const [key,descriptor] of saved){if(descriptor)Object.defineProperty(globalThis,key,descriptor);else delete globalThis[key];}}
 });
+test("SP05.1 discovery and direct invitation allowlist is method-scoped",()=>{
+  for(const [method,parts] of [["POST",["social","search"]],["GET",["social","catalogue"]],["GET",["social","invitations"]],["POST",["social","invite_answer"]],["POST",["rooms","friday","invite_friend"]]]) assert.equal(roomOperation(method,parts),parts.join("/"));
+  assert.equal(roomOperation("GET",["social","search"]),null);
+  assert.equal(roomOperation("GET",["rooms","friday","invite_friend"]),null);
+  assert.equal(roomOperation("POST",["social","search","extra"]),null);
+  assert.equal(roomOperation("POST",["social","all_users"]),null);
+  assert.equal(roomOperation("POST",["rooms","../secret","invite_friend"]),null);
+});
+test("SP05.1 navigation and privacy labels exist",()=>{
+  for(const key of ["retro.places","retro.friends","retro.workshop","retro.audio","retro.diagnostics","discovery.query","discovery.opt_in","discovery.add","discovery.invite","discovery.inbox"]) assert.ok(ru[key],key);
+});

@@ -1,5 +1,20 @@
 # HTTP contract — room core v1
 
+## SP05.1 additive private routes
+
+All existing feature flags, session verification, origin checks, request limits and no-store responses remain in force. No arbitrary query-string forwarding.
+
+| Method/path under `/api/sameplace` | Contract |
+|---|---|
+| POST `/social/profile` | Optional `directory_name` (max 80) and `discoverable` (default false); updates bounded opt-in index with current verified email digest |
+| POST `/social/search` | `{query}` (2–254 chars); authorized opt-in results `{users:[public_id,nickname,avatar,display_name,status]}`; max 10, exact email only; no UID/email response |
+| GET `/social/catalogue` | Existing room list metadata plus `interior` and permitted `people` snapshots, no hidden presence counts |
+| GET `/social/invitations` | Own unexpired valid direct invitations `{invitations:[id,room_name,sender,expires_at_ms]}` |
+| POST `/rooms/{slug}/invite_friend` | `{request_id,target}` public ID; accepted eligible friend, inviter permission and consent; `{id,sent}` |
+| POST `/social/invite_answer` | `{request_id,invitation_id,accept}` recipient only; accepted returns existing room projection; decline returns `{id,accepted:false}` |
+
+Targeted bootstrap links retain their existing path. Direct invitations do not carry a bearer token; the authenticated recipient, room record, current eligibility and invitation policy are checked on acceptance. No change to Firebase browser rules.
+
 All API operations are under `/api/sameplace`; same-origin browser adapter `/portfolio/sameplace/api/<operation>` allows only listed operations, and handles POST `session`/`signout` locally. Browser routes: root, `/rooms`, `/r/{slug}`, `/j#<token>` (preferred), `/j/{token}` compatibility. All are feature-gated. No global-site localization or root-level room links.
 
 | Method/path suffix | Request fields | Result |

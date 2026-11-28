@@ -1,8 +1,8 @@
 # SamePlace — Session notes and implementation roadmap
 
-**Revision:** 5.0 | **Date:** 2026-11-28 | **Scope:** SamePlace only
+**Revision:** 5.1 | **Date:** 2026-11-28 | **Scope:** SamePlace only
 
-**Status:** SP01–SP04 MERGED; SP05 CANDIDATE r01 (room media). Full locked CI and real-device acceptance pending. Not activated.
+**Status:** SP01–SP05 MERGED; SP05.1 candidate (retro UX and private discovery). Owner has enabled a private hosted pilot; two-user media acceptance remains pending.
 
 Canonical path: `portfolio/sameplace/SESSION_NOTES.md`.
 
@@ -10,12 +10,12 @@ Requirements: [SAMEPLACE_FULL_TECHNICAL_SPECIFICATION.ru.md](docs/SAMEPLACE_FULL
 
 ## 1. Resume here
 
-- **Last inspected main:** `84f55a8217322d6f54294339f51f56a61bbe04da` (SP04 merge verified by GitHub). Legacy freeze source remains `1e76eaa4c0ba58ceed0e5b5615917a6ee229f777`; do not regenerate.
-- **Last merged SamePlace PR:** SP04 at `84f55a8217322d6f54294339f51f56a61bbe04da`. Owner reported all eight local CI groups passed and 336 protected Git blobs unchanged; merge independently verified. Emulator and real-device acceptance pending.
-- **Current candidate:** SP05 r01 `sameplace-sp05-room-media-r01.zip`, branch `feat/sameplace-room-media`. Apply on exact clean main; full CI, optional local browser smoke and actual two-user UAT before media activation.
-- **Current evidence:** Focused 64 Python tests pass in reconstructed synthetic checkout, including 9 media and 55 regression cases. Pure TS strict check and 16 Node tests (4 new, 12 regression) passed. Chromium loopback navigation blocked by author environment; no real-device or hosted UAT claim.
-- **Plan:** 10 sequential implementation PRs, 46 planned logical commits (4+5+5+5+4+5+6+4+4+4). Planning estimate, not an enforced count. Documentation is included in each PR; no separate documentation-only scaffold PR. One implementation branch and ZIP candidate at a time.
-- **Production:** keep SamePlace disabled until the explicit release gate. Do not disable or modify legacy Preferans, existing site features, or cloud billing to make SamePlace work.
+- **Last inspected main:** `ff84c7b9a554692da72dd4d9f5bbe55d60f03dee` (SP05 merge verified by GitHub). Legacy freeze source remains `1e76eaa4c0ba58ceed0e5b5615917a6ee229f777`; do not regenerate.
+- **Last merged SamePlace PR:** SP05 #319 at `ff84c7b9a554692da72dd4d9f5bbe55d60f03dee`. Owner reports merge after CI and CodeQL correction. Hosted screenshots show room creation and realtime connection; friend invitation and two-device media acceptance remain open.
+- **Current candidate:** SP05.1 r01 `sameplace-sp05-1-retro-ux-social-r01.zip`, branch `feat/sameplace-ux-social-discovery`. Apply on exact clean main; full CI and private two-user UI/media acceptance before SP06.
+- **Current evidence:** 63 focused Python tests passed (9 new directory tests and 54 regression tests) in a reconstructed checkout, 18 compiled Node tests passed, and 11 changed TS/TSX files transpiled with ES5 target. Full locked host CI, actual visual acceptance and real-device media are not established by this delivery. See [UX acceptance](docs/UX_ACCEPTANCE.md).
+- **Plan:** 10 numbered implementation stages plus SP05.1 stabilization (11 PRs, 51 planned logical commits: 4+5+5+5+4+5+5+6+4+4+4). Planning estimate, not an enforced count. Documentation is included in each PR; no separate documentation-only scaffold PR. One implementation branch and ZIP candidate at a time.
+- **Production:** no public release before SP10. The Owner manually enabled the private hosted pilot after SP05; preserve scoped admission, do not alter production flags or billing in this candidate. Do not disable or modify legacy Preferans, existing site features, or cloud billing to make SamePlace work.
 
 ## 2. Non-negotiable constraints
 
@@ -134,6 +134,10 @@ Branch: `feat/sameplace-room-media`. Depends on SP03/SP04; independent of SDK an
 
 Exit: T-054, 057–061, 080, 085; media controller survives scene/skin changes; actual game-switch proof follows SP06/SP07; failure does not break Room Core. Production capacity needs actual measurements and Owner authorization.
 
+### SP05.1 — Retro UX, navigation and social discovery (5 commits)
+
+Branch: `feat/sameplace-ux-social-discovery`. Depends on SP05. Separate Places, Friends and Workshop; add room-owned full-width scene, compact media toolbar and inspector. Existing authorized, consenting project participants are searchable by name/nickname or exact verified email, with bilateral friend requests and direct room invitations. Preserve targeted bootstrap links, scoped access and private membership. See ADR 0007 and UX_ACCEPTANCE. Full CI and actual two-user acceptance before SP06; no paid changes.
+
 ### SP06 — Activity SDK and authoritative game lifecycle (5 commits)
 
 Branch: `feat/sameplace-activity-host`. Depends on SP05 (room media is independently feature-gated). This precedes full Preferans adaptation deliberately so its host contract can be tested independently.
@@ -229,13 +233,14 @@ Mandatory per-PR common gates: full CI, clean diff, freeze guard, unchanged site
 | SP02 | 5 | MERGED | `e33b71b4e815` | Owner reports full local/hosted CI green; merge verified; Emulator remains open |
 | SP03 | 5 | MERGED | `1381cf379cac` | Owner reports merged; raw CI logs not independently observed |
 | SP04 | 5 | MERGED | `84f55a821732` | Owner local CI pass; 336 protected blobs; merge verified |
-| SP05 | 4 | CANDIDATE r01 | `84f55a821732` (base) | Room media candidate; private two-user UAT pending |
+| SP05 | 4 | MERGED | `ff84c7b9a554` | Hosted room and realtime seen; two-user media UAT pending |
+| SP05.1 | 5 | CANDIDATE r01 | `ff84c7b9a554` (base) | Retro shell and private social discovery; full CI and UAT pending |
 | SP06 | 5 | PLANNED | - | Activity SDK; depends on SP05 |
 | SP07 | 6 | PLANNED | - | Independent Preferans; depends on SP06 and frozen source |
 | SP08 | 4 | PLANNED | - | Depends on SP07 |
 | SP09 | 4 | PLANNED | - | Requires approved Domino rules |
 | SP10 | 4 | PLANNED | - | All previous stages and acceptance gates |
-| **Total** | **46** | **4 merged** | - | SP05 candidate; SP06–SP10 planned |
+| **Total** | **51** | **5 merged** | - | SP05.1 candidate; SP06–SP10 planned |
 
 ## 10. Open items (carry forward until evidenced or resolved)
 
