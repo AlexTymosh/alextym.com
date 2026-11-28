@@ -128,6 +128,19 @@ def sameplace_directory_roster(only_uid=None):
         ]
         if owner and owner not in uids:
             uids.append(owner)
+    elif isinstance(only_uid, tuple):
+        # Internal room presentation adapter: explicit bounded UIDs, no global scan.
+        requested = list(dict.fromkeys(only_uid))
+        if len(requested) > 200:
+            raise HTTPException(503, "DIRECTORY_LIMIT")
+        refs = [grant_document(db, "sameplace", uid) for uid in requested if uid != owner]
+        grants = {row.id: row.to_dict() for row in db.get_all(refs, timeout=5.0)} if refs else {}
+        uids = [
+            uid
+            for uid in requested
+            if (uid == owner and owner)
+            or project_grant_role(uid, "sameplace", grants.get(uid), now)
+        ]
     elif only_uid == owner and owner:
         uids = [owner]
     else:

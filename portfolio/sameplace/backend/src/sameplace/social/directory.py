@@ -15,6 +15,7 @@ from ..rooms.service import (
 from .directory_policy import directory, eligible, email_digest, normal
 from .service import blocked, profile, public, save
 from .company import card, matches, visible, contact_for
+from .room_people import architect_names, architect_uids, room_people
 
 DAY = 86400000
 MAX_DIRECT = 30
@@ -363,8 +364,47 @@ class DirectoryService:
             self.hub.fence(result["slug"])
         return result
 
+    def presentation_accounts(self, uids):
+        # Targeted, bounded provider lookup; never enumerate unrelated account profiles.
+        if self.roster is None or not uids:
+            return {}
+        try:
+            return {account["uid"]: account for account in self.roster(tuple(sorted(uids)[:200]))}
+        except Exception:
+            # Account enrichment is optional; existing room access must remain usable.
+            return {}
+
+    def people_profiles(self, actor, slug):
+        # Authorize before provider reads and recheck after the lookup.
+        room = self.store.run(lambda unit: self.rooms.authorized_room(unit, slug, actor))
+        with self.hub.lock:
+            self.hub._cleanup()
+            meeting = self.hub.meetings.get(slug)
+            present = set(meeting.people) if meeting else set()
+        privileged = room["owner_uid"] == actor.uid or can(room, actor.uid, "moderator")
+        uids = (
+            set(room["members"]) if privileged else (present | {actor.uid}) & set(room["members"])
+        )
+        accounts = self.presentation_accounts(uids)
+
+        def read(unit):
+            current = self.rooms.authorized_room(unit, slug, actor)
+            return room_people(unit, current, actor.uid, accounts, present)
+
+        return self.store.run(read)
+
     def catalogue(self, actor):
         catalogue = self.rooms.list_rooms(actor)
+
+        def select_architects(unit):
+            uids = set()
+            for summary in catalogue["rooms"]:
+                room = unit.get(room_key(summary["id"]))
+                if room and member(room, actor.uid):
+                    uids.update(architect_uids(room))
+            return uids
+
+        accounts = self.presentation_accounts(self.store.run(select_architects))
         # Copy only process-local presence under the hub lock. Never hold it during database reads.
         with self.hub.lock:
             self.hub._cleanup()
@@ -398,6 +438,7 @@ class DirectoryService:
                         "interior",
                     }
                 }
+                item["architects"] = architect_names(unit, room, accounts)
                 item["people"] = []
                 if room["status"] == "active":
                     for uid in presence.get(room["slug"], {}):
