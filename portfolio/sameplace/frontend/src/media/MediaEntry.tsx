@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type RefObject } from "react";
 import type { MediaProvider, MediaView } from "./types";
 import type { AudioPreferences } from "./preferences";
 import { createTranslator } from "../i18n/messages";
+import { RoomIcon } from "../social/RoomIcon";
 import styles from "./media.module.css";
 const t=createTranslator("ru");
 type Choice={mic:boolean;camera:boolean};
@@ -10,7 +11,7 @@ function Prompt({close,start}:{close:()=>void;start:(choice:Choice)=>void}){
   const ref=useRef<HTMLDialogElement>(null);
   const [mic,setMic]=useState(true),[camera,setCamera]=useState(true);
   useEffect(()=>{const node=ref.current;if(node&&!node.open)node.showModal();return()=>{if(node?.open)node.close();};},[]);
-  return <dialog ref={ref} className={styles.entryDialog} aria-labelledby="sameplace-media-entry" onCancel={e=>{e.preventDefault();close();}}><h2 id="sameplace-media-entry">{t("ui.media_prompt")}</h2><p>{t("ui.media_consent")}</p><label><input type="checkbox" checked={mic} onChange={e=>setMic(e.target.checked)}/>{t("media.microphone")}</label><label><input type="checkbox" checked={camera} onChange={e=>setCamera(e.target.checked)}/>{t("media.camera")}</label><div className={styles.controls}><button type="button" onClick={()=>start({mic,camera})}>{t("ui.media_confirm")}</button><button type="button" onClick={close}>{t("ui.media_later")}</button></div></dialog>;
+  return <dialog ref={ref} className={styles.entryDialog} aria-labelledby="sameplace-media-entry" onCancel={e=>{e.preventDefault();close();}}><h2 id="sameplace-media-entry">{t("ui.media_prompt")}</h2><p>{t("ui.media_consent")}</p>{([{on:mic,set:setMic,icon:"mic",text:t("media.microphone")},{on:camera,set:setCamera,icon:"camera",text:t("media.camera")}]).map(choice=><button type="button" key={choice.icon} role="switch" aria-checked={choice.on} className={styles.entrySwitch} onClick={()=>choice.set(v=>!v)}><RoomIcon name={choice.icon} off={!choice.on}/><span>{choice.text}</span><i className={styles.switchTrack}><i/></i></button>)}<div className={styles.controls}><button type="button" onClick={()=>start({mic,camera})}>{t("ui.media_confirm")}</button><button type="button" onClick={close}>{t("ui.media_later")}</button></div></dialog>;
 }
 export function MediaEntry({provider,view,audio}:{provider:RefObject<MediaProvider|null>;view:MediaView;audio:AudioPreferences}){
   const [dismissed,setDismissed]=useState(false);
