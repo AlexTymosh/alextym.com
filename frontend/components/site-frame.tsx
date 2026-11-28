@@ -9,6 +9,7 @@ import demoStyles from "./demo-site-bar.module.css";
 
 const workforcePath = "/portfolio/workforce-intelligence";
 const fleetPath = "/portfolio/fleet-vor-hub";
+const sameplacePath = "/portfolio/sameplace";
 
 export function SiteFrame({ children, navigation, footer }: Readonly<{
   children: ReactNode;
@@ -20,6 +21,9 @@ export function SiteFrame({ children, navigation, footer }: Readonly<{
     return <div className={`${demoStyles.frame} ${demoStyles.fullPage}`}>
       <DemoSiteBar />{children}
     </div>;
+  }
+  if (pathname === sameplacePath || pathname?.startsWith(`${sameplacePath}/`)) {
+    return <AccountSessionProvider><div style={{ minHeight: "100dvh", width: "100%" }}>{children}</div></AccountSessionProvider>;
   }
   const fleet = pathname === fleetPath || pathname?.startsWith(`${fleetPath}/`);
 
