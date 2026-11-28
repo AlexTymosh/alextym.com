@@ -6,7 +6,7 @@ export function label(id: string, name: string) { return name || t("social.perso
 export function failure(cause: unknown) {
   if (cause instanceof RoomRequestError) {
     const code = cause.code;
-    const keys = new Set(["AUTH_REQUIRED", "ACCESS_DENIED", "ROOM_NOT_FOUND", "WAIT_CAPACITY", "OTHER_MEETING", "TAB_LIMIT", "REALTIME_BUSY", "REALTIME_DISABLED", "JOIN_MEETING_REQUIRED", "NOTIFICATION_CONSENT", "RATE_LIMIT", "CHAT_LIMIT", "CURSOR_EXPIRED", "PROFILE_NOT_FOUND", "FRIEND_LIMIT", "FRIEND_STATE", "PROPOSAL_INVALID", "PROPOSAL_LIMIT", "INBOX_LIMIT"]);
+    const keys = new Set(["AUTH_REQUIRED", "ACCESS_DENIED", "ROOM_NOT_FOUND", "WAIT_CAPACITY", "OTHER_MEETING", "TAB_LIMIT", "REALTIME_BUSY", "REALTIME_DISABLED", "JOIN_MEETING_REQUIRED", "NOTIFICATION_CONSENT", "RATE_LIMIT", "CHAT_LIMIT", "CURSOR_EXPIRED", "PROFILE_NOT_FOUND", "FRIEND_LIMIT", "FRIEND_STATE", "PROPOSAL_INVALID", "PROPOSAL_LIMIT", "INBOX_LIMIT", "DIRECTORY_LIMIT", "INVITE_INVALID", "INVITE_LIMIT", "MEMBERSHIP_LIMIT"]);
     if (keys.has(code)) return t(`error.${code}` as MessageKey);
   }
   return t("error.UNAVAILABLE");
