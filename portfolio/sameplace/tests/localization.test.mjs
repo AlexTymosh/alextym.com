@@ -181,6 +181,14 @@ test("SP05.2 company settings transport remains POST-only",()=>{
   for(const action of ["contact","contact_rooms"]){assert.equal(roomOperation("POST",["social",action]),`social/${action}`);assert.equal(roomOperation("GET",["social",action]),null);}
   for(const key of ["retro.profile","retro.notifications","retro.statistics","company.directory_note","company.more","company.photo_link","company.room_access","company.close"])assert.ok(ru[key],key);
 });
+test("SP05.4 room presentation is GET-only and uses the exact room slug",()=>{
+  assert.equal(roomOperation("GET",["rooms","friday","people_profiles"]),"rooms/friday/people_profiles");
+  assert.equal(roomOperation("POST",["rooms","friday","people_profiles"]),null);
+  assert.equal(roomOperation("GET",["rooms","../secret","people_profiles"]),null);
+  assert.equal(ru["media.room"],"\u041e\u0431\u0449\u0430\u0442\u044c\u0441\u044f \u0441\u043e \u0432\u0441\u0435\u043c\u0438");
+  assert.equal(ru["media.location"],"\u041f\u043e\u0441\u0435\u043a\u0440\u0435\u0442\u043d\u0438\u0447\u0430\u0442\u044c");
+});
+
 test("SP05.1 navigation and privacy labels exist",()=>{
   for(const key of ["retro.places","retro.friends","retro.workshop","retro.audio","retro.diagnostics","discovery.query","discovery.opt_in","discovery.add","discovery.invite","discovery.inbox"]) assert.ok(ru[key],key);
 });

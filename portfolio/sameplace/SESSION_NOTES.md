@@ -1,14 +1,20 @@
 # SamePlace — Session notes and implementation roadmap
 
-**Revision:** 5.3 | **Date:** 2026-11-28 | **Scope:** SamePlace only
+**Revision:** 5.4 | **Date:** 2026-11-28 | **Scope:** SamePlace only
 
-**Status:** SP01–SP05.2 MERGED; SP05.3 candidate. Owner reports bilateral friendship and single-device video working; second-account room entry and two-way media acceptance remain open.
+**Status:** SP01–SP05.3 MERGED; SP05.4 candidate. Two-account admission, friendship and two-way media confirmed by Owner; post-redesign regression pending.
 
 Canonical path: `portfolio/sameplace/SESSION_NOTES.md`.
 
 Requirements: [SAMEPLACE_FULL_TECHNICAL_SPECIFICATION.ru.md](docs/SAMEPLACE_FULL_TECHNICAL_SPECIFICATION.ru.md) (SP-TRS-001, 1.0-draft, 2026-11-27). The document is already committed in SP01. The Owner's latest explicit decisions override earlier proposals; record any approved requirements change in the specification and an ADR, not only in this log.
 
-## 1. Resume here
+## SP05.4 — current handoff (supersedes the older resume state below)
+
+- Verified main: `83000bd17dedd7d324ea4e7e800404d55557514d` (SP05.3 merged). Owner reports successful two-account admission, bilateral friendship and actual two-way voice/video, including track toggles. No higher capacity or cross-network claims.
+- Candidate: `sameplace-sp05-4-living-memories-r02.zip`, branch `feat/sameplace-living-memories`. Living Memories / Vintage Postcards, fixed navigation, room-scoped names and portraits, landscape cards, media entry switches and fixed aspect-ratio video tiles. No deployment or paid configuration changes.
+- Run full CI, CodeQL and repeat the two-device acceptance. Check `VALIDATION.md` in the candidate for exact local evidence and limitations. SP06 remains the next numbered stage after SP05.4 acceptance. This adds a stabilization PR, not a new game engine.
+
+## 1. Resume here (historical SP05.3)
 
 - **Last inspected main:** `e4e307f472da57d9ec698de5cca9f308382efa07` (SP05.2 merge verified by GitHub). Legacy freeze source remains `1e76eaa4c0ba58ceed0e5b5615917a6ee229f777`; do not regenerate.
 - **Last merged SamePlace PR:** SP05.2 at `e4e307f472da57d9ec698de5cca9f308382efa07`. Friendship established and local camera visible in the hosted pilot; actual room access failure on second account has not been reproduced.

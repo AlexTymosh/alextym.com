@@ -1,5 +1,12 @@
 # SP05.3 — private room entry and media acceptance
 
+## SP05.4 additional acceptance
+
+- On desktop and mobile confirm Locations/Friends/Games top navigation, collapsible project sidebar, clickable logo and unchanged toolbar geometry at 80/100/140 percent.
+- Check landscape room and friend cards, no overlap or horizontal page overflow, designer names, account image fallback, and owner/moderator names instead of UID.
+- Open a room, decline entry capture and check portrait or initials. Accept capture on both accounts; test complete 16:9 video frames, switches, device gear, EXIT, secret mode and re-entry. Device selection for an active input still requires stopping and restarting that track; audio output selection depends on browser support. Reduced-motion disables decorative scan lines.
+- No change to the underlying media channel policy; verify same-location versus room-wide communication. Repeat two-way actual audio/video.
+
 After full CI, merge and successful Vercel/Render deploy of the same commit, open https://alextym.com/portfolio/sameplace. Existing pilot flags and Firebase production project must match. No new environment variables. Preserve a two-participant test ceiling and no paid TURN/SFU.
 
 1. In the existing site admin settings, grant a distinct existing account access to SamePlace. Do not open SamePlace as that account yet. Sign in as Owner, open Company, verify the first page appears automatically. Search the account by first/last name or exact account email. The account appears despite no SamePlace visit, without email or Firebase UID displayed. An account with no grant must not appear. Revoking the grant removes it on refresh. No test against unrelated website accounts.
