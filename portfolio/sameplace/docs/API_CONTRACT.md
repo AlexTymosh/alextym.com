@@ -88,6 +88,10 @@ All operations follow existing private response, request size, identity, rate an
 
 No new HTTP operations, BFF allowlist or browser credentials. Existing `/api/sameplace/realtime` auth remains mandatory. Media state and addressed signaling are feature-gated, with strict payload bounds. `media.join`, `media.leave`, `media.tracks`, `media.signal`, `media.mode`, `media.mute` commands; `media.state`, `media.signal`, `media.error`, `media.disabled` server frames. Current room/channel/pair and active connection checked on each signal. Owner/organizer/moderator mode and Owner/moderator mute use fresh verified room permissions; no remote unmute. Stable MEDIA_* codes, never echo SDP/ICE/credentials in error. See REALTIME_AND_MEDIA for detailed protocol. No persistence or video proxy.
 
+## SP05.5 scene presentation extension
+
+Existing `Scene` v1 accepts `layout` (`table`, `windows`, `polaroid`), `ambience` (`original`, `cafe`, `train`, `terrace`), integer `opacity` 0–100 and `background_color` matching six-digit hex. Default table/original/25/#353d40; legacy stored scenes may omit fields. Existing owner/designer publish/template authorization, room version checks and media pairing are unchanged. Personal opacity/color and the FPS overlay are browser-local; no telemetry or new HTTP endpoints. Presence versus absent-member roster retains SP05.4 disclosure rules.
+
 ## SP05.4 presentation
 
 GET `/rooms/{slug}/people_profiles` returns authorized room-scoped display names, public IDs and approved account photo URLs. Active members see themselves and currently present active members; owner/moderator additionally see membership records with UID for management only. No email or non-room users. The endpoint is authenticated, rate limited and rechecks room membership after bounded targeted grant and account reads. `/social/catalogue` adds `architects`, derived from active designer roles or the owner when no designer is assigned. Existing presence policy is unchanged.
