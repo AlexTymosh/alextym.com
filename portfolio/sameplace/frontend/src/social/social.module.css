@@ -45,3 +45,5 @@
 .scenicLayout .person { align-self:center; max-height:100%; overflow:hidden; color:#fff; background:#233d3de8; }
 .mediaVisual { width:min(100%,9rem); }
 @media(max-width:850px){.roomBody{grid-template-columns:minmax(0,1fr)}.rail{flex-direction:row; flex-wrap:wrap; border-right:none; border-bottom:1px solid #b6a78d; padding:8px}.rail button{width:auto;flex:1 1 auto}.roomHeader{padding:10px}.scenicLayout{min-height:12rem;aspect-ratio:16/9}}
+
+.roomHeader{background:#fffdf8;border-bottom:1px solid #d1c5b6}.roomHeader h2{font:700 1.4rem/1.2 Arial,sans-serif}.rail{background:#e6dfd3;border-color:#c9bdad}.rail button{background:#f9f6ef;border-color:#c9bdad}.meetingShell{background:#eee9df}.scenicLayout .person{background:#1e252ae8;border:1px solid #d9c8a566}.mediaVisual{width:min(100%,11rem)}

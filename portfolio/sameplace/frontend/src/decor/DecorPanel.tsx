@@ -23,15 +23,17 @@ export function DecorPanel({room,snapshot,online,onDenied,media,audio,updateAudi
   async function send(action:string,payload:object){if(busy)return false;setBusy(true);setError("");const token=++serial.current.value;try{const data=await roomRequest<DecorView>(`rooms/${room.slug}/decor/${action}`,{request_id:crypto.randomUUID(),...payload});if(active.current&&data.id===room.id){if(token===serial.current.value)setView(data);else setRefresh(v=>v+1);}return true;}catch(cause){if(active.current){showError(cause);if(cause instanceof RoomRequestError&&cause.status===409)setRefresh(v=>v+1);}return false;}finally{if(active.current)setBusy(false);}}
   function music(scope:Scope,action:MusicAction,extra:object={}){if(view)void send("music",{scope,action,revision:view.music_versions[scope]??0,...extra});}
   const scene=view?.scenes[location].scene;
-  return <div className={`${styles.workspace} ${tool?styles.withDrawer:""}`}>
+  const editorOpen=Boolean(editing&&view?.can_design&&tool==="interior");
+  return <div className={`${styles.workspace} ${tool&&!editorOpen?styles.withDrawer:""}`}>
     <section className={styles.stage} aria-label={t("retro.interior_preview")}>
-      {scene?<><h3>{name(scene.background)} · {name(location)}</h3><div className={styles.previewViewport}><div style={{width:`${zoom}%`,filter:contrast?"contrast(1.35)":undefined}}>{snapshot?<ParticipantLayout media={media} people={snapshot.people.filter(p=>p.location===location)} surface={scene.surface} backdrop={<SceneCanvas scene={scene} hide={hide}/>}/>:<SceneCanvas scene={scene} hide={hide}/>}</div></div></>:<><p role="status">{t("decor.loading")}</p>{snapshot&&<ParticipantLayout people={snapshot.people} media={media}/>}</>}
+      {editing&&view?.can_design&&<div hidden={!editorOpen}><SceneEditor key={editing} location={editing} view={view} busy={busy} send={send} close={()=>setEditing(null)}/></div>}
+      {editorOpen?null:scene?<><h3>{name(scene.background)} · {name(location)}</h3><div className={styles.previewViewport}><div style={{width:`${zoom}%`,filter:contrast?"contrast(1.35)":undefined}}>{snapshot?<ParticipantLayout media={media} people={snapshot.people.filter(p=>p.location===location)} surface={scene.surface} backdrop={<SceneCanvas scene={scene} hide={hide}/>}/>:<SceneCanvas scene={scene} hide={hide}/>}</div></div></>:<><p role="status">{t("decor.loading")}</p>{snapshot&&<ParticipantLayout people={snapshot.people} media={media}/>}</>}
       {error&&<p role="alert">{error}</p>}
     </section>
-    <aside className={styles.inspector} hidden={!tool} aria-label={t("retro.tools")}>
+    <aside className={styles.inspector} hidden={!tool||editorOpen} aria-label={t("retro.tools")}>
       <div hidden={tool!=="interior"}>
         <section className={styles.panel}><h3>{t("retro.interior")}</h3><div className={styles.controls}><label><input type="checkbox" checked={hide} onChange={e=>setHide(e.target.checked)}/>{t("decor.hide")}</label><label><input type="checkbox" checked={contrast} onChange={e=>setContrast(e.target.checked)}/>{t("decor.contrast")}</label><label>{t("decor.zoom")}<input type="range" min="75" max="150" value={zoom} onChange={e=>setZoom(Number(e.target.value))}/></label><button onClick={()=>setRefresh(v=>v+1)}>{t("decor.refresh")}</button>{view?.can_design&&<><button disabled={editing!==null} onClick={()=>setEditing("lounge")}>{t("decor.edit_lounge")}</button><button disabled={editing!==null} onClick={()=>setEditing("table")}>{t("decor.edit_table")}</button></>}</div></section>
-        {editing&&view?.can_design&&<SceneEditor key={editing} location={editing} view={view} busy={busy} send={send} close={()=>setEditing(null)}/>}
+
       </div>
       <div hidden={tool!=="music"}>{view&&scene&&<MusicPlayer view={view} location={location} skin={scene.skin} online={online} busy={busy} send={music} preferences={audio} speaking={media.speaking} updateAudio={updateAudio}/>}</div>
       {drawer}
