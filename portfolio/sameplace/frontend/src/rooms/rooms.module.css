@@ -65,3 +65,26 @@
 .wordmark{display:flex;align-items:center;gap:9px;flex-shrink:0}.wordmark h1{font:700 1.15rem/1.15 Arial,sans-serif;letter-spacing:.02em}.wordmark small{color:#cbbfa9;font-size:.7rem}.shell .topbar nav{gap:3px;flex-wrap:wrap}.shell .topbar nav a,.shell .topbar nav button{padding:8px 10px;border:1px solid transparent;background:transparent;border-radius:6px;box-shadow:none;min-height:40px;font-size:.88rem;display:flex;align-items:center}.shell .topbar button[aria-pressed="true"]{background:#33383c;color:#f9ddab;border-color:#545b5c}.shell .topbar button{background:#23262a;border:1px solid #42474b;box-shadow:none;display:inline-flex;align-items:center;justify-content:center}.shell .topbar :focus-visible{outline-color:#f8c77e}.account{gap:7px}.accountAvatar{background:#49423a;color:#fff1d6;overflow:hidden;border:1px solid #8b7963}.accountAvatar img{width:100%;height:100%;object-fit:cover}.accountName{max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.zoom{display:flex;gap:2px}.zoom button{min-width:34px;min-height:40px;padding:5px 7px}.content{width:min(100%,1680px);gap:26px;padding:clamp(20px,4vw,48px)}.content > .panel{max-width:none}.intro{border-color:#c7beb1}.intro h2{font:700 clamp(1.7rem,3vw,2.7rem)/1.2 Arial,sans-serif;letter-spacing:-.035em}.tile{background:#fffefa;border:1px solid #d0c6b8;border-radius:14px;box-shadow:0 8px 24px #312b2412;max-width:none}.tile:hover{box-shadow:0 10px 26px #312b2424}.tiles{grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr))}.tileBody h2{font:700 1.35rem/1.2 Arial,sans-serif}.enter{background:#315e63;border:0;border-radius:6px}.panel{background:#fffdf8;border-color:#d1c5b6}.shell button{background:#fffdf8;border-color:#c0b4a3;box-shadow:0 1px 2px #201a140d}.shell button[aria-pressed="true"]{background:#315e63;color:white}.workshop{display:grid;grid-template-columns:minmax(240px,320px) minmax(0,1fr);gap:24px;align-items:start}.workshop aside{display:grid;gap:10px}.workshopPreview{border:1px solid #d1c5b6;background:#fffdf8;border-radius:12px;padding:18px;min-width:0}.workshopPreview svg{width:100%;height:auto;display:block;max-height:65vh}.workshopPreview h3{margin:0 0 12px}.workshopPreview p{font-size:.9rem;color:#61584e}.shell button:focus-visible,.shell a:focus-visible{outline:3px solid #a85a19;outline-offset:3px}
 @media(max-width:1000px){.shell .topbar nav{order:3;flex-basis:100%;justify-content:flex-start}.account{margin-left:auto}.accountName{display:none}.workshop{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:540px){.shell .topbar .brand span{display:none}.wordmark small{display:none}.wordmark h1{font-size:1rem}.shell .topbar nav{gap:2px}.shell .topbar nav a,.shell .topbar nav button{font-size:.78rem;padding:6px}.content{padding:14px}.account{gap:4px}.zoom button{min-width:30px;padding:4px}.workshopPreview{padding:8px}}
+
+/* SP05.3: match the host brand, compact toolbar and landscape room cards. */
+.shell .topbar .brand { font-family:"JetBrains Mono",ui-monospace,SFMono-Regular,Consolas,monospace; font-size:1rem; font-weight:700; letter-spacing:.1rem; text-transform:uppercase; gap:.35rem; }
+.shell .topbar nav { flex:0 1 auto; margin-inline:auto; background:#242629; border:1px solid #383b40; border-radius:7px; padding:3px; gap:0; }
+.shell .topbar nav > :not(:first-child) { border-left:1px solid #45474b; }
+.shell .topbar nav a,.shell .topbar nav button { min-height:34px; padding:5px 9px; border-radius:4px; }
+.shell .topbar .account button { min-height:32px; padding:3px 7px; }
+.shell .topbar .zoom button { min-width:28px; font-size:.8rem; }
+.shell .topbar .accountLink { display:inline-flex; align-items:center; gap:6px; min-width:0; text-decoration:none; }
+.shell .topbar .accountLink:hover { color:#ff8460; }
+.roomList { grid-template-columns:minmax(0,1fr); }
+.roomList .tileLink { display:grid; grid-template-columns:minmax(220px, min(43%, 480px)) minmax(0,1fr); align-items:stretch; }
+.roomList .thumbnail { min-height:0; height:100%; aspect-ratio:16/9; }
+.roomList .tileBody { align-content:center; padding:clamp(16px,2.5vw,30px); }
+.roomList .enter { justify-self:start; min-width:150px; }
+.roomShell { overflow:hidden; }
+.roomShell .topbar { position:relative; flex:0 0 auto; }
+@media(max-width:1100px){.shell .topbar .brand{font-size:.82rem}.shell .topbar nav{flex:1 1 100%;margin:0;justify-content:center}}
+@media(max-width:650px){.roomList .tileLink{grid-template-columns:minmax(0,1fr)}.roomList .thumbnail{height:auto}.roomList .enter{justify-self:stretch}.roomShell{height:auto!important;overflow:visible}.shell .topbar nav a,.shell .topbar nav button{font-size:.77rem;padding:5px}.shell .topbar .brand{letter-spacing:.04rem}}
+
+@media(max-width:850px){.roomShell{height:auto!important;overflow:visible}.roomShell .topbar{position:relative}}
+.roomList .tileLink { grid-template-columns:minmax(220px,min(38%,380px)) minmax(0,1fr); }
+@media(max-width:650px){.roomList .tileLink{grid-template-columns:minmax(0,1fr)}}
