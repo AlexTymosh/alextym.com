@@ -20,6 +20,8 @@ from ..media.signaling import (
     configured_media_capacity,
 )
 from .service import SocialService
+from .directory import DirectoryService
+from . import directory_models as d
 
 
 async def send_frame(socket, frame):
@@ -50,6 +52,7 @@ def make_social_router(
     media_enabled=configured_media,
     ice_servers=configured_stun,
     media_capacity=configured_media_capacity,
+    directory_access=lambda uid: False,
 ):
     class EnabledRoute(PrivateRoute):
         feature_enabled = staticmethod(enabled)
@@ -89,9 +92,45 @@ def make_social_router(
     def service():
         def build():
             db, transactional = database_provider()
-            return SocialService(FirestoreStore(db, transactional), hub)
+            return SocialService(
+                FirestoreStore(db, transactional), hub, directory_access=directory_access
+            )
 
         return run(build)
+
+    def directory_service():
+        def build():
+            db, transactional = database_provider()
+            return DirectoryService(FirestoreStore(db, transactional), hub, directory_access)
+
+        return run(build)
+
+    @router.post("/social/search")
+    def search(command: d.Search, current=Depends(actor), directory=Depends(directory_service)):
+        return run(lambda: directory.search(current, command.query))
+
+    @router.get("/social/catalogue")
+    def catalogue(current=Depends(actor), directory=Depends(directory_service)):
+        return run(lambda: directory.catalogue(current))
+
+    @router.get("/social/invitations")
+    def invitations(current=Depends(actor), directory=Depends(directory_service)):
+        return run(lambda: directory.inbox(current))
+
+    @router.post("/social/invite_answer")
+    def invite_answer(
+        command: d.AnswerInvite, current=Depends(actor), directory=Depends(directory_service)
+    ):
+        return run(lambda: directory.answer(current, command))
+
+    @router.post("/rooms/{slug}/invite_friend")
+    def invite_friend(
+        slug: SlugPath,
+        command: d.InviteFriend,
+        current=Depends(actor),
+        directory=Depends(directory_service),
+    ):
+        return run(lambda: directory.invite(current, slug, command))
 
     @router.get("/social/me")
     def me(current=Depends(actor), social=Depends(service)):

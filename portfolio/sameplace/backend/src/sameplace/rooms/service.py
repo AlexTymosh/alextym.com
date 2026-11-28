@@ -126,6 +126,54 @@ def view(room, uid):
     return result
 
 
+def redeem_record(unit, room, invite, actor, now):
+    """Shared target-bound invitation admission, called inside a room transaction."""
+    require(room and room["status"] == "active", 404, "INVITE_INVALID")
+    room_id = room["id"]
+    require(
+        invite
+        and invite["status"] == "pending"
+        and invite["expires_at_ms"] > now
+        and can(room, invite["issuer"], "inviter"),
+        404,
+        "INVITE_INVALID",
+    )
+    target = (
+        actor.uid if invite["target_kind"] == "uid" else (actor.verified_email or "").casefold()
+    )
+    require(
+        bool(target) and secrets.compare_digest(hash_value(target), invite["target"]),
+        404,
+        "INVITE_INVALID",
+    )
+    existing = room["members"].get(actor.uid)
+    require(
+        not existing
+        or (
+            existing["status"] != "blocked"
+            and invite["issued_version"] > existing.get("revoked_at_version", -1)
+        ),
+        404,
+        "INVITE_INVALID",
+    )
+    index = user(unit, actor.uid)
+    if not member(room, actor.uid):
+        require(
+            len(room["members"]) < MAX_MEMBERS or existing is not None,
+            409,
+            "MEMBERSHIP_LIMIT",
+        )
+        require(len(index["rooms"]) < MAX_INDEX, 409, "MEMBERSHIP_LIMIT")
+        room["members"][actor.uid] = {"status": "active", "roles": []}
+        if room_id not in index["rooms"]:
+            index["rooms"].append(room_id)
+        unit.set(user_key(actor.uid), index)
+    invite["status"] = "consumed"
+    room["version"] += 1
+    unit.set(room_key(room_id), room)
+    return view(room, actor.uid)
+
+
 class RoomService:
     def __init__(self, store: Store, now: Callable[[], int] | None = None):
         self.store = store
@@ -491,49 +539,7 @@ class RoomService:
                 ),
                 None,
             )
-            require(
-                invite
-                and invite["status"] == "pending"
-                and invite["expires_at_ms"] > now
-                and can(room, invite["issuer"], "inviter"),
-                404,
-                "INVITE_INVALID",
-            )
-            target = (
-                actor.uid
-                if invite["target_kind"] == "uid"
-                else (actor.verified_email or "").casefold()
-            )
-            require(
-                bool(target) and secrets.compare_digest(hash_value(target), invite["target"]),
-                404,
-                "INVITE_INVALID",
-            )
-            existing = room["members"].get(actor.uid)
-            require(
-                not existing
-                or (
-                    existing["status"] != "blocked"
-                    and invite["issued_version"] > existing.get("revoked_at_version", -1)
-                ),
-                404,
-                "INVITE_INVALID",
-            )
-            index = user(unit, actor.uid)
-            if not member(room, actor.uid):
-                require(
-                    len(room["members"]) < MAX_MEMBERS or existing is not None,
-                    409,
-                    "MEMBERSHIP_LIMIT",
-                )
-                require(len(index["rooms"]) < MAX_INDEX, 409, "MEMBERSHIP_LIMIT")
-                room["members"][actor.uid] = {"status": "active", "roles": []}
-                if room_id not in index["rooms"]:
-                    index["rooms"].append(room_id)
-                unit.set(user_key(actor.uid), index)
-            invite["status"] = "consumed"
-            room["version"] += 1
-            unit.set(room_key(room_id), room)
-            return view(room, actor.uid), True
+            require(invite and not invite.get("direct"), 404, "INVITE_INVALID")
+            return redeem_record(unit, room, invite, actor, now), True
 
         return self._command(actor, "invite.redeem", room_id, command, execute)

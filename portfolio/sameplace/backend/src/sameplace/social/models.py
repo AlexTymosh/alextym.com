@@ -25,8 +25,10 @@ class Profile(Command):
     nickname: Nickname
     avatar: Literal["initials", "circle", "star", "leaf"] = "initials"
     privacy: Privacy
+    directory_name: Annotated[str, StringConstraints(strip_whitespace=True, max_length=80)] = ""
+    discoverable: bool = False
 
-    @field_validator("nickname")
+    @field_validator("nickname", "directory_name")
     @classmethod
     def safe_nickname(cls, value):
         if any(ord(c) < 32 for c in value):
