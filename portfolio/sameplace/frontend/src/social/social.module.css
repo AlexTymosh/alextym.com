@@ -31,3 +31,17 @@
 .scenicLayout .person { z-index: 1; padding: .15rem; border-radius: 8px; background: #1f2937c9; color: #fff; }
 @media (max-width: 480px) { .scenicLayout { aspect-ratio: auto; min-height: 17rem; } }
 .mediaVisual { display:grid; place-items:center; width:min(100%,5.5rem); aspect-ratio:4/3; min-width:0; }
+.meetingShell { display:grid; gap:0; min-width:0; width:100%; }
+.roomHeader { display:flex; align-items:center; flex-wrap:wrap; gap:14px; padding:12px clamp(12px,2vw,28px); background:#f8f3e5; border-bottom:2px solid #b6a78d; }
+.roomHeader h2 { font:700 1.5rem Georgia,serif; margin:0; }
+.roomHeader p { margin:4px 0; font-size:.82rem; }
+.roomHeader > section { flex:1 1 340px; border:none; padding:4px; }
+.online { color:#286342; font-weight:700; }
+.offline { color:#8a421c; font-weight:700; }
+.roomBody { display:grid; grid-template-columns:170px minmax(0,1fr); min-height:calc(100dvh - 172px); min-width:0; }
+.rail { display:flex !important; flex-direction:column; align-items:stretch !important; gap:8px !important; padding:18px 12px; background:#e0d6bd; border-right:1px solid #b6a78d; }
+.rail button { text-align:left; width:100%; }
+.scenicLayout { width:100%; min-height:0; aspect-ratio:16/9; }
+.scenicLayout .person { align-self:center; max-height:100%; overflow:hidden; color:#fff; background:#233d3de8; }
+.mediaVisual { width:min(100%,9rem); }
+@media(max-width:850px){.roomBody{grid-template-columns:minmax(0,1fr)}.rail{flex-direction:row; flex-wrap:wrap; border-right:none; border-bottom:1px solid #b6a78d; padding:8px}.rail button{width:auto;flex:1 1 auto}.roomHeader{padding:10px}.scenicLayout{min-height:12rem;aspect-ratio:16/9}}
