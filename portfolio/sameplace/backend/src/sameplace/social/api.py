@@ -20,6 +20,7 @@ from ..media.signaling import (
     configured_media_capacity,
 )
 from .service import SocialService
+from .company import RosterLimiter
 from .directory import DirectoryService
 from . import directory_models as d
 
@@ -53,6 +54,7 @@ def make_social_router(
     ice_servers=configured_stun,
     media_capacity=configured_media_capacity,
     directory_access=lambda uid: False,
+    directory_roster=None,
 ):
     class EnabledRoute(PrivateRoute):
         feature_enabled = staticmethod(enabled)
@@ -60,6 +62,7 @@ def make_social_router(
     router = APIRouter(prefix="/sameplace", route_class=EnabledRoute, include_in_schema=False)
 
     read_limiter = RequestLimiter()
+    roster_limiter = RosterLimiter()
     media = MediaState(hub, media_enabled, ice_servers, media_capacity)
 
     def available():
@@ -93,7 +96,10 @@ def make_social_router(
         def build():
             db, transactional = database_provider()
             return SocialService(
-                FirestoreStore(db, transactional), hub, directory_access=directory_access
+                FirestoreStore(db, transactional),
+                hub,
+                directory_access=directory_access,
+                directory_roster=directory_roster,
             )
 
         return run(build)
@@ -101,13 +107,27 @@ def make_social_router(
     def directory_service():
         def build():
             db, transactional = database_provider()
-            return DirectoryService(FirestoreStore(db, transactional), hub, directory_access)
+            return DirectoryService(
+                FirestoreStore(db, transactional), hub, directory_access, roster=directory_roster
+            )
 
         return run(build)
 
+    @router.post("/social/contact")
+    def contact(command: d.Contact, current=Depends(actor), directory=Depends(directory_service)):
+        return run(lambda: directory.contact(current, command))
+
+    @router.post("/social/contact_rooms")
+    def contact_rooms(
+        command: d.ContactRooms, current=Depends(actor), directory=Depends(directory_service)
+    ):
+        return run(lambda: directory.contact_rooms(current, command.target))
+
     @router.post("/social/search")
     def search(command: d.Search, current=Depends(actor), directory=Depends(directory_service)):
-        return run(lambda: directory.search(current, command.query))
+        if not roster_limiter.allow(current.uid):
+            raise HTTPException(429, "RATE_LIMIT", headers={"Retry-After": "60"})
+        return run(lambda: directory.search(current, command.query, command.offset))
 
     @router.get("/social/catalogue")
     def catalogue(current=Depends(actor), directory=Depends(directory_service)):
@@ -142,6 +162,8 @@ def make_social_router(
 
     @router.post("/social/friend")
     def friend(command: m.Friend, current=Depends(actor), social=Depends(service)):
+        if command.action == "request" and not roster_limiter.allow(current.uid):
+            raise HTTPException(429, "RATE_LIMIT", headers={"Retry-After": "60"})
         return run(lambda: social.friend(current, command))
 
     @router.post("/social/read_notice")

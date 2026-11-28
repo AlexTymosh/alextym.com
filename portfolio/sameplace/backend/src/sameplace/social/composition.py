@@ -60,6 +60,7 @@ def make_room_router(
     ice_servers=configured_stun,
     media_capacity=configured_media_capacity,
     directory_access=lambda uid: False,
+    directory_roster=None,
 ):
     hub = Hub()
     circuit = QuotaCircuit()
@@ -99,6 +100,7 @@ def make_room_router(
             ice_servers,
             media_capacity,
             directory_access=directory_access,
+            directory_roster=directory_roster,
         )
     )
     router.include_router(

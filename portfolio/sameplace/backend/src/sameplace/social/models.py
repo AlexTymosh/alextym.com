@@ -27,6 +27,7 @@ class Profile(Command):
     privacy: Privacy
     directory_name: Annotated[str, StringConstraints(strip_whitespace=True, max_length=80)] = ""
     discoverable: bool = False
+    description: Annotated[str, StringConstraints(strip_whitespace=True, max_length=240)] = ""
 
     @field_validator("nickname", "directory_name")
     @classmethod
