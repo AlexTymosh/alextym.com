@@ -166,12 +166,24 @@ class DirectoryService:
                 if not room or room["status"] != "active" or room["owner_uid"] != actor.uid:
                     continue
                 entry = room["members"].get(uid, {})
+                pending = any(
+                    invite.get("direct")
+                    and invite["status"] == "pending"
+                    and invite["expires_at_ms"] > self.now()
+                    and invite["target"] == hash_value(uid)
+                    and can(room, invite["issuer"], "inviter")
+                    and invite["issued_version"] > entry.get("revoked_at_version", -1)
+                    for invite in room["invites"].values()
+                )
+                status = entry.get("status", "none")
+                if status not in {"active", "blocked"} and pending:
+                    status = "pending"
                 rows.append(
                     {
                         "slug": room["slug"],
                         "name": room["name"],
                         "version": room["version"],
-                        "status": entry.get("status", "none"),
+                        "status": status,
                         "roles": entry.get("roles", []),
                         "uid": uid if entry.get("status") == "active" else None,
                     }
@@ -199,6 +211,9 @@ class DirectoryService:
                     or not invite
                     or invite["status"] != "pending"
                     or not can(room, invite["issuer"], "inviter")
+                    or not invite.get("direct")
+                    or invite["target"] != hash_value(actor.uid)
+                    or invite["expires_at_ms"] <= now
                 ):
                     continue
                 sender = profile(unit, invite["issuer"])
@@ -206,6 +221,10 @@ class DirectoryService:
                     blocked(person, sender)
                     or person["friends"].get(sender["uid"]) != "accepted"
                     or sender["friends"].get(actor.uid) != "accepted"
+                    or not visible(person, sender["uid"], "allow_friend_invites")
+                    or room["members"].get(actor.uid, {}).get("status") == "blocked"
+                    or invite["issued_version"]
+                    <= room["members"].get(actor.uid, {}).get("revoked_at_version", -1)
                 ):
                     continue
                 if not eligible(unit, sender["uid"], self.access):
@@ -214,6 +233,7 @@ class DirectoryService:
                     {
                         "id": item["id"],
                         "room_name": room["name"],
+                        "slug": room["slug"],
                         "sender": public(sender),
                         "expires_at_ms": item["expires_at_ms"],
                     }
@@ -245,10 +265,19 @@ class DirectoryService:
             require(not existing or existing["status"] != "blocked", 404, "PROFILE_NOT_FOUND")
             if previous:
                 return {"id": previous["subject"], "sent": True, "recipient_uid": uid}, False
+            if member(room, uid):
+                return {"id": room["id"], "sent": False, "recipient_uid": uid}, False
             pending = self._pending(target, now)
             for item in pending:
                 old = room["invites"].get(item["id"])
-                if item["room_id"] == room["id"] and old and old["status"] == "pending":
+                if (
+                    item["room_id"] == room["id"]
+                    and old
+                    and old["status"] == "pending"
+                    and old["expires_at_ms"] > now
+                    and old["issued_version"] > (existing or {}).get("revoked_at_version", -1)
+                    and can(room, old["issuer"], "inviter")
+                ):
                     return {"id": item["id"], "sent": True, "recipient_uid": uid}, False
             require(len(pending) < MAX_DIRECT, 409, "INBOX_LIMIT")
             room["invites"] = {
