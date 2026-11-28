@@ -4,10 +4,12 @@ import { roomRequest, type Room } from "../rooms/client";
 import { t, command, failure, label } from "./helpers";
 import type { ChatPage, ChatMessage } from "./types";
 import styles from "./social.module.css";
+import {PostcardDialog} from "./PostcardDialog";
 
 export function ChatPanel({ room, revision, online, me }: { room: Room; revision: string; online: boolean; me: string }) {
   const [page,setPage]=useState<ChatPage>({messages:[],before:null}), [older,setOlder]=useState<ChatMessage[]>([]), [cursor,setCursor]=useState<string|null>(null), [text,setText]=useState(""), [error,setError]=useState(""), [busy,setBusy]=useState(false), [reload,setReload]=useState(0);
   const running=useRef(false);
+  const [hideTarget,setHideTarget]=useState<string|null>(null),[reason,setReason]=useState("");
   const pageEpoch=useRef({value:0});
   useEffect(()=>{
     const controller=new AbortController();
@@ -20,8 +22,8 @@ export function ChatPanel({ room, revision, online, me }: { room: Room; revision
     try{await roomRequest(`rooms/${room.slug}/chat/${path}`,{...(path==="cleanup"?{}:command()),...body});if(path==="send")setText("");if(path==="cleanup")setReload(n=>n+1);}catch(cause){setError(failure(cause));}finally{running.current=false;setBusy(false);}
   }
   async function loadOlder(){if(!cursor||running.current)return;running.current=true;setBusy(true);const epoch=pageEpoch.current.value;try{const result=await roomRequest<ChatPage>(`rooms/${room.slug}/chat/page`,{before:cursor});if(epoch===pageEpoch.current.value){setOlder(prev=>[...result.messages,...prev]);setCursor(result.before);}}catch(cause){setError(failure(cause));}finally{running.current=false;setBusy(false);}}
-  return <section className={styles.panel}><h3>{t("chat.title")}</h3><button disabled={busy} onClick={()=>setReload(n=>n+1)}>{t("room.refresh")}</button>{error&&<p role="alert">{error}</p>}<p>{t("chat.retention")}</p>{cursor&&<button disabled={busy} onClick={()=>void loadOlder()}>{t("chat.older")}</button>}<ol className={styles.chat} aria-live="polite">{[...older,...page.messages].map(m=><li key={m.id}><div><strong>{label(m.sender,m.nickname)}</strong> <time dateTime={new Date(m.created_at_ms).toISOString()}>{new Date(m.created_at_ms).toLocaleString("ru")}</time></div><p>{m.text}</p>{online&&(m.sender===me||room.can_moderate)&&<button disabled={busy} onClick={()=>{const reason=m.sender===me?"":window.prompt(t("chat.reason"));if(reason!==null&&(m.sender===me||reason.trim()))void action("hide",{message_id:m.id,reason});}}>{t("chat.hide")}</button>}</li>)}</ol>
+  return <section className={styles.panel}><h3>{t("chat.title")}</h3><button disabled={busy} onClick={()=>setReload(n=>n+1)}>{t("room.refresh")}</button>{error&&<p role="alert">{error}</p>}<p>{t("chat.retention")}</p>{cursor&&<button disabled={busy} onClick={()=>void loadOlder()}>{t("chat.older")}</button>}<ol className={styles.chat} aria-live="polite">{[...older,...page.messages].map(m=><li key={m.id}><div><strong>{label(m.sender,m.nickname)}</strong> <time dateTime={new Date(m.created_at_ms).toISOString()}>{new Date(m.created_at_ms).toLocaleString("ru")}</time></div><p>{m.text}</p>{online&&(m.sender===me||room.can_moderate)&&<button disabled={busy} onClick={()=>{if(m.sender===me)void action("hide",{message_id:m.id,reason:""});else{setReason("");setHideTarget(m.id);}}}>{t("chat.hide")}</button>}</li>)}</ol>
     {online?<form className={styles.form} onSubmit={e=>{e.preventDefault();void action("send",{text});}}><label>{t("chat.message")}<textarea value={text} onChange={e=>setText(e.target.value)} required maxLength={1000}/></label><button disabled={!online||busy||!text.trim()}>{t("chat.send")}</button></form>:<p>{t("chat.read_only")}</p>}
-    {online&&room.can_moderate&&<button disabled={busy} onClick={()=>void action("cleanup",{})}>{t("chat.cleanup")}</button>}
+    {hideTarget&&<PostcardDialog title={t("chat.reason")} close={()=>setHideTarget(null)}><form onSubmit={e=>{e.preventDefault();if(reason.trim()){void action("hide",{message_id:hideTarget,reason:reason.trim()});setHideTarget(null);}}}><label>{t("chat.reason")}<input required maxLength={120} value={reason} onChange={e=>setReason(e.target.value)}/></label><button disabled={busy||!reason.trim()}>{t("chat.hide")}</button><button type="button" onClick={()=>setHideTarget(null)}>{t("company.close")}</button></form></PostcardDialog>}{online&&room.can_moderate&&<button disabled={busy} onClick={()=>void action("cleanup",{})}>{t("chat.cleanup")}</button>}
   </section>;
 }

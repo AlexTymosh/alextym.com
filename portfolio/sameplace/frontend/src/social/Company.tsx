@@ -4,6 +4,7 @@ import { roomRequest, ROLES, type Role } from "../rooms/client";
 import { t, command, failure, label } from "./helpers";
 import type { Contact, SearchUser } from "./types";
 import styles from "./company.module.css";
+import {PostcardDialog} from "./PostcardDialog";
 
 const defaults:Contact={description:"",photo_link:"",hide_show_online:false,hide_show_room:false,hide_show_last_seen:false,hide_allow_friend_invites:false};
 type ContactRoom={slug:string;name:string;version:number;status:string;uid:string|null;roles:Role[]};
@@ -16,9 +17,10 @@ export function PersonPortrait({person}:{person:SearchUser}){
 }
 function AccessRow({room,target,busy,act}:{room:ContactRoom;target:string;busy:boolean;act:(path:string,body:object)=>Promise<void>}){
   const [roles,setRoles]=useState(room.roles);
+  const [confirmRemove,setConfirmRemove]=useState(false);
   return <li className={styles.accessRow}><strong>{room.name}</strong><small>{t(room.status==="active"?"company.access_yes":room.status==="blocked"?"member.blocked":room.status==="pending"?"ui.invite_pending":"company.access_no")}</small>
-    {room.status==="active"&&room.uid?<><fieldset><legend>{t("company.roles")}</legend>{ROLES.map(role=><label key={role}><input type="checkbox" checked={roles.includes(role)} onChange={e=>setRoles(old=>e.target.checked?[...old,role]:old.filter(v=>v!==role))}/>{t(`role.${role}`)}</label>)}</fieldset><button disabled={busy} onClick={()=>void act(`rooms/${room.slug}/roles`,{uid:room.uid,version:room.version,roles})}>{t("room.save")}</button><button disabled={busy} onClick={()=>{if(window.confirm(t("company.confirm_remove")))void act(`rooms/${room.slug}/remove`,{uid:room.uid,version:room.version});}}>{t("company.remove_access")}</button></>:room.status!=="blocked"&&room.status!=="pending"&&<button disabled={busy} onClick={()=>void act(`rooms/${room.slug}/invite_friend`,{target})}>{t("discovery.invite")}</button>}
-  </li>;
+    {room.status==="active"&&room.uid?<><fieldset><legend>{t("company.roles")}</legend>{ROLES.map(role=><label key={role}><input type="checkbox" checked={roles.includes(role)} onChange={e=>setRoles(old=>e.target.checked?[...old,role]:old.filter(v=>v!==role))}/>{t(`role.${role}`)}</label>)}</fieldset><button disabled={busy} onClick={()=>void act(`rooms/${room.slug}/roles`,{uid:room.uid,version:room.version,roles})}>{t("room.save")}</button><button disabled={busy} onClick={()=>setConfirmRemove(true)}>{t("company.remove_access")}</button></>:room.status!=="blocked"&&room.status!=="pending"&&<button disabled={busy} onClick={()=>void act(`rooms/${room.slug}/invite_friend`,{target})}>{t("discovery.invite")}</button>}
+  {confirmRemove&&<PostcardDialog title={t("company.confirm_remove")} close={()=>setConfirmRemove(false)}><button type="button" disabled={busy} onClick={()=>{setConfirmRemove(false);void act(`rooms/${room.slug}/remove`,{uid:room.uid,version:room.version});}}>{t("company.remove_access")}</button><button type="button" onClick={()=>setConfirmRemove(false)}>{t("company.close")}</button></PostcardDialog>}</li>;
 }
 function ContactDialog({person,refresh,close}:{person:SearchUser;refresh:()=>void;close:()=>void}){
   const dialog=useRef<HTMLDialogElement>(null);
