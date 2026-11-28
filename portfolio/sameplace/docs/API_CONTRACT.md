@@ -87,3 +87,7 @@ All operations follow existing private response, request size, identity, rate an
 ## SP05 media extension (existing WebSocket)
 
 No new HTTP operations, BFF allowlist or browser credentials. Existing `/api/sameplace/realtime` auth remains mandatory. Media state and addressed signaling are feature-gated, with strict payload bounds. `media.join`, `media.leave`, `media.tracks`, `media.signal`, `media.mode`, `media.mute` commands; `media.state`, `media.signal`, `media.error`, `media.disabled` server frames. Current room/channel/pair and active connection checked on each signal. Owner/organizer/moderator mode and Owner/moderator mute use fresh verified room permissions; no remote unmute. Stable MEDIA_* codes, never echo SDP/ICE/credentials in error. See REALTIME_AND_MEDIA for detailed protocol. No persistence or video proxy.
+
+## SP05.3 invitation recovery
+
+`GET /social/invitations` adds the room `slug` only to a valid recipient-bound pending invitation. The receiver may accept from the catalogue or a denied room route via the unchanged `POST /social/invite_answer`; no room access is granted by discovery or by reading the inbox. `POST /social/contact_rooms` reports `pending` for a valid outstanding direct invitation, distinct from active membership. `POST /rooms/{slug}/invite_friend` returns `sent: false` for an already active member (new request only); a repeated original command retains its receipt semantics. No new endpoint, membership bypass or public room enumeration.

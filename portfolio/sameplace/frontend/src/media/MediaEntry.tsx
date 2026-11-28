@@ -1,0 +1,30 @@
+"use client";
+import { useEffect, useRef, useState, type RefObject } from "react";
+import type { MediaProvider, MediaView } from "./types";
+import type { AudioPreferences } from "./preferences";
+import { createTranslator } from "../i18n/messages";
+import styles from "./media.module.css";
+const t=createTranslator("ru");
+type Choice={mic:boolean;camera:boolean};
+function Prompt({close,start}:{close:()=>void;start:(choice:Choice)=>void}){
+  const ref=useRef<HTMLDialogElement>(null);
+  const [mic,setMic]=useState(true),[camera,setCamera]=useState(true);
+  useEffect(()=>{const node=ref.current;if(node&&!node.open)node.showModal();return()=>{if(node?.open)node.close();};},[]);
+  return <dialog ref={ref} className={styles.entryDialog} aria-labelledby="sameplace-media-entry" onCancel={e=>{e.preventDefault();close();}}><h2 id="sameplace-media-entry">{t("ui.media_prompt")}</h2><p>{t("ui.media_consent")}</p><label><input type="checkbox" checked={mic} onChange={e=>setMic(e.target.checked)}/>{t("media.microphone")}</label><label><input type="checkbox" checked={camera} onChange={e=>setCamera(e.target.checked)}/>{t("media.camera")}</label><div className={styles.controls}><button type="button" onClick={()=>start({mic,camera})}>{t("ui.media_confirm")}</button><button type="button" onClick={close}>{t("ui.media_later")}</button></div></dialog>;
+}
+export function MediaEntry({provider,view,audio}:{provider:RefObject<MediaProvider|null>;view:MediaView;audio:AudioPreferences}){
+  const [dismissed,setDismissed]=useState(false);
+  const pending=useRef<{choice:Choice;provider:MediaProvider;meeting:string}|null>(null);
+  const state=view.state;
+  useEffect(()=>{
+    const request=pending.current;
+    if(!request)return;
+    if(!state||state.occupied||request.provider!==provider.current||request.meeting!==state.meeting_id){pending.current=null;return;}
+    if(!state.joined)return;
+    pending.current=null;
+    if(request.choice.mic&&!state.muted&&!view.microphone)void request.provider.toggle("audio",audio.microphone);
+    if(request.choice.camera&&!view.camera)void request.provider.toggle("video",audio.camera);
+  },[state,provider,view.microphone,view.camera,audio.microphone,audio.camera]);
+  if(dismissed||!state||state.occupied||state.joined)return null;
+  return <Prompt close={()=>setDismissed(true)} start={choice=>{const current=provider.current;if(!current)return;pending.current={choice,provider:current,meeting:state.meeting_id};setDismissed(true);current.join();}}/>;
+}

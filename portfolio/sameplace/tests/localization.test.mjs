@@ -83,8 +83,9 @@ test("SP03 allows only registered social, chat, location and ticket operations",
 execFileSync(process.execPath,[tsc,"--strict","--target","ES2020","--module","commonjs","--outDir",join(out,"layout"),resolve(source,"../social/layout.ts")],{stdio:"inherit"});
 const {positions}=requireCompiled("./layout/layout.js");
 test("participant layouts have deterministic non-overlapping places for 0-10 people",()=>{
-  assert.deepEqual(positions(2),["5 / 1","1 / 5"]);
+  assert.deepEqual(positions(2),["5 / 3","1 / 3"]);
   assert.deepEqual(positions(3),["5 / 3","1 / 1","1 / 5"]);
+  for(let n=1;n<=10;n++)assert.equal(positions(n)[0],"5 / 3");
   assert.deepEqual(positions(4),["5 / 3","3 / 1","1 / 3","3 / 5"]);
   for(let n=0;n<=10;n++){assert.equal(positions(n).length,n);assert.equal(new Set(positions(n)).size,n);}
   assert.throws(()=>positions(11),RangeError);

@@ -5,6 +5,7 @@ import type {MediaProvider,MediaView} from "./types";
 import type {AudioPreferences} from "./preferences";
 import type {Person} from "../social/types";
 import styles from "./media.module.css";
+import { RoomIcon } from "../social/RoomIcon";
 const t=createTranslator("ru");
 
 export function VideoTile({stream}:{stream:MediaStream}){
@@ -20,6 +21,9 @@ function Voice({stream,volume,muted,output,onBlocked}:{stream:MediaStream;volume
   return <audio ref={ref} autoPlay muted={muted}/>;
 }
 type Props={provider:RefObject<MediaProvider|null>;view:MediaView;audio:AudioPreferences;updateAudio:(change:Partial<AudioPreferences>)=>void;people:Person[];canModerate:boolean;canChannel:boolean};
+export function TrackButtons({provider,view,audio}:{provider:RefObject<MediaProvider|null>;view:MediaView;audio:AudioPreferences}){
+  return <div className={styles.trackButtons}>{(["audio","video"] as const).map(kind=>{const mic=kind==="audio",on=mic?view.microphone:view.camera;const text=t(mic?(on?"media.mic_off":"media.mic_on"):(on?"media.cam_off":"media.cam_on"));return <button key={kind} type="button" className={styles.trackSwitch} aria-pressed={on} disabled={!view.state?.joined||(mic&&view.state.muted)} title={text} aria-label={text} onClick={()=>void provider.current?.toggle(kind,mic?audio.microphone:audio.camera)}><RoomIcon name={mic?"mic":"camera"} off={!on}/><span className={styles.switchTrack} aria-hidden="true"><i/></span></button>;})}</div>;
+}
 export function MediaPanel({provider,view,audio,canChannel}:Pick<Props,"provider"|"view"|"audio"|"canChannel">){
   const [blocked,setBlocked]=useState(false);
   const sinks=useRef<HTMLDivElement>(null);
@@ -27,11 +31,12 @@ export function MediaPanel({provider,view,audio,canChannel}:Pick<Props,"provider
   const state=view.state;
   function retrySound(){setBlocked(false);for(const node of Array.from(sinks.current?.querySelectorAll("audio")??[]))void node.play().catch(onBlocked);}
   // Keep the audio sinks mounted independently of visible video tiles.
-  return <section className={styles.panel} aria-label={t("media.title")}><h3>{t("media.title")}</h3>
-    {!state?<p role="status">{t("media.disabled")}</p>:<><p role="status">{state.occupied?t("media.tab"):state.joined?t("media.joined"):t("media.ready")}</p><div className={styles.controls}>
-    {state.joined?<><button type="button" onClick={()=>provider.current?.leave()}>{t("media.leave")}</button><button type="button" aria-pressed={view.microphone} disabled={state.muted} onClick={()=>void provider.current?.toggle("audio",audio.microphone)}>{t(view.microphone?"media.mic_off":"media.mic_on")}</button><button type="button" aria-pressed={view.camera} onClick={()=>void provider.current?.toggle("video",audio.camera)}>{t(view.camera?"media.cam_off":"media.cam_on")}</button></>:<button type="button" disabled={state.occupied} onClick={()=>provider.current?.join()}>{t("media.join")}</button>}
-    {blocked&&<button type="button" onClick={retrySound}>{t("media.sound_retry")}</button>}</div>{state.muted&&<p role="alert">{t("media.muted")}</p>}
-    <label>{t("media.channel")} <select value={state.mode} disabled={!canChannel} onChange={e=>provider.current?.mode(e.target.value==="location"?"location":"room")}><option value="room">{t("media.room")}</option><option value="location">{t("media.location")}</option></select></label>
+  return <section className={styles.compactMedia} aria-label={t("media.title")}>
+    {!state?<small role="status">{t("media.disabled")}</small>:<><small role="status" className={styles.mediaStatus}>{state.occupied?t("media.tab"):state.joined?t("media.joined"):t("media.ready")}</small><div className={styles.controls}>
+    <button type="button" disabled={state.occupied} title={t(state.joined?"media.leave":"media.join")} aria-label={t(state.joined?"media.leave":"media.join")} aria-pressed={state.joined} onClick={()=>state.joined?provider.current?.leave():provider.current?.join()}><RoomIcon name="join" off={!state.joined}/></button>
+    {state.joined&&<TrackButtons provider={provider} view={view} audio={audio}/>}
+    {blocked&&<button type="button" onClick={retrySound} title={t("media.sound_retry")} aria-label={t("media.sound_retry")}><RoomIcon name="audio"/></button>}</div>{state.muted&&<small role="alert">{t("media.muted")}</small>}
+    <button type="button" className={styles.channelButton} disabled={!canChannel} title={t("media.channel")} aria-label={`${t("media.channel")}: ${t(state.mode==="room"?"media.room":"media.location")}`} onClick={()=>provider.current?.mode(state.mode==="room"?"location":"room")}><RoomIcon name={state.mode==="room"?"room":"locations"}/><span>{t(state.mode==="room"?"media.room":"media.location")}</span></button>
     {view.status&&<p role="status">{t("media.problem")} ({view.status})</p>}
     <div ref={sinks}>{state.peers.map(peer=>view.remote[peer.id]&&<Voice key={peer.pair} stream={view.remote[peer.id]} volume={audio.voices} muted={audio.masterMute||peer.muted||!peer.microphone} output={audio.output} onBlocked={onBlocked}/>)}</div></>}
   </section>;

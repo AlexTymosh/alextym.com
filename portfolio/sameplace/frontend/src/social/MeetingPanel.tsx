@@ -6,7 +6,9 @@ import { SocialPanel } from "./SocialPanel";
 import { RoomInvites } from "./Discovery";
 import { DecorPanel } from "../decor/DecorPanel";
 import { useMedia } from "../media/useMedia";
-import { MediaPanel, MediaSettings } from "../media/MediaPanel";
+import { MediaPanel, MediaSettings, TrackButtons } from "../media/MediaPanel";
+import { MediaEntry } from "../media/MediaEntry";
+import { RoomIcon } from "./RoomIcon";
 import { ChatPanel } from "./ChatPanel";
 import { CallFriends } from "./CallFriends";
 import { Locations } from "./Locations";
@@ -17,6 +19,7 @@ import styles from "./social.module.css";
 export function MeetingPanel({room,onDenied,onRoomChange,manage,invite}:{room:Room;onDenied:()=>void;onRoomChange:()=>Promise<void>;manage:ReactNode;invite:ReactNode}) {
   const [snapshot,setSnapshot]=useState<Snapshot|null>(null),[status,setStatus]=useState<ConnectionStatus>("connecting"),[code,setCode]=useState(""),[generation,setGeneration]=useState(0),[favourite,setFavourite]=useState(""),[tool,setTool]=useState("");
   const media=useMedia();
+  const [collapsed,setCollapsed]=useState(false);
   useEffect(()=>{if(window.location.hash==="#interior"||window.location.hash==="#manage")queueMicrotask(()=>setTool(window.location.hash==="#manage"?"manage":"interior"));},[]);
   const mediaCallbacks=useRef(media);useEffect(()=>{mediaCallbacks.current=media;},[media]);
   const callbacks=useRef({onDenied,onRoomChange});useEffect(()=>{callbacks.current={onDenied,onRoomChange};},[onDenied,onRoomChange]);
@@ -33,7 +36,11 @@ export function MeetingPanel({room,onDenied,onRoomChange,manage,invite}:{room:Ro
     tool==="audio"||tool==="diagnostics"?<MediaSettings provider={media.provider} view={media.view} audio={media.audio} updateAudio={media.updateAudio} people={snapshot?.people??[]} canModerate={room.can_moderate} diagnostics={tool==="diagnostics"}/>:
     tool==="manage"?<>{manage}<section className={styles.panel}><button onClick={()=>void setFav(true)}>{t("social.add_favourite")}</button><button onClick={()=>void setFav(false)}>{t("social.remove_favourite")}</button>{favourite&&<p role="status">{favourite}</p>}</section></>:null;
   return <div className={styles.meetingShell}>
-    <div className={styles.roomHeader}><div><h2>{room.name}</h2><p role="status" className={status==="online"?styles.online:styles.offline}>{t(`connection.${status}`)} {code?`(${code})`:""}</p>{status!=="online"&&<button onClick={()=>setGeneration(v=>v+1)}>{t("meeting.retry")}</button>}</div><MediaPanel provider={media.provider} view={media.view} audio={media.audio} canChannel={room.can_moderate||room.roles.includes("organizer")}/>{room.can_invite&&<button type="button" onClick={()=>toggle("invite")}>{t("discovery.invite_friends")}</button>}</div>
-    <div className={styles.roomBody}><nav className={styles.rail} aria-label={t("retro.tools")}>{tools.map(item=><button type="button" key={item} aria-pressed={tool===item} onClick={()=>toggle(item)}>{t(`retro.${item}`)}</button>)}</nav><DecorPanel room={room} snapshot={snapshot} online={status==="online"} onDenied={onDenied} media={media.view} audio={media.audio} updateAudio={media.updateAudio} tool={tool} drawer={panel}/></div>
+    <MediaEntry provider={media.provider} view={media.view} audio={media.audio}/>
+    <div className={`${styles.roomBody} ${collapsed?styles.collapsed:""}`}><aside className={styles.rail} aria-label={t("retro.tools")}>
+      <button type="button" className={styles.collapseButton} onClick={()=>setCollapsed(v=>!v)} aria-expanded={!collapsed} title={t(collapsed?"ui.expand":"ui.collapse")} aria-label={t(collapsed?"ui.expand":"ui.collapse")}>{collapsed?">":"<"}</button>
+      <nav className={styles.toolList} aria-label={t("retro.tools")}>{tools.map(item=><button type="button" key={item} aria-pressed={tool===item} title={t(`retro.${item}`)} aria-label={t(`retro.${item}`)} onClick={()=>toggle(item)}><RoomIcon name={item}/><span>{t(`retro.${item}`)}</span></button>)}</nav>
+      <div className={styles.railBottom}><h2 className={styles.railRoomName} title={room.name}>{room.name}</h2><p role="status" title={`${t(`connection.${status}`)} ${code}`} className={status==="online"?styles.online:styles.offline}><i className={styles.statusDot} aria-hidden="true"/><span>{t(`connection.${status}`)} {code?`(${code})`:""}</span></p>{status!=="online"&&<button title={t("meeting.retry")} aria-label={t("meeting.retry")} onClick={()=>setGeneration(v=>v+1)}><RoomIcon name="retry"/></button>}<MediaPanel provider={media.provider} view={media.view} audio={media.audio} canChannel={room.can_moderate||room.roles.includes("organizer")}/></div>
+    </aside><DecorPanel room={room} snapshot={snapshot} online={status==="online"} onDenied={onDenied} media={media.view} audio={media.audio} updateAudio={media.updateAudio} tool={tool} drawer={panel} selfControls={<TrackButtons provider={media.provider} view={media.view} audio={media.audio}/>}/></div>
   </div>;
 }

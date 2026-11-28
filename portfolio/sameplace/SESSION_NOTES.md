@@ -1,8 +1,8 @@
 # SamePlace — Session notes and implementation roadmap
 
-**Revision:** 5.2 | **Date:** 2026-11-28 | **Scope:** SamePlace only
+**Revision:** 5.3 | **Date:** 2026-11-28 | **Scope:** SamePlace only
 
-**Status:** SP01–SP05.1 MERGED; SP05.2 candidate. Owner-approved private hosted pilot; two-user media acceptance remains blocked until discovery is verified.
+**Status:** SP01–SP05.2 MERGED; SP05.3 candidate. Owner reports bilateral friendship and single-device video working; second-account room entry and two-way media acceptance remain open.
 
 Canonical path: `portfolio/sameplace/SESSION_NOTES.md`.
 
@@ -10,11 +10,11 @@ Requirements: [SAMEPLACE_FULL_TECHNICAL_SPECIFICATION.ru.md](docs/SAMEPLACE_FULL
 
 ## 1. Resume here
 
-- **Last inspected main:** `d7990be20681bce8711194547b2faa42aee25e77` (SP05.1 merge verified by GitHub). Legacy freeze source remains `1e76eaa4c0ba58ceed0e5b5615917a6ee229f777`; do not regenerate.
-- **Last merged SamePlace PR:** SP05.1 at `d7990be20681bce8711194547b2faa42aee25e77`. Owner confirms merge; discovery was still unusable for granted accounts without an opt-in profile. Hosted two-device media acceptance is not yet established.
-- **Current candidate:** SP05.2 r01 `sameplace-sp05-2-company-retro-shell-r01.zip`, branch `feat/sameplace-company-retro-shell`. Apply on exact clean main; full CI, hosted grant-roster and two-user media acceptance before SP06.
-- **Current evidence:** see candidate validation report and UX_ACCEPTANCE. Actual Firebase provider, full locked host CI, visual acceptance and real-device media are not established by isolated tests.
-- **Plan:** 10 numbered implementation stages plus SP05.1 and SP05.2 stabilization (12 PRs, 56 planned logical commits: 4+5+5+5+4+5+5+5+6+4+4+4). Planning estimate, not an enforced count. Documentation is included in each PR; no separate documentation-only scaffold PR. One implementation branch and ZIP candidate at a time.
+- **Last inspected main:** `e4e307f472da57d9ec698de5cca9f308382efa07` (SP05.2 merge verified by GitHub). Legacy freeze source remains `1e76eaa4c0ba58ceed0e5b5615917a6ee229f777`; do not regenerate.
+- **Last merged SamePlace PR:** SP05.2 at `e4e307f472da57d9ec698de5cca9f308382efa07`. Friendship established and local camera visible in the hosted pilot; actual room access failure on second account has not been reproduced.
+- **Current candidate:** SP05.3 r01 `sameplace-sp05-3-room-entry-media-ux-r01.zip`, branch `fix/sameplace-room-entry-media-ux`. Exact clean main; full CI, invitation recovery and two-device media acceptance before SP06.
+- **Current evidence:** see candidate VALIDATION.md and UX_ACCEPTANCE. Existing friendship and single-device camera were reported by Owner. Full host CI, actual visual acceptance, Firebase invitation acceptance on the second account and two-way media remain open.
+- **Plan:** 10 numbered stages plus SP05.1–SP05.3 stabilization (13 PRs, 60 planned logical commits: 4+5+5+5+4+5+5+4+5+6+4+4+4). Planning estimate, not an enforced count. Documentation is included in each PR; no separate documentation-only scaffold PR. One implementation branch and ZIP candidate at a time.
 - **Production:** no public release before SP10. The Owner manually enabled the private hosted pilot after SP05; preserve scoped admission, do not alter production flags or billing in this candidate. Do not disable or modify legacy Preferans, existing site features, or cloud billing to make SamePlace work.
 
 ## 2. Non-negotiable constraints
@@ -146,6 +146,13 @@ Branch: `feat/sameplace-ux-social-discovery`. Depends on SP05. Separate Places, 
 - Workshop creation preview and central scene editor; existing designer role controls furniture and publication; statistics placeholder.
 - Security, localization, integration tests and private UAT. No paid infrastructure, no changes to the frozen original game.
 
+### SP05.3 — Room entry and full-viewport media UX (4 commits)
+
+- Make pending room invitations and actual access visibly distinct; allow recipient acceptance from the catalogue and denied-room screen, preserving consent and membership checks.
+- Match host brand and compact navigation; rename tabs, use landscape room cards, and preserve profile/account separation.
+- Move media status and controls to a collapsible icon rail, offer entry-time opt-in capture, and fit video frames without cropping.
+- Update acceptance and test invitation lifecycle, actual two-device media, and responsive visual layout. Do not proceed to SP06 with unresolved admission or media failures.
+
 ### SP06 — Activity SDK and authoritative game lifecycle (5 commits)
 
 Branch: `feat/sameplace-activity-host`. Depends on SP05 (room media is independently feature-gated). This precedes full Preferans adaptation deliberately so its host contract can be tested independently.
@@ -243,13 +250,14 @@ Mandatory per-PR common gates: full CI, clean diff, freeze guard, unchanged site
 | SP04 | 5 | MERGED | `84f55a821732` | Owner local CI pass; 336 protected blobs; merge verified |
 | SP05 | 4 | MERGED | `ff84c7b9a554` | Hosted room and realtime seen; two-user media UAT pending |
 | SP05.1 | 5 | MERGED | `d7990be20681` | Discovery required opt-in profile; hosted acceptance blocked |
-| SP05.2 | 5 | CANDIDATE r01 | `d7990be20681` (base) | Grant-backed directory and shell refinement; UAT pending |
+| SP05.2 | 5 | MERGED | `e4e307f472da` | Friendship and local video reported; second account entry blocked |
+| SP05.3 | 4 | CANDIDATE r01 | `e4e307f472da` (base) | Invitation recovery, compact room controls and video layout |
 | SP06 | 5 | PLANNED | - | Activity SDK; depends on SP05 |
 | SP07 | 6 | PLANNED | - | Independent Preferans; depends on SP06 and frozen source |
 | SP08 | 4 | PLANNED | - | Depends on SP07 |
 | SP09 | 4 | PLANNED | - | Requires approved Domino rules |
 | SP10 | 4 | PLANNED | - | All previous stages and acceptance gates |
-| **Total** | **56** | **6 merged** | - | SP05.2 candidate; SP06–SP10 planned |
+| **Total** | **60** | **7 merged** | - | SP05.3 candidate; SP06–SP10 planned |
 
 ## 10. Open items (carry forward until evidenced or resolved)
 
