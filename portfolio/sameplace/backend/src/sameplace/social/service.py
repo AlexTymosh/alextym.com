@@ -4,6 +4,7 @@ import json
 from uuid import uuid4
 from ..rooms.service import RoomService, require, member, can, user, policy, room_key, hash_value
 from .models import Privacy
+from .directory_policy import eligible, profile_directory, update_directory
 
 DAY = 86400000
 CHAT_RETENTION = 30 * DAY
@@ -74,7 +75,8 @@ def may_ping(sender, recipient, channel):
 
 
 class SocialService:
-    def __init__(self, store, hub, now=None):
+    def __init__(self, store, hub, now=None, directory_access=lambda uid: False):
+        self.directory_access = directory_access
         self.store = store
         self.hub = hub
         self.rooms = RoomService(store, now)
@@ -86,6 +88,7 @@ class SocialService:
             actor.platform_owner
             or index["approved"]
             or bool(index["rooms"])
+            or eligible(unit, actor.uid, self.directory_access)
             or unit.get(profile_key(actor.uid)) is not None,
             403,
             "ACCESS_DENIED",
@@ -188,6 +191,7 @@ class SocialService:
                 **public(person),
                 "privacy": person["privacy"],
                 "friends": friends,
+                **profile_directory(person),
                 "favourites": favourites,
                 "recent": recent,
                 "notices": notices,
@@ -199,14 +203,23 @@ class SocialService:
         def execute(unit, now, previous):
             person = self._scope(unit, actor)
             if previous:
-                return {**public(person), "privacy": person["privacy"]}, False
+                return {
+                    **public(person),
+                    "privacy": person["privacy"],
+                    **profile_directory(person),
+                }, False
             person.update(
                 nickname=command.nickname,
                 avatar=command.avatar,
                 privacy=command.privacy.model_dump(),
             )
+            update_directory(unit, actor, person, command, self.directory_access)
             save(unit, person)
-            return {**public(person), "privacy": person["privacy"]}, True
+            return {
+                **public(person),
+                "privacy": person["privacy"],
+                **profile_directory(person),
+            }, True
 
         result = self._command(actor, "profile", actor.uid, command, execute)
         self.hub.profile_changed(actor.uid, result)
@@ -223,6 +236,9 @@ class SocialService:
             if previous:
                 return {"status": old or "none", "target_uid": uid}, False
             action = command.action
+            if action in {"request", "accept"}:
+                require(eligible(unit, actor.uid, self.directory_access, actor.platform_owner))
+                require(eligible(unit, uid, self.directory_access), 404, "PROFILE_NOT_FOUND")
             if action == "block":
                 if old == "blocked_by":
                     # Both can independently block; neither can undo the other's block.

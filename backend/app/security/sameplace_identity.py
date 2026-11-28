@@ -86,6 +86,23 @@ def require_sameplace_identity(request: Request) -> dict:
     return {"uid": uid, "verified_email": verified_email, "platform_owner": uid == owner}
 
 
+def sameplace_directory_access(uid: str) -> bool | None:
+    """Specific UID policy for discovery; no enumeration and no new grants."""
+    from app.security.project_grants import load_project_grant, project_grant_role
+
+    if uid == os.getenv("PORTFOLIO_LAB_OWNER_UID", "").strip():
+        return True
+    record = firebase.load_lab_identity(uid)
+    if record is not None and (
+        record.get("uid") != uid
+        or record.get("status") != "active"
+        or record.get("schema_version") != 1
+    ):
+        return None
+    grant = load_project_grant("sameplace", uid)
+    return project_grant_role(uid, "sameplace", grant, int(time.time() * 1000)) is not None
+
+
 def sameplace_database():
     from firebase_admin import firestore
 

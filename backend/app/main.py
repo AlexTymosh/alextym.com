@@ -33,6 +33,7 @@ from app.security.sameplace_identity import (
     require_sameplace_identity,
     sameplace_database,
     sameplace_enabled,
+    sameplace_directory_access,
 )
 
 
@@ -92,7 +93,10 @@ def create_app() -> FastAPI:
         sameplace_router, prefix="/api", dependencies=[Depends(require_sameplace_member)]
     )
     room_router = make_room_router(
-        require_sameplace_identity, sameplace_database, sameplace_enabled
+        require_sameplace_identity,
+        sameplace_database,
+        sameplace_enabled,
+        directory_access=sameplace_directory_access,
     )
     app.include_router(room_router, prefix="/api")
     app.include_router(analytics_router, prefix="/api")

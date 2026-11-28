@@ -1,4 +1,6 @@
-# Architecture — SP01–SP05
+# Architecture — SP01–SP05.1
+
+SP05.1 adds a project-local retro application shell, authorized room catalogue and opt-in social directory. The host owns only the route chrome and injected UID eligibility lookup. Directory and invitation commands remain project-owned, use existing private BFF/transaction boundaries and share redemption invariants with targeted links. See ADR 0007 and UX_ACCEPTANCE.
 
 Status: SP05 candidate; not activated. SP01–SP04 are merged. The Russian requirements remain the normative product specification.
 

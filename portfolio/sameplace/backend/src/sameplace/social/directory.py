@@ -1,0 +1,284 @@
+"""Private opt-in directory, consent-based room invitations and safe lobby previews."""
+
+from uuid import uuid4
+from ..rooms.service import (
+    MAX_INVITES,
+    RoomService,
+    can,
+    hash_value,
+    member,
+    redeem_record,
+    require,
+    room_key,
+    view,
+)
+from .directory_policy import directory, eligible, email_digest, normal
+from .service import blocked, profile, public, save
+
+DAY = 86400000
+MAX_DIRECT = 30
+MAX_RESULTS = 10
+
+
+class DirectoryService:
+    def __init__(self, store, hub, access, now=None):
+        self.store = store
+        self.hub = hub
+        self.access = access
+        self.rooms = RoomService(store, now)
+        self.now = self.rooms.now
+
+    def allowed(self, unit, actor):
+        return eligible(unit, actor.uid, self.access, actor.platform_owner)
+
+    def search(self, actor, query):
+        query = query.strip()
+        exact = "@" in query
+        needle = email_digest(query) if exact else normal(query)
+
+        def read(unit):
+            require(self.allowed(unit, actor))
+            own = profile(unit, actor.uid)
+            result = []
+            # Only candidates matching the opt-in index are loaded; hard bound on live policy reads.
+            candidates = []
+            for public_id, entry in directory(unit)["entries"].items():
+                if entry["uid"] == actor.uid:
+                    continue
+                if exact:
+                    match = entry["email_digest"] == needle
+                else:
+                    text = entry["name"] + " " + entry["nickname"]
+                    match = len(needle) >= 2 and all(term in text for term in needle.split())
+                if match:
+                    candidates.append((public_id, entry))
+            for public_id, entry in sorted(candidates, key=lambda item: item[0])[:20]:
+                uid = entry["uid"]
+                if not eligible(unit, uid, self.access):
+                    continue
+                other = profile(unit, uid)
+                if not other.get("discoverable") or blocked(own, other):
+                    continue
+                if other["public_id"] != public_id:
+                    continue
+                result.append(
+                    {
+                        **public(other),
+                        "display_name": other.get("directory_name", ""),
+                        "status": own["friends"].get(uid, "none"),
+                    }
+                )
+                if len(result) == MAX_RESULTS:
+                    break
+            return {"users": result}
+
+        return self.store.run(read)
+
+    def _pending(self, person, now):
+        return [item for item in person.get("direct_invites", []) if item["expires_at_ms"] > now]
+
+    def inbox(self, actor):
+        now = self.now()
+
+        def read(unit):
+            require(self.allowed(unit, actor))
+            person = profile(unit, actor.uid)
+            result = []
+            for item in self._pending(person, now):
+                room = unit.get(room_key(item["room_id"]))
+                invite = room["invites"].get(item["id"]) if room else None
+                if (
+                    not room
+                    or room["status"] != "active"
+                    or not invite
+                    or invite["status"] != "pending"
+                    or not can(room, invite["issuer"], "inviter")
+                ):
+                    continue
+                sender = profile(unit, invite["issuer"])
+                if (
+                    blocked(person, sender)
+                    or person["friends"].get(sender["uid"]) != "accepted"
+                    or sender["friends"].get(actor.uid) != "accepted"
+                ):
+                    continue
+                if not eligible(unit, sender["uid"], self.access):
+                    continue
+                result.append(
+                    {
+                        "id": item["id"],
+                        "room_name": room["name"],
+                        "sender": public(sender),
+                        "expires_at_ms": item["expires_at_ms"],
+                    }
+                )
+            return {"invitations": result}
+
+        return self.store.run(read)
+
+    def invite(self, actor, slug, command):
+        item_id = uuid4().hex
+
+        def execute(unit, now, previous):
+            require(self.allowed(unit, actor))
+            room = self.rooms.authorized_room(unit, slug, actor)
+            require(can(room, actor.uid, "inviter"))
+            mapping = unit.get("public_" + command.target)
+            require(mapping and mapping["uid"] != actor.uid, 404, "PROFILE_NOT_FOUND")
+            uid = mapping["uid"]
+            require(eligible(unit, uid, self.access), 404, "PROFILE_NOT_FOUND")
+            sender, target = profile(unit, actor.uid), profile(unit, uid)
+            require(
+                not blocked(sender, target)
+                and sender["friends"].get(uid) == target["friends"].get(actor.uid) == "accepted"
+                and target["privacy"]["allow_friend_invites"],
+                403,
+                "NOTIFICATION_CONSENT",
+            )
+            existing = room["members"].get(uid)
+            require(not existing or existing["status"] != "blocked", 404, "PROFILE_NOT_FOUND")
+            if previous:
+                return {"id": previous["subject"], "sent": True, "recipient_uid": uid}, False
+            pending = self._pending(target, now)
+            for item in pending:
+                old = room["invites"].get(item["id"])
+                if item["room_id"] == room["id"] and old and old["status"] == "pending":
+                    return {"id": item["id"], "sent": True, "recipient_uid": uid}, False
+            require(len(pending) < MAX_DIRECT, 409, "INBOX_LIMIT")
+            room["invites"] = {
+                key: value for key, value in room["invites"].items() if value["expires_at_ms"] > now
+            }
+            require(len(room["invites"]) < MAX_INVITES, 409, "INVITE_LIMIT")
+            room["version"] += 1
+            expiry = now + 7 * DAY
+            room["invites"][item_id] = {
+                "direct": True,
+                "digest": hash_value(uuid4().hex),
+                "target_kind": "uid",
+                "target": hash_value(uid),
+                "issuer": actor.uid,
+                "issued_at_ms": now,
+                "issued_version": room["version"],
+                "expires_at_ms": expiry,
+                "status": "pending",
+            }
+            target["direct_invites"] = pending + [
+                {"id": item_id, "room_id": room["id"], "expires_at_ms": expiry}
+            ]
+            save(unit, target)
+            unit.set(room_key(room["id"]), room)
+            return {"id": item_id, "sent": True, "recipient_uid": uid}, True
+
+        result = self.rooms.execute_command(actor, "directory.invite", slug, command, execute)
+        self.hub.fence(slug)
+        self.hub.notify([result.pop("recipient_uid")])
+        return result
+
+    def answer(self, actor, command):
+        def execute(unit, now, previous):
+            require(self.allowed(unit, actor))
+            person = profile(unit, actor.uid)
+            pending = self._pending(person, now)
+            item = next((item for item in pending if item["id"] == command.invitation_id), None)
+            if previous:
+                if not command.accept:
+                    return {"id": command.invitation_id, "accepted": False}, False
+                room = unit.get(room_key(previous["subject"]))
+                require(
+                    room and room["status"] == "active" and member(room, actor.uid),
+                    404,
+                    "INVITE_INVALID",
+                )
+                return view(room, actor.uid), False
+            require(item, 404, "INVITE_INVALID")
+            room = unit.get(room_key(item["room_id"]))
+            invite = room["invites"].get(item["id"]) if room else None
+            require(
+                invite and invite.get("direct") and invite["target"] == hash_value(actor.uid),
+                404,
+                "INVITE_INVALID",
+            )
+            if command.accept:
+                sender = profile(unit, invite["issuer"])
+                require(
+                    eligible(unit, sender["uid"], self.access)
+                    and not blocked(person, sender)
+                    and person["friends"].get(sender["uid"])
+                    == sender["friends"].get(actor.uid)
+                    == "accepted"
+                    and person["privacy"]["allow_friend_invites"],
+                    404,
+                    "INVITE_INVALID",
+                )
+                result = redeem_record(unit, room, invite, actor, now)
+            else:
+                if invite["status"] == "pending":
+                    invite["status"] = "revoked"
+                    room["version"] += 1
+                    unit.set(room_key(room["id"]), room)
+                result = {"id": command.invitation_id, "accepted": False}
+            person["direct_invites"] = [entry for entry in pending if entry["id"] != item["id"]]
+            save(unit, person)
+            return result, True
+
+        result = self.rooms.execute_command(
+            actor, "directory.answer", command.invitation_id, command, execute
+        )
+        if result.get("slug"):
+            self.hub.fence(result["slug"])
+        return result
+
+    def catalogue(self, actor):
+        catalogue = self.rooms.list_rooms(actor)
+        # Copy only process-local presence under the hub lock. Never hold it during database reads.
+        with self.hub.lock:
+            self.hub._cleanup()
+            presence = {
+                slug: tuple(meeting.people)
+                for slug, meeting in self.hub.meetings.items()
+                if any(room["slug"] == slug for room in catalogue["rooms"])
+            }
+
+        def read(unit):
+            own = profile(unit, actor.uid)
+            visible = []
+            for summary in catalogue["rooms"]:
+                room = unit.get(room_key(summary["id"]))
+                if not room or not member(room, actor.uid):
+                    continue
+                if room["status"] != "active" and room["owner_uid"] != actor.uid:
+                    continue
+                item = {
+                    key: value
+                    for key, value in view(room, actor.uid).items()
+                    if key
+                    in {
+                        "id",
+                        "slug",
+                        "name",
+                        "capacity",
+                        "status",
+                        "version",
+                        "is_owner",
+                        "interior",
+                    }
+                }
+                item["people"] = []
+                if room["status"] == "active":
+                    for uid in presence.get(room["slug"], {}):
+                        if not member(room, uid):
+                            continue
+                        other = profile(unit, uid)
+                        if uid == actor.uid or (
+                            not blocked(own, other)
+                            and own["friends"].get(uid)
+                            == other["friends"].get(actor.uid)
+                            == "accepted"
+                            and other["privacy"]["show_online"]
+                            and other["privacy"]["show_room"]
+                        ):
+                            item["people"].append(public(other))
+                visible.append(item)
+            return {**catalogue, "rooms": visible}
+
+        return self.store.run(read)

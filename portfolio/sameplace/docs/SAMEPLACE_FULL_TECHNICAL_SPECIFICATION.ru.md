@@ -1370,6 +1370,7 @@ Evidence report: commit SHA, environment/versions, test cases, passed/failed/ski
 | 3. Social/Room Shell | Lobby, friends/privacy, chat, favorites, позвать друзей (SMS/email mock), realtime bootstrap/recovery, layout profiles | T-016–025, 051, 062–063, 074–075 |
 | 4. Interior/Media controller | Scene registry, пять локаций, assets/skins, 2D editor (базовый), music state, 2–4 templates | T-047–056, 084, no paid adapters |
 | 5. Voice/video | Общий media provider, P2P, channels, moderation, real-device capacity determination | T-057–061, actual free limit, без overage |
+| 5.1. UX / Social discovery | Ретро-оболочка конца 1990-х / начала 2000-х, каталог доступных комнат, отдельные разделы «Друзья» и «Мастерская», полноразмерная комната и боковые инструменты, поиск участников SamePlace и адресное приглашение друзей | Приватная проверка двух участников, отказ неавторизованным, связь сохраняется при переключении меню |
 | 6. Activity lifecycle / SDK | Seats/ready/swap, observers, room/game split, pause/resume, repeat, results/rankings, cross-room locks | T-026–046, 066–073; длительное сохранение state |
 | 7. Preferans engine | Извлечение нового независимого пакета, differential tests, adapter/UI и rulesets | T-083, freeze green, оригинальный UI сохранён по UAT |
 | 8. Виртуальные игроки | Bot interface/implementation, legal actions, safe replacement, eligibility | T-036–038, bounded CPU, no hidden-info advantage |
@@ -1377,6 +1378,12 @@ Evidence report: commit SHA, environment/versions, test cases, passed/failed/ski
 | 10. Hardening/Release | Расширение каталога, mobile polish, failure drills, soak, docs, CI, Owner acceptance | Все applicable gates, £0, production feature flags только с явным разрешением |
 
 Порядок media и bot/домино можно уточнить по зависимости, но не обходить security/legacy gates. Данные контрактов и интерфейсов задаются до сложной UI работы, второй модуль проверяет архитектуру, а не создаётся как пустая заглушка для демонстрации. Этапы могут объединяться в один или несколько PR по объёму и риску. Не создавать десятки PR ради формального дробления, но не сливать непроверенный масштабный rewrite. Каждая поставка должна быть целостной, иметь reproducible tests и безопасный rollback.
+
+### 23.1.1. Уточнение SP05.1 по итогам практической проверки
+
+[REQ] Корень SamePlace показывает плитки только доступных активных комнат с названием, кратким описанием и разрешёнными сведениями о присутствии. «Друзья» и «Мастерская» — отдельные представления. Внутри комнаты основная область отведена интерьеру и участникам; частые действия находятся сверху, второстепенные инструменты — в сворачиваемой панели. Собственная ретро-тема (1990-е — начало 2000-х), без наследования переключателя темы и без общего меню/футера сайта. Не изменять другие разделы сайта. Исследовать лучшие практики UX перед значимой переработкой, проверять мобильную раскладку и клавиатурную навигацию.
+
+[REQ] Поиск только существующих допущенных к SamePlace участников, явно разрешивших поиск; по имени, фамилии, нику либо точному подтверждённому email. В результатах нет email и Firebase UID. Дружба взаимная. Уже допущенного друга можно пригласить непосредственно из комнаты; он принимает или отклоняет приглашение в своём входящем списке. Персональная адресная ссылка остаётся способом первичного предоставления доступа, а не общедоступным каталогом пользователей. Членство, creator approval, полномочия модератора и проектные grants не смешивать. SP05.1 завершить до SP06. См. ADR 0007 и UX_ACCEPTANCE.
 
 ### 23.2. Документация и handoff
 
