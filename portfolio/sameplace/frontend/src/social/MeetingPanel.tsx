@@ -17,7 +17,7 @@ import styles from "./social.module.css";
 export function MeetingPanel({room,onDenied,onRoomChange,manage,invite}:{room:Room;onDenied:()=>void;onRoomChange:()=>Promise<void>;manage:ReactNode;invite:ReactNode}) {
   const [snapshot,setSnapshot]=useState<Snapshot|null>(null),[status,setStatus]=useState<ConnectionStatus>("connecting"),[code,setCode]=useState(""),[generation,setGeneration]=useState(0),[favourite,setFavourite]=useState(""),[tool,setTool]=useState("");
   const media=useMedia();
-  useEffect(()=>{if(window.location.hash==="#interior")queueMicrotask(()=>setTool("interior"));},[]);
+  useEffect(()=>{if(window.location.hash==="#interior"||window.location.hash==="#manage")queueMicrotask(()=>setTool(window.location.hash==="#manage"?"manage":"interior"));},[]);
   const mediaCallbacks=useRef(media);useEffect(()=>{mediaCallbacks.current=media;},[media]);
   const callbacks=useRef({onDenied,onRoomChange});useEffect(()=>{callbacks.current={onDenied,onRoomChange};},[onDenied,onRoomChange]);
   useEffect(()=>{let lastMeeting="",lastRoom=-1;return openMeeting(room.slug,room.id,{snapshot:value=>{if(lastRoom!==-1&&(lastMeeting!==value.meeting_id||lastRoom!==value.room_revision))void callbacks.current.onRoomChange();lastMeeting=value.meeting_id;lastRoom=value.room_revision;setSnapshot(value);},status:(value,reason)=>{setStatus(value);setCode(reason??"");if(value!=="online")setSnapshot(null);},denied:()=>{setSnapshot(null);callbacks.current.onDenied();},media:frame=>mediaCallbacks.current.receive(frame),transport:send=>mediaCallbacks.current.transport(send)});},[room.slug,room.id,generation]);
@@ -28,7 +28,7 @@ export function MeetingPanel({room,onDenied,onRoomChange,manage,invite}:{room:Ro
   const panel=tool==="participants"?<section className={styles.panel}><h3>{t("meeting.participants")}</h3><ul className={styles.list}>{snapshot?.people.map(person=><li key={person.id}><span className={styles.avatar}>{(person.nickname||t("retro.guest")).slice(0,2).toUpperCase()}</span>{person.nickname||t("retro.guest")} · {t(`location.${person.location}`)}</li>)}</ul></section>:
     tool==="locations"&&snapshot&&me?<Locations room={room} snapshot={snapshot}/>:
     tool==="chat"?<ChatPanel key={status==="online"?"live":"history"} room={room} revision={snapshot?`${snapshot.meeting_id}:${snapshot.chat_revision}`:"manual"} online={status==="online"} me={me?.id??""}/>:
-    tool==="friends"?<SocialPanel expanded inboxRevision={snapshot?.inbox_revision}/>:
+    tool==="friends"?<><SocialPanel expanded inboxRevision={snapshot?.inbox_revision}/><SocialPanel mode="notifications" expanded inboxRevision={snapshot?.inbox_revision}/></>:
     tool==="invite"?<><RoomInvites room={room}/>{invite}<CallFriends room={room} online={status==="online"} people={snapshot?.people??[]}/></>:
     tool==="audio"||tool==="diagnostics"?<MediaSettings provider={media.provider} view={media.view} audio={media.audio} updateAudio={media.updateAudio} people={snapshot?.people??[]} canModerate={room.can_moderate} diagnostics={tool==="diagnostics"}/>:
     tool==="manage"?<>{manage}<section className={styles.panel}><button onClick={()=>void setFav(true)}>{t("social.add_favourite")}</button><button onClick={()=>void setFav(false)}>{t("social.remove_favourite")}</button>{favourite&&<p role="status">{favourite}</p>}</section></>:null;

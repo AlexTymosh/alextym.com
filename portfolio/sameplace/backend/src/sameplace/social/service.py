@@ -5,6 +5,7 @@ from uuid import uuid4
 from ..rooms.service import RoomService, require, member, can, user, policy, room_key, hash_value
 from .models import Privacy
 from .directory_policy import eligible, profile_directory, update_directory
+from .company import visible, contact_for
 
 DAY = 86400000
 CHAT_RETENTION = 30 * DAY
@@ -66,7 +67,9 @@ def may_ping(sender, recipient, channel):
         == "accepted"
     )
     privacy = recipient["privacy"]
-    if not privacy["allow_friend_invites" if friends else "allow_nonfriend_invites"]:
+    if not visible(
+        recipient, sender["uid"], "allow_friend_invites" if friends else "allow_nonfriend_invites"
+    ):
         return False
     return (
         channel == "internal"
@@ -75,7 +78,10 @@ def may_ping(sender, recipient, channel):
 
 
 class SocialService:
-    def __init__(self, store, hub, now=None, directory_access=lambda uid: False):
+    def __init__(
+        self, store, hub, now=None, directory_access=lambda uid: False, directory_roster=None
+    ):
+        self.directory_roster = directory_roster
         self.directory_access = directory_access
         self.store = store
         self.hub = hub
@@ -135,6 +141,11 @@ class SocialService:
 
     def me(self, actor):
         now = self.now()
+        account = (
+            (self.directory_roster(actor.uid) or [{}])[0]
+            if self.directory_roster is not None
+            else {}
+        )
 
         def read(unit):
             person = self._scope(unit, actor)
@@ -143,16 +154,21 @@ class SocialService:
                 if status == "blocked_by":
                     continue
                 other = profile(unit, uid)
-                item = {**public(other), "status": status, "presence": "hidden"}
+                item = {
+                    **public(other),
+                    "status": status,
+                    "presence": "hidden",
+                    "contact": contact_for(person, uid),
+                }
                 if (
                     status == "accepted"
                     and other["friends"].get(actor.uid) == "accepted"
                     and not blocked(person, other)
-                    and other["privacy"]["show_online"]
+                    and visible(other, actor.uid, "show_online")
                 ):
                     slug, seen = self.hub.presence(uid)
                     item["presence"] = "online" if slug else "not_in_meeting"
-                    if slug and other["privacy"]["show_room"]:
+                    if slug and visible(other, actor.uid, "show_room"):
                         mapping = unit.get("slug_" + slug)
                         room = unit.get(room_key(mapping["id"])) if mapping else None
                         if (
@@ -162,7 +178,11 @@ class SocialService:
                             and member(room, uid)
                         ):
                             item["room"] = {"slug": slug, "name": room["name"]}
-                    if not slug and seen is not None and other["privacy"]["show_last_seen"]:
+                    if (
+                        not slug
+                        and seen is not None
+                        and visible(other, actor.uid, "show_last_seen")
+                    ):
                         item["last_seen_ms"] = seen
                 friends.append(item)
             index = user(unit, actor.uid)
@@ -192,6 +212,9 @@ class SocialService:
                 "privacy": person["privacy"],
                 "friends": friends,
                 **profile_directory(person),
+                "account_name": account.get("name", ""),
+                "photo_url": account.get("photo_url"),
+                "description": person.get("description", ""),
                 "favourites": favourites,
                 "recent": recent,
                 "notices": notices,
@@ -212,6 +235,7 @@ class SocialService:
                 nickname=command.nickname,
                 avatar=command.avatar,
                 privacy=command.privacy.model_dump(),
+                description=command.description,
             )
             update_directory(unit, actor, person, command, self.directory_access)
             save(unit, person)
@@ -226,11 +250,28 @@ class SocialService:
         return result
 
     def friend(self, actor, command):
+        account = None
+        if self.directory_roster is not None and command.action == "request":
+            require(actor.platform_owner or self.directory_access(actor.uid) is True)
+            accounts = self.directory_roster()
+            require(len(accounts) <= 201, 503, "DIRECTORY_LIMIT")
+            account = next(
+                (entry for entry in accounts if public_id(entry["uid"]) == command.target), None
+            )
+            self_account = next((entry for entry in accounts if entry["uid"] == actor.uid), {})
+            require(account is not None, 404, "PROFILE_NOT_FOUND")
+
         def execute(unit, now, previous):
             left = self._scope(unit, actor)
+            if account is not None and not left["nickname"]:
+                left["nickname"] = self_account.get("name", "")[:40]
             mapping = unit.get("public_" + command.target)
+            if mapping is None and account is not None:
+                mapping = {"uid": account["uid"]}
             require(mapping and mapping["uid"] != actor.uid, 404, "PROFILE_NOT_FOUND")
             right = profile(unit, mapping["uid"])
+            if account is not None and not right["nickname"]:
+                right["nickname"] = account.get("name", "")[:40]
             uid = right["uid"]
             old, reciprocal = left["friends"].get(uid), right["friends"].get(actor.uid)
             if previous:
@@ -283,6 +324,8 @@ class SocialService:
                     require(old == expected, 409, "FRIEND_STATE")
                     left["friends"].pop(uid, None)
                     right["friends"].pop(actor.uid, None)
+                    left.get("contacts", {}).pop(uid, None)
+                    right.get("contacts", {}).pop(actor.uid, None)
             save(unit, left)
             save(unit, right)
             return {"status": left["friends"].get(uid, "none"), "target_uid": uid}, True

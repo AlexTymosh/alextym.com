@@ -1,5 +1,8 @@
 "use client";
 import Link from "next/link";
+import Image from "next/image";
+import { SceneCanvas } from "../decor/SceneCanvas";
+import type { Scene } from "../decor/types";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { createTranslator, type MessageKey } from "../i18n/messages";
@@ -51,14 +54,14 @@ function Login({ authenticate }: { authenticate: Authenticate }) {
     </form>{notice && <p role="status">{notice}</p>}
   </FormPanel>;
 }
-function RoomForm({ initial, busy, ceiling, onSubmit }: { initial?: Room; busy: boolean; ceiling: number; onSubmit: (data: { name: string; slug: string; capacity: number; interior: Interior }) => void }) {
+function RoomForm({ initial, busy, ceiling, onSubmit, onInterior }: { initial?: Room; busy: boolean; ceiling: number; onInterior?:(interior:Interior)=>void; onSubmit: (data: { name: string; slug: string; capacity: number; interior: Interior }) => void }) {
   const [name, setName] = useState(initial?.name ?? ""); const [slug, setSlug] = useState(initial?.slug ?? "");
   const [capacity, setCapacity] = useState(initial?.capacity ?? Math.min(3, ceiling)); const [interior, setInterior] = useState<Interior>(initial?.interior ?? "apartment");
   return <form className={styles.form} onSubmit={e => { e.preventDefault(); onSubmit({ name, slug, capacity, interior }); }}>
     <label>{t("room.name")}<input required maxLength={80} value={name} onChange={e => setName(e.target.value)} /></label>
     <label>{t("room.slug")}<input required minLength={3} maxLength={48} pattern="[a-z0-9][a-z0-9-]*[a-z0-9]" disabled={!!initial} value={slug} onChange={e => setSlug(e.target.value)} /></label>
     <label>{t("room.capacity")}<input required type="number" min={2} max={ceiling} value={capacity} onChange={e => setCapacity(Number(e.target.value))} /></label>
-    <label>{t("room.interior")}<select value={interior} onChange={e => setInterior(e.target.value as Interior)}>{INTERIORS.map(id => <option key={id} value={id}>{t(`interior.${id}`)}</option>)}</select></label>
+    <label>{t("room.interior")}<select value={interior} onChange={e => {const value=e.target.value as Interior;setInterior(value);onInterior?.(value);}}>{INTERIORS.map(id => <option key={id} value={id}>{t(`interior.${id}`)}</option>)}</select></label>
     <button type="submit" disabled={busy}>{t(initial ? "room.save" : "room.create")}</button>
   </form>;
 }
@@ -99,8 +102,13 @@ function RoomPanel({ room, identity, busy, run, invitation, mode="manage" }: { r
 }
 export function SamePlaceRoomCore({ slug, token, authenticate, signOut }: Props) {
   const router=useRouter();
-  const [page,setPage]=useState<"places"|"friends"|"workshop">("places");
+  const [page,setPage]=useState<"places"|"friends"|"workshop"|"profile"|"notifications"|"statistics">("places");
+  const [scale,setScale]=useState(100);
+  useEffect(()=>{const sync=()=>{const name=window.location.hash.slice(1);if(name==="friends"||name==="workshop"||name==="profile"||name==="notifications"||name==="statistics"||name==="places")setPage(name);};queueMicrotask(sync);window.addEventListener("hashchange",sync);return()=>window.removeEventListener("hashchange",sync);},[]);
   const [account,setAccount]=useState<Social|null>(null);
+  const [draftInterior,setDraftInterior]=useState<Interior>("apartment");
+  const surfaces:Record<Interior,string>={apartment:"table_round",garage:"table_square",beach:"mat_blue",kindergarten_boat:"boat_deck",card_club:"table_felt"};
+  const draftScene:Scene={schema_version:1,background:draftInterior,lighting:draftInterior==="beach"||draftInterior==="kindergarten_boat"?"day":"evening",surface:surfaces[draftInterior],skin:"vega_122s_two_tier",objects:[]};
   const shell=useRef<HTMLElement>(null);
   const [identity, setIdentity] = useState<Identity | null>(null); const [catalogue, setCatalogue] = useState<Catalogue | null>(null); const [room, setRoom] = useState<Room | null>(null);
   const [loading, setLoading] = useState(true); const [busy, setBusy] = useState(false); const [error, setError] = useState(""); const [invitation, setInvitation] = useState(""); const [revision, setRevision] = useState(0);
@@ -147,17 +155,22 @@ export function SamePlaceRoomCore({ slug, token, authenticate, signOut }: Props)
   function denyRoom() { permissionEpoch.current++; setRoom(null); setInvitation(""); setError(t("error.ACCESS_DENIED")); }
   async function logout(event: FormEvent) { event.preventDefault(); permissionEpoch.current++; setIdentity(null);setRoom(null);setCatalogue(null);setInvitation(""); try { await signOut(); window.location.reload(); } catch { setError(t("error.UNAVAILABLE")); } }
   function fullscreen(){if(document.fullscreenElement)void document.exitFullscreen().catch(()=>undefined);else void shell.current?.requestFullscreen?.().catch(()=>undefined);}
-  const accountName=account?.directory_name||account?.nickname||t("retro.guest");
+  const accountName=account?.directory_name||account?.account_name||account?.nickname||t("retro.guest");
   const admin=room&&identity?<RoomPanel room={room} identity={identity} busy={busy} run={run} invitation={invitation}/>:null;
   const invite=room&&identity?<RoomPanel room={room} identity={identity} busy={busy} run={run} invitation={invitation} mode="invite"/>:null;
-  return <section ref={shell} className={styles.shell} lang="ru" aria-labelledby="sameplace-title">
-    <header className={styles.topbar}><Link href="/" className={styles.brand} aria-label={t("retro.home")} title={t("retro.home")}><span aria-hidden="true">⌂</span></Link><div className={styles.wordmark}><h1 id="sameplace-title">SamePlace</h1><small>{t("foundation.motto")}</small></div><nav aria-label={t("retro.navigation")}>
-      {slug||token?<Link prefetch={false} href={`${ROOM_ROOT}/rooms`}>{t("retro.places")}</Link>:identity&&(["places","friends","workshop"] as const).map(item=><button type="button" key={item} aria-pressed={page===item} onClick={()=>setPage(item)}>{t(`retro.${item}`)}</button>)}
-    </nav><div className={styles.account}>{identity&&<><span className={styles.accountAvatar} aria-hidden="true">{accountName.slice(0,2).toUpperCase()}</span><span>{accountName}</span><button type="button" onClick={fullscreen} title={t("retro.fullscreen")} aria-label={t("retro.fullscreen")}>⛶</button><form onSubmit={e=>void logout(e)}><button disabled={busy} type="submit">{t("auth.logout")}</button></form></>}</div></header>
+  return <section ref={shell} className={styles.shell} style={{zoom:scale/100,minHeight:`${10000/scale}dvh`}} lang="ru" aria-labelledby="sameplace-title">
+    <header className={styles.topbar}><Link href="/" className={styles.brand} aria-label={t("retro.home")} title={t("retro.home")}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#ff5733" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m3 10 9-7 9 7v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 21v-8h6v8"/></svg><span>ALEXTYM.COM</span></Link><div className={styles.wordmark}><Image src="/sameplace-mark.svg" width={43} height={43} alt=""/><div><h1 id="sameplace-title">Same Place</h1><small>{t("foundation.motto")}</small></div></div><nav aria-label={t("retro.navigation")}>
+      {identity&&(["places","friends","workshop","notifications","statistics","profile"] as const).map(item=>slug||token?<Link key={item} prefetch={false} href={`${ROOM_ROOT}/rooms#${item}`}>{t(`retro.${item}`)}</Link>:<button type="button" key={item} aria-pressed={page===item} onClick={()=>setPage(item)}>{t(`retro.${item}`)}</button>)}
+    </nav><div className={styles.account}>{identity&&<><div className={styles.zoom}><button type="button" disabled={scale<=80} onClick={()=>setScale(v=>Math.max(80,v-10))} aria-label={t("company.zoom_out")}>−</button><button type="button" onClick={()=>setScale(100)} title={t("company.zoom_reset")}>{scale}%</button><button type="button" disabled={scale>=140} onClick={()=>setScale(v=>Math.min(140,v+10))} aria-label={t("company.zoom_in")}>+</button></div><button type="button" onClick={fullscreen} title={t("retro.fullscreen")} aria-label={t("retro.fullscreen")}>⛶</button><span className={styles.accountAvatar} aria-hidden="true">{account?.photo_url?
+      // eslint-disable-next-line @next/next/no-img-element
+      <img src={account.photo_url} alt="" referrerPolicy="no-referrer"/>:accountName.slice(0,2).toUpperCase()}</span><span className={styles.accountName}>{accountName}</span><form onSubmit={e=>void logout(e)}><button disabled={busy} type="submit" title={t("auth.logout")} aria-label={t("auth.logout")}><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M10 17l5-5-5-5m5 5H3M13 3h7v18h-7"/></svg></button></form></>}</div></header>
     {loading&&<p className={styles.message} role="status">{t("room.loading")}</p>}{error&&<p className={styles.message} role="alert">{error}</p>}
     {!loading&&!identity&&<div className={styles.auth}><Login authenticate={authenticate}/></div>}
     {identity&&(token?<div className={styles.auth}><FormPanel title={t("invite.accept_title")}><p>{t("invite.accept_description")}</p><button disabled={busy} onClick={()=>void run("redeem",{...command(),token})}>{t("invite.accept")}</button></FormPanel></div>:room?room.status==="active"?<MeetingPanel key={room.id} room={room} onDenied={denyRoom} onRoomChange={refreshRoom} manage={admin} invite={invite}/>:<div className={styles.content}>{admin}</div>:catalogue?<div className={styles.content}>
-      {page==="places"?<><div className={styles.intro}><div><small className={styles.kicker}>{t("retro.kicker")}</small><h2>{t("retro.places_title")}</h2><p>{t("retro.places_note")}</p></div><button disabled={busy} onClick={()=>setRevision(n=>n+1)}>{t("room.refresh")}</button></div><RoomTiles rooms={catalogue.rooms}/></>:page==="friends"?<><div className={styles.intro}><div><h2>{t("retro.friends")}</h2><p>{t("retro.friends_note")}</p></div></div><SocialPanel expanded onProfile={setAccount}/><details><summary>{t("discovery.advanced")}</summary><p>{t("auth.uid")}: <code>{identity.uid}</code></p></details></>:<><div className={styles.intro}><div><h2>{t("retro.workshop")}</h2><p>{t("retro.workshop_note")}</p></div></div><RoomTiles rooms={catalogue.rooms} workshop/>{catalogue.can_create?<FormPanel title={t("room.create")}><RoomForm busy={busy} ceiling={identity.limits.capacity_ceiling} onSubmit={data=>void run("rooms",{...command(),...data})}/></FormPanel>:<p>{t("room.approval_required")}</p>}{identity.platform_owner&&<details><summary>{t("admin.title")}</summary><PlatformAdmin identity={identity} busy={busy} run={run}/></details>}</>}
+      {page==="places"?<><div className={styles.intro}><div><small className={styles.kicker}>{t("retro.kicker")}</small><h2>{t("retro.places_title")}</h2><p>{t("retro.places_note")}</p></div><button disabled={busy} onClick={()=>setRevision(n=>n+1)}>{t("room.refresh")}</button></div><RoomTiles rooms={catalogue.rooms}/></>:
+      page==="friends"||page==="profile"||page==="notifications"?<><div className={styles.intro}><div><h2>{t(`retro.${page}`)}</h2>{page==="friends"&&<p>{t("retro.friends_note")}</p>}</div></div><SocialPanel key={page} mode={page==="friends"?"company":page} expanded onProfile={setAccount}/>{page==="profile"&&<details><summary>{t("discovery.advanced")}</summary><p>{t("auth.uid")}: <code>{identity.uid}</code></p></details>}</>:
+      page==="statistics"?<FormPanel title={t("retro.statistics")}><p>{t("company.in_development")}</p></FormPanel>:
+      <><div className={styles.intro}><div><h2>{t("retro.workshop")}</h2><p>{t("retro.workshop_note")}</p></div></div><div className={styles.workshop}><aside>{catalogue.can_create?<FormPanel title={t("room.create")}><RoomForm busy={busy} ceiling={identity.limits.capacity_ceiling} onInterior={setDraftInterior} onSubmit={data=>void run("rooms",{...command(),...data})}/></FormPanel>:<p>{t("room.approval_required")}</p>}{identity.platform_owner&&<details><summary>{t("admin.title")}</summary><PlatformAdmin identity={identity} busy={busy} run={run}/></details>}</aside><section className={styles.workshopPreview}><h3>{t("retro.interior_preview")}</h3><SceneCanvas scene={draftScene}/><p>{t("company.designer_note")}</p></section></div><RoomTiles rooms={catalogue.rooms} workshop/></>}
     </div>:null)}
   </section>;
 

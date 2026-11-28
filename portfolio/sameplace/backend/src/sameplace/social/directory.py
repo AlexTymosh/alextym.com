@@ -14,6 +14,7 @@ from ..rooms.service import (
 )
 from .directory_policy import directory, eligible, email_digest, normal
 from .service import blocked, profile, public, save
+from .company import card, matches, visible, contact_for
 
 DAY = 86400000
 MAX_DIRECT = 30
@@ -21,7 +22,8 @@ MAX_RESULTS = 10
 
 
 class DirectoryService:
-    def __init__(self, store, hub, access, now=None):
+    def __init__(self, store, hub, access, now=None, roster=None):
+        self.roster = roster
         self.store = store
         self.hub = hub
         self.access = access
@@ -31,8 +33,44 @@ class DirectoryService:
     def allowed(self, unit, actor):
         return eligible(unit, actor.uid, self.access, actor.platform_owner)
 
-    def search(self, actor, query):
+    def search(self, actor, query, offset=0):
         query = query.strip()
+        if self.roster is not None:
+            # Authenticate before enumeration; never scan the Firebase user population.
+            require(self.access(actor.uid) is True or actor.platform_owner)
+            accounts = self.roster()
+            require(len(accounts) <= 201, 503, "DIRECTORY_LIMIT")
+
+            def read_roster(unit):
+                own = profile(unit, actor.uid)
+                result = []
+                for account in accounts:
+                    uid = account["uid"]
+                    if uid == actor.uid:
+                        continue
+                    other = profile(unit, uid)
+                    if blocked(own, other) or not matches(account, other, query):
+                        continue
+                    item = card(account, other, own)
+                    if item["status"] == "accepted" and visible(other, actor.uid, "show_online"):
+                        slug, _ = self.hub.presence(uid)
+                        item["presence"] = "online" if slug else "not_in_meeting"
+                    result.append(item)
+                result.sort(
+                    key=lambda item: (
+                        item["status"] != "accepted",
+                        item["status"] != "incoming",
+                        item.get("presence") != "online",
+                        item["display_name"].casefold(),
+                        item["public_id"],
+                    )
+                )
+                return {
+                    "users": result[offset : offset + 20],
+                    "has_more": len(result) > offset + 20,
+                }
+
+            return self.store.run(read_roster)
         exact = "@" in query
         needle = email_digest(query) if exact else normal(query)
 
@@ -71,6 +109,74 @@ class DirectoryService:
                 if len(result) == MAX_RESULTS:
                     break
             return {"users": result}
+
+        return self.store.run(read)
+
+    def contact(self, actor, command):
+        def execute(unit, now, previous):
+            require(self.allowed(unit, actor))
+            own = profile(unit, actor.uid)
+            mapping = unit.get("public_" + command.target)
+            require(
+                mapping and own["friends"].get(mapping["uid"]) == "accepted",
+                404,
+                "PROFILE_NOT_FOUND",
+            )
+            uid = mapping["uid"]
+            other = profile(unit, uid)
+            require(
+                other["friends"].get(actor.uid) == "accepted" and not blocked(own, other),
+                404,
+                "PROFILE_NOT_FOUND",
+            )
+            if previous:
+                return {"contact": contact_for(own, uid)}, False
+            contacts = own.setdefault("contacts", {})
+            require(uid in contacts or len(contacts) < 40, 409, "FRIEND_LIMIT")
+            contacts[uid] = command.model_dump(exclude={"request_id", "target"})
+            save(unit, own)
+            return {"contact": contacts[uid]}, True
+
+        return self.rooms.execute_command(
+            actor, "directory.contact", command.target, command, execute
+        )
+
+    def contact_rooms(self, actor, target):
+        catalogue = self.rooms.list_rooms(actor)
+
+        def read(unit):
+            require(self.allowed(unit, actor))
+            own = profile(unit, actor.uid)
+            mapping = unit.get("public_" + target)
+            require(
+                mapping and own["friends"].get(mapping["uid"]) == "accepted",
+                404,
+                "PROFILE_NOT_FOUND",
+            )
+            uid = mapping["uid"]
+            other = profile(unit, uid)
+            require(
+                other["friends"].get(actor.uid) == "accepted" and not blocked(own, other),
+                404,
+                "PROFILE_NOT_FOUND",
+            )
+            rows = []
+            for summary in catalogue["rooms"]:
+                room = unit.get(room_key(summary["id"]))
+                if not room or room["status"] != "active" or room["owner_uid"] != actor.uid:
+                    continue
+                entry = room["members"].get(uid, {})
+                rows.append(
+                    {
+                        "slug": room["slug"],
+                        "name": room["name"],
+                        "version": room["version"],
+                        "status": entry.get("status", "none"),
+                        "roles": entry.get("roles", []),
+                        "uid": uid if entry.get("status") == "active" else None,
+                    }
+                )
+            return {"rooms": rows}
 
         return self.store.run(read)
 
@@ -131,7 +237,7 @@ class DirectoryService:
             require(
                 not blocked(sender, target)
                 and sender["friends"].get(uid) == target["friends"].get(actor.uid) == "accepted"
-                and target["privacy"]["allow_friend_invites"],
+                and visible(target, actor.uid, "allow_friend_invites"),
                 403,
                 "NOTIFICATION_CONSENT",
             )
@@ -206,7 +312,7 @@ class DirectoryService:
                     and person["friends"].get(sender["uid"])
                     == sender["friends"].get(actor.uid)
                     == "accepted"
-                    and person["privacy"]["allow_friend_invites"],
+                    and visible(person, sender["uid"], "allow_friend_invites"),
                     404,
                     "INVITE_INVALID",
                 )
@@ -241,7 +347,7 @@ class DirectoryService:
 
         def read(unit):
             own = profile(unit, actor.uid)
-            visible = []
+            visible_rooms = []
             for summary in catalogue["rooms"]:
                 room = unit.get(room_key(summary["id"]))
                 if not room or not member(room, actor.uid):
@@ -274,11 +380,11 @@ class DirectoryService:
                             and own["friends"].get(uid)
                             == other["friends"].get(actor.uid)
                             == "accepted"
-                            and other["privacy"]["show_online"]
-                            and other["privacy"]["show_room"]
+                            and visible(other, actor.uid, "show_online")
+                            and visible(other, actor.uid, "show_room")
                         ):
                             item["people"].append(public(other))
-                visible.append(item)
-            return {**catalogue, "rooms": visible}
+                visible_rooms.append(item)
+            return {**catalogue, "rooms": visible_rooms}
 
         return self.store.run(read)

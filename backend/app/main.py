@@ -34,6 +34,7 @@ from app.security.sameplace_identity import (
     sameplace_database,
     sameplace_enabled,
     sameplace_directory_access,
+    sameplace_directory_roster,
 )
 
 
@@ -97,6 +98,7 @@ def create_app() -> FastAPI:
         sameplace_database,
         sameplace_enabled,
         directory_access=sameplace_directory_access,
+        directory_roster=sameplace_directory_roster,
     )
     app.include_router(room_router, prefix="/api")
     app.include_router(analytics_router, prefix="/api")

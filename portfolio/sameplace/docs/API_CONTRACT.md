@@ -1,5 +1,7 @@
 # HTTP contract — room core v1
 
+SP05.2 supersedes opt-in discovery below: POST `social/search` accepts `query` (empty for first page, otherwise name/nickname or exact account email) and optional `offset` 0–200; returns up to 20 cards and `has_more`. Only active granted accounts appear; no raw email or UID. POST `social/contact` saves accepted-contact private settings; POST `social/contact_rooms` returns only the caller-owned room access projection for that accepted contact. Existing versioned role/remove/invite endpoints remain authoritative. `social/me` includes optional account_name, photo_url and description. See ADR 0008 for current policy; earlier discovery details are historical.
+
 ## SP05.1 additive private routes
 
 All existing feature flags, session verification, origin checks, request limits and no-store responses remain in force. No arbitrary query-string forwarding.
