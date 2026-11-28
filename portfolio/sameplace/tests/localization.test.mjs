@@ -189,6 +189,19 @@ test("SP05.4 room presentation is GET-only and uses the exact room slug",()=>{
   assert.equal(ru["media.location"],"\u041f\u043e\u0441\u0435\u043a\u0440\u0435\u0442\u043d\u0438\u0447\u0430\u0442\u044c");
 });
 
+// SP05.5: legacy scene defaults and local-only bounded appearance overrides.
+execFileSync(process.execPath, [tsc, "--strict", "--target", "ES2020", "--module", "commonjs", "--outDir", join(out, "appearance"), resolve(source, "../decor/appearance.ts")], { stdio: "inherit" });
+const { sceneAppearance, normalizeAppearance } = requireCompiled("./appearance/appearance.js");
+test("SP05.5 scene appearance defaults and bounded local preferences", () => {
+  assert.deepEqual(sceneAppearance(), {opacity:25,color:"#353d40"});
+  assert.deepEqual(sceneAppearance({opacity:0,background_color:"#123456"}), {opacity:0,color:"#123456"});
+  assert.deepEqual(normalizeAppearance({opacity:200,color:"url(https://example.invalid/)"}), {opacity:100,color:"#353d40"});
+  assert.deepEqual(normalizeAppearance({opacity:-5,color:"#abcdef"}), {opacity:0,color:"#abcdef"});
+});
+test("SP05.5 presentation and local diagnostics labels exist", () => {
+  for (const key of ["modern.room_access","modern.present","modern.absent","modern.opacity","modern.color","modern.layout_windows","modern.layout_polaroid","modern.fps","modern.site_settings"]) assert.ok(ru[key], key);
+});
+
 test("SP05.1 navigation and privacy labels exist",()=>{
   for(const key of ["retro.places","retro.friends","retro.workshop","retro.audio","retro.diagnostics","discovery.query","discovery.opt_in","discovery.add","discovery.invite","discovery.inbox"]) assert.ok(ru[key],key);
 });

@@ -7,6 +7,14 @@
 - Open a room, decline entry capture and check portrait or initials. Accept capture on both accounts; test complete 16:9 video frames, switches, device gear, EXIT, secret mode and re-entry. Device selection for an active input still requires stopping and restarting that track; audio output selection depends on browser support. Reduced-motion disables decorative scan lines.
 - No change to the underlying media channel policy; verify same-location versus room-wide communication. Repeat two-way actual audio/video.
 
+## SP05.5 additional acceptance
+
+- Check Locations shows Workshop/Statistics; Friends shows Messages/Statistics; avatar opens SamePlace profile with separate site settings link. Verify the wordmark lines share visual width and navigation remains fixed during zoom.
+- Enter as two existing members. Verify consent postcard, invitations envelope, names and round portraits in Room Access, present group expanded, absent group collapsed for owner/moderator; regular members retain presence-scoped disclosure. EXIT moves with stage, including when editor or inspector opens.
+- Owner/designer publishes Windows and Polaroid per location, changes opacity/color and ambience, switches rooms and reloads. Guest can personalize display locally and reset to room defaults but cannot publish. Existing scene data still loads at 25 percent over graphite.
+- Verify full 16:9 frames for 1–4 users, reduced-motion behavior, mobile and desktop, and actual two-way media after changing layouts. Check FPS diagnostics and optional overlay; unavailable RTP metrics display a dash. Existing 15 FPS capture limit is unchanged.
+- No live camera outside admitted rooms; special-event photo postcards are a future event template. Verify private settings and member boundaries remain intact.
+
 After full CI, merge and successful Vercel/Render deploy of the same commit, open https://alextym.com/portfolio/sameplace. Existing pilot flags and Firebase production project must match. No new environment variables. Preserve a two-participant test ceiling and no paid TURN/SFU.
 
 1. In the existing site admin settings, grant a distinct existing account access to SamePlace. Do not open SamePlace as that account yet. Sign in as Owner, open Company, verify the first page appears automatically. Search the account by first/last name or exact account email. The account appears despite no SamePlace visit, without email or Firebase UID displayed. An account with no grant must not appear. Revoking the grant removes it on refresh. No test against unrelated website accounts.

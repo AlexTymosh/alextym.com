@@ -5,6 +5,7 @@ import type {MediaProvider,MediaView} from "./types";
 import type {AudioPreferences} from "./preferences";
 import type {Person} from "../social/types";
 import styles from "./media.module.css";
+import { Fps } from "./Fps";
 import { RoomIcon } from "../social/RoomIcon";
 const t=createTranslator("ru");
 
@@ -42,7 +43,7 @@ export function MediaPanel({provider,view,audio}:Pick<Props,"provider"|"view"|"a
   </section>;
 }
 
-export function MediaSettings({provider,view,audio,updateAudio,people,canModerate,canChannel,diagnostics}:Props & {diagnostics:boolean}){
+export function MediaSettings({provider,view,audio,updateAudio,people,canModerate,canChannel,diagnostics,showFps=false,onShowFps}:Props & {diagnostics:boolean;showFps?:boolean;onShowFps?:(value:boolean)=>void}){
   const [devices,setDevices]=useState<MediaDeviceInfo[]>([]);
   const state=view.state;
   async function refreshDevices(){try{setDevices(await navigator.mediaDevices.enumerateDevices());}catch{setDevices([]);}}
@@ -59,6 +60,6 @@ export function MediaSettings({provider,view,audio,updateAudio,people,canModerat
       {devices.some(d=>d.kind==="audiooutput"&&d.deviceId)&&<label>{t("media.output")}<select value={audio.output} onChange={e=>updateAudio({output:e.target.value})}><option value="">{t("media.default_device")}</option>{devices.filter(d=>d.kind==="audiooutput"&&d.deviceId).map((d,i)=><option key={d.deviceId} value={d.deviceId}>{d.label||`${t("media.device")} ${i+1}`}</option>)}</select></label>}
       <small>{t("ui.device_switch_note")}</small><small>{t("media.echo_note")}</small>
     </section>}
-    {diagnostics&&<section className={styles.settings}><h3>{t("media.diagnostics")}</h3><p>RTT: {view.stats.rttMs??"—"} ms · {t("media.loss")}: {view.stats.loss} · {view.stats.inboundKbps} kbps</p>{state?.peers.map(peer=><div className={styles.controls} key={peer.id}><span>{people.find(p=>p.id===peer.id)?.nickname||t("media.participant")}: {view.connections[peer.id]||"—"}</span>{canModerate&&<button type="button" onClick={()=>provider.current?.moderate(peer.id,!peer.muted)}>{t(peer.muted?"media.restore_mic":"media.moderate_mic")}</button>}</div>)}</section>}
+    {diagnostics&&<section className={styles.settings}><h3>{t("media.diagnostics")}</h3>{onShowFps&&<button type="button" role="switch" aria-checked={showFps} className={styles.entrySwitch} onClick={()=>onShowFps(!showFps)}><span>{t("modern.fps")}</span><i className={styles.switchTrack}><i/></i></button>}{!showFps&&<Fps view={view} compact/>}<p>RTT: {view.stats.rttMs??"—"} ms · {t("media.loss")}: {view.stats.loss} · {view.stats.inboundKbps} kbps</p>{state?.peers.map(peer=><div className={styles.controls} key={peer.id}><span>{people.find(p=>p.id===peer.id)?.nickname||t("media.participant")}: {view.connections[peer.id]||"—"}</span>{canModerate&&<button type="button" onClick={()=>provider.current?.moderate(peer.id,!peer.muted)}>{t(peer.muted?"media.restore_mic":"media.moderate_mic")}</button>}</div>)}</section>}
   </section>;
 }

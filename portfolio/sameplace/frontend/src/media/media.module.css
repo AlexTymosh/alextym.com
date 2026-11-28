@@ -28,3 +28,14 @@
 .entrySwitch .switchTrack i { width:16px;height:16px; }
 .entrySwitch[aria-checked="true"] .switchTrack { background:#536e65;justify-content:flex-end; }
 .entryDialog .controls button:first-child { border:2px solid #a14537;color:#a14537;font-weight:700;text-transform:uppercase; }
+/* Postcard dialog: modern switches, postal ornament only. */
+.entryDialog { background:#faf4e5;color:#242b30;border:1px solid #bfb098;border-radius:6px; }
+.postcardHead { display:flex;align-items:flex-start;gap:16px;border-bottom:1px solid #c8baa2;padding-bottom:12px; }
+.postcardHead > div:first-child { flex:1;min-width:0; }
+.postcardHead small { font-size:.7rem;letter-spacing:.15em;color:#776951; }
+.postcardHead h2 { border:0;padding:0;margin:6px 0 0; }
+.stamp { flex:none;width:56px;height:64px;border:4px dotted #e8d8be;background:#527769;color:white;display:grid;place-content:center;justify-items:center;gap:4px;font:700 10px Georgia,serif;transform:rotate(3deg); }
+.stamp svg { width:24px;height:24px; }
+.entryDialog .controls { margin-top:16px; }
+.fpsBar { flex:0 0 auto;background:#242b30;color:#cbe0ce;font:12px ui-monospace,monospace;padding:5px 10px;overflow-wrap:anywhere; }
+.fpsInline { font:12px ui-monospace,monospace;overflow-wrap:anywhere; }

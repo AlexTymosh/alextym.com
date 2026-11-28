@@ -29,6 +29,10 @@ class Scene(Model):
     surface: Identifier
     skin: Identifier
     objects: list[DecorObject] = Field(max_length=16)
+    layout: Literal["table", "windows", "polaroid"] = "table"
+    ambience: Literal["original", "cafe", "train", "terrace"] = "original"
+    opacity: int = Field(default=25, ge=0, le=100)
+    background_color: Annotated[str, StringConstraints(pattern=r"^#[0-9a-fA-F]{6}$")] = "#353d40"
 
     @model_validator(mode="after")
     def validate_registry(self):

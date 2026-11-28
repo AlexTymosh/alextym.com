@@ -4,11 +4,11 @@ import Link from "next/link";
 import { ROOM_ROOT } from "../room-transport";
 import { roomRequest, type Room, type RoomPerson } from "../rooms/client";
 import { openMeeting, type ConnectionStatus } from "./realtime";
-import { SocialPanel } from "./SocialPanel";
-import { RoomInvites } from "./Discovery";
+import { RoomAccess } from "./RoomAccess";
 import { DecorPanel } from "../decor/DecorPanel";
 import { useMedia } from "../media/useMedia";
 import { MediaPanel, MediaSettings, TrackButtons } from "../media/MediaPanel";
+import { Fps } from "../media/Fps";
 import { MediaEntry } from "../media/MediaEntry";
 import { RoomIcon } from "./RoomIcon";
 import { ChatPanel } from "./ChatPanel";
@@ -22,6 +22,9 @@ export function MeetingPanel({room,profiles,onProfiles,scale,onDenied,onRoomChan
   const [snapshot,setSnapshot]=useState<Snapshot|null>(null),[status,setStatus]=useState<ConnectionStatus>("connecting"),[code,setCode]=useState(""),[generation,setGeneration]=useState(0),[favourite,setFavourite]=useState(""),[tool,setTool]=useState("");
   const media=useMedia();
   const [collapsed,setCollapsed]=useState(false);
+  const [showFps,setShowFps]=useState(false);
+  useEffect(()=>{try{const value=localStorage.getItem("sameplace.fps")==="1";queueMicrotask(()=>setShowFps(value));}catch{/* storage optional */}},[]);
+  function changeFps(value:boolean){setShowFps(value);try{localStorage.setItem("sameplace.fps",value?"1":"0");}catch{/* storage optional */}}
   useEffect(()=>{if(window.location.hash==="#interior"||window.location.hash==="#manage")queueMicrotask(()=>setTool(window.location.hash==="#manage"?"manage":"interior"));},[]);
   const mediaCallbacks=useRef(media);useEffect(()=>{mediaCallbacks.current=media;},[media]);
   const callbacks=useRef({onDenied,onRoomChange});useEffect(()=>{callbacks.current={onDenied,onRoomChange};},[onDenied,onRoomChange]);
@@ -30,21 +33,19 @@ export function MeetingPanel({room,profiles,onProfiles,scale,onDenied,onRoomChan
   useEffect(()=>{const abort=new AbortController();void roomRequest<{people:RoomPerson[]}>(`rooms/${room.slug}/people_profiles`,undefined,abort.signal).then(data=>{if(!abort.signal.aborted)onProfiles(data.people);}).catch(()=>{if(!abort.signal.aborted)onProfiles([]);});return()=>abort.abort();},[room.slug,room.version,presenceKey,onProfiles]);
   const me=snapshot?.people.find(p=>p.self);
   async function setFav(enabled:boolean){try{await roomRequest(`rooms/${room.slug}/favourite`,{...command(),enabled});setFavourite(t(enabled?"social.favourite_added":"social.favourite_removed"));}catch(cause){setFavourite(failure(cause));}}
-  const tools=["participants","locations","chat","music","interior","friends","invite","manage","audio","diagnostics"] as const;
+  const tools=["locations","chat","music","interior","friends","manage","audio","diagnostics"] as const;
   function toggle(value:string){setTool(old=>old===value?"":value);}
-  const panel=tool==="participants"?<section className={styles.panel}><h3>{t("meeting.participants")}</h3><ul className={styles.list}>{snapshot?.people.map(person=><li key={person.id}><span className={styles.avatar}>{(person.nickname||t("retro.guest")).slice(0,2).toUpperCase()}</span>{person.nickname||t("retro.guest")} · {t(`location.${person.location}`)}</li>)}</ul></section>:
-    tool==="locations"&&snapshot&&me?<Locations room={room} snapshot={snapshot}/>:
+  const panel=tool==="locations"&&snapshot&&me?<Locations room={room} snapshot={snapshot}/>:
     tool==="chat"?<ChatPanel key={status==="online"?"live":"history"} room={room} revision={snapshot?`${snapshot.meeting_id}:${snapshot.chat_revision}`:"manual"} online={status==="online"} me={me?.id??""}/>:
-    tool==="friends"?<><SocialPanel expanded inboxRevision={snapshot?.inbox_revision}/><SocialPanel mode="notifications" expanded inboxRevision={snapshot?.inbox_revision}/></>:
-    tool==="invite"?<><RoomInvites room={room}/>{invite}<CallFriends room={room} online={status==="online"} people={snapshot?.people??[]}/></>:
-    tool==="audio"||tool==="diagnostics"?<MediaSettings provider={media.provider} view={media.view} audio={media.audio} updateAudio={media.updateAudio} people={snapshot?.people??[]} canModerate={room.can_moderate} canChannel={room.can_moderate||room.roles.includes("organizer")} diagnostics={tool==="diagnostics"}/>:
+    tool==="friends"?<><RoomAccess room={room} profiles={profiles} snapshot={snapshot} invite={invite}/>{room.can_invite&&<CallFriends room={room} online={status==="online"} people={snapshot?.people??[]}/>}</>:
+    tool==="audio"||tool==="diagnostics"?<MediaSettings provider={media.provider} view={media.view} audio={media.audio} updateAudio={media.updateAudio} people={snapshot?.people??[]} canModerate={room.can_moderate} canChannel={room.can_moderate||room.roles.includes("organizer")} diagnostics={tool==="diagnostics"} showFps={showFps} onShowFps={changeFps}/>:
     tool==="manage"?<>{manage}<section className={styles.panel}><button onClick={()=>void setFav(true)}>{t("social.add_favourite")}</button><button onClick={()=>void setFav(false)}>{t("social.remove_favourite")}</button>{favourite&&<p role="status">{favourite}</p>}</section></>:null;
   return <div className={styles.meetingShell}>
     <MediaEntry provider={media.provider} view={media.view} audio={media.audio}/>
     <div className={`${styles.roomBody} ${collapsed?styles.collapsed:""}`}><aside className={styles.rail} aria-label={t("retro.tools")}>
       <button type="button" className={styles.collapseButton} onClick={()=>setCollapsed(v=>!v)} aria-expanded={!collapsed} title={t(collapsed?"ui.expand":"ui.collapse")} aria-label={t(collapsed?"ui.expand":"ui.collapse")}>{collapsed?">":"<"}<span className={styles.railRoomName} title={room.name}>{room.name}</span></button>
-      <nav className={styles.toolList} aria-label={t("retro.tools")}>{tools.map(item=><button type="button" key={item} aria-pressed={tool===item} title={t(`retro.${item}`)} aria-label={t(`retro.${item}`)} onClick={()=>toggle(item)}><RoomIcon name={item}/><span>{t(`retro.${item}`)}</span></button>)}</nav>
+      <nav className={styles.toolList} aria-label={t("retro.tools")}>{tools.map(item=><button type="button" key={item} aria-pressed={tool===item} title={t(item==="friends"?"modern.room_access":`retro.${item}`)} aria-label={t(item==="friends"?"modern.room_access":`retro.${item}`)} onClick={()=>toggle(item)}><RoomIcon name={item}/><span>{t(item==="friends"?"modern.room_access":`retro.${item}`)}</span></button>)}</nav>
       <div className={styles.railBottom}><p role="status" title={`${t(`connection.${status}`)} ${code}`} className={status==="online"?styles.online:styles.offline}><i className={styles.statusDot} aria-hidden="true"/><span>{t(`connection.${status}`)} {code?`(${code})`:""}</span></p>{status!=="online"&&<button title={t("meeting.retry")} aria-label={t("meeting.retry")} onClick={()=>setGeneration(v=>v+1)}><RoomIcon name="retry"/></button>}<MediaPanel provider={media.provider} view={media.view} audio={media.audio}/></div>
-    </aside><div className={styles.roomMain}><Link className={styles.exit} href={`${ROOM_ROOT}/rooms#places`} aria-label={t("ui.exit_room")} title={t("ui.exit_room")}><RoomIcon name="exit"/> EXIT</Link><DecorPanel room={room} profiles={profiles} scale={scale} snapshot={snapshot} online={status==="online"} onDenied={onDenied} media={media.view} audio={media.audio} updateAudio={media.updateAudio} tool={tool} drawer={panel} selfControls={<><TrackButtons provider={media.provider} view={media.view} audio={media.audio}/><button type="button" className={styles.deviceGear} title={t("media.settings")} aria-label={t("media.settings")} onClick={()=>toggle("audio")}><RoomIcon name="manage"/></button></>}/></div></div>
+    </aside><div className={styles.roomMain}><DecorPanel exit={<Link className={styles.exit} href={`${ROOM_ROOT}/rooms#places`} aria-label={t("ui.exit_room")} title={t("ui.exit_room")}><RoomIcon name="exit"/> EXIT</Link>} room={room} profiles={profiles} scale={scale} snapshot={snapshot} online={status==="online"} onDenied={onDenied} media={media.view} audio={media.audio} updateAudio={media.updateAudio} tool={tool} drawer={panel} selfControls={<><TrackButtons provider={media.provider} view={media.view} audio={media.audio}/><button type="button" className={styles.deviceGear} title={t("media.settings")} aria-label={t("media.settings")} onClick={()=>toggle("audio")}><RoomIcon name="manage"/></button></>}/>{showFps&&<Fps view={media.view}/>}</div></div>
   </div>;
 }
