@@ -1,6 +1,6 @@
 "use client";
 import {useEffect,useRef,useState,type ReactNode} from "react";
-import {roomRequest,RoomRequestError,type Room} from "../rooms/client";
+import {roomRequest,RoomRequestError,type Room,type RoomPerson} from "../rooms/client";
 import {ParticipantLayout} from "../social/ParticipantLayout";
 import type {Snapshot} from "../social/types";
 import {SceneCanvas} from "./SceneCanvas";
@@ -12,7 +12,7 @@ import {name,t} from "./labels";
 import type {DecorView,Location,MusicAction,Scope} from "./types";
 import styles from "./decor.module.css";
 
-export function DecorPanel({room,snapshot,online,onDenied,media,audio,updateAudio,tool,drawer,selfControls}:{room:Room;snapshot:Snapshot|null;online:boolean;onDenied:()=>void;media:MediaView;audio:AudioPreferences;updateAudio:(change:Partial<AudioPreferences>)=>void;tool:string;drawer?:ReactNode;selfControls?:ReactNode}){
+export function DecorPanel({room,snapshot,online,onDenied,media,audio,updateAudio,tool,drawer,selfControls,profiles,scale}:{room:Room;profiles:RoomPerson[];scale:number;snapshot:Snapshot|null;online:boolean;onDenied:()=>void;media:MediaView;audio:AudioPreferences;updateAudio:(change:Partial<AudioPreferences>)=>void;tool:string;drawer?:ReactNode;selfControls?:ReactNode}){
   const [view,setView]=useState<DecorView|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(""),[refresh,setRefresh]=useState(0),[editing,setEditing]=useState<Location|null>(null),[hide,setHide]=useState(false),[contrast,setContrast]=useState(false),[zoom,setZoom]=useState(100);
   const revision=snapshot?.room_revision,meeting=snapshot?.meeting_id,location=snapshot?.people.find(p=>p.self)?.location??"lounge";
   const denied=useRef(onDenied);useEffect(()=>{denied.current=onDenied;},[onDenied]);
@@ -27,7 +27,7 @@ export function DecorPanel({room,snapshot,online,onDenied,media,audio,updateAudi
   return <div className={`${styles.workspace} ${tool&&!editorOpen?styles.withDrawer:""}`}>
     <section className={styles.stage} aria-label={t("retro.interior_preview")}>
       {editing&&view?.can_design&&<div hidden={!editorOpen}><SceneEditor key={editing} location={editing} view={view} busy={busy} send={send} close={()=>setEditing(null)}/></div>}
-      {editorOpen?null:scene?<><h3>{name(scene.background)} · {name(location)}</h3><div className={styles.previewViewport}><div style={{width:`${zoom}%`,filter:contrast?"contrast(1.35)":undefined}}>{snapshot?<ParticipantLayout selfControls={selfControls} media={media} people={snapshot.people.filter(p=>p.location===location)} surface={scene.surface} backdrop={<SceneCanvas scene={scene} hide={hide}/>}/>:<SceneCanvas scene={scene} hide={hide}/>}</div></div></>:<><p role="status">{t("decor.loading")}</p>{snapshot&&<ParticipantLayout selfControls={selfControls} people={snapshot.people} media={media}/>}</>}
+      {editorOpen?null:scene?<><div className={styles.previewViewport}><div style={{width:`${zoom}%`,zoom:scale/100,filter:contrast?"contrast(1.35)":undefined}}>{snapshot?<ParticipantLayout profiles={profiles} selfControls={selfControls} media={media} people={snapshot.people.filter(p=>p.location===location)} surface={scene.surface} backdrop={<SceneCanvas scene={scene} hide={hide}/>}/>:<SceneCanvas scene={scene} hide={hide}/>}</div></div></>:<><p role="status">{t("decor.loading")}</p>{snapshot&&<ParticipantLayout profiles={profiles} selfControls={selfControls} people={snapshot.people} media={media}/>}</>}
       {error&&<p role="alert">{error}</p>}
     </section>
     <aside className={styles.inspector} hidden={!tool||editorOpen} aria-label={t("retro.tools")}>

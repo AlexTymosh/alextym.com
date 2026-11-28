@@ -1,7 +1,16 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="SamePlace">
-  <rect width="64" height="64" rx="13" fill="#181a1e"/>
-  <path d="M13 43C7 35 6 29 6 24a15 15 0 0 1 30 0c0 7-7 17-15 27Z" fill="#e0a14a" stroke="#181a1e" stroke-width="2"/>
-  <path d="M37 51c-7-9-12-17-12-24a16 16 0 0 1 32 0c0 8-7 18-16 29Z" fill="#82bdb4" stroke="#181a1e" stroke-width="2"/>
-  <g fill="#181a1e"><circle cx="16" cy="22" r="1.9"/><circle cx="25" cy="22" r="1.9"/><circle cx="36" cy="25" r="2"/><circle cx="46" cy="25" r="2"/></g>
-  <g fill="none" stroke="#181a1e" stroke-width="2" stroke-linecap="round"><path d="M16 29q5 5 10-1"/><path d="M35 32q6 6 12 0"/></g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="15 5 195 125" role="img" aria-label="Same Place">
+  <g transform="translate(22 10) rotate(-5 50 65)">
+    <path d="M14 51a35 35 0 0 1 70 0c0 25-35 65-35 65S14 76 14 51" fill="#536e65" stroke="#35443d" stroke-width="2"/>
+    <g fill="#f4ebda"><circle cx="37" cy="47" r="4"/><circle cx="61" cy="47" r="4"/></g>
+    <path d="M35 61q14 14 28 0" fill="none" stroke="#f4ebda" stroke-width="3.5" stroke-linecap="round"/>
+    <path d="M25 25L33 4H65L74 25" fill="#353b35"/><path d="M31 18H69" stroke="#a58b60" stroke-width="6"/><ellipse cx="49" cy="27" rx="41" ry="6" fill="#353b35"/>
+  </g>
+  <g transform="translate(104 10) rotate(5 50 65)">
+    <path d="M14 51a35 35 0 0 1 70 0c0 25-35 65-35 65S14 76 14 51" fill="#ac584d" stroke="#713b34" stroke-width="2"/>
+    <g fill="#f4ebda"><circle cx="37" cy="45" r="4"/><circle cx="61" cy="45" r="4"/></g>
+    <path d="M35 57q14 13 28 0" fill="none" stroke="#f4ebda" stroke-width="3.5" stroke-linecap="round"/>
+    <path d="M20 69Q49 79 78 69L94 101Q49 119 4 101Z" fill="#cb766a" fill-opacity=".77" stroke="#713b34" stroke-width="1.5"/>
+    <path d="M20 69Q49 79 78 69" stroke="#713b34" stroke-width="4" fill="none"/><path d="M30 76L20 105M46 78L44 111M64 76L73 106" stroke="#713b34" stroke-opacity=".22" stroke-width="2"/>
+    <g fill="#f4ebda"><circle cx="25" cy="82" r="3.4"/><circle cx="44" cy="87" r="3.4"/><circle cx="66" cy="82" r="3.4"/><circle cx="14" cy="96" r="3.4"/><circle cx="34" cy="102" r="3.4"/><circle cx="55" cy="99" r="3.4"/><circle cx="80" cy="96" r="3.4"/></g>
+  </g>
 </svg>

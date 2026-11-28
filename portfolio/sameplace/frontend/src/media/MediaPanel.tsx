@@ -24,7 +24,7 @@ type Props={provider:RefObject<MediaProvider|null>;view:MediaView;audio:AudioPre
 export function TrackButtons({provider,view,audio}:{provider:RefObject<MediaProvider|null>;view:MediaView;audio:AudioPreferences}){
   return <div className={styles.trackButtons}>{(["audio","video"] as const).map(kind=>{const mic=kind==="audio",on=mic?view.microphone:view.camera;const text=t(mic?(on?"media.mic_off":"media.mic_on"):(on?"media.cam_off":"media.cam_on"));return <button key={kind} type="button" className={styles.trackSwitch} aria-pressed={on} disabled={!view.state?.joined||(mic&&view.state.muted)} title={text} aria-label={text} onClick={()=>void provider.current?.toggle(kind,mic?audio.microphone:audio.camera)}><RoomIcon name={mic?"mic":"camera"} off={!on}/><span className={styles.switchTrack} aria-hidden="true"><i/></span></button>;})}</div>;
 }
-export function MediaPanel({provider,view,audio,canChannel}:Pick<Props,"provider"|"view"|"audio"|"canChannel">){
+export function MediaPanel({provider,view,audio}:Pick<Props,"provider"|"view"|"audio">){
   const [blocked,setBlocked]=useState(false);
   const sinks=useRef<HTMLDivElement>(null);
   const onBlocked=useCallback(()=>setBlocked(true),[]);
@@ -36,18 +36,19 @@ export function MediaPanel({provider,view,audio,canChannel}:Pick<Props,"provider
     <button type="button" disabled={state.occupied} title={t(state.joined?"media.leave":"media.join")} aria-label={t(state.joined?"media.leave":"media.join")} aria-pressed={state.joined} onClick={()=>state.joined?provider.current?.leave():provider.current?.join()}><RoomIcon name="join" off={!state.joined}/></button>
     {state.joined&&<TrackButtons provider={provider} view={view} audio={audio}/>}
     {blocked&&<button type="button" onClick={retrySound} title={t("media.sound_retry")} aria-label={t("media.sound_retry")}><RoomIcon name="audio"/></button>}</div>{state.muted&&<small role="alert">{t("media.muted")}</small>}
-    <button type="button" className={styles.channelButton} disabled={!canChannel} title={t("media.channel")} aria-label={`${t("media.channel")}: ${t(state.mode==="room"?"media.room":"media.location")}`} onClick={()=>provider.current?.mode(state.mode==="room"?"location":"room")}><RoomIcon name={state.mode==="room"?"room":"locations"}/><span>{t(state.mode==="room"?"media.room":"media.location")}</span></button>
+
     {view.status&&<p role="status">{t("media.problem")} ({view.status})</p>}
     <div ref={sinks}>{state.peers.map(peer=>view.remote[peer.id]&&<Voice key={peer.pair} stream={view.remote[peer.id]} volume={audio.voices} muted={audio.masterMute||peer.muted||!peer.microphone} output={audio.output} onBlocked={onBlocked}/>)}</div></>}
   </section>;
 }
 
-export function MediaSettings({provider,view,audio,updateAudio,people,canModerate,diagnostics}:Omit<Props,"canChannel"> & {diagnostics:boolean}){
+export function MediaSettings({provider,view,audio,updateAudio,people,canModerate,canChannel,diagnostics}:Props & {diagnostics:boolean}){
   const [devices,setDevices]=useState<MediaDeviceInfo[]>([]);
   const state=view.state;
   async function refreshDevices(){try{setDevices(await navigator.mediaDevices.enumerateDevices());}catch{setDevices([]);}}
+  useEffect(()=>{let active=true;const refresh=()=>{void navigator.mediaDevices?.enumerateDevices().then(items=>{if(active)setDevices(items);}).catch(()=>undefined);};refresh();navigator.mediaDevices?.addEventListener("devicechange",refresh);return()=>{active=false;navigator.mediaDevices?.removeEventListener("devicechange",refresh);};},[]);
   return <section className={styles.panel} aria-label={t(diagnostics?"media.diagnostics":"media.settings")}>
-    {!diagnostics&&<section className={styles.settings}><h3>{t("media.settings")}</h3>
+    {!diagnostics&&<section className={styles.settings}><h3>{t("media.settings")}</h3>{state&&<button type="button" className={styles.channelButton} disabled={!canChannel} title={t("ui.secret_hint")} aria-label={`${t("media.channel")}: ${t(state.mode==="room"?"media.room":"media.location")}`} onClick={()=>provider.current?.mode(state.mode==="room"?"location":"room")}><RoomIcon name={state.mode==="room"?"room":"locations"}/><span>{t(state.mode==="room"?"media.room":"media.location")}</span></button>}
       <label>{t("media.voices")} <input type="range" min="0" max="100" value={audio.voices} onChange={e=>updateAudio({voices:Number(e.target.value)})}/></label>
       <label>{t("decor.volume")} <input type="range" min="0" max="100" value={audio.music} onChange={e=>updateAudio({music:Number(e.target.value)})}/></label>
       <label><input type="checkbox" checked={audio.masterMute} onChange={e=>updateAudio({masterMute:e.target.checked})}/>{t("media.master_mute")}</label>
@@ -56,7 +57,7 @@ export function MediaSettings({provider,view,audio,updateAudio,people,canModerat
       <button type="button" onClick={()=>void refreshDevices()}>{t("media.devices")}</button>
       {(["microphone","camera"] as const).map(kind=><label key={kind}>{t(kind==="microphone"?"media.microphone":"media.camera")}<select disabled={kind==="microphone"?view.microphone:view.camera} value={audio[kind]} onChange={e=>updateAudio({[kind]:e.target.value})}><option value="">{t("media.default_device")}</option>{audio[kind]&&!devices.some(d=>d.deviceId===audio[kind])&&<option value={audio[kind]}>{t("media.saved_device")}</option>}{devices.filter(d=>d.kind===(kind==="microphone"?"audioinput":"videoinput")&&d.deviceId).map((d,i)=><option key={d.deviceId} value={d.deviceId}>{d.label||`${t("media.device")} ${i+1}`}</option>)}</select></label>)}
       {devices.some(d=>d.kind==="audiooutput"&&d.deviceId)&&<label>{t("media.output")}<select value={audio.output} onChange={e=>updateAudio({output:e.target.value})}><option value="">{t("media.default_device")}</option>{devices.filter(d=>d.kind==="audiooutput"&&d.deviceId).map((d,i)=><option key={d.deviceId} value={d.deviceId}>{d.label||`${t("media.device")} ${i+1}`}</option>)}</select></label>}
-      <small>{t("media.echo_note")}</small>
+      <small>{t("ui.device_switch_note")}</small><small>{t("media.echo_note")}</small>
     </section>}
     {diagnostics&&<section className={styles.settings}><h3>{t("media.diagnostics")}</h3><p>RTT: {view.stats.rttMs??"—"} ms · {t("media.loss")}: {view.stats.loss} · {view.stats.inboundKbps} kbps</p>{state?.peers.map(peer=><div className={styles.controls} key={peer.id}><span>{people.find(p=>p.id===peer.id)?.nickname||t("media.participant")}: {view.connections[peer.id]||"—"}</span>{canModerate&&<button type="button" onClick={()=>provider.current?.moderate(peer.id,!peer.muted)}>{t(peer.muted?"media.restore_mic":"media.moderate_mic")}</button>}</div>)}</section>}
   </section>;

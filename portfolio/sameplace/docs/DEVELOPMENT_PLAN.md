@@ -4,6 +4,10 @@ The [session ledger](../SESSION_NOTES.md#5-sequential-pr-roadmap-and-logical-com
 
 Each candidate is based on the actual latest main, delivered as a ZIP with exact inputs and tests; local CI and merge confirmation are required before the next PR. If a stage grows beyond a reviewable boundary, record the reason and split only at a working checkpoint. No artificial commits, no unrelated refactoring, no production activation, no paid configuration. Preserve all historical notes; keep detailed English documentation current with each change.
 
+## SP05.4 stabilization before SP06
+
+Owner confirmed bilateral room entry and actual two-device audio/video at SP05.3. Apply the agreed Living Memories design and fix UI geometry without rewriting media or permissions. Verify responsive navigation, room presentation names, media consent switches, avatar and full-frame video. Repeat the hosted two-user regression before SDK work; previous roadmap counts are historical.
+
 ## User acceptance checkpoints
 
 SP04 merged: room creation, guest access, presence/chat and decor can be exercised locally. SP05: private two-user room/media UAT at `/portfolio/sameplace/rooms`, then `/r/<slug>`; see [MEDIA_OPERATIONS](MEDIA_OPERATIONS.md). A hosted test is conditional on explicit Owner approval, isolated configuration, verified GBP 0 and deployment flags. SP06: validate pause/resume and media lifetime with a test-only activity, no pretend games. SP07: three-person actual Preferans and observers; SP08 bots; SP09 Domino and repeated game switching. SP10: public activation only after all release gates and approval. No media release capacity claimed without real devices/networks. SP05.1: repeat the hosted two-user acceptance using [UX_ACCEPTANCE](UX_ACCEPTANCE.md); only proceed to SP06 after addressing blockers. SP05.2: first prove discovery of an existing granted account that has never opened SamePlace, then complete the two-device checklist. SP05.3: complete invitation acceptance from Locations or denied-room recovery, then two-device audio/video UAT. Planned commits: 4+5+5+5+4+5+5+4+5+6+4+4+4 = 60. ADR 0006 supersedes old ordering.

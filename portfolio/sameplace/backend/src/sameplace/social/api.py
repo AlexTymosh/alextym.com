@@ -129,6 +129,14 @@ def make_social_router(
             raise HTTPException(429, "RATE_LIMIT", headers={"Retry-After": "60"})
         return run(lambda: directory.search(current, command.query, command.offset))
 
+    @router.get("/rooms/{slug}/people_profiles")
+    def people_profiles(
+        slug: SlugPath, current=Depends(actor), directory=Depends(directory_service)
+    ):
+        if not roster_limiter.allow(current.uid):
+            raise HTTPException(429, "RATE_LIMIT", headers={"Retry-After": "60"})
+        return run(lambda: directory.people_profiles(current, slug))
+
     @router.get("/social/catalogue")
     def catalogue(current=Depends(actor), directory=Depends(directory_service)):
         return run(lambda: directory.catalogue(current))

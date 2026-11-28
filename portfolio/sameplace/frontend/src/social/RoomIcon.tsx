@@ -14,6 +14,7 @@ const paths:Record<string,ReactNode>={
   camera:<><rect x="3" y="5" width="13" height="14" rx="2"/><path d="m16 10 6-4v12l-6-4"/></>,
   join:<path d="M4 16c3-6 13-6 16 0l-3 3-3-3v-2h-4v2l-3 3Z"/>,
   room:<><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M8 20v-8h8v8"/></>,
+  exit:<path d="M4 3h11v18H4Zm7 9h11m-4-4 4 4-4 4"/>,
   retry:<path d="M20 8a8 8 0 1 0 0 8M20 3v5h-5"/>,
 };
 export function RoomIcon({name,off=false}:{name:string;off?:boolean}){return <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[name]??paths.room}{off&&<path d="M2 2l20 20" strokeWidth="2.5"/>}</svg>;}
