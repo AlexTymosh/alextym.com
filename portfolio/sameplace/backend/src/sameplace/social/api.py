@@ -23,6 +23,7 @@ from .service import SocialService
 from .company import RosterLimiter
 from .directory import DirectoryService
 from . import directory_models as d
+from . import calendar as cal
 
 
 async def send_frame(socket, frame):
@@ -112,6 +113,43 @@ def make_social_router(
             )
 
         return run(build)
+
+    def calendar_service():
+        def build():
+            db, transactional = database_provider()
+            return cal.CalendarService(FirestoreStore(db, transactional), directory_access)
+
+        return run(build)
+
+    @router.get("/calendar/events")
+    def calendar_events(current=Depends(actor), calendar=Depends(calendar_service)):
+        return run(lambda: calendar.list(current))
+
+    @router.post("/calendar/create")
+    def calendar_create(
+        command: cal.CreateEvent, current=Depends(actor), calendar=Depends(calendar_service)
+    ):
+        return run(lambda: calendar.create(current, command))
+
+    @router.post("/calendar/answer")
+    def calendar_answer(
+        command: cal.EventAnswer, current=Depends(actor), calendar=Depends(calendar_service)
+    ):
+        return run(lambda: calendar.answer(current, command))
+
+    @router.post("/calendar/cancel")
+    def calendar_cancel(
+        command: cal.CancelEvent, current=Depends(actor), calendar=Depends(calendar_service)
+    ):
+        return run(lambda: calendar.cancel(current, command))
+
+    @router.get("/social/skills")
+    def get_skills(current=Depends(actor), calendar=Depends(calendar_service)):
+        return run(lambda: calendar.skills(current))
+
+    @router.post("/social/skills")
+    def set_skills(command: cal.Skills, current=Depends(actor), calendar=Depends(calendar_service)):
+        return run(lambda: calendar.skills(current, command))
 
     @router.post("/social/contact")
     def contact(command: d.Contact, current=Depends(actor), directory=Depends(directory_service)):
