@@ -20,7 +20,16 @@ ASSETS = {
     "cushion": {"kind": "decor", "variant": "textile"},
 }
 SKINS = ("vesna_212s4", "vega_122s_two_tier", "mayak_233")
-BACKGROUNDS = ("apartment", "garage", "beach", "kindergarten_boat", "card_club")
+LEGACY_BACKGROUNDS = ("apartment", "garage", "beach", "kindergarten_boat")
+THEMED_LAYOUTS = {
+    "window_house": "windows",
+    "memory_wall": "polaroid",
+    "art_gallery": "gallery",
+    "bar_counter": "bar",
+    "matrix": "matrix",
+}
+BACKGROUNDS = (*LEGACY_BACKGROUNDS, "card_club", *THEMED_LAYOUTS)
+CREATABLE_BACKGROUNDS = ("card_club", *THEMED_LAYOUTS)
 LIGHTS = ("day", "evening", "dim")
 SURFACES = {
     "apartment": ("table_round", "table_square", "table_felt"),
@@ -29,6 +38,8 @@ SURFACES = {
     "kindergarten_boat": ("boat_deck", "boat_bench"),
     "card_club": ("table_felt", "table_round", "table_square"),
 }
+
+SURFACES.update({key: ("table_felt",) for key in THEMED_LAYOUTS})
 
 
 def obj(identifier, asset, x, y):
@@ -46,6 +57,21 @@ def obj(identifier, asset, x, y):
 def preset(background):
     if background not in BACKGROUNDS:
         raise ValueError("Unknown scene")
+    if background in THEMED_LAYOUTS:
+        return {
+            "schema_version": 1,
+            "background": background,
+            "lighting": "evening",
+            "surface": "table_felt",
+            "skin": "vega_122s_two_tier",
+            "objects": [],
+            "layout": THEMED_LAYOUTS[background],
+            "ambience": "original",
+            "opacity": 75,
+            "background_color": "#353d40",
+            "show_surface": False,
+            "show_stereo": False,
+        }
     objects = {
         "apartment": [
             obj("lamp1", "lamp", 12, 23),

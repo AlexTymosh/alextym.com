@@ -10,7 +10,18 @@ Slug = Annotated[
 Key = Annotated[str, StringConstraints(min_length=16, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")]
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
 Role = Literal["designer", "moderator", "dj", "organizer", "inviter"]
-Interior = Literal["apartment", "garage", "beach", "kindergarten_boat", "card_club"]
+Interior = Literal[
+    "apartment",
+    "garage",
+    "beach",
+    "kindergarten_boat",
+    "card_club",
+    "window_house",
+    "memory_wall",
+    "art_gallery",
+    "bar_counter",
+    "matrix",
+]
 
 
 class Model(BaseModel):
