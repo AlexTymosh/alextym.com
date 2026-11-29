@@ -5,6 +5,7 @@ import type {MediaProvider,MediaView} from "./types";
 import type {AudioPreferences} from "./preferences";
 import type {Person} from "../social/types";
 import styles from "./media.module.css";
+import { BackgroundEffects } from "./BackgroundEffects";
 import { Fps } from "./Fps";
 import { RoomIcon } from "../social/RoomIcon";
 const t=createTranslator("ru");
@@ -49,7 +50,7 @@ export function MediaSettings({provider,view,audio,updateAudio,people,canModerat
   async function refreshDevices(){try{setDevices(await navigator.mediaDevices.enumerateDevices());}catch{setDevices([]);}}
   useEffect(()=>{let active=true;const refresh=()=>{void navigator.mediaDevices?.enumerateDevices().then(items=>{if(active)setDevices(items);}).catch(()=>undefined);};refresh();navigator.mediaDevices?.addEventListener("devicechange",refresh);return()=>{active=false;navigator.mediaDevices?.removeEventListener("devicechange",refresh);};},[]);
   return <section className={styles.panel} aria-label={t(diagnostics?"media.diagnostics":"media.settings")}>
-    {!diagnostics&&<section className={styles.settings}><h3>{t("media.settings")}</h3>{state&&<button type="button" className={styles.channelButton} disabled={!canChannel} title={t("ui.secret_hint")} aria-label={`${t("media.channel")}: ${t(state.mode==="room"?"media.room":"media.location")}`} onClick={()=>provider.current?.mode(state.mode==="room"?"location":"room")}><RoomIcon name={state.mode==="room"?"room":"locations"}/><span>{t(state.mode==="room"?"media.room":"media.location")}</span></button>}
+    {!diagnostics&&<section className={styles.settings}><h3>{t("media.settings")}</h3><BackgroundEffects provider={provider} view={view}/>{state&&<button type="button" className={styles.channelButton} disabled={!canChannel} title={t("ui.secret_hint")} aria-label={`${t("media.channel")}: ${t(state.mode==="room"?"media.room":"media.location")}`} onClick={()=>provider.current?.mode(state.mode==="room"?"location":"room")}><RoomIcon name={state.mode==="room"?"room":"locations"}/><span>{t(state.mode==="room"?"media.room":"media.location")}</span></button>}
       <label>{t("media.voices")} <input type="range" min="0" max="100" value={audio.voices} onChange={e=>updateAudio({voices:Number(e.target.value)})}/></label>
       <label>{t("decor.volume")} <input type="range" min="0" max="100" value={audio.music} onChange={e=>updateAudio({music:Number(e.target.value)})}/></label>
       <label><input type="checkbox" checked={audio.masterMute} onChange={e=>updateAudio({masterMute:e.target.checked})}/>{t("media.master_mute")}</label>

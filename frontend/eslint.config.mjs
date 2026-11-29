@@ -15,6 +15,7 @@ const eslintConfig = defineConfig([
     "**/test-results/**",
     "**/dist/**",
     "**/.generated/**",
+    "**/sameplace-effects/vendor/**",
   ]),
 ]);
 

@@ -4,13 +4,14 @@ export type Signal = { kind: "offer" | "answer"; sdp: string } | { kind: "ice"; 
 export type MediaFrame = MediaState | { type: "media.signal"; from: string; pair: string; signal: Signal } | { type: "media.error"; code: string } | { type: "media.disabled" };
 export type Send = (frame: object) => boolean;
 export type TrackKind = "audio" | "video";
-export type MediaView = { state: MediaState | null; local: MediaStream | null; remote: Record<string, MediaStream>; microphone: boolean; camera: boolean; speaking: boolean; status: string; connections: Record<string, string>; stats: { rttMs: number | null; loss: number; inboundKbps: number; txFps?:number|null; rxFps?:number|null; resolution?:string|null } };
+export type MediaView = { effect?:import("./effects").EffectMode; effectStatus?:"loading"|"active"|"error"; state: MediaState | null; local: MediaStream | null; remote: Record<string, MediaStream>; microphone: boolean; camera: boolean; speaking: boolean; status: string; connections: Record<string, string>; stats: { rttMs: number | null; loss: number; inboundKbps: number; txFps?:number|null; rxFps?:number|null; resolution?:string|null } };
 export interface MediaProvider {
   transport(send: Send | null): void;
   receive(frame: MediaFrame): void;
   join(): void;
   leave(): void;
   toggle(kind: TrackKind, deviceId?: string): Promise<void>;
+  setBackground(mode:import("./effects").EffectMode,file?:File):Promise<void>;
   mode(mode: MediaState["mode"]): void;
   moderate(target: string, muted: boolean): void;
   dispose(): void;
