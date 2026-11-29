@@ -3,3 +3,14 @@
 .dialog{width:min(94vw,760px);max-height:88dvh;padding:16px;border:1px solid #b5a99a;border-radius:12px;background:#fffdf8;color:#20282d;overflow:auto;box-shadow:0 18px 70px #14191b50}.dialog::backdrop{background:#11121488}.dialogBar{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:0 0 12px}.dialogBar h2{margin:0;font-size:1.3rem}.dialogBar button{min-width:44px}
 
 @media(max-width:550px){.card{grid-template-columns:minmax(0,1fr)}.cardPhoto{min-height:120px}}
+
+/* Notebook: one ruled page, with physical Polaroid margins and a spiral. */
+.grid{position:relative;background:repeating-linear-gradient(0deg,#f8f6ee 0 30px,#b5c4ce40 30px 31px);padding:18px 20px 18px 48px;border:1px solid #d5d0c4;box-shadow:1px 4px 12px #343b3920;border-radius:3px 12px 12px 3px;}
+.grid:before{content:"";position:absolute;left:3px;top:8px;bottom:8px;width:31px;background:repeating-linear-gradient(0deg,transparent 0 15px,#777a7d 16px 19px,#41464a 20px 21px,transparent 22px 30px);border-right:1px solid #9f9c93;pointer-events:none;}
+.card{background:transparent;border:0;border-bottom:1px solid #b5b2a7;border-radius:0;box-shadow:none;overflow:visible;grid-template-columns:minmax(110px,23%) minmax(0,1fr);}
+.cardPhoto{background:transparent;padding:10px;min-height:0;}.polaroid{margin:0;width:min(100%,180px);padding:9px 9px 3px;background:#fffefa;box-shadow:2px 6px 12px #0004;transform:rotate(-2deg);}
+.card:nth-child(even) .polaroid{transform:rotate(1.5deg);}.polaroid .portrait{width:100%;border:0;box-shadow:none;}.polaroid figcaption{font-family:"Segoe Print","Comic Sans MS",cursive;color:#244a82;font-size:.92rem;line-height:1.45;text-align:center;padding:8px 1px;overflow-wrap:anywhere;}
+.skillTags{display:flex;flex-wrap:wrap;gap:6px;}.skillTags small{border:1px solid #aab4aa;background:#e5eae3;border-radius:3px;padding:3px 7px;}
+@media(max-width:550px){.grid{padding:10px 10px 10px 27px;}.grid:before{width:18px;}.card{grid-template-columns:minmax(0,1fr);}.cardBody{padding:12px;}}
+
+.company{background-image:linear-gradient(#ffffffad,#ffffffad),url(/sameplace-assets/wall.webp);background-repeat:repeat;}

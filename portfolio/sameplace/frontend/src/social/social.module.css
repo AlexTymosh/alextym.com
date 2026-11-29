@@ -115,3 +115,7 @@
 .chatToast{border:1px solid #b9c5be;color:#202b26;background:#fffffff2;box-shadow:0 3px 14px #0003;border-radius:8px;padding:9px 13px;display:grid;gap:3px;font-size:.9rem;overflow-wrap:anywhere;}
 .chatToast strong{font-size:.75rem;color:#526f62;}
 .chatToast span{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;white-space:pre-wrap;}
+
+.profileRefresh{display:flex;justify-content:flex-end;}.profileCard{display:grid;grid-template-columns:82px minmax(0,1fr) auto;gap:16px;align-items:start;padding:16px;border-bottom:1px solid #bfbfba;}.profileCard h2{font-size:1.6rem;margin:0 0 6px;}.profileCard p{margin:3px 0;}.profilePhoto{width:82px;height:82px;border-radius:50%;overflow:hidden;display:grid;place-items:center;background:#526e65;color:#fff;font-size:1.8rem;}.profilePhoto img{width:100%;height:100%;object-fit:cover;}
+
+.calendarList{display:grid;gap:12px;}.calendarEvent{display:grid;gap:6px;padding:16px;border:1px solid #c9c5ba;background:#fffdf7;border-radius:8px;}.calendarEvent h3,.calendarEvent p{margin:0;}.calendarEvent time{font-weight:600;color:#536e65;}.calendarEvent button{justify-self:start;}.profileRefresh{gap:8px;flex-wrap:wrap;}
