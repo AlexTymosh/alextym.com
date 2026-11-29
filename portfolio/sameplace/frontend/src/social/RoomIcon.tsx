@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 const paths:Record<string,ReactNode>={
+  assistant:<><rect x="3" y="5" width="18" height="15" rx="4"/><path d="M12 2v3M7 11h2m6 0h2M8 16h8"/></>,
   calendar:<><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 2v6m10-6v6M3 10h18M7 14h2m4 0h2m-8 4h2"/></>,
   games:<><rect x="2" y="6" width="20" height="12" rx="5"/><path d="M6 12h6m-3-3v6m7-3h.1m3-2h.1"/></>,
   participants:<><circle cx="9" cy="7" r="3"/><path d="M2 20v-2a7 7 0 0 1 14 0v2M16 4a3 3 0 0 1 0 6m2 3a6 6 0 0 1 4 5v2"/></>,

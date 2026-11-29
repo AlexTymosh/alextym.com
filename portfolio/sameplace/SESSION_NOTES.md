@@ -434,3 +434,10 @@ End of current log. Append new entries in chronological order; update the resume
 ## SP05.6 — template slot compositions and meeting usability
 
 - Base: `10fbf16b2d801f064e7d0a07c198dcd3bf86e08a` (SP05.5 merged). Owner reports missing selectable templates and a new-room connection failure on one device. Candidate: `sameplace-sp05-6-room-templates-r01.zip`. See ADR 0012. New templates, preserved legacy data, compact chat, HUD, resize control and navigation confirmation. Full CI and actual two-device regression remain required; do not proceed to SP06 until the connection failure is investigated.
+
+
+## SP05.9 — experience, place graph and assistant candidate
+
+- Baseline `00b541de76b8f3ff1dac5a2b1a13051d140cee24` (PR327 merged). Candidate branch `feat/sameplace-experience-navigation`. Owner agreed: no permanent room rail; workshop owns room configuration; graph places; notebook/calendar/templates/logo redesign; personal assistant last 10 turns, server room/speaker/presence/scene context and future rules port. Shared object storage deferred pending free-tier review.
+- Implemented candidate uses process-local bounded dialogue memory and explicit per-meeting name consent. No automatic room chat/audio/video disclosure or game mutation. No game engine rules connected yet; provider port ready. Server quota increased to configurable 30/100 UTC calls; bounded context/output, no automatic retry, no billing changes. See SP05_9_EXPERIENCE.md and TEMPLATE_AUTHORING.md. Existing freeze baseline unchanged; host adapter and SamePlace source only, no production environment change.
+- Local isolated checks recorded in package VALIDATION.md. Full locked repository CI, exact local installation, CodeQL, real media/graph/assistant UAT and visual verification remain gates. Do not claim release completion on isolated evidence. Future graph view, shared asset storage, real game-rule sources and consented host/voice modes remain open.

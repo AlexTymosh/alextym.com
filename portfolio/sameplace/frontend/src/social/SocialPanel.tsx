@@ -1,4 +1,5 @@
 "use client";
+import {questions,type Questionnaire} from "./questionnaire";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { roomRequest } from "../rooms/client";
@@ -15,12 +16,14 @@ function ProfileForm({ data, submit, busy }: { data: Social; submit: (path: stri
   const [nickname, setNickname] = useState(data.nickname||data.account_name?.slice(0,40)||""); const [avatar, setAvatar] = useState(data.avatar);
   const [privacy, setPrivacy] = useState<Privacy>(data.privacy);
   const [directoryName,setDirectoryName]=useState(data.directory_name||data.account_name||""),[description,setDescription]=useState(data.description??"");
-  return <form className={styles.form} onSubmit={e => { e.preventDefault(); void submit("social/profile", { nickname, avatar, privacy, directory_name:directoryName, discoverable:false, description }); }}>
+  const [questionnaire,setQuestionnaire]=useState<Questionnaire>(data.questionnaire??{});
+  return <form className={styles.form} onSubmit={e => { e.preventDefault(); void submit("social/profile", { nickname, avatar, privacy, directory_name:directoryName, discoverable:false, description, questionnaire }); }}>
     <h3>{t("social.profile")}</h3><label>{t("social.nickname")}<input value={nickname} onChange={e=>setNickname(e.target.value)} required maxLength={40}/></label>
     <label>{t("discovery.display_name")}<input value={directoryName} onChange={e=>setDirectoryName(e.target.value)} maxLength={80}/></label>
     <label>{t("company.description")}<input value={description} maxLength={240} onChange={e=>setDescription(e.target.value)}/></label>
     <label>{t("social.avatar")}<select value={avatar} onChange={e=>setAvatar(e.target.value)}>{(["initials","circle","star","leaf"] as const).map(a=><option key={a} value={a}>{t(`avatar.${a}`)}</option>)}</select></label>
     <fieldset><legend>{t("social.privacy")}</legend>{privacyKeys.map(k=><label key={k} className={styles.check}><input type="checkbox" checked={privacy[k]} onChange={e=>setPrivacy(old=>({...old,[k]:e.target.checked}))}/>{t(`privacy.${k}`)}</label>)}</fieldset>
+    <fieldset><legend>{t("questionnaire.title")}</legend><p>{t("questionnaire.notice")}</p>{questions.map(key=><label key={key}>{t(`questionnaire.${key}`)}<input maxLength={160} value={questionnaire[key]??""} onChange={e=>setQuestionnaire(old=>({...old,[key]:e.target.value}))}/></label>)}</fieldset>
     <p>{t("social.privacy_note")}</p><button disabled={busy}>{t("room.save")}</button>
   </form>;
 }
@@ -47,7 +50,7 @@ export function SocialPanel({ rooms, inboxRevision, expanded=false, onProfile, m
   return <section className={styles.panel}>{!expanded&&<button type="button" aria-expanded={open} onClick={()=>setOpen(v=>!v)}>{t("social.menu")}</button>}
     {open&&<><div className={styles.profileRefresh}><button onClick={()=>setRevision(n=>n+1)}>{t("room.refresh")}</button></div>{error&&<p role="alert">{error}</p>}
     {mode==="company"&&<Company refresh={()=>setRevision(n=>n+1)} revision={revision+(inboxRevision??0)}/>}
-    {data&&mode==="profile"&&<><p className={styles.profileScope}>{t("profile.scope_notice")}</p><ProfileCard key={JSON.stringify([data.nickname,data.avatar,data.privacy,data.directory_name,data.description])} data={data} busy={busy} submit={submit}/></>}
+    {data&&mode==="profile"&&<><p className={styles.profileScope}>{t("profile.scope_notice")}</p><ProfileCard key={JSON.stringify([data.nickname,data.avatar,data.privacy,data.directory_name,data.description,data.questionnaire])} data={data} busy={busy} submit={submit}/></>}
     {data&&mode==="company"&&data.friends.some(f=>f.status==="blocked")&&<details><summary>{t("company.blocked")}</summary><ul className={styles.list}>{data.friends.filter(f=>f.status==="blocked").map(f=><li key={f.public_id}>{label(f.public_id,f.nickname)}<button disabled={busy} onClick={()=>void submit("social/friend",{target:f.public_id,action:"unblock"})}>{t("friend_action.unblock")}</button></li>)}</ul></details>}
     {mode==="notifications"&&<><p>{t("company.in_development")}</p><InvitationInbox revision={revision+(inboxRevision??0)}/>{data&&<ul className={`${styles.list} ${styles.noticeEnvelope}`}>{data.notices.map(n=><li key={n.id}><strong>{label(n.sender,n.nickname)}</strong> — {n.text} <Link prefetch={false} href={`${ROOM_ROOT}/r/${n.slug}`}>{t("social.join")}</Link> {!n.read&&<button disabled={busy} onClick={()=>void submit("social/read_notice",{notice_id:n.id})}>{t("social.read")}</button>}</li>)}</ul>}</>}
     {data&&rooms&&mode==="profile"&&(["favourites","recent"] as const).map(kind=><div key={kind}><h3>{t(`social.${kind}`)}</h3><ul>{data[kind].map(id=>rooms.find(r=>r.id===id)).filter((r):r is RoomSummary=>Boolean(r)).map(room=><li key={room.id}><Link prefetch={false} href={`${ROOM_ROOT}/r/${room.slug}`}>{room.name}</Link></li>)}</ul></div>)}

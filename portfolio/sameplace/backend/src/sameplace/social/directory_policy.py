@@ -56,4 +56,5 @@ def profile_directory(person):
     return {
         "directory_name": person.get("directory_name", ""),
         "discoverable": person.get("discoverable", False),
+        "questionnaire": person.get("questionnaire", {}),
     }

@@ -237,6 +237,10 @@ class SocialService:
                 privacy=command.privacy.model_dump(),
                 description=command.description,
             )
+            if command.questionnaire is not None:
+                person["questionnaire"] = {
+                    key: value for key, value in command.questionnaire.items() if value
+                }
             update_directory(unit, actor, person, command, self.directory_access)
             save(unit, person)
             return {

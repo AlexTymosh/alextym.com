@@ -205,7 +205,27 @@ class RoomService:
         def execute(unit):
             previous = unit.get(key)
             if previous:
-                require(previous["fingerprint"] == fingerprint, 409, "REQUEST_CONFLICT")
+                matches = previous["fingerprint"] == fingerprint
+                # Preserve receipts for pre-SP05.9 commands that did not contain the optional field.
+                if (
+                    not matches
+                    and action in {"room.create", "place.assign"}
+                    and getattr(command, "new_place_name", None) is None
+                ):
+                    legacy = command.model_dump(exclude={"new_place_name"})
+                    matches = previous["fingerprint"] == hash_value(
+                        json.dumps([action, subject, legacy], sort_keys=True, ensure_ascii=True)
+                    )
+                if (
+                    not matches
+                    and hasattr(command, "questionnaire")
+                    and command.questionnaire is None
+                ):
+                    legacy = command.model_dump(exclude={"questionnaire"})
+                    matches = previous["fingerprint"] == hash_value(
+                        json.dumps([action, subject, legacy], sort_keys=True, ensure_ascii=True)
+                    )
+                require(matches, 409, "REQUEST_CONFLICT")
             result, changed = operation(unit, now, previous)
             if changed and not previous:
                 # Never store plaintext invitation tokens or full projections in receipts.
@@ -279,9 +299,16 @@ class RoomService:
         return self.store.run(read)
 
     def get(self, actor, slug):
-        return self.store.run(
-            lambda unit: view(self._room(unit, slug, actor, archived=True), actor.uid)
-        )
+        def read(unit):
+            room = self._room(unit, slug, actor, archived=True)
+            result = view(room, actor.uid)
+            if can(room, actor.uid, "designer") and room.get("place_id"):
+                place = unit.get("place_" + room["place_id"])
+                if place and actor.uid in place["members"]:
+                    result["place_id"] = room["place_id"]
+            return result
+
+        return self.store.run(read)
 
     def _room(self, unit, slug, actor, archived=False):
         mapping = unit.get("slug_" + slug)
@@ -356,7 +383,12 @@ class RoomService:
                 "transfer": None,
                 "created_at_ms": now,
             }
-            if command.invite_groups or command.invite_targets or command.place_id is not None:
+            if (
+                command.invite_groups
+                or command.invite_targets
+                or command.place_id is not None
+                or command.new_place_name is not None
+            ):
                 require(self.prepare_create is not None, 503, "INVITATIONS_UNAVAILABLE")
                 self.prepare_create(unit, actor, room, command, now)
             index["owned"].append(room_id)

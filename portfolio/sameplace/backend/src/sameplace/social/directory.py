@@ -439,6 +439,9 @@ class DirectoryService:
                     }
                 }
                 item["can_design"] = can(room, actor.uid, "designer")
+                item["can_accept_transfer"] = (room.get("transfer") or {}).get(
+                    "target"
+                ) == actor.uid
                 if room.get("place_id"):
                     place = unit.get("place_" + room["place_id"])
                     if place and actor.uid in place["members"]:

@@ -1,8 +1,8 @@
 import type {Interior} from "../rooms/client";
 import type {Scene} from "./types";
 export type ThemedLayout = Exclude<NonNullable<Scene["layout"]>, "table">;
-const layouts:Partial<Record<Interior,ThemedLayout>>={window_house:"windows",memory_wall:"polaroid",art_gallery:"gallery",bar_counter:"bar",matrix:"matrix",cars:"cars",umbrellas:"umbrellas",gaming_club:"gaming_club"};
-const surfaces:Record<Interior,string>={apartment:"table_round",garage:"table_square",beach:"mat_blue",kindergarten_boat:"boat_deck",card_club:"table_felt",window_house:"table_felt",memory_wall:"table_felt",art_gallery:"table_felt",bar_counter:"table_felt",matrix:"table_felt",cars:"table_felt",umbrellas:"table_felt",gaming_club:"table_felt"};
+const layouts:Partial<Record<Interior,ThemedLayout>>={window_house:"windows",memory_wall:"polaroid",art_gallery:"gallery",bar_counter:"bar",matrix:"matrix",cars:"cars",umbrellas:"umbrellas",gaming_club:"gaming_club",film_strip:"film_strip"};
+const surfaces:Record<Interior,string>={apartment:"table_round",garage:"table_square",beach:"mat_blue",kindergarten_boat:"boat_deck",card_club:"table_felt",window_house:"table_felt",memory_wall:"table_felt",art_gallery:"table_felt",bar_counter:"table_felt",matrix:"table_felt",cars:"table_felt",umbrellas:"table_felt",gaming_club:"table_felt",film_strip:"table_felt"};
 export function templateScene(interior:Interior):Scene {
   const layout=layouts[interior];
   return {schema_version:1,background:interior,lighting:interior==="beach"||interior==="kindergarten_boat"?"day":"evening",surface:surfaces[interior],skin:"vega_122s_two_tier",objects:[],...(layout?{layout,ambience:"original",opacity:75,background_color:"#353d40",show_surface:false,show_stereo:false}:{})};

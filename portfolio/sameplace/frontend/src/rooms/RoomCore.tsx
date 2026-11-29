@@ -17,10 +17,11 @@ import { SocialPanel } from "../social/SocialPanel";
 import { InvitationInbox } from "../social/Discovery";
 import type { Social } from "../social/types";
 import { RoomTiles } from "./RoomTiles";
+import {OffRoomEditor,type RoomManagementProps} from "../experience/OffRoomEditor";
 import {CreatorRequestPanel} from "../experience/Panels";
 import {CirclePicker,type Selection} from "../experience/CirclePicker";
 import {BackdropPicker,templateBackdrop} from "../experience/Backdrop";
-import {PlacePicker,PlacesPanel} from "../experience/Places";
+import {PlaceChoice,PlacesPanel} from "../experience/Places";
 
 const t = createTranslator("ru");
 export type Authenticate = (mode: "login" | "register" | "google", email: string, password: string) => Promise<"signed-in" | "verify-email">;
@@ -62,17 +63,17 @@ function Login({ authenticate }: { authenticate: Authenticate }) {
     </form>{notice && <p role="status">{notice}</p>}
   </FormPanel>;
 }
-function RoomForm({ initial, busy, ceiling, onSubmit, onInterior, onCapacity }: { initial?: Room; busy: boolean; ceiling: number; onInterior?:(interior:Interior)=>void; onCapacity?:(capacity:number)=>void; onSubmit: (data: { name: string; slug: string; capacity: number; interior: Interior } & Partial<Selection> & {place_id?:string|null}) => void }) {
+function RoomForm({ initial, busy, ceiling, onSubmit, onInterior, onCapacity }: { initial?: Room; busy: boolean; ceiling: number; onInterior?:(interior:Interior)=>void; onCapacity?:(capacity:number)=>void; onSubmit: (data: { name: string; slug: string; capacity: number; interior: Interior } & Partial<Selection> & {place_id?:string|null;new_place_name?:string|null}) => void }) {
   const [name, setName] = useState(initial?.name ?? ""); const [slug, setSlug] = useState(initial?.slug ?? "");
   const [capacity, setCapacity] = useState(initial?.capacity ?? Math.min(3, ceiling)); const [interior, setInterior] = useState<Interior>(initial?.interior ?? "window_house");
   const [selection,setSelection]=useState<Selection>({invite_groups:[],invite_targets:[]});
-  const [place,setPlace]=useState("");
-  return <form className={styles.form} onSubmit={e => { e.preventDefault(); onSubmit({ name, slug, capacity, interior,...(!initial?{...selection,place_id:place||null}:{}) }); }}>
+  const [place,setPlace]=useState(""),[newPlaceName,setNewPlaceName]=useState("");
+  return <form className={styles.form} onSubmit={e => { e.preventDefault(); onSubmit({ name, slug, capacity, interior,...(!initial?{...selection,place_id:place||null,new_place_name:newPlaceName.trim()||null}:{}) }); }}>
     <label>{t("room.name")}<input required maxLength={80} value={name} onChange={e => setName(e.target.value)} /></label>
     <label>{t("room.slug")}<input required minLength={3} maxLength={48} pattern="[a-z0-9][a-z0-9-]*[a-z0-9]" disabled={!!initial} value={slug} onChange={e => setSlug(e.target.value)} /></label>
     <label>{t("room.capacity")}<input required type="number" min={2} max={ceiling} value={capacity} onChange={e => {const value=Number(e.target.value);setCapacity(value);onCapacity?.(value);}} /></label>
     <label>{t("room.interior")}<select value={interior} onChange={e => {const value=e.target.value as Interior;setInterior(value);onInterior?.(value);}}>{(initial&&!INTERIORS.includes(initial.interior)?[initial.interior,...INTERIORS]:INTERIORS).map(id => <option key={id} value={id}>{t(`interior.${id}`)}</option>)}</select></label>
-    {!initial&&<><PlacePicker value={place} onChange={setPlace}/><CirclePicker value={selection} onChange={setSelection}/></>}
+    {!initial&&<><PlaceChoice place={place} newName={newPlaceName} onPlace={setPlace} onName={setNewPlaceName}/><CirclePicker value={selection} onChange={setSelection}/></>}
     <button type="submit" disabled={busy}>{t(initial ? "room.save" : "room.create")}</button>
   </form>;
 }
@@ -112,6 +113,11 @@ function RoomPanel({ room, identity, busy, run, invitation, profiles=[], mode="m
     {mode==="manage"&&room.status === "active" && room.transfer && <FormPanel title={t("member.transfer")}>{room.transfer.target === identity.uid ? <button disabled={busy} onClick={() => action("accept_transfer", {transfer_id:room.transfer?.id})}>{t("member.accept")}</button> : <button disabled={busy} onClick={() => action("cancel_transfer")}>{t("member.cancel")}</button>}</FormPanel>}
   </>;
 }
+// Stable component identity; action callbacks run only through event handlers.
+function RoomManagement({identity,room,busy,run,invitation,profiles}:RoomManagementProps) {
+  return <><RoomPanel room={room} identity={identity} busy={busy} run={run} invitation={invitation} profiles={profiles}/><RoomPanel room={room} identity={identity} busy={busy} run={run} invitation={invitation} mode="invite"/></>;
+}
+
 export function SamePlaceRoomCore({ slug, token, authenticate, signOut }: Props) {
   const router=useRouter();
   const [page,setPage]=useState<"places"|"friends"|"workshop"|"profile"|"notifications"|"statistics"|"games"|"calendar"|"platform">("places");
@@ -154,7 +160,7 @@ export function SamePlaceRoomCore({ slug, token, authenticate, signOut }: Props)
       const result = await roomRequest<Room>(path, data);
       if (epoch !== permissionEpoch.current) return;
       if (result.invitation_token) setInvitation(`${window.location.origin}${ROOM_ROOT}/j#${result.invitation_token}`);
-      if ((path === "rooms" || path === "redeem") && result.slug) { router.replace(`${ROOM_ROOT}/r/${result.slug}`); return; }
+      if (path === "redeem" && result.slug) { router.replace(`${ROOM_ROOT}/r/${result.slug}`); return; }
       if (slug && result.slug === slug) setRoom(result);
       else setRevision(old => old + 1);
     } catch (cause) {
@@ -185,11 +191,11 @@ export function SamePlaceRoomCore({ slug, token, authenticate, signOut }: Props)
     {leaveTarget&&<PostcardDialog title={t("room.leave_confirm")} close={()=>setLeaveTarget(null)}><button type="button" onClick={()=>{const target=leaveTarget;setLeaveTarget(null);if(target==="logout")void logout();else router.push(target);}}>{t("room.leave_yes")}</button><button type="button" onClick={()=>setLeaveTarget(null)}>{t("room.leave_no")}</button></PostcardDialog>}
     {loading&&<p className={styles.message} role="status">{t("room.loading")}</p>}{error&&<p className={styles.message} role="alert">{error}</p>}
     {!loading&&!identity&&<div className={styles.auth}><Login authenticate={authenticate}/></div>}
-    {identity&&(token?<div className={styles.auth}><FormPanel title={t("invite.accept_title")}><p>{t("invite.accept_description")}</p><button disabled={busy} onClick={()=>void run("redeem",{...command(),token})}>{t("invite.accept")}</button></FormPanel></div>:room?room.status==="active"?<MeetingPanel key={room.id} uid={identity.uid} room={room} profiles={profiles} onProfiles={setProfiles} scale={scale} onDenied={denyRoom} onRoomChange={refreshRoom} manage={admin} invite={invite}/>:<div className={styles.content}>{admin}</div>:catalogue?<div className={`${styles.projectBody} ${railCollapsed?styles.projectCollapsed:""}`}><aside className={styles.projectRail} aria-label={t("retro.tools")}><button type="button" aria-expanded={!railCollapsed} title={t(railCollapsed?"ui.expand":"ui.collapse")} onClick={()=>setRailCollapsed(v=>!v)}>{railCollapsed?">":"<"}<span>Same Place</span></button>{(section==="places"?([ ["workshop","interior"],["statistics","diagnostics"] ] as const):section==="friends"?([ ["notifications","chat"],["statistics","diagnostics"] ] as const):section==="games"?([ ["games","games"],["statistics","diagnostics"] ] as const):section==="calendar"?([["calendar","calendar"]] as const):([ ["profile","participants"] ] as const)).map(([item,icon])=><button key={item} type="button" aria-pressed={page===item} aria-label={t(`retro.${item}`)} title={t(`retro.${item}`)} onClick={()=>navigate(item)}><RoomIcon name={icon}/><span>{t(`retro.${item}`)}</span></button>)}</aside><div className={styles.content} style={{zoom:scale/100}}>
-      {page==="platform"?(identity.platform_owner?<PlatformAdmin identity={identity} busy={busy} run={run}/>:<p role="alert">{t("error.ACCESS_DENIED")}</p>):page==="places"?<><div className={styles.intro}><div><small className={styles.kicker}>{t("retro.kicker")}</small><h2>{t("retro.places_title")}</h2><p>{t("retro.places_note")}</p></div><button disabled={busy} onClick={()=>setRevision(n=>n+1)}>{t("room.refresh")}</button></div><InvitationInbox revision={revision} compact onAccepted={()=>setRevision(n=>n+1)}/><PlacesPanel canCreate={catalogue.can_create} rooms={catalogue.rooms}/><RoomTiles rooms={catalogue.rooms} onChanged={()=>setRevision(n=>n+1)}/></>:
+    {identity&&(token?<div className={styles.auth}><FormPanel title={t("invite.accept_title")}><p>{t("invite.accept_description")}</p><button disabled={busy} onClick={()=>void run("redeem",{...command(),token})}>{t("invite.accept")}</button></FormPanel></div>:room?room.status==="active"?<MeetingPanel key={room.id} uid={identity.uid} room={room} profiles={profiles} onProfiles={setProfiles} scale={scale} onDenied={denyRoom} onRoomChange={refreshRoom} invite={invite}/>:<div className={styles.content}>{admin}</div>:catalogue?<div className={`${styles.projectBody} ${railCollapsed?styles.projectCollapsed:""}`}><aside className={styles.projectRail} aria-label={t("retro.tools")}><button type="button" aria-expanded={!railCollapsed} title={t(railCollapsed?"ui.expand":"ui.collapse")} onClick={()=>setRailCollapsed(v=>!v)}>{railCollapsed?">":"<"}<span>Same Place</span></button>{(section==="places"?([ ["places","locations"],["workshop","interior"],["statistics","diagnostics"] ] as const):section==="friends"?([ ["notifications","chat"],["statistics","diagnostics"] ] as const):section==="games"?([ ["games","games"],["statistics","diagnostics"] ] as const):section==="calendar"?([["calendar","calendar"]] as const):([ ["profile","participants"] ] as const)).map(([item,icon])=><button key={item} type="button" aria-pressed={page===item} aria-label={t(item==="places"?"retro.all_locations":`retro.${item}`)} title={t(item==="places"?"retro.all_locations":`retro.${item}`)} onClick={()=>navigate(item)}><RoomIcon name={icon}/><span>{t(item==="places"?"retro.all_locations":`retro.${item}`)}</span></button>)}</aside><div className={styles.content} style={{zoom:scale/100}}>
+      {page==="platform"?(identity.platform_owner?<PlatformAdmin identity={identity} busy={busy} run={run}/>:<p role="alert">{t("error.ACCESS_DENIED")}</p>):page==="places"?<><div className={styles.intro}><div><small className={styles.kicker}>{t("retro.kicker")}</small><h2>{t("retro.places_title")}</h2><p>{t("retro.places_note")}</p></div><button disabled={busy} onClick={()=>setRevision(n=>n+1)}>{t("room.refresh")}</button></div><InvitationInbox revision={revision} compact onAccepted={()=>setRevision(n=>n+1)}/><PlacesPanel canCreate={catalogue.can_create||catalogue.rooms.some(r=>r.can_design)} rooms={catalogue.rooms}/><RoomTiles rooms={catalogue.rooms} onChanged={()=>setRevision(n=>n+1)}/></>:
       page==="friends"||page==="profile"||page==="notifications"?<><div className={styles.intro}><div><h2>{t(page==="friends"?"company.heading":`retro.${page}`)}</h2>{page==="friends"&&<p>{t("retro.friends_note")}</p>}</div></div><SocialPanel key={page} mode={page==="friends"?"company":page} expanded onProfile={setAccount}/>{page==="profile"&&<Link href="/settings">{t("modern.site_settings")}</Link>}</>:
       page==="calendar"?<><div className={styles.intro}><h2>{t("retro.calendar")}</h2></div><Calendar rooms={catalogue.rooms}/></>:page==="statistics"||page==="games"?<FormPanel title={t(`retro.${page}`)}><p>{t("company.in_development")}</p></FormPanel>:
-      <><div className={styles.intro}><div><h2>{t("retro.workshop")}</h2><p>{t("retro.workshop_note")}</p></div></div><div className={styles.workshop}><aside>{catalogue.can_create?<FormPanel title={t("room.create")}><RoomForm busy={busy} ceiling={identity.limits.capacity_ceiling} onInterior={setDraftInterior} onCapacity={setDraftCapacity} onSubmit={data=>void run("rooms",{...command(),...data})}/></FormPanel>:<><p>{t("room.approval_required")}</p><CreatorRequestPanel/></>}</aside><section className={styles.workshopPreview}><h3>{t("retro.interior_preview")}</h3><TemplatePreview scene={draftScene} capacity={Math.min(draftCapacity,identity.limits.capacity_ceiling)}/><p>{t("company.designer_note")}</p><BackdropPicker key={draftInterior} assetKey={templateBackdrop(identity.uid,draftInterior)}/></section></div><RoomTiles rooms={catalogue.rooms} workshop onChanged={()=>setRevision(n=>n+1)}/></>}
+      <><div className={styles.intro}><div><h2>{t("retro.workshop")}</h2><p>{t("retro.workshop_note")}</p></div></div><div className={styles.workshop}><aside>{catalogue.can_create?<FormPanel title={t("room.create")}><RoomForm busy={busy} ceiling={identity.limits.capacity_ceiling} onInterior={setDraftInterior} onCapacity={setDraftCapacity} onSubmit={data=>void run("rooms",{...command(),...data})}/></FormPanel>:<><p>{t("room.approval_required")}</p><CreatorRequestPanel/></>}</aside><section className={styles.workshopPreview}><h3>{t("retro.interior_preview")}</h3><TemplatePreview scene={draftScene} capacity={Math.min(draftCapacity,identity.limits.capacity_ceiling)}/><p>{t("company.designer_note")}</p><BackdropPicker key={draftInterior} assetKey={templateBackdrop(identity.uid,draftInterior)}/></section></div><RoomTiles rooms={catalogue.rooms} workshop onChanged={()=>setRevision(n=>n+1)} renderEditor={(slug,close)=><OffRoomEditor slug={slug} close={close} changed={()=>setRevision(n=>n+1)} identity={identity} ManagementPanel={RoomManagement}/>}/></>}
     </div></div>:slug&&!loading?<div className={styles.content}><FormPanel title={t("ui.room_access_title")}><p>{t("ui.room_access_note")}</p><InvitationInbox revision={revision} slug={slug} onAccepted={()=>{setError("");setRevision(n=>n+1);}}/><Link href={`${ROOM_ROOT}/rooms`}>{t("retro.places")}</Link><button onClick={()=>setRevision(n=>n+1)}>{t("room.refresh")}</button></FormPanel></div>:null)}
   </section>;
 

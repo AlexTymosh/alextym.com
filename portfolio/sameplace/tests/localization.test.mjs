@@ -208,7 +208,7 @@ test("SP05.6 first-class room templates are localized",()=>{
 });
 
 test("SP05.7 private calendar routes and new template labels",()=>{
-  for(const id of ["cars","umbrellas","gaming_club"])for(const key of [`interior.${id}`,`decor.${id}`,`retro.description_${id}`])assert.ok(ru[key],key);
+  for(const id of ["cars","umbrellas","gaming_club","film_strip"])for(const key of [`interior.${id}`,`decor.${id}`,`retro.description_${id}`])assert.ok(ru[key],key);
   assert.equal(roomOperation("GET",["calendar","events"]),"calendar/events");
   assert.equal(roomOperation("POST",["calendar","events"]),null);
   for(const action of ["create","answer","cancel"]){assert.equal(roomOperation("POST",["calendar",action]),`calendar/${action}`);assert.equal(roomOperation("GET",["calendar",action]),null);}

@@ -1,16 +1,24 @@
-"""Host-only provider adapters; no room data or RAG retrieval passes to them."""
+"""Host-only providers receive bounded project-authorized messages, without RAG retrieval."""
 
 import os
+from typing import Protocol
 
 from openai import OpenAI
 
 from app.core.config import Settings
-from app.llm.openai_client import OpenAIResponsesClient
-from app.rag.prompt_builder import PromptBundle
 from app.schemas.contact import ContactRequest
 from app.services.contact import ResendContactEmailSender
 
 CREATOR_SUBJECT = "\u0417\u0430\u043f\u0440\u043e\u0441 \u043d\u0430 \u0441\u043e\u0437\u0434\u0430\u043d\u0438\u0435 \u043a\u043e\u043c\u043d\u0430\u0442\u044b"
+
+
+class _AssistantRequest(Protocol):
+    """Structural input contract: the adapter does not import project internals."""
+
+    @property
+    def max_output_tokens(self) -> int: ...
+
+    def as_messages(self) -> list[dict[str, str]]: ...
 
 
 def assistant_adapter(settings: Settings):
@@ -20,22 +28,20 @@ def assistant_adapter(settings: Settings):
     ):
         return None
 
-    def ask(question):
-        client = OpenAIResponsesClient(
-            api_key=settings.openai_api_key,
-            model=settings.openai_model,
-            max_output_tokens=200,
-            reasoning_effort=settings.openai_reasoning_effort,
-            client=OpenAI(api_key=settings.openai_api_key, timeout=15, max_retries=0),
-        )
-        return client.answer(
-            PromptBundle(
-                system="You are the independent SamePlace assistant. Answer in Russian in at most three short sentences. You have no room history, private data, or game-rule documentation. Do not invent such information.",
-                context="No additional context is supplied.",
-                question=question,
-            ),
-            store=False,
-        )
+    def ask(request: _AssistantRequest):
+        messages = request.as_messages()
+        options = {
+            "model": os.getenv("SAMEPLACE_ASSISTANT_MODEL", settings.openai_model),
+            "input": messages,
+            "max_output_tokens": request.max_output_tokens,
+            "store": False,
+        }
+        effort = settings.openai_reasoning_effort.strip().lower()
+        if effort and effort != "disabled":
+            options["reasoning"] = {"effort": effort}
+        with OpenAI(api_key=settings.openai_api_key, timeout=15, max_retries=0) as client:
+            result = client.responses.create(**options)
+        return result.output_text
 
     return ask
 
