@@ -448,7 +448,7 @@
   "ui.unknown_architect": "Не указан",
   "ui.device_switch_note": "Чтобы сменить активную камеру или микрофон, сначала выключи соответствующее устройство. Вывод звука зависит от возможностей браузера.",
   "modern.site_settings": "Общие настройки сайта",
-  "modern.room_access": "Доступ к комнате",
+  "modern.room_access": "Кто здесь?",
   "modern.present": "Сейчас в комнате",
   "modern.absent": "Имеют доступ, но не в комнате",
   "modern.opacity": "Видимость интерьера",
@@ -563,5 +563,14 @@
   "media.effects_file_error": "Выбери изображение JPEG, PNG или WebP размером до 8 МБ.",
   "media.effects_active": "Фильтр включён",
   "media.effects_failed": "Фильтр остановлен, камера отключена для защиты приватности.",
-  "media.effects_camera": "Сначала включи камеру."
+  "media.effects_camera": "Сначала включи камеру.",
+  "profile.scope_notice": "Настройка данного Профиля относится исключительно к проекту «Same Place» и не влияет на общие настройки на всём сайте AlexTym.com",
+  "company.notebook": "Анкета",
+  "company.notebook_about": "О себе:",
+  "company.previous_page": "Предыдущая страница",
+  "company.next_page": "Следующая страница",
+  "calendar.prev_month": "Предыдущий месяц",
+  "calendar.next_month": "Следующий месяц",
+  "calendar.today": "Сегодня",
+  "calendar.show_all": "Все события"
 }

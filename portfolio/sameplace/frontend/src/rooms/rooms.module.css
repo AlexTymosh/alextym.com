@@ -86,3 +86,5 @@
 @media(max-width:650px){.shell .topbar nav > * { gap:4px;padding:5px 8px; }.shell .topbar nav svg{width:16px;height:16px;}}
 
 .tileArchive{margin:0 12px 12px;justify-self:end;}
+
+.platformAdminLink{display:inline-flex;align-items:center;gap:5px;padding:6px 9px;border:1px solid #7d8a87;border-radius:5px;color:#fff!important;font-size:.8rem;text-decoration:none;max-width:170px}.platformAdminLink svg{flex:none;width:18px;height:18px}.platformAdminLink:hover{background:#385049}.platformAdminLink span{overflow-wrap:anywhere}

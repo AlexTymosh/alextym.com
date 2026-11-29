@@ -34,8 +34,8 @@ export function MediaPanel({provider,view,audio}:Pick<Props,"provider"|"view"|"a
   function retrySound(){setBlocked(false);for(const node of Array.from(sinks.current?.querySelectorAll("audio")??[]))void node.play().catch(onBlocked);}
   // Keep the audio sinks mounted independently of visible video tiles.
   return <section className={styles.compactMedia} aria-label={t("media.title")}>
-    {!state?<small role="status">{t("media.disabled")}</small>:<><small role="status" className={styles.mediaStatus}>{state.occupied?t("media.tab"):state.joined?t("media.joined"):t("media.ready")}</small><div className={styles.controls}>
-    <button type="button" disabled={state.occupied} title={t(state.joined?"media.leave":"media.join")} aria-label={t(state.joined?"media.leave":"media.join")} aria-pressed={state.joined} onClick={()=>state.joined?provider.current?.leave():provider.current?.join()}><RoomIcon name="join" off={!state.joined}/></button>
+    {!state?<small role="status">{t("media.disabled")}</small>:<>{!state.joined&&<small role="status" className={styles.mediaStatus}>{state.occupied?t("media.tab"):t("media.ready")}</small>}<div className={styles.controls}>
+    {!state.joined&&<button type="button" disabled={state.occupied} title={t("media.join")} aria-label={t("media.join")} onClick={()=>provider.current?.join()}><RoomIcon name="join" off/></button>}
     {state.joined&&<TrackButtons provider={provider} view={view} audio={audio}/>}
     {blocked&&<button type="button" onClick={retrySound} title={t("media.sound_retry")} aria-label={t("media.sound_retry")}><RoomIcon name="audio"/></button>}</div>{state.muted&&<small role="alert">{t("media.muted")}</small>}
 

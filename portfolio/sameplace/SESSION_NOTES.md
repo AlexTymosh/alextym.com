@@ -1,14 +1,20 @@
 # SamePlace — Session notes and implementation roadmap
 
-**Revision:** 5.7 | **Date:** 2026-11-29 | **Scope:** SamePlace only
+**Revision:** 5.8 (partial candidate) | **Date:** 2026-11-29 | **Scope:** SamePlace only
 
-**Status:** SP01–SP05.6 MERGED; SP05.7 candidate. Hosted regression and filter acceptance pending.
+**Status:** SP01–SP05.7 MERGED; partial SP05.8 UI candidate. Hosted regression and filter acceptance pending.
 
 Canonical path: `portfolio/sameplace/SESSION_NOTES.md`.
 
 Requirements: [SAMEPLACE_FULL_TECHNICAL_SPECIFICATION.ru.md](docs/SAMEPLACE_FULL_TECHNICAL_SPECIFICATION.ru.md) (SP-TRS-001, 1.0-draft, 2026-11-27). The document is already committed in SP01. The Owner's latest explicit decisions override earlier proposals; record any approved requirements change in the specification and an ADR, not only in this log.
 
-## SP05.7 — current handoff
+## SP05.8 — partial UI candidate
+
+- Verified main `15ffb7f4eec90ccc4018dc8598bb0a977a729d20` (SP05.7 merged). Candidate branch `feat/sameplace-calendar-notebook-ui`.
+- Calendar three-month view, selected-date creation, contact notebook pagination, profile scope notice, platform administration navigation, scene-relative EXIT, compact room controls. No server changes. Manual chat cleanup UI removed; 30-day server retention remains and must not be represented as permanent history.
+- Remaining requested work and architecture gates: [SP05_8_NEXT_SCOPE.md](docs/SP05_8_NEXT_SCOPE.md). Do not mark SP05.8 complete or merge as final without Owner review. Full CI and hosted UAT pending.
+
+## SP05.7 — historical handoff
 
 - Verified main: `7b8b2fa33cd85494aba794488a68dee7d47de15a` (SP05.6 merged). Candidate branch `feat/sameplace-social-experience`.
 - Approved: eight themed creation templates, scoped client background effects, Calendar V1, friend scrapbook, profile skills, Owner quota exemption, archive controls. See ADR 0013 and CALENDAR_PLAN.md. Model/vendor preparation and full CI required before commit; real browser inference and two-account UAT before merge/release. No new paid infrastructure or production settings.
