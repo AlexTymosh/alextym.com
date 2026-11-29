@@ -103,3 +103,7 @@ SP05.9 merged at planning base `c2017060d6ef3635e924416a614c1f82b3b27cc8`; older
 ## SP06 A1 candidate
 
 The independent backend `sameplace.activities` package now contains trusted registry and pure module interfaces. `sameplace.contracts.activity_runtime` owns renderer-independent DTOs; existing manifest v1 remains unchanged. Generated TypeScript structural types are in `frontend/src/activities/wire.generated.ts`. No route composition, Store mutation, active room runtime, renderer loader, assistant integration or user-visible game is wired. Registry is empty by default and synthetic module lives in tests. See [SDK](ACTIVITY_SDK.md) and [progress](SP06_PROGRESS.md) for actual evidence and pending A2–A6 gates.
+
+## SP06 partial lifecycle continuation (2026-11-29)
+
+New activity host, persistence, lobby, rules template, ranking, HTTP and presence bridge are independent components. Existing runtime room/decor/media/assistant composition is untouched. No duplicate transport or production test module. A4 integration and real-media gate remain open.

@@ -66,12 +66,41 @@ export type CommandReceipt = {
   status: "committed";
 };
 
+export type CreateRequest = {
+  connection_id: string;
+  command: CreateSession;
+};
+
+export type CreateSession = {
+  module: ModuleRef;
+  config: Record<string, JsonValue>;
+  participants: Array<string>;
+  spectator_mode?: "social_only" | "public_summary" | "public_board" | null;
+  request_id: string;
+};
+
+export type IntentRequest = {
+  connection_id: string;
+  command: SessionIntent;
+};
+
+export type ListRequest = {
+  connection_id: string;
+  offset?: number;
+  limit?: number;
+};
+
 export type ModuleRef = {
   module_id: string;
   module_version: string;
   contract_version: number;
   state_schema_version: number;
   rules_schema_version: number;
+};
+
+export type MoveRequest = {
+  connection_id: string;
+  command: ActivityCommand;
 };
 
 export type Players = {
@@ -99,4 +128,63 @@ export type PublicSeat = {
 
 export type Roles = {
   game_master: "none" | "optional_non_privileged" | "optional" | "required";
+};
+
+export type Roster = {
+  module: ModuleRef;
+  config: Record<string, JsonValue>;
+  participants: Array<string>;
+  spectator_mode?: "social_only" | "public_summary" | "public_board" | null;
+};
+
+export type SeatSummary = {
+  seat_id: string;
+  participant_id: string;
+  ready: boolean;
+};
+
+export type SessionIntent = {
+  request_id: string;
+  activity_id: string;
+  expected_revision: number;
+  action: "configure" | "ready" | "unready" | "start" | "pause_propose" | "pause_accept" | "pause_decline" | "resume" | "abandon_propose" | "abandon_accept" | "abandon_decline" | "archive" | "takeover" | "review_confirm" | "transfer_propose" | "transfer_accept";
+  roster?: Roster | null;
+  target?: string | null;
+};
+
+export type SessionSummary = {
+  activity_id: string;
+  module: ModuleRef;
+  revision: number;
+  lifecycle: "configuring" | "ready" | "running" | "paused" | "final_review" | "completed" | "abandoned" | "archived";
+  organizer: string;
+  seats: Array<SeatSummary>;
+  can_organize: boolean;
+  previous_phase?: "running" | "final_review" | null;
+  pause_reason?: string | null;
+  result_available?: boolean;
+  compatible?: boolean;
+};
+
+export type TemplateDraft = {
+  request_id: string;
+  name: string;
+  module: ModuleRef;
+  player_count: number;
+  config: Record<string, JsonValue>;
+};
+
+export type TemplateRevision = {
+  request_id: string;
+  name: string;
+  module: ModuleRef;
+  player_count: number;
+  config: Record<string, JsonValue>;
+  template_id: string;
+  expected_revision: number;
+};
+
+export type ViewRequest = {
+  connection_id: string;
+  activity_id: string;
 };

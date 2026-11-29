@@ -118,3 +118,7 @@ The existing `/api/sameplace` mount and scoped BFF remain authoritative; canonic
 ## SP06 A1 wire types
 
 Strict DTOs are implemented in `contracts/activity_runtime.py` with generated TS structural types; see [SDK](ACTIVITY_SDK.md), A1 seam. No HTTP/WS routes added. Continue with existing `/api/sameplace` mount and scoped BFF exact allowlist. A2/A3 finalize service operations and error mapping; A4 add only explicit authorized route/method pairs and bounded response parsing. Keep `RoomError` conventions and auth-first activity receipts, not raw engine state. Registry error codes are internal until mapped to stable safe route errors. Existing endpoints unchanged.
+
+## SP06 partial lifecycle continuation (2026-11-29)
+
+`activities/api.py` defines a not-yet-mounted injected adapter with exact POST operations `rooms/{slug}/activity/{create,intent,command,view,list}`. Strict request bodies and synthetic current-presence verification; safe receipts/projections rechecked after commit. No changes to existing BFF allowlist, routes or WS. Do not advertise these operations as available until composition and authorization are verified.

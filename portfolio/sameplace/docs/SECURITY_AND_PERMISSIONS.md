@@ -55,3 +55,7 @@ SamePlace verified identity, membership, exact Origin, ticket and lease are prer
 ## SP06 planned activity authorization
 
 [Activity SDK §3](ACTIVITY_SDK.md#3-roles-and-permissions) and [state compatibility](STATE_COMPATIBILITY.md) define separate room/entitlement/organizer/master/seat/controller/observer scopes. No room role or local camera grants raw game state. Reauthorize before mutations, receipt replay and private projections/fanout; preserve direct-client Firestore denial, revoke/fence, strict BFF and host import boundaries. No secret data in events, logs, results or assistant. Next-game consent is self-owned and revision-bound; newcomer never auto-seated. Assistant receives only bounded verified rules and nonsecret authorized summary, consenting names and existing room context; no proactive monitoring or mutations. See [acceptance](SP06_ACCEPTANCE_MATRIX.md) C/R/P/A cases. No security rules or provider activation changed in A0.
+
+## SP06 partial lifecycle continuation (2026-11-29)
+
+Synthetic tests cover fresh membership/entitlement checks, connection proof, stale generation, replay, observer isolation and post-commit revoke. Hub bridge is not wired into live transport; real authorization, cross-process/restart fencing, Emulator and CodeQL remain gates. Do not enable the adapter before those checks.

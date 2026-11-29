@@ -56,6 +56,7 @@ class Transition:
     round_completed: bool = False
     result: State | None = None
     remaining_ms: int | None = None
+    review_required: bool = False
 
 
 class ActivityModule(Protocol):
@@ -98,3 +99,9 @@ class ReplacementModule(Protocol):
     def replace_controller(
         self, state: State, seat_id: str, context: CommandContext
     ) -> Transition: ...
+
+
+class RankingModule(Protocol):
+    def ranking_delta(
+        self, result: State, seat_ids: tuple[str, ...]
+    ) -> dict[str, dict[str, int]]: ...

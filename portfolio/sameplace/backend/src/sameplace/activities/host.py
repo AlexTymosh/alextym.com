@@ -1,0 +1,930 @@
+"""Authoritative activity service, independent of HTTP, renderer and provider SDKs.
+
+Only server composition may construct MeetingProof and Access. Test adapters inject
+these ports; browser claims are never authority. All durable transitions are atomic.
+"""
+
+from dataclasses import dataclass
+from secrets import token_hex
+from time import time
+from typing import Callable
+from uuid import uuid4
+
+from ..contracts.activity_runtime import (
+    ActionDescriptor,
+    ActivityCommand,
+    AuthorizedView,
+    ModuleRef,
+    PublicSeat,
+    bounded_json,
+)
+from ..rooms.service import RoomService, can, member, require
+from . import persistence as p
+from .ports import ActivityError, CommandContext, Transition, Viewer
+from .registry import Access, Registry, module_ref
+from .rankings import apply_rankings
+from .session_models import CreateSession, Roster, SeatSummary, SessionIntent, SessionSummary
+
+VOTE_MS = 120_000
+
+
+@dataclass(frozen=True)
+class MeetingProof:
+    """Server-captured live connections, not an HTTP request model."""
+
+    room_id: str
+    meeting_id: str
+    process_id: str
+    connections: tuple[tuple[str, tuple[str, ...]], ...]
+    connection: str | None = None
+
+    def live(self, uid):
+        return dict(self.connections).get(uid, ())
+
+    def actor_connection(self, uid):
+        require(self.connection and self.connection in self.live(uid), 409, "JOIN_MEETING_REQUIRED")
+        return self.connection
+
+
+class ActivityHost:
+    def __init__(
+        self, store, registry: Registry, access_for: Callable, *, now=None, process_id=None
+    ):
+        self.store = store
+        self.registry = registry
+        # Policy port reads only the transaction unit and trusted room/actor identity.
+        self.access_for = access_for
+        self.now = now or (lambda: int(time() * 1000))
+        self.process_id = process_id or uuid4().hex
+        self.rooms = RoomService(store, self.now)
+
+    def _access(self, unit, room, uid, ref):
+        access = self.access_for(unit, room, uid, ref)
+        require(
+            isinstance(access, Access) and member(room, uid) and access.permits(),
+            404,
+            "ACTIVITY_NOT_FOUND",
+        )
+        return access
+
+    def _present(self, room, actor, proof):
+        require(
+            proof.room_id == room["id"] and proof.process_id == self.process_id,
+            409,
+            "RETRY_REALTIME",
+        )
+        return proof.actor_connection(actor.uid)
+
+    def _seat(self, record, uid):
+        return next((seat for seat in record["seats"] if seat["uid"] == uid), None)
+
+    def _organizer(self, room, record, uid):
+        return bool(
+            can(room, uid, "organizer") and (record["organizer"] == uid or room["owner_uid"] == uid)
+        )
+
+    def _module(self, unit, room, uid, record):
+        ref = ModuleRef.model_validate(record["module"])
+        self._access(unit, room, uid, ref)
+        return self.registry.resolve_saved(ref)
+
+    def _roster(self, unit, room, actor, roster: Roster):
+        access = self._access(unit, room, actor.uid, roster.module)
+        module = self.registry.activate(roster.module, access)
+        manifest = module.manifest()
+        require(module_ref(manifest) == roster.module, 409, "MODULE_VERSION_UNAVAILABLE")
+        require(manifest.roles.game_master != "required", 409, "GAME_MASTER_REQUIRED")
+        require(
+            len(roster.participants) in manifest.players.allowed
+            and len(roster.participants) <= room["capacity"],
+            422,
+            "INVALID_ROSTER",
+        )
+        require(
+            roster.spectator_mode is None or roster.spectator_mode in manifest.spectator_modes,
+            422,
+            "NOT_SUPPORTED",
+        )
+        members = {p.public_id(uid): uid for uid in room["members"] if member(room, uid)}
+        seats = []
+        for i, participant in enumerate(roster.participants):
+            require(participant in members, 422, "INVALID_ROSTER")
+            uid = members[participant]
+            self._access(unit, room, uid, roster.module)
+            seats.append(
+                {
+                    "seat_id": f"seat_{i + 1}",
+                    "uid": uid,
+                    "ready": False,
+                    "generation": 1,
+                    "connection": None,
+                }
+            )
+        config = module.validate_config(roster.config, tuple(s["seat_id"] for s in seats))
+        bounded_json(config, max_nodes=512, max_text=8192)
+        return module, config, seats
+
+    def _summary(self, room, actor, record):
+        compatible = True
+        try:
+            self.registry.resolve_saved(ModuleRef.model_validate(record["module"]))
+        except ActivityError:
+            compatible = False
+        return SessionSummary(
+            activity_id=record["id"],
+            module=ModuleRef.model_validate(record["module"]),
+            revision=record["revision"],
+            lifecycle=record["lifecycle"],
+            organizer=p.public_id(record["organizer"]),
+            seats=[
+                SeatSummary(
+                    seat_id=s["seat_id"], participant_id=p.public_id(s["uid"]), ready=s["ready"]
+                )
+                for s in record["seats"]
+            ],
+            can_organize=self._organizer(room, record, actor.uid),
+            previous_phase=record.get("previous_phase"),
+            pause_reason=record.get("pause_reason"),
+            result_available=record.get("result_available", False),
+            compatible=compatible,
+        )
+
+    def create(self, actor, slug, command: CreateSession, proof: MeetingProof):
+        now = self.now()
+
+        # Stable ID even if the caller retries a committed create after a lost response.
+        def execute(unit):
+            room = self.rooms.authorized_room(unit, slug, actor)
+            self._present(room, actor, proof)
+            require(can(room, actor.uid, "organizer"))
+            self._access(unit, room, actor.uid, command.module)
+            activity_id = p.digest(room["id"] + "\0" + actor.uid + "\0" + command.request_id)[:32]
+            old = unit.get("activity_" + activity_id)
+            if old:
+                require(
+                    old["room_id"] == room["id"]
+                    and old["creator"] == actor.uid
+                    and old["create_fingerprint"] == p.fingerprint(command),
+                    409,
+                    "REQUEST_CONFLICT",
+                )
+                return old["create_receipt"].copy()
+            idx = p.index(unit, room["id"])
+            require(idx["active"] is None, 409, "ACTIVITY_SLOT_OCCUPIED")
+            require(
+                len(idx["ids"]) < p.MAX_SESSIONS and len(idx["unfinished"]) < p.MAX_UNFINISHED,
+                409,
+                "ACTIVITY_STORAGE_LIMIT",
+            )
+            _, config, seats = self._roster(unit, room, actor, command)
+            record = {
+                "schema_version": 1,
+                "id": activity_id,
+                "room_id": room["id"],
+                "creator": actor.uid,
+                "organizer": actor.uid,
+                "module": command.module.model_dump(),
+                "config_json": p.checked_json(config),
+                "seats": seats,
+                "spectator_mode": command.spectator_mode,
+                "revision": 1,
+                "state_revision": None,
+                "lifecycle": "configuring",
+                "created_ms": now,
+                "meeting_id": proof.meeting_id,
+                "process_id": self.process_id,
+                "receipts": {},
+                "events": [],
+                "vote": None,
+                "transfer": None,
+                "create_fingerprint": p.fingerprint(command),
+                "result_available": False,
+                "previous_phase": None,
+                "pause_reason": None,
+                "remaining_ms": None,
+                "deadline_ms": None,
+                "pending_result": None,
+                "review": [],
+                "eligibility": "human_only",
+            }
+            response = p.record_receipt(record, actor.uid, command)
+            record["create_receipt"] = response.copy()
+            idx["active"] = activity_id
+            idx["ids"].append(activity_id)
+            idx["unfinished"].append(activity_id)
+            p.save_index(unit, room["id"], idx)
+            p.save_activity(unit, record)
+            return response
+
+        return self.store.run(execute)
+
+    def list_sessions(self, actor, slug, *, offset=0, limit=20):
+        require(
+            type(offset) is int
+            and 0 <= offset <= p.MAX_SESSIONS
+            and type(limit) is int
+            and 1 <= limit <= 20,
+            422,
+            "INVALID_REQUEST",
+        )
+
+        def read(unit):
+            room = self.rooms.authorized_room(unit, slug, actor)
+            idx = p.index(unit, room["id"])
+            rows = []
+            ids = list(reversed(idx["ids"]))[offset : offset + limit]
+            for activity_id in ids:
+                record = p.activity(unit, room["id"], activity_id)
+                ref = ModuleRef.model_validate(record["module"])
+                if self.access_for(unit, room, actor.uid, ref).permits():
+                    rows.append(self._summary(room, actor, record).model_dump())
+            # Do not leak the ID of an active but unentitled module.
+            active = None
+            if idx["active"]:
+                record = p.activity(unit, room["id"], idx["active"])
+                if self.access_for(
+                    unit, room, actor.uid, ModuleRef.model_validate(record["module"])
+                ).permits():
+                    active = self._summary(room, actor, record).model_dump()
+            return {
+                "active": active,
+                "sessions": rows,
+                "next_offset": offset + len(ids) if offset + len(ids) < len(idx["ids"]) else None,
+            }
+
+        return self.store.run(read)
+
+    def _require_continuity(self, room, record, proof, unit):
+        require(
+            record["process_id"] == self.process_id and record["meeting_id"] == proof.meeting_id,
+            409,
+            "ACTIVITY_RECOVERY_REQUIRED",
+        )
+        require(
+            can(room, record["organizer"], "organizer")
+            and proof.live(record["organizer"])
+            and all(member(room, s["uid"]) and proof.live(s["uid"]) for s in record["seats"]),
+            409,
+            "ACTIVITY_RECOVERY_REQUIRED",
+        )
+        ref = ModuleRef.model_validate(record["module"])
+        for seat in record["seats"]:
+            self._access(unit, room, seat["uid"], ref)
+
+    def _ready(self, record, proof, room, unit):
+        ref = ModuleRef.model_validate(record["module"])
+        for seat in record["seats"]:
+            self._access(unit, room, seat["uid"], ref)
+            require(
+                seat["ready"] and seat["connection"] in proof.live(seat["uid"]),
+                409,
+                "PLAYERS_NOT_READY",
+            )
+        require(len(record["seats"]) <= room["capacity"], 409, "CAPACITY_LIMIT")
+        require(
+            proof.live(record["organizer"]) and can(room, record["organizer"], "organizer"),
+            409,
+            "ORGANIZER_REQUIRED",
+        )
+
+    def _activate(self, unit, room, record, proof, idx):
+        require(idx["active"] in {None, record["id"]}, 409, "ACTIVITY_SLOT_OCCUPIED")
+        self._ready(record, proof, room, unit)
+        p.claim(unit, record)
+        idx["active"] = record["id"]
+        p.save_index(unit, room["id"], idx)
+        record["meeting_id"] = proof.meeting_id
+        record["process_id"] = self.process_id
+
+    def _finish_slot(self, unit, record, idx, terminal):
+        if record["lifecycle"] in p.PLAYING:
+            p.release(unit, record)
+        if idx["active"] == record["id"]:
+            idx["active"] = None
+        if terminal and record["id"] in idx["unfinished"]:
+            idx["unfinished"].remove(record["id"])
+        p.save_index(unit, record["room_id"], idx)
+
+    def _complete(self, unit, record, idx, result, now, module):
+        require(isinstance(result, dict), 503, "INVALID_MODULE_RESULT")
+        bounded_json(result, max_nodes=1024, max_text=8192)
+        key = "activity_result_" + record["id"]
+        require(unit.get(key) is None, 409, "RESULT_ALREADY_EXISTS")
+        ranking_family = apply_rankings(unit, record, module, result)
+        self._finish_slot(unit, record, idx, True)
+        unit.set(
+            key,
+            {
+                "schema_version": 1,
+                "activity_id": record["id"],
+                "module": record["module"],
+                "revision": record["revision"],
+                "completed_ms": now,
+                "eligibility": record["eligibility"],
+                "ranking_family": ranking_family,
+                "result_json": p.checked_json(result),
+            },
+        )
+        record.update(
+            lifecycle="completed",
+            result_available=True,
+            pending_result=None,
+            deadline_ms=None,
+            remaining_ms=None,
+            vote=None,
+            review=[],
+        )
+
+    def _transition(self, unit, record, module, transition, idx, now, *, allow_result=True):
+        require(isinstance(transition, Transition), 503, "INVALID_MODULE_TRANSITION")
+        p.write_state(unit, record, module, transition.state)
+        require(len(transition.events) <= p.MAX_EVENTS, 503, "ACTIVITY_EVENT_LIMIT")
+        for event in transition.events:
+            # Only retain public descriptors; private animation is reconstructed by projection.
+            if event.audience == "public":
+                require(
+                    isinstance(event.kind, str) and 0 < len(event.kind) <= 64,
+                    503,
+                    "INVALID_MODULE_EVENT",
+                )
+                bounded_json(event.payload, max_nodes=128, max_text=1024)
+                record["events"].append(
+                    {
+                        "revision": record["revision"],
+                        "kind": event.kind,
+                        "payload_json": p.checked_json(event.payload, max_nodes=128, max_text=1024),
+                    }
+                )
+        record["events"] = record["events"][-p.MAX_EVENTS :]
+        if transition.remaining_ms is not None:
+            require(
+                type(transition.remaining_ms) is int and 0 <= transition.remaining_ms <= 86_400_000,
+                503,
+                "INVALID_DEADLINE",
+            )
+        record["remaining_ms"] = transition.remaining_ms
+        record["deadline_ms"] = (
+            None if transition.remaining_ms is None else now + transition.remaining_ms
+        )
+        if transition.result is not None:
+            require(allow_result, 503, "INVALID_MODULE_TRANSITION")
+            if transition.review_required:
+                bounded_json(transition.result, max_nodes=1024, max_text=8192)
+                record.update(
+                    lifecycle="final_review",
+                    pending_result=p.checked_json(transition.result),
+                    review=[],
+                    vote=None,
+                    deadline_ms=None,
+                    remaining_ms=None,
+                )
+            else:
+                self._complete(unit, record, idx, transition.result, now, module)
+
+    def _pause(self, unit, record, module, idx, now, seed, reason, technical):
+        previous = record["lifecycle"]
+        require(previous in p.PLAYING, 409, "INVALID_ACTIVITY_PHASE")
+        # Technical interruption keeps the last proven snapshot and remaining budget.
+        remaining = record["remaining_ms"]
+        if not technical and record["deadline_ms"] is not None:
+            remaining = max(0, record["deadline_ms"] - now)
+        if not technical:
+            require(module.manifest().capabilities.pause, 409, "NOT_SUPPORTED")
+            transition = module.pause(
+                p.read_state(unit, record, module),
+                CommandContext(Viewer("spectator", spectator_mode="social_only"), now, seed),
+            )
+            self._transition(unit, record, module, transition, idx, now, allow_result=False)
+            if transition.remaining_ms is not None:
+                remaining = transition.remaining_ms
+        self._finish_slot(unit, record, idx, False)
+        record.update(
+            lifecycle="paused",
+            previous_phase=previous,
+            pause_reason=reason,
+            remaining_ms=remaining,
+            deadline_ms=None,
+            vote=None,
+            transfer=None,
+        )
+        for seat in record["seats"]:
+            seat.update(ready=False, connection=None, generation=seat["generation"] + 1)
+
+    def lifecycle(self, actor, slug, command: SessionIntent, proof: MeetingProof):
+        now, seed = self.now(), token_hex(32)
+
+        def execute(unit):
+            room = self.rooms.authorized_room(unit, slug, actor)
+            connection = self._present(room, actor, proof)
+            record = p.activity(unit, room["id"], command.activity_id)
+            module = self._module(unit, room, actor.uid, record)
+            organizer = self._organizer(room, record, actor.uid)
+            seat = self._seat(record, actor.uid)
+            action, phase = command.action, record["lifecycle"]
+            player_actions = {
+                "ready",
+                "unready",
+                "pause_propose",
+                "pause_accept",
+                "pause_decline",
+                "abandon_accept",
+                "abandon_decline",
+                "takeover",
+                "review_confirm",
+            }
+            if action in player_actions:
+                require(seat is not None)
+            elif action == "transfer_accept":
+                require(can(room, actor.uid, "organizer"))
+            else:
+                require(organizer)
+            old = p.receipt(record, actor.uid, command)
+            if old:
+                return old
+            require(record["revision"] == command.expected_revision, 409, "STALE_VERSION")
+            idx = p.index(unit, room["id"])
+            if phase in p.PLAYING and action not in {"transfer_propose", "transfer_accept"}:
+                self._require_continuity(room, record, proof, unit)
+                if action in player_actions and action != "takeover":
+                    p.check_lock(unit, record, seat)
+                    require(seat["connection"] == connection, 409, "CONTROLLER_STALE")
+            record["revision"] += 1
+            ctx = CommandContext(Viewer("spectator", spectator_mode="social_only"), now, seed)
+            if action == "configure":
+                require(phase in {"configuring", "ready"}, 409, "INVALID_ACTIVITY_PHASE")
+                require(
+                    command.roster.module == ModuleRef.model_validate(record["module"]),
+                    409,
+                    "MODULE_VERSION_UNAVAILABLE",
+                )
+                _, config, seats = self._roster(unit, room, actor, command.roster)
+                record.update(
+                    config_json=p.checked_json(config),
+                    seats=seats,
+                    spectator_mode=command.roster.spectator_mode,
+                    lifecycle="configuring",
+                    vote=None,
+                )
+            elif action in {"ready", "unready"}:
+                require(phase in {"configuring", "ready", "paused"}, 409, "INVALID_ACTIVITY_PHASE")
+                seat.update(
+                    ready=action == "ready", connection=connection if action == "ready" else None
+                )
+                if phase != "paused":
+                    record["lifecycle"] = (
+                        "ready" if all(s["ready"] for s in record["seats"]) else "configuring"
+                    )
+            elif action == "start":
+                require(
+                    phase == "ready" and idx["active"] == record["id"], 409, "PLAYERS_NOT_READY"
+                )
+                self._activate(unit, room, record, proof, idx)
+                state = module.create_state(
+                    p.JSON_OBJECT.validate_json(record["config_json"], strict=True),
+                    tuple(s["seat_id"] for s in record["seats"]),
+                    seed,
+                )
+                record["lifecycle"] = "running"
+                self._transition(unit, record, module, module.start(state, ctx), idx, now)
+            elif action == "resume":
+                require(phase == "paused", 409, "INVALID_ACTIVITY_PHASE")
+                self._activate(unit, room, record, proof, idx)
+                state = p.read_state(unit, record, module)
+                remaining = record["remaining_ms"]
+                previous = record["previous_phase"]
+                technical = record["pause_reason"] != "voluntary"
+                caps = module.manifest().capabilities
+                require(caps.resume or (technical and caps.reconnect), 409, "NOT_SUPPORTED")
+                record.update(lifecycle=previous, previous_phase=None, pause_reason=None)
+                if not technical:
+                    self._transition(
+                        unit,
+                        record,
+                        module,
+                        module.resume(state, ctx),
+                        idx,
+                        now,
+                        allow_result=False,
+                    )
+                record["remaining_ms"] = remaining
+                record["deadline_ms"] = None if remaining is None else now + remaining
+            elif action == "takeover":
+                require(
+                    phase in p.PLAYING and module.manifest().capabilities.reconnect,
+                    409,
+                    "NOT_SUPPORTED",
+                )
+                p.check_lock(unit, record, seat)
+                seat.update(connection=connection, generation=seat["generation"] + 1)
+                unit.set(p.lock_key(actor.uid), p.lock_value(record, seat))
+            elif action in {"pause_propose", "abandon_propose"}:
+                kind = action.split("_")[0]
+                require(
+                    phase
+                    in (
+                        p.PLAYING
+                        if kind == "pause"
+                        else p.PLAYING | {"paused", "configuring", "ready"}
+                    ),
+                    409,
+                    "INVALID_ACTIVITY_PHASE",
+                )
+                if kind == "pause":
+                    require(module.manifest().capabilities.pause, 409, "NOT_SUPPORTED")
+                if kind == "pause" and len(record["seats"]) == 1:
+                    self._pause(unit, record, module, idx, now, seed, "voluntary", False)
+                elif kind == "abandon" and (
+                    phase in {"configuring", "ready"} or (len(record["seats"]) == 1 and seat)
+                ):
+                    self._finish_slot(unit, record, idx, True)
+                    record.update(lifecycle="abandoned", vote=None, deadline_ms=None)
+                else:
+                    existing = record["vote"]
+                    require(not existing or existing["expires_ms"] <= now, 409, "VOTE_PENDING")
+                    record["vote"] = {
+                        "kind": kind,
+                        "eligible": [s["uid"] for s in record["seats"]],
+                        "accepted": [actor.uid] if seat else [],
+                        "expires_ms": now + VOTE_MS,
+                    }
+            elif action in {"pause_accept", "pause_decline", "abandon_accept", "abandon_decline"}:
+                kind, answer = action.split("_")
+                vote = record["vote"]
+                require(
+                    vote
+                    and vote["kind"] == kind
+                    and vote["expires_ms"] > now
+                    and actor.uid in vote["eligible"],
+                    409,
+                    "VOTE_UNAVAILABLE",
+                )
+                if answer == "decline":
+                    record["vote"] = None
+                else:
+                    require(actor.uid not in vote["accepted"], 409, "ALREADY_VOTED")
+                    vote["accepted"].append(actor.uid)
+                    if set(vote["accepted"]) == set(vote["eligible"]):
+                        if kind == "pause":
+                            self._pause(unit, record, module, idx, now, seed, "voluntary", False)
+                        else:
+                            self._finish_slot(unit, record, idx, True)
+                            record.update(lifecycle="abandoned", vote=None, deadline_ms=None)
+            elif action == "review_confirm":
+                require(
+                    phase == "final_review" and record["pending_result"] is not None,
+                    409,
+                    "INVALID_ACTIVITY_PHASE",
+                )
+                p.check_lock(unit, record, seat)
+                require(seat["connection"] == connection, 409, "CONTROLLER_STALE")
+                require(actor.uid not in record["review"], 409, "ALREADY_VOTED")
+                record["review"].append(actor.uid)
+                if set(record["review"]) == {s["uid"] for s in record["seats"]}:
+                    self._complete(
+                        unit,
+                        record,
+                        idx,
+                        p.JSON_OBJECT.validate_json(record["pending_result"], strict=True),
+                        now,
+                        module,
+                    )
+            elif action == "transfer_propose":
+                require(phase not in p.TERMINAL, 409, "INVALID_ACTIVITY_PHASE")
+                target = next(
+                    (
+                        uid
+                        for uid in room["members"]
+                        if p.public_id(uid) == command.target and can(room, uid, "organizer")
+                    ),
+                    None,
+                )
+                require(
+                    target and target != record["organizer"] and proof.live(target),
+                    422,
+                    "INVALID_ROSTER",
+                )
+                record["transfer"] = {"target": target, "expires_ms": now + VOTE_MS}
+            elif action == "transfer_accept":
+                transfer = record["transfer"]
+                require(
+                    phase not in p.TERMINAL
+                    and transfer
+                    and transfer["target"] == actor.uid
+                    and transfer["expires_ms"] > now,
+                    409,
+                    "TRANSFER_UNAVAILABLE",
+                )
+                record.update(organizer=actor.uid, transfer=None)
+            elif action == "archive":
+                require(phase in {"completed", "abandoned"}, 409, "INVALID_ACTIVITY_PHASE")
+                record["lifecycle"] = "archived"
+            else:
+                require(False, 422, "INVALID_REQUEST")
+            response = p.record_receipt(record, actor.uid, command)
+            p.save_activity(unit, record)
+            return response
+
+        return self.store.run(execute)
+
+    def command(self, actor, slug, command: ActivityCommand, proof: MeetingProof):
+        now, seed = self.now(), token_hex(32)
+
+        def execute(unit):
+            room = self.rooms.authorized_room(unit, slug, actor)
+            connection = self._present(room, actor, proof)
+            record = p.activity(unit, room["id"], command.activity_id)
+            module = self._module(unit, room, actor.uid, record)
+            seat = self._seat(record, actor.uid)
+            require(
+                seat and command.module == ModuleRef.model_validate(record["module"]),
+                403,
+                "ACCESS_DENIED",
+            )
+            # A previous controller must not retrieve a receipt after takeover.
+            require(
+                seat["generation"] == command.controller_generation
+                and seat["connection"] == connection,
+                409,
+                "CONTROLLER_STALE",
+            )
+            old = p.receipt(record, actor.uid, command)
+            if old:
+                return old
+            require(record["revision"] == command.expected_revision, 409, "STALE_VERSION")
+            require(record["lifecycle"] == "running", 409, "INVALID_ACTIVITY_PHASE")
+            self._require_continuity(room, record, proof, unit)
+            idx = p.index(unit, room["id"])
+            require(idx["active"] == record["id"], 409, "ACTIVITY_SLOT_OCCUPIED")
+            p.check_lock(unit, record, seat)
+            state = p.read_state(unit, record, module)
+            viewer = Viewer("player", seat["seat_id"])
+            require(command.action in module.legal_actions(state, viewer), 422, "ILLEGAL_ACTION")
+            require(
+                record["deadline_ms"] is None or now < record["deadline_ms"],
+                409,
+                "DEADLINE_EXPIRED",
+            )
+            record["revision"] += 1
+            # A move invalidates an outstanding vote tied to the previous position.
+            record["vote"] = None
+            transition = module.apply_command(
+                state, command.action, command.payload, CommandContext(viewer, now, seed)
+            )
+            self._transition(unit, record, module, transition, idx, now)
+            response = p.record_receipt(record, actor.uid, command)
+            p.save_activity(unit, record)
+            return response
+
+        return self.store.run(execute)
+
+    def reconcile(self, actor, slug, proof: MeetingProof):
+        """Lazy technical recovery on a fresh server presence snapshot; never client-controlled."""
+        now, seed = self.now(), token_hex(32)
+
+        def execute(unit):
+            room = self.rooms.authorized_room(unit, slug, actor)
+            self._present(room, actor, proof)
+            idx = p.index(unit, room["id"])
+            if idx["active"] is None:
+                return None
+            record = p.activity(unit, room["id"], idx["active"])
+            if record["lifecycle"] not in p.PLAYING:
+                return None
+            reason = None
+            if record["process_id"] != self.process_id or record["meeting_id"] != proof.meeting_id:
+                reason = "restart"
+            elif not can(room, record["organizer"], "organizer") or not proof.live(
+                record["organizer"]
+            ):
+                reason = "organizer_unavailable"
+            elif any(
+                not member(room, seat["uid"]) or not proof.live(seat["uid"])
+                for seat in record["seats"]
+            ):
+                reason = "participant_unavailable"
+            elif any(
+                not self.access_for(
+                    unit, room, seat["uid"], ModuleRef.model_validate(record["module"])
+                ).permits()
+                for seat in record["seats"]
+            ):
+                reason = "entitlement_revoked"
+            if reason is None:
+                return None
+            # Technical pause requires no module decoding and works even if the module is absent.
+            record["revision"] += 1
+            self._pause(unit, record, None, idx, now, seed, reason, True)
+            p.save_activity(unit, record)
+            return record["id"]
+
+        return self.store.run(execute)
+
+    def view(self, actor, slug, activity_id, proof: MeetingProof):
+        def read(unit):
+            room = self.rooms.authorized_room(unit, slug, actor)
+            connection = self._present(room, actor, proof)
+            record = p.activity(unit, room["id"], activity_id)
+            module = self._module(unit, room, actor.uid, record)
+            seat = self._seat(record, actor.uid)
+            role = "player" if seat else "spectator"
+            mode = record["spectator_mode"]
+            viewer = Viewer(role, seat["seat_id"] if seat else None, mode)
+            content, actions = {}, []
+            if record["lifecycle"] in p.PLAYING:
+                self._require_continuity(room, record, proof, unit)
+            if record["state_revision"] is not None and (
+                seat or mode in {"public_summary", "public_board"}
+            ):
+                state = p.read_state(unit, record, module)
+                content = module.project(state, viewer)
+                if seat and seat["connection"] == connection and record["lifecycle"] == "running":
+                    p.check_lock(unit, record, seat)
+                    actions = [
+                        ActionDescriptor(action=a) for a in module.legal_actions(state, viewer)
+                    ]
+            return AuthorizedView(
+                activity_id=activity_id,
+                module=ModuleRef.model_validate(record["module"]),
+                revision=record["revision"],
+                lifecycle=record["lifecycle"],
+                role=role,
+                viewer_seat_id=seat["seat_id"] if seat else None,
+                controller_generation=seat["generation"] if seat else None,
+                seats=[
+                    PublicSeat(
+                        seat_id=s["seat_id"],
+                        order=i,
+                        participant_id=p.public_id(s["uid"]),
+                        controller="human",
+                    )
+                    for i, s in enumerate(record["seats"])
+                ],
+                actions=actions,
+                view=content,
+            )
+
+        return self.store.run(read)
+
+    def _public_game_context(self, unit, room, uid, meeting_id, present):
+        """Read within the caller's UoW; no provider access or player projection."""
+        idx = p.index(unit, room["id"])
+        if not idx["active"]:
+            return None
+        record = p.activity(unit, room["id"], idx["active"])
+        if record["lifecycle"] not in p.PLAYING:
+            return None
+        require(
+            record["process_id"] == self.process_id and record["meeting_id"] == meeting_id,
+            409,
+            "ACTIVITY_RECOVERY_REQUIRED",
+        )
+        ref = ModuleRef.model_validate(record["module"])
+        access = self._access(unit, room, uid, ref)
+        require(
+            can(room, record["organizer"], "organizer")
+            and record["organizer"] in present
+            and all(
+                member(room, seat["uid"]) and seat["uid"] in present for seat in record["seats"]
+            ),
+            409,
+            "ACTIVITY_RECOVERY_REQUIRED",
+        )
+        for seat in record["seats"]:
+            self._access(unit, room, seat["uid"], ref)
+        module = self.registry.resolve_saved(ref)
+        config = p.JSON_OBJECT.validate_json(record["config_json"], strict=True)
+        rules = self.registry.verified_rules(
+            ref, access, config, tuple(s["seat_id"] for s in record["seats"])
+        )
+        summary = {}
+        if (
+            record["spectator_mode"] == "public_summary"
+            and "public_summary" in module.manifest().spectator_modes
+        ):
+            summary = module.project(
+                p.read_state(unit, record, module),
+                Viewer("spectator", spectator_mode="public_summary"),
+            )
+            p.checked_json(summary, max_nodes=256, max_text=1200, max_bytes=1600)
+        return {
+            "activity_id": record["id"],
+            "module": ref.model_dump(),
+            "revision": record["revision"],
+            "phase": record["lifecycle"],
+            "rules_source": rules.source_id,
+            "rules": rules.text,
+            "public_summary": summary,
+        }
+
+    def assistant_context_for_presence(self, unit, room, uid, presence):
+        """Injection port for AssistantService's existing authorized quota transaction."""
+        require(room["id"] == presence["room_id"], 409, "RETRY_REALTIME")
+        present = {person[0] for person in presence["people"]}
+        require(uid in present, 409, "JOIN_MEETING_REQUIRED")
+        return self._public_game_context(unit, room, uid, presence["meeting_id"], present)
+
+    def assistant_context(self, actor, slug, proof: MeetingProof):
+        """Read-only public rule context, not a player projection or raw state."""
+
+        def read(unit):
+            room = self.rooms.authorized_room(unit, slug, actor)
+            self._present(room, actor, proof)
+            return self._public_game_context(
+                unit,
+                room,
+                actor.uid,
+                proof.meeting_id,
+                {uid for uid, connections in proof.connections if connections},
+            )
+
+        return self.store.run(read)
+
+    def fence_room_change(self, unit, room):
+        """Call inside the same Room Core transaction, after proposed ACL mutation.
+
+        No hub/provider access. A revoked player cannot leave durable locks stranded
+        when an active room is archived. Never call after a speculative client leave.
+        """
+        idx = p.index(unit, room["id"])
+        if idx["active"] is None:
+            return False
+        record = p.activity(unit, room["id"], idx["active"])
+        if record["lifecycle"] not in p.PLAYING:
+            return False
+        if (
+            room["status"] == "active"
+            and can(room, record["organizer"], "organizer")
+            and len(record["seats"]) <= room["capacity"]
+            and all(member(room, seat["uid"]) for seat in record["seats"])
+        ):
+            return False
+        record["revision"] += 1
+        self._pause(unit, record, None, idx, 0, "", "room_policy_changed", True)
+        p.save_activity(unit, record)
+        return True
+
+    def finalize_deadline(self, actor, slug, proof: MeetingProof, activity_id, expected_revision):
+        """Server-triggered deadline; no client command can set a deadline or clock.
+
+        Composition must schedule this only on the actual active session. If a
+        module has no deadline handler, recovery pauses conservatively instead.
+        """
+        now, seed = self.now(), token_hex(32)
+
+        def execute(unit):
+            room = self.rooms.authorized_room(unit, slug, actor)
+            self._present(room, actor, proof)
+            record = p.activity(unit, room["id"], activity_id)
+            module = self._module(unit, room, actor.uid, record)
+            if record["revision"] != expected_revision or record["lifecycle"] != "running":
+                return False
+            self._require_continuity(room, record, proof, unit)
+            if record["deadline_ms"] is None or record["deadline_ms"] > now:
+                return False
+            idx = p.index(unit, room["id"])
+            require(idx["active"] == activity_id, 409, "ACTIVITY_SLOT_OCCUPIED")
+            record["revision"] += 1
+            if callable(getattr(module, "on_deadline", None)):
+                ctx = CommandContext(Viewer("spectator", spectator_mode="social_only"), now, seed)
+                self._transition(
+                    unit,
+                    record,
+                    module,
+                    module.on_deadline(p.read_state(unit, record, module), ctx),
+                    idx,
+                    now,
+                )
+            else:
+                self._pause(unit, record, None, idx, now, seed, "deadline_recovery", True)
+            p.save_activity(unit, record)
+            return True
+
+        return self.store.run(execute)
+
+    def authorize_response(self, actor, slug, result):
+        """Fresh ACL and entitlement check before transport returns a view/receipt."""
+
+        def check(unit):
+            room = self.rooms.authorized_room(unit, slug, actor)
+            if isinstance(result, AuthorizedView):
+                record = p.activity(unit, room["id"], result.activity_id)
+                self._access(unit, room, actor.uid, result.module)
+                require(record["revision"] == result.revision, 409, "STALE_VERSION")
+                seat = self._seat(record, actor.uid)
+                require((result.role == "player") == bool(seat), 409, "STALE_VERSION")
+                if seat:
+                    require(
+                        seat["seat_id"] == result.viewer_seat_id
+                        and seat["generation"] == result.controller_generation,
+                        409,
+                        "CONTROLLER_STALE",
+                    )
+            elif isinstance(result, dict):
+                rows = [result] if "activity_id" in result else list(result.get("sessions", []))
+                if result.get("active"):
+                    rows.append(result["active"])
+                for row in rows:
+                    record = p.activity(unit, room["id"], row["activity_id"])
+                    self._access(unit, room, actor.uid, ModuleRef.model_validate(record["module"]))
+
+        self.store.run(check)

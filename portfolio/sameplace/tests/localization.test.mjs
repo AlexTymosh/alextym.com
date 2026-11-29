@@ -223,3 +223,5 @@ test("SP05.1 navigation and privacy labels exist",()=>{
 
 // SP06 A1: exercise shared Python/TypeScript wire fixtures in the registered suite.
 import "./activity-wire.test.mjs";
+
+import "./activity-presentation.test.mjs";

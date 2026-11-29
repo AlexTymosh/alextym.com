@@ -99,3 +99,7 @@ Separate bounded metrics for Room Core, Activity Host, registered module, presen
 | 18 Scope limitations | §§1, 5–7; plan and ADR |
 
 No actual 3D acceptance is implied by contract tests. Record DESIGN / IMPLEMENTED / VERIFIED / FUTURE separately.
+
+## SP06 partial lifecycle continuation (2026-11-29)
+
+The local PresentationController implements trusted lazy descriptors, stale-load fencing, fallback and disposal; six synthetic Node scenarios exercise switching and post-game action ports. No React game view, existing room resource remount test, real 3D/immersive renderer or actual device/network evidence yet.

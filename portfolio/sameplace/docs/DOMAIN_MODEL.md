@@ -54,3 +54,7 @@ Within `sameplace_room_core_v1`, `decor_<room-id>` stores schema_version 1, opti
 ## SP06 planned activity domain extension
 
 Room and ephemeral Meeting are independent of durable ActivitySession and module-owned Round. One activated slot per room (including configuration and final review), multiple recoverable paused sessions, global human active-seat lock, stable logical seats and separate controller generation, explicit readiness and observer roles. NextGameLobby is bounded ephemeral intention/proposal, not a second active game. Completion fixes result once and releases locks without closing room; next game has new ID and consent. See [SDK](ACTIVITY_SDK.md) and [state compatibility](STATE_COMPATIBILITY.md) for candidate record keys in existing server-only Store, transaction boundaries and safe recovery. No new record schema is installed in A0; A1/A2 must reconcile exact names/caps with actual code and test evidence.
+
+## SP06 partial lifecycle continuation (2026-11-29)
+
+Session records distinguish preparation/readiness, running, paused, final review and terminal state; stable logical seat IDs and controller generations, durable room slot and global active-seat locks. Lobby is separate, meeting-local and not a seat reservation. Required non-playing game master and seat replacement are not implemented.

@@ -7,6 +7,15 @@ validation; the generated types are structural, not a replacement for runtime pa
 import json
 from pathlib import Path
 
+from sameplace.activities.api import (
+    CreateRequest,
+    IntentRequest,
+    ListRequest,
+    MoveRequest,
+    ViewRequest,
+)
+from sameplace.activities.session_models import CreateSession, Roster, SessionIntent, SessionSummary
+from sameplace.activities.templates import TemplateDraft, TemplateRevision
 from sameplace.contracts.activity import ActivityManifest
 from sameplace.contracts.activity_runtime import (
     ActivityCommand,
@@ -15,7 +24,24 @@ from sameplace.contracts.activity_runtime import (
     PresentationDescriptor,
 )
 
-MODELS = (ActivityManifest, ActivityCommand, AuthorizedView, CommandReceipt, PresentationDescriptor)
+MODELS = (
+    ActivityManifest,
+    ActivityCommand,
+    AuthorizedView,
+    CommandReceipt,
+    PresentationDescriptor,
+    CreateSession,
+    Roster,
+    SessionIntent,
+    SessionSummary,
+    CreateRequest,
+    IntentRequest,
+    ListRequest,
+    MoveRequest,
+    ViewRequest,
+    TemplateDraft,
+    TemplateRevision,
+)
 TARGET = Path(__file__).resolve().parents[1] / "frontend/src/activities/wire.generated.ts"
 
 

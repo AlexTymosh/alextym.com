@@ -1,0 +1,163 @@
+"""Injectable ASGI transport for SP06 integration tests; not production-mounted.
+
+Reuse existing PrivateRoute bounds and errors. Authentication, per-request rate
+limiting and proof capture are injected by the existing project composition.
+No alternate cookie, database client or websocket is introduced here.
+"""
+
+import re
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import Field
+
+from ..contracts.activity import Contract
+from ..contracts.activity_runtime import ActivityCommand, OpaqueId
+from ..rooms.api import PrivateRoute, SlugPath
+from ..rooms.service import RoomError
+from .ports import ActivityError
+from .session_models import CreateSession, SessionIntent
+
+
+class ConnectionRequest(Contract):
+    connection_id: OpaqueId
+
+
+class CreateRequest(ConnectionRequest):
+    command: CreateSession
+
+
+class IntentRequest(ConnectionRequest):
+    command: SessionIntent
+
+
+class MoveRequest(ConnectionRequest):
+    command: ActivityCommand
+
+
+class ViewRequest(ConnectionRequest):
+    activity_id: OpaqueId
+
+
+class ListRequest(ConnectionRequest):
+    offset: Annotated[int, Field(ge=0, le=200)] = 0
+    limit: Annotated[int, Field(ge=1, le=20)] = 20
+
+
+def make_activity_router(actor_dependency, host_dependency, presence, *, enabled, after_commit):
+    class EnabledRoute(PrivateRoute):
+        feature_enabled = staticmethod(enabled)
+
+    router = APIRouter(prefix="/sameplace", route_class=EnabledRoute, include_in_schema=False)
+
+    def execute(actor, host, slug, body, operation, *, mutation=False):
+        try:
+            proof = presence.capture(slug, actor.uid, body.connection_id)
+            result = operation(proof)
+            if mutation:
+                # A notification failure does not undo a committed receipt. Reconnect
+                # or same-ID retry recovers it. Composition supplies bounded fanout.
+                try:
+                    after_commit(slug, proof, result)
+                except Exception:
+                    pass
+            # Fresh room ACL after commit/read; never return a prior projection to a
+            # removed member. The production composition must also invalidate leases.
+            host.authorize_response(actor, slug, result)
+            presence.verify(slug, actor.uid, proof)
+            return result
+        except RoomError:
+            raise
+        except ActivityError as error:
+            code = (
+                error.code if re.fullmatch(r"[A-Z_]{3,50}", error.code) else "ACTIVITY_UNAVAILABLE"
+            )
+            status = (
+                404
+                if code == "ACTIVITY_NOT_FOUND"
+                else 409
+                if code in {"MODULE_VERSION_UNAVAILABLE", "NOT_SUPPORTED"}
+                else 422
+            )
+            raise RoomError(status, code) from None
+        except HTTPException:
+            raise
+        except Exception:
+            # Module/adapter/provider exceptions may include private payloads.
+            raise RoomError(503, "ACTIVITY_UNAVAILABLE") from None
+
+    @router.post("/rooms/{slug}/activity/create")
+    def create(
+        slug: SlugPath,
+        body: CreateRequest,
+        actor=Depends(actor_dependency),
+        host=Depends(host_dependency),
+    ):
+        return execute(
+            actor,
+            host,
+            slug,
+            body,
+            lambda proof: host.create(actor, slug, body.command, proof),
+            mutation=True,
+        )
+
+    @router.post("/rooms/{slug}/activity/intent")
+    def intent(
+        slug: SlugPath,
+        body: IntentRequest,
+        actor=Depends(actor_dependency),
+        host=Depends(host_dependency),
+    ):
+        return execute(
+            actor,
+            host,
+            slug,
+            body,
+            lambda proof: host.lifecycle(actor, slug, body.command, proof),
+            mutation=True,
+        )
+
+    @router.post("/rooms/{slug}/activity/command")
+    def command(
+        slug: SlugPath,
+        body: MoveRequest,
+        actor=Depends(actor_dependency),
+        host=Depends(host_dependency),
+    ):
+        return execute(
+            actor,
+            host,
+            slug,
+            body,
+            lambda proof: host.command(actor, slug, body.command, proof),
+            mutation=True,
+        )
+
+    @router.post("/rooms/{slug}/activity/view")
+    def view(
+        slug: SlugPath,
+        body: ViewRequest,
+        actor=Depends(actor_dependency),
+        host=Depends(host_dependency),
+    ):
+        return execute(
+            actor, host, slug, body, lambda proof: host.view(actor, slug, body.activity_id, proof)
+        )
+
+    @router.post("/rooms/{slug}/activity/list")
+    def list_sessions(
+        slug: SlugPath,
+        body: ListRequest,
+        actor=Depends(actor_dependency),
+        host=Depends(host_dependency),
+    ):
+        return execute(
+            actor,
+            host,
+            slug,
+            body,
+            lambda proof: host.list_sessions(actor, slug, offset=body.offset, limit=body.limit),
+        )
+
+    return router

@@ -5,12 +5,11 @@ Human handoff; not a CI/build/installer contract. This file is the **single curr
 ## Current checkpoint
 
 - Date: 2026-11-29.
-- Branch: `feat/sameplace-activity-host`, verified remote HEAD `a246dc6d3ae7cd9f46ebfbcddb31177f61e2f2fe` (A0 docs).
-- Verified planning base: `c2017060d6ef3635e924416a614c1f82b3b27cc8` (main after merged SP05.9).
-- Package: `sameplace-sp06-a1-contracts-r01.zip`. Status: **A1 prepared, isolated contract tests passed; local integration verification pending.** A0 committed and remote branch verified. Implementation authorized. Candidate is not remotely committed or pushed.
-- Next action: apply A1 archive on verified branch HEAD, format/lint changed Python, run focused Python and TypeScript tests plus freeze/foundation/host integration gates. Record actual evidence; then A2 transaction service and seat locks. Before A4 game integration, obtain real post-SP05.9 media baseline or Owner disposition (G02). Do not start SP07.
-- Current runtime evidence: SP05.9 code present in verified main, Owner reported merge. Final raw full local CI and CodeQL output not independently observed. Previous asymmetric media incident and post-SP05.9 real two-account/visual acceptance remain open, no claim of resolution. Confirm before real game integration. No live AI, Emulator, actual browser/3D or provider budget test run in A0.
-- Scope: one feature branch, one final SP06 PR, internal checkpoints. No legacy Preferans edit, no paid new infrastructure, no real game/3D/avatar/storage/bot implementation, no billing/flags/deployment. Proposed defaults and endpoint names are designs pending A1 contract audit, not current APIs.
+- Branch: `feat/sameplace-activity-host`; verified base `8155b075c08fb970762b7df34c348077d0b8f67c` (A1 pushed, Owner reports green CI).
+- Package: `sameplace-sp06-a2-a6-candidate-r01.zip`. **PARTIAL candidate: A2/A3 core and A4/A5 isolated seams prepared; no live integration, SP06 not complete.** Not committed or pushed by assistant.
+- Next action: apply only on exact clean base, run full local CI and preserve output. Complete and verify A2/A3 policy and lifecycle gaps (required game-master roles, authorized seat replacement, presence/revoke races, durable interruption and timer scheduling). Obtain G02 baseline or Owner disposition before A4. Wire the existing room composition to the new host, atomic room-change fence and Hub presence, exact BFF allowlist and authenticated controller proof; publish audience-safe revision updates on the existing WS, wire lobby and result/presentation React UI and cleanup. Connect the assistant transaction port to AssistantService with current consent and bounded prompt tests. Run actual Emulator, full locked CI, CodeQL and real-device acceptance; reconcile every matrix row. No SP07 or merge until gates resolved.
+- Evidence: 78 focused Python tests passed (53 A1 and 25 new); 7 Node tests passed (1 A1 and 6 new), with strict TypeScript compilation. Python 3.13.5, Pydantic 2.13.5, pytest 9.0.2, FastAPI 0.128.2, Node 22.16.0. Reconstructed isolated source subset, real MemoryStore and synthetic ACL/HTTP/meeting fixtures, not a full repository checkout or Firestore Emulator. Owner reported A1 full local CI green and push; remote branch HEAD verified. No full CI, Ruff, CodeQL, actual browser/media or provider calls for this package.
+- Scope: same branch, one eventual SP06 PR. No production composition changes, legacy edits, paid infrastructure, real game/3D/bot/voice implementation, billing or deployment changes.
 
 ## Checkpoint ledger
 
@@ -19,26 +18,26 @@ Status vocabulary: `PLANNED`, `IN PROGRESS`, `PREPARED`, `VERIFIED_LOCAL`, `BLOC
 | Checkpoint | Scope | Status | Commit / actual evidence | Next action |
 |---|---|---|---|---|
 | A0 | Detailed docs, agent routing, plan, acceptance, canonical addendum | VERIFIED_LOCAL | Remote branch HEAD `a246dc6d3ae7` verified; docs-only comparison | Complete |
-| A1 | Audit, contracts, trusted registry, schema parity | PREPARED | 53 Python passed (33 new, 20 existing); 1 Node test passed; actual checkout not run | Verify local gates, then A2 |
-| A2 | Lifecycle, seat locks, readiness, next-game lobby | PLANNED | NOT RUN | A1 exit |
-| A3 | Commands/projection, pause/resume, recovery, results | PLANNED | NOT RUN | A2 exit |
-| A4 | Room UX, realtime/API, post-game actions | PLANNED | NOT RUN | A3 exit |
-| A5 | Presentation contracts, assistant integration, resource tests | PLANNED | NOT RUN | A4 exit |
-| A6 | Integrated tests, CI, CodeQL, cleanup, PR | PLANNED | NOT RUN | A5 exit |
+| A1 | Audit, contracts, trusted registry, schema parity | VERIFIED_LOCAL (Owner reported) | `8155b075c08f`; CI green reported | Preserve evidence |
+| A2 | Lifecycle, seat locks, readiness, next-game lobby | PREPARED (partial) | Isolated host/lobby tests pass | Complete roles, replacement, policy and race gates |
+| A3 | Commands/projection, pause/resume, recovery, results | PREPARED (partial) | Isolated host tests pass | Complete runtime recovery, timers, Emulator |
+| A4 | Room UX, realtime/API, post-game actions | BLOCKED (seams only) | Synthetic ASGI, Hub bridge and local action port; no live mount | G02, then integration |
+| A5 | Presentation contracts, assistant integration, resource tests | PREPARED (partial) | Local adapter tests and read-only context port | Real room UI and assistant wiring |
+| A6 | Integrated tests, CI, CodeQL, cleanup, PR | BLOCKED | Focused tests only | Full gates after implementation |
 
-Current numbered project roadmap (merge status, not release readiness): SP01–SP05.9 merged as of planning base; SP06 A1 candidate; SP07 Preferans, SP08 virtual players, SP09 Domino (approved rules prerequisite), SP10 acceptance/release planned. Historical `SESSION_NOTES` rows may reflect earlier candidates; this is current SP06 working status.
+Current numbered project roadmap (merge status, not release readiness): SP01–SP05.9 merged as of planning base; SP06 partial A2/A3 core candidate; SP07 Preferans, SP08 virtual players, SP09 Domino (approved rules prerequisite), SP10 acceptance/release planned. Historical `SESSION_NOTES` rows may reflect earlier candidates; this is current SP06 working status.
 
 ## Open gates / decisions
 
 | ID | Item | State / required action |
 |---|---|---|
-| G01 | Actual main/branch and docs-only installation | Verified main and remote A0 branch; A1 candidate not applied. |
+| G01 | Actual main/branch and docs-only installation | A1 remote HEAD verified; Owner reported local CI green. Candidate not applied. |
 | G02 | SP05.9 two-account admission, symmetric voice/video and visual acceptance | PR #328 reports CI and CodeQL checked, real two-account and visual/mobile acceptance unchecked. PR #327 reports two-account acceptance but still lists asymmetric media regression. Obtain real baseline/disposition before integration. |
 | G03 | Full locked CI/CodeQL/host preview after SP06 | NOT RUN; A6; verify no legacy/host security regression. |
 | G04 | Firestore Emulator concurrency, recovery, revoke and privacy | NOT RUN; A2/A3/A6; record whether actual Emulator or mock. |
 | G05 | Existing provider limits/usage, shared Firebase reads/writes, Render/AV load | No measurements in A0; measure and enforce conservative cap; no billing changes, no claims of free capacity. |
-| G06 | A1 implementation choices | DTOs, registry and fixture strategy settled in A1 candidate. Record keys, cap/index/pagination, commit fencing, timers and result/ranking implementation remain A2/A3. See compatibility and ADR amendment. |
-| G07 | Assistant consent/byte budget and rules version | Existing 10 pairs/7600-byte default/1200-character rule excerpt; actual active SDK context not connected; A5 mock and authorization tests. |
+| G06 | A1 implementation choices | Durable keys, bounded storage, receipts and result/ranking core implemented; actual lifecycle wiring and provider limits remain open. |
+| G07 | Assistant consent/byte budget and rules version | Existing 10 pairs/7600-byte default/1200-character rule excerpt; isolated public SDK context port tested; actual AssistantService injection and consent/budget regression pending. |
 | G08 | Actual 3D/immersive, asset storage, dynamic realtime transport, proactive host/voice, actual bots/engines | FUTURE, not SP06 acceptance; separate approval and verified costs/consent. |
 | G09 | Branch creation through connector | Resolved by Owner branch creation/push; no remote writes by assistant. A1 package is local delivery. |
 
@@ -76,3 +75,10 @@ Append a dated concise record **before ending a substantial work session**, incl
 - Verified isolated source: original `contracts/activity.py` blob `6af4184aa6d358f0dc1700456cb988521d08dd52`; original `test_activity_manifest.py` blob `ebb44466102ec10bf1fd8fe671950d559e8280ee`. Python 3.13.5, Pydantic 2.13.5, pytest 9.0.2: `python -m pytest -q .../test_activity_manifest.py .../test_activity_sdk_contract.py` exit 0, 53 passed. Node 22.16.0, global TypeScript compiler: `SAMEPLACE_TEST_TSC=... node --test tests/activity-wire.test.mjs` exit 0, 1 passed. AST import-boundary subset passed. This is a reconstructed isolated checkout, not full locked CI, host runtime or actual browser/Emulator evidence.
 - A1 audit: RoomService `_command` reads receipt fingerprint before operation auth and persists subject/time, not the committed revision. For activity commands use auth-first scoped receipts in existing Store UoW; do not change existing room receipt semantics. Hub epoch is process-local and is not a DB lock. Keep active slots/global human locks transactionally durable; recheck authoritative room membership in transaction and fence stale admission/publication; test post-commit revoke and restart. Current book is selection, not activity. Existing BFF exact allowlist and WS protocol v1 preserved. Details in SDK and compatibility amendments.
 - Next: apply archive on exact branch HEAD; execute local focused/host/foundation/freeze checks; record results. Then A2 implement bounded durable active slot, seat locks, readiness and next-game lobby; A3 transitions/recovery/results. G02 before A4, and real Emulator/CI before release. A2–A6 not implemented; no final PR readiness. Do not reset, merge or start SP07. Clean only package-owned temp/test outputs; no ignored artifacts delivered in tracked payload.
+
+## 2026-11-29 — A2–A6 partial continuation
+
+- 78 focused Python tests passed (53 A1 and 25 new); 7 Node tests passed (1 A1 and 6 new), with strict TypeScript compilation. Python 3.13.5, Pydantic 2.13.5, pytest 9.0.2, FastAPI 0.128.2, Node 22.16.0. Reconstructed isolated source subset, real MemoryStore and synthetic ACL/HTTP/meeting fixtures, not a full repository checkout or Firestore Emulator. Owner reported A1 full local CI green and push; remote branch HEAD verified. No full CI, Ruff, CodeQL, actual browser/media or provider calls for this package.
+- Code: `activities/{host,session_models,persistence,lobby,templates,rankings,api,bridge,ports}.py`, generated wire types, `presentation.ts`, `post-game.ts`, focused tests. No existing runtime mount or renderer changed.
+- New conservative limits and JSON snapshot encoding are engineering choices pending actual storage measurements; see compatibility and resource budget. No global ranking formula invented.
+- Complete and verify A2/A3 policy and lifecycle gaps (required game-master roles, authorized seat replacement, presence/revoke races, durable interruption and timer scheduling). Obtain G02 baseline or Owner disposition before A4. Wire the existing room composition to the new host, atomic room-change fence and Hub presence, exact BFF allowlist and authenticated controller proof; publish audience-safe revision updates on the existing WS, wire lobby and result/presentation React UI and cleanup. Connect the assistant transaction port to AssistantService with current consent and bounded prompt tests. Run actual Emulator, full locked CI, CodeQL and real-device acceptance; reconcile every matrix row. No SP07 or merge until gates resolved.
