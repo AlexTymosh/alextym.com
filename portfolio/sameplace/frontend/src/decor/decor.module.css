@@ -40,4 +40,4 @@
 .previewViewport {position:relative;}
 @media(max-width:850px){.withDrawer.wideDrawer{grid-template-columns:minmax(0,1fr)}.drawerResize{display:none}}
 
-.stage{position:relative;isolation:isolate}.stageToolbar{position:absolute;right:12px;top:14px;z-index:8;margin:0;pointer-events:none}.stageToolbar>a{pointer-events:auto}.drawerResize{display:grid;place-items:center;padding:4px 8px;min-width:36px}.stageToolbar>a:before,.stageToolbar>a:after{content:"";position:absolute;top:-14px;height:14px;border-left:2px solid #bcb7ae;box-shadow:1px 0 #343938}.stageToolbar>a:before{left:9px}.stageToolbar>a:after{right:9px}
+.workspace{position:relative}.stage{position:relative;isolation:isolate}.stageToolbar{position:absolute;right:12px;top:14px;z-index:8;margin:0;pointer-events:none}.stageToolbar>a{pointer-events:auto}.drawerResize{display:grid;place-items:center;padding:4px 8px;min-width:36px}.stageToolbar>a:before,.stageToolbar>a:after{content:"";position:absolute;top:-14px;height:14px;border-left:2px solid #bcb7ae;box-shadow:1px 0 #343938}.stageToolbar>a:before{left:9px}.stageToolbar>a:after{right:9px}
