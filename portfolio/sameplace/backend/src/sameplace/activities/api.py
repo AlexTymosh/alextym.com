@@ -44,16 +44,31 @@ class ListRequest(ConnectionRequest):
     limit: Annotated[int, Field(ge=1, le=20)] = 20
 
 
-def make_activity_router(actor_dependency, host_dependency, presence, *, enabled, after_commit):
+def make_activity_router(
+    actor_dependency,
+    host_dependency,
+    presence,
+    *,
+    enabled,
+    after_commit,
+    prefix="/sameplace",
+    runtime=None,
+):
     class EnabledRoute(PrivateRoute):
         feature_enabled = staticmethod(enabled)
 
-    router = APIRouter(prefix="/sameplace", route_class=EnabledRoute, include_in_schema=False)
+    router = APIRouter(prefix=prefix, route_class=EnabledRoute, include_in_schema=False)
 
     def execute(actor, host, slug, body, operation, *, mutation=False):
         try:
             proof = presence.capture(slug, actor.uid, body.connection_id)
+            if runtime is not None:
+                runtime.recover(host, actor, slug, proof)
             result = operation(proof)
+            if isinstance(result, dict) and "session_page" in result:
+                host.authorize_response(actor, slug, result["session_page"])
+            if runtime is not None and mutation:
+                runtime.departure(host, slug, proof.room_id, proof.meeting_id)
             if mutation:
                 # A notification failure does not undo a committed receipt. Reconnect
                 # or same-ID retry recovers it. Composition supplies bounded fanout.
@@ -159,5 +174,60 @@ def make_activity_router(actor_dependency, host_dependency, presence, *, enabled
             body,
             lambda proof: host.list_sessions(actor, slug, offset=body.offset, limit=body.limit),
         )
+
+    if runtime is not None:
+        from .runtime import LobbyRequest
+
+        @router.post("/rooms/{slug}/activity/lobby")
+        def lobby(
+            slug: SlugPath,
+            body: LobbyRequest,
+            actor=Depends(actor_dependency),
+            host=Depends(host_dependency),
+        ):
+            return execute(
+                actor,
+                host,
+                slug,
+                body,
+                lambda proof: runtime.lobby_action(host, actor, slug, proof, body),
+                mutation=False,
+            )
+
+        @router.post("/rooms/{slug}/activity/catalogue")
+        def catalogue(
+            slug: SlugPath,
+            body: ConnectionRequest,
+            actor=Depends(actor_dependency),
+            host=Depends(host_dependency),
+        ):
+            return execute(
+                actor, host, slug, body, lambda proof: runtime.catalogue(host, actor, slug, proof)
+            )
+
+        @router.post("/rooms/{slug}/activity/status")
+        def status(
+            slug: SlugPath,
+            body: ConnectionRequest,
+            actor=Depends(actor_dependency),
+            host=Depends(host_dependency),
+        ):
+            def project(proof):
+                lobby = runtime.lobby_action(
+                    host,
+                    actor,
+                    slug,
+                    proof,
+                    LobbyRequest(connection_id=body.connection_id, action="view"),
+                )
+                sessions = host.list_sessions(actor, slug)
+                host.authorize_response(actor, slug, sessions)
+                return {
+                    **lobby,
+                    "session_page": sessions,
+                    **runtime.catalogue(host, actor, slug, proof),
+                }
+
+            return execute(actor, host, slug, body, project)
 
     return router

@@ -125,6 +125,10 @@ class Registry:
                 Registration(entry.module, presentations, entry.test_only, entry.available_for_new),
             )
 
+    @property
+    def has_modules(self) -> bool:
+        return bool(self._entries)
+
     def catalogue(self, access_for: Callable[[ModuleRef], Access]) -> tuple[ActivityManifest, ...]:
         return tuple(
             manifest.model_copy(deep=True)

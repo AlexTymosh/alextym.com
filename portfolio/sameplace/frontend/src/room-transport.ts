@@ -23,6 +23,7 @@ export function roomOperation(method: string, parts: string[]): string | null {
   }
   if (parts[0] !== "rooms" || !slug.test(parts[1] ?? "")) return null;
   if (method === "GET" && parts.length === 2) return parts.join("/");
+  if (method === "POST" && parts.length === 4 && parts[2] === "activity" && ["create", "intent", "command", "view", "list", "lobby", "catalogue", "status"].includes(parts[3])) return parts.join("/");
   if (method === "GET" && parts.length === 3 && ["chat", "recipients", "decor", "people_profiles"].includes(parts[2])) return parts.join("/");
   if (method === "POST" && parts.length === 3 && (actions.has(parts[2]) || ["favourite", "ping", "ticket", "invite_friend", "assistant", "assistant_consent", "book", "place"].includes(parts[2]))) return parts.join("/");
   if (method === "POST" && parts.length === 4 && parts[2] === "decor" && ["publish", "save_template", "delete_template", "music"].includes(parts[3])) return parts.join("/");

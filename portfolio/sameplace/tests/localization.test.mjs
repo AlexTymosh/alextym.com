@@ -225,3 +225,5 @@ test("SP05.1 navigation and privacy labels exist",()=>{
 import "./activity-wire.test.mjs";
 
 import "./activity-presentation.test.mjs";
+
+import "./activity-integration-transport.test.mjs";

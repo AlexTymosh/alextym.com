@@ -849,7 +849,7 @@ class ActivityHost:
         if idx["active"] is None:
             return False
         record = p.activity(unit, room["id"], idx["active"])
-        if record["lifecycle"] not in p.PLAYING:
+        if record["lifecycle"] not in p.ACTIVE:
             return False
         if (
             room["status"] == "active"
@@ -859,9 +859,64 @@ class ActivityHost:
         ):
             return False
         record["revision"] += 1
-        self._pause(unit, record, None, idx, 0, "", "room_policy_changed", True)
+        if record["lifecycle"] in p.PLAYING:
+            self._pause(unit, record, None, idx, 0, "", "room_policy_changed", True)
+        else:
+            self._finish_slot(unit, record, idx, True)
+            record.update(
+                lifecycle="abandoned", pause_reason="room_policy_changed", vote=None, transfer=None
+            )
         p.save_activity(unit, record)
         return True
+
+    def interrupt_meeting(self, room_id, meeting_id, live_uids):
+        """Internal server-only technical pause on a proven meeting departure.
+
+        An old meeting/process event must not pause a newly activated session.
+        No actor-controlled parameters reach this port via HTTP.
+        """
+
+        def execute(unit):
+            idx = p.index(unit, room_id)
+            if idx["active"] is None:
+                return False
+            record = p.activity(unit, room_id, idx["active"])
+            if (
+                record["lifecycle"] not in p.PLAYING
+                or record["process_id"] != self.process_id
+                or record["meeting_id"] != meeting_id
+            ):
+                return False
+            if record["organizer"] in live_uids and all(
+                s["uid"] in live_uids for s in record["seats"]
+            ):
+                return False
+            record["revision"] += 1
+            self._pause(unit, record, None, idx, 0, "", "participant_unavailable", True)
+            p.save_activity(unit, record)
+            return True
+
+        return self.store.run(execute)
+
+    def runtime_status(self, actor, slug, proof: MeetingProof):
+        """Server-only metadata for bounded deadline scheduling, not a projection."""
+
+        def read(unit):
+            room = self.rooms.authorized_room(unit, slug, actor)
+            self._present(room, actor, proof)
+            idx = p.index(unit, room["id"])
+            if idx["active"] is None:
+                return None
+            record = p.activity(unit, room["id"], idx["active"])
+            return (
+                record["id"],
+                record["revision"],
+                record["lifecycle"],
+                record["deadline_ms"],
+                record["organizer"],
+            )
+
+        return self.store.run(read)
 
     def finalize_deadline(self, actor, slug, proof: MeetingProof, activity_id, expected_revision):
         """Server-triggered deadline; no client command can set a deadline or clock.

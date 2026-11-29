@@ -56,6 +56,13 @@ class Meeting:
     chat_revision: int = 0
     room_revision: int = 0
     book: dict | None = None
+    activity_revision: int = 0
+    activity_lobby: object | None = None
+    activity_sync_key: tuple | None = None
+    activity_sync_busy: bool = False
+    activity_due_ms: int | None = None
+    activity_due_owner: str | None = None
+    activity_retry_after: float = 0.0
 
 
 class Hub:

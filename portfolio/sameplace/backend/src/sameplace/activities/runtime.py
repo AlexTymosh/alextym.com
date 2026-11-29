@@ -1,0 +1,254 @@
+"""Composition adapter for reviewed activity modules on the existing room transport.
+
+No fixture registration, database initialization, provider, or dedicated socket.
+When no reviewed registry and authorization policy are supplied, it stays inactive.
+"""
+
+from typing import Annotated, Literal, Self
+from uuid import uuid4
+
+from pydantic import Field, model_validator
+
+from ..contracts.activity import Contract
+from ..contracts.activity_runtime import OpaqueId
+from ..rooms.service import can, member, require
+from . import persistence as p
+from .bridge import HubPresence
+from .host import ActivityHost
+from .lobby import Guest, NextGameLobby
+from .registry import Access
+from .ports import ActivityError
+from ..rooms.service import RoomError
+from .session_models import Roster
+
+
+class LobbyRequest(Contract):
+    connection_id: OpaqueId
+    action: Literal["view", "propose", "configure", "intent", "select", "promote"]
+    expected_revision: Annotated[int, Field(ge=0)] | None = None
+    roster: Roster | None = None
+    intent: Literal["play", "company", "undecided"] | None = None
+    selected: Annotated[list[OpaqueId], Field(max_length=10)] | None = None
+
+    @model_validator(mode="after")
+    def validate_fields(self) -> Self:
+        if (self.action != "view") != (self.expected_revision is not None):
+            raise ValueError("Revision required for mutation")
+        if (self.action == "configure") != (self.roster is not None):
+            raise ValueError("Roster required only for configuration")
+        if (self.action == "intent") != (self.intent is not None):
+            raise ValueError("Intent required only for willingness")
+        if (self.action == "select") != (self.selected is not None):
+            raise ValueError("Selection required only for roster selection")
+        return self
+
+
+class ActivityRuntime:
+    def __init__(self, hub, registry, access_for):
+        self.hub = hub
+        self.registry = registry
+        self.access_for = access_for
+        self.process_id = uuid4().hex
+        self.presence = HubPresence(hub, self.process_id)
+
+    @property
+    def enabled(self):
+        return self.registry.has_modules and self.access_for is not None
+
+    def host(self, store):
+        require(self.enabled, 404, "ACTIVITY_NOT_FOUND")
+        return ActivityHost(store, self.registry, self.access_for, process_id=self.process_id)
+
+    def fence_room_change(self, unit, room):
+        # The host fence only uses the supplied UoW, never starts another transaction.
+        if self.enabled:
+            ActivityHost(
+                None, self.registry, self.access_for, process_id=self.process_id
+            ).fence_room_change(unit, room)
+
+    def assistant_context(self, unit, room, uid, presence):
+        # Same authorized UoW as the assistant's quota reservation.
+        if not self.enabled:
+            return None
+        try:
+            return ActivityHost(
+                None, self.registry, self.access_for, process_id=self.process_id
+            ).assistant_context_for_presence(unit, room, uid, presence)
+        except ActivityError:
+            return None
+        except RoomError as error:
+            if error.code in {
+                "ACTIVITY_NOT_FOUND",
+                "ACTIVITY_RECOVERY_REQUIRED",
+                "ACTIVITY_STATE_UNAVAILABLE",
+            }:
+                return None
+            raise
+
+    def changed(self, slug, proof, result=None):
+        # Send an invalidation, not activity identifiers or private data.
+        with self.hub.lock:
+            meeting = self.hub.meetings.get(slug)
+            if meeting and meeting.id == proof.meeting_id and meeting.room_id == proof.room_id:
+                meeting.activity_revision += 1
+                meeting.sequence += 1
+
+    def snapshot(self, slug, uid, connection):
+        with self.hub.lock:
+            require(self.hub.alive(slug, uid, connection), 403, "REALTIME_REVOKED")
+            meeting = self.hub.meetings[slug]
+            snapshot = self.hub.snapshot(slug, uid, connection)
+            return {
+                **snapshot,
+                "activity_runtime": {
+                    "connection_id": connection,
+                    "revision": meeting.activity_revision,
+                },
+            }
+
+    def departure(self, host, slug, room_id, meeting_id):
+        with self.hub.lock:
+            meeting = self.hub.meetings.get(slug)
+            if meeting is None or meeting.id != meeting_id or meeting.room_id != room_id:
+                live = set()
+            else:
+                live = {uid for uid, person in meeting.people.items() if person.connections}
+        if host.interrupt_meeting(room_id, meeting_id, live):
+            with self.hub.lock:
+                meeting = self.hub.meetings.get(slug)
+                if meeting and meeting.id == meeting_id:
+                    meeting.activity_revision += 1
+                    meeting.sequence += 1
+
+    def maintain(self, host_factory, actor, slug, connection):
+        """Called by existing realtime loop; no DB work without a change or due deadline."""
+        proof = self.presence.capture(slug, actor.uid, connection)
+        with self.hub.lock:
+            meeting = self.hub.meetings[slug]
+            key = (proof.connections, meeting.activity_revision, meeting.room_revision)
+            if meeting.activity_sync_busy or self.hub.clock() < meeting.activity_retry_after:
+                return
+            due = meeting.activity_due_ms is not None and meeting.activity_due_ms <= self.hub.wall()
+            if meeting.activity_sync_key == key and (
+                not due or meeting.activity_due_owner != actor.uid
+            ):
+                return
+            meeting.activity_sync_busy = True
+        try:
+            host = host_factory()
+            self.recover(host, actor, slug, proof)
+            state = host.runtime_status(actor, slug, proof)
+            if state and state[2] == "running" and state[3] is not None and state[3] <= host.now():
+                # Use only the actual organizer's authenticated live socket for timed callbacks.
+                if state[4] == actor.uid:
+                    if host.finalize_deadline(actor, slug, proof, state[0], state[1]):
+                        self.changed(slug, proof)
+                    state = host.runtime_status(actor, slug, proof)
+                else:
+                    # Cache the organizer; only that authenticated socket handles the due timer.
+                    pass
+            with self.hub.lock:
+                if self.hub.meetings.get(slug) is meeting:
+                    meeting.activity_sync_key = key
+                    meeting.activity_due_ms = state[3] if state and state[2] == "running" else None
+                    meeting.activity_due_owner = (
+                        state[4] if meeting.activity_due_ms is not None else None
+                    )
+                    # Seed arrivals before a game starts. Never label the initial group as newcomers.
+                    if meeting.activity_lobby is None:
+                        meeting.activity_lobby = NextGameLobby(meeting.id, clock=self.hub.clock)
+                        active = False
+                    else:
+                        active = bool(state and state[2] in p.PLAYING)
+                    meeting.activity_lobby.reconcile(
+                        tuple(
+                            Guest(person.public_id, person.nickname)
+                            for person in meeting.people.values()
+                        ),
+                        active_game=active,
+                    )
+        except Exception:
+            # Preserve room media and fail closed for activity commands. Retry boundedly.
+            with self.hub.lock:
+                if self.hub.meetings.get(slug) is meeting:
+                    meeting.activity_retry_after = self.hub.clock() + 15
+            raise
+        finally:
+            with self.hub.lock:
+                if self.hub.meetings.get(slug) is meeting:
+                    meeting.activity_sync_busy = False
+
+    def recover(self, host, actor, slug, proof):
+        # Triggered on explicit activity HTTP access only. No background polling.
+        if host.reconcile(actor, slug, proof) is not None:
+            self.changed(slug, proof)
+
+    def catalogue(self, host, actor, slug, proof):
+        def read(unit):
+            room = host.rooms.authorized_room(unit, slug, actor)
+            host._present(room, actor, proof)
+
+            def access(ref):
+                value = self.access_for(unit, room, actor.uid, ref)
+                require(isinstance(value, Access), 503, "ACTIVITY_UNAVAILABLE")
+                return value
+
+            return {"modules": [m.model_dump() for m in self.registry.catalogue(access)]}
+
+        return host.store.run(read)
+
+    def lobby_action(self, host, actor, slug, proof, body):
+        # Membership and organizer capability are read fresh, outside Hub lock.
+        def read(unit):
+            room = host.rooms.authorized_room(unit, slug, actor)
+            host._present(room, actor, proof)
+            idx = p.index(unit, room["id"])
+            running = False
+            if idx["active"]:
+                running = p.activity(unit, room["id"], idx["active"])["lifecycle"] in p.PLAYING
+            if body.roster is not None:
+                require(can(room, actor.uid, "organizer"))
+                host._roster(unit, room, actor, body.roster)
+            return (
+                can(room, actor.uid, "organizer"),
+                set(uid for uid in room["members"] if member(room, uid)),
+                running,
+            )
+
+        organizer, eligible, running = host.store.run(read)
+        with self.hub.lock:
+            latest = self.presence.verify(slug, actor.uid, proof)
+            require(latest == proof, 409, "RETRY_REALTIME")
+            meeting = self.hub.meetings[slug]
+            if meeting.activity_lobby is None:
+                meeting.activity_lobby = NextGameLobby(meeting.id, clock=self.hub.clock)
+            lobby = meeting.activity_lobby
+            lobby.reconcile(
+                tuple(
+                    Guest(person.public_id, person.nickname)
+                    for uid, person in meeting.people.items()
+                    if uid in eligible
+                ),
+                active_game=running,
+            )
+            participant = meeting.people[actor.uid].public_id
+        expected = body.expected_revision
+        action = body.action
+        if action in {"propose", "configure"}:
+            lobby.propose(participant, expected, organizer=organizer, roster=body.roster)
+        elif action == "intent":
+            lobby.intent(participant, expected, body.intent)
+        elif action == "select":
+            lobby.select(participant, expected, body.selected, organizer=organizer)
+        elif action == "promote":
+
+            def create(command):
+                current = self.presence.verify(slug, actor.uid, proof)
+                require(current == proof, 409, "RETRY_REALTIME")
+                return host.create(actor, slug, command, current)
+
+            lobby.promote(participant, expected, organizer=organizer, create=create)
+        if action != "view":
+            self.changed(slug, proof)
+        # The HTTP adapter rechecks current room ACL and connection before sending.
+        return {"lobby": lobby.snapshot(participant), "can_organize": organizer}

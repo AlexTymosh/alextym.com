@@ -465,3 +465,8 @@ Branch base `8155b075c08fb970762b7df34c348077d0b8f67c`. 78 focused Python tests 
 Complete and verify A2/A3 policy and lifecycle gaps (required game-master roles, authorized seat replacement, presence/revoke races, durable interruption and timer scheduling). Obtain G02 baseline or Owner disposition before A4. Wire the existing room composition to the new host, atomic room-change fence and Hub presence, exact BFF allowlist and authenticated controller proof; publish audience-safe revision updates on the existing WS, wire lobby and result/presentation React UI and cleanup. Connect the assistant transaction port to AssistantService with current consent and bounded prompt tests. Run actual Emulator, full locked CI, CodeQL and real-device acceptance; reconcile every matrix row. No SP07 or merge until gates resolved.
 
 Package `sameplace-sp06-a2-a6-candidate-r01.zip` is a partial candidate. No remote write, no merge or release. Read `docs/SP06_PROGRESS.md` before continuing.
+
+## 2026-11-29 — SP06 room integration candidate
+
+- Previous A2/A3 candidate pushed at `e73576773f17`; Owner reports green CI. Conditional project composition, room ACL fence, meeting recovery hooks, guarded activity API and assistant/room UI seams prepared.
+- Production game registry remains empty; no real game or 3D renderer is enabled. Full local CI, Emulator, real media/browser and final acceptance remain required. See `docs/SP06_PROGRESS.md` for exact work and open gates. Continue on this branch; do not merge or start SP07.

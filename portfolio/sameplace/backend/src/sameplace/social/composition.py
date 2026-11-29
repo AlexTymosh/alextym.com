@@ -13,6 +13,8 @@ from .hub import Hub
 from ..experience.capacity import capacity_guard
 from ..experience.creation import prepare_invitations
 from ..experience.places import attach_place
+from ..activities.runtime import ActivityRuntime
+from ..activities.registry import PRODUCTION_REGISTRY
 
 
 def configured_realtime():
@@ -67,8 +69,15 @@ def make_room_router(
     assistant=None,
     creator_mail=None,
     assistant_rules=None,
+    activity_registry=None,
+    activity_access=None,
 ):
     hub = Hub()
+    activity_runtime = ActivityRuntime(
+        hub,
+        activity_registry if activity_registry is not None else PRODUCTION_REGISTRY,
+        activity_access,
+    )
     circuit = QuotaCircuit()
     limiter = RequestLimiter()
 
@@ -95,6 +104,7 @@ def make_room_router(
             circuit=circuit,
             limiter=limiter,
             prepare_create=prepare_create,
+            activity_fence=activity_runtime.fence_room_change if activity_runtime.enabled else None,
             capacity_guard=lambda slug, capacity: capacity_guard(hub, slug, capacity),
         )
     )
@@ -116,6 +126,7 @@ def make_room_router(
             assistant=assistant,
             creator_mail=creator_mail,
             assistant_rules=assistant_rules,
+            activity_runtime=activity_runtime if activity_runtime.enabled else None,
         )
     )
     router.include_router(
