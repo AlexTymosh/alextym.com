@@ -110,3 +110,7 @@ Existing room create/update/design commands accept five new `interior` IDs: `win
 - GET/POST `/social/skills`: own skill map (POST includes request_id); accepted game IDs preferans/domino/chess/checkers/backgammon/poker, levels learn/amateur/professional. Mutual accepted friend cards expose skills; others do not.
 - New room and layout IDs: cars, umbrellas, gaming_club. Existing IDs remain accepted; creation catalogue excludes card_club and older templates. Owner exempt from personal three-room quota only; global limits unchanged.
 - Background processing does not change WebRTC protocol or server APIs.
+
+## SP06 planned activity operations
+
+The existing `/api/sameplace` mount and scoped BFF remain authoritative; canonical older `/v1` examples were illustrative. See [SDK §6](ACTIVITY_SDK.md#6-api-realtime-and-frontend-seam) for candidate explicit operations, current BFF body bound, auth, typed errors, idempotency, revision and generation. Use the existing room WS transport with compatible typed revision/authorized projections; no separate socket per game, no raw-state broadcast. A1 must finalize exact DTO/paths, negotiate versions and add tests before code; old endpoints and exact allowlist remain intact. Next-game intent, seat readiness, result and post-game actions are separate from membership/location; no API added by the documentation commit. [State compatibility](STATE_COMPATIBILITY.md) and [acceptance](SP06_ACCEPTANCE_MATRIX.md) govern recovery and privacy.
