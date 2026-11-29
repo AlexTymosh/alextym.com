@@ -33,13 +33,19 @@ class NoopContactEmailSender:
 
 
 class ResendContactEmailSender:
-    def __init__(self, *, api_key: str, target_email: str, from_email: str) -> None:
+    def __init__(
+        self, *, api_key: str, target_email: str, from_email: str, subject: str | None = None
+    ) -> None:
+        self._subject = subject
         self._api_key = api_key
         self._target_email = target_email
         self._from_email = from_email
 
     async def send(self, contact_request: ContactRequest) -> None:
         await run_in_threadpool(self._send_sync, contact_request)
+
+    def send_sync(self, contact_request: ContactRequest) -> None:
+        self._send_sync(contact_request)
 
     def _send_sync(self, contact_request: ContactRequest) -> None:
         import resend
@@ -48,7 +54,7 @@ class ResendContactEmailSender:
         params: resend.Emails.SendParams = {
             "from": self._from_email,
             "to": [self._target_email],
-            "subject": f"New {_SITE_DOMAIN} contact from {contact_request.name}",
+            "subject": self._subject or f"New {_SITE_DOMAIN} contact from {contact_request.name}",
             "html": _build_contact_email_html(contact_request),
             "reply_to": contact_request.email,
         }

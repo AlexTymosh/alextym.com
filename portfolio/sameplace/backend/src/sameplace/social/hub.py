@@ -12,6 +12,7 @@ from uuid import uuid4
 from secrets import token_urlsafe
 from copy import deepcopy
 from ..rooms.service import require
+from ..experience.book import project_book
 
 TICKET_SECONDS = 25
 LEASE_SECONDS = 90
@@ -53,6 +54,7 @@ class Meeting:
     sequence: int = 0
     chat_revision: int = 0
     room_revision: int = 0
+    book: dict | None = None
 
 
 class Hub:
@@ -68,6 +70,7 @@ class Hub:
         self.public_last_seen: set[str] = set()
         self.handshakes = 0
         self.media_observer = None
+        self.capacity_edits: set[str] = set()
 
     def _touch(self, meeting):
         meeting.sequence += 1
@@ -80,6 +83,9 @@ class Hub:
             if self.tickets[key].expires <= now:
                 del self.tickets[key]
         for slug, meeting in list(self.meetings.items()):
+            if meeting.book and meeting.book["deadline"] <= now:
+                meeting.book = None
+                self._touch(meeting)
             for uid, person in list(meeting.people.items()):
                 for connection, expiry in list(person.connections.items()):
                     if expiry <= now:
@@ -101,6 +107,8 @@ class Hub:
 
     def _remove(self, meeting, uid):
         person = meeting.people.pop(uid)
+        if meeting.book and meeting.book["controller"] == uid:
+            meeting.book = None
         for proposal in meeting.proposals.values():
             if proposal["sender"] == person.public_id:
                 for target, status in proposal["responses"].items():
@@ -156,6 +164,7 @@ class Hub:
             self._cleanup()
             require(epoch == self.epoch, 409, "RETRY_REALTIME")
             slug, uid = ticket.slug, ticket.uid
+            require(slug not in self.capacity_edits, 409, "RETRY_REALTIME")
             room, limits, profile = access["room"], access["limits"], access["profile"]
             require(room["slug"] == slug and room["status"] == "active", 404, "ROOM_NOT_FOUND")
             require(
@@ -306,6 +315,7 @@ class Hub:
                 "room_revision": meeting.room_revision,
                 "inbox_revision": self.inbox_revision.get(uid, 0),
                 "server_now_ms": self.wall(),
+                "book": project_book(meeting),
                 "people": [
                     {
                         "id": p.public_id,

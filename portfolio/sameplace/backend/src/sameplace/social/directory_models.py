@@ -1,6 +1,6 @@
 """Private discovery and explicit recipient-bound invitation contracts."""
 
-from typing import Annotated
+from typing import Annotated, Literal
 from pydantic import Field, StringConstraints, field_validator
 from ..rooms.models import Command, Model
 from .models import PublicID
@@ -25,6 +25,7 @@ class ContactRooms(Model):
 
 class Contact(Command):
     target: PublicID
+    circle: Literal["friend", "colleague", "acquaintance"] = "friend"
     description: Annotated[str, StringConstraints(strip_whitespace=True, max_length=300)] = ""
     photo_link: Annotated[str, StringConstraints(strip_whitespace=True, max_length=2048)] = ""
     hide_show_online: bool = False

@@ -10,6 +10,9 @@ from ..decor.api import make_decor_router
 from ..media.signaling import configured_media, configured_stun, configured_media_capacity
 from .api import make_social_router
 from .hub import Hub
+from ..experience.capacity import capacity_guard
+from ..experience.creation import prepare_invitations
+from ..experience.places import attach_place
 
 
 def configured_realtime():
@@ -61,6 +64,8 @@ def make_room_router(
     media_capacity=configured_media_capacity,
     directory_access=lambda uid: False,
     directory_roster=None,
+    assistant=None,
+    creator_mail=None,
 ):
     hub = Hub()
     circuit = QuotaCircuit()
@@ -75,6 +80,10 @@ def make_room_router(
         else:
             hub.fence(slug)
 
+    def prepare_create(unit, actor, room, command, now):
+        attach_place(unit, actor, room, command.place_id)
+        prepare_invitations(unit, actor, room, command, now, directory_access)
+
     router = APIRouter()
     router.include_router(
         make_core_router(
@@ -84,6 +93,8 @@ def make_room_router(
             on_change=changed,
             circuit=circuit,
             limiter=limiter,
+            prepare_create=prepare_create,
+            capacity_guard=lambda slug, capacity: capacity_guard(hub, slug, capacity),
         )
     )
     router.include_router(
@@ -101,6 +112,8 @@ def make_room_router(
             media_capacity,
             directory_access=directory_access,
             directory_roster=directory_roster,
+            assistant=assistant,
+            creator_mail=creator_mail,
         )
     )
     router.include_router(

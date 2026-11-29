@@ -24,6 +24,7 @@ from app.core.logging import configure_logging
 from app.core.loki import shutdown_loki_exporter
 from app.core.metrics import configure_metrics
 from app.llm.workforce_voice import WorkforceVoiceOpenAI
+from app.services.sameplace_experience import assistant_adapter, creator_mail_adapter
 from app.middleware.request_context import RequestContextMiddleware
 from app.security.workforce_demo import require_workforce_member, router as workforce_access_router
 from app.security.fleet_access import guard_fleet_routes, require_fleet_access
@@ -99,6 +100,8 @@ def create_app() -> FastAPI:
         sameplace_enabled,
         directory_access=sameplace_directory_access,
         directory_roster=sameplace_directory_roster,
+        assistant=assistant_adapter(settings),
+        creator_mail=creator_mail_adapter(settings),
     )
     app.include_router(room_router, prefix="/api")
     app.include_router(analytics_router, prefix="/api")

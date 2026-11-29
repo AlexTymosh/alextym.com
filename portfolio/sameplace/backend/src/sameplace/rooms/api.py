@@ -1,5 +1,6 @@
 """HTTP adapter for room core; all object authorization lives in RoomService."""
 
+from contextlib import nullcontext
 from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Path, Request, Response
 from fastapi.exceptions import RequestValidationError
@@ -63,7 +64,15 @@ class PrivateRoute(APIRoute):
 
 
 def make_room_router(
-    identify, database_provider, enabled=lambda: True, *, on_change=None, circuit=None, limiter=None
+    identify,
+    database_provider,
+    enabled=lambda: True,
+    *,
+    on_change=None,
+    circuit=None,
+    limiter=None,
+    prepare_create=None,
+    capacity_guard=None,
 ):
     class EnabledRoute(PrivateRoute):
         feature_enabled = staticmethod(enabled)
@@ -96,7 +105,9 @@ def make_room_router(
     def service():
         try:
             database, transactional = database_provider()
-            return RoomService(FirestoreStore(database, transactional))
+            return RoomService(
+                FirestoreStore(database, transactional), prepare_create=prepare_create
+            )
         except Exception as exc:
             circuit.observe(exc)
             raise HTTPException(503, "STORAGE_UNAVAILABLE") from exc
@@ -148,10 +159,17 @@ def make_room_router(
     def register(action, model):
         # Register typed commands once; no arbitrary action names from the client.
         def endpoint(slug: SlugPath, command, current=Depends(actor), rooms=Depends(service)):
-            result = run(lambda: rooms.change(current, slug, action, command))
-            if on_change is not None:
-                on_change(action, result, command)
-            return result
+            guard = nullcontext()
+            if action == "update" and capacity_guard is not None:
+                current_view = run(lambda: rooms.get(current, slug))
+                if not current_view["is_owner"]:
+                    raise RoomError(403, "ACCESS_DENIED")
+                guard = capacity_guard(slug, command.capacity)
+            with guard:
+                result = run(lambda: rooms.change(current, slug, action, command))
+                if on_change is not None:
+                    on_change(action, result, command)
+                return result
 
         endpoint.__annotations__["command"] = model
         endpoint.__name__ = "room_" + action
