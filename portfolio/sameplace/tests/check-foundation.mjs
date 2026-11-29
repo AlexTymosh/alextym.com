@@ -79,6 +79,6 @@ for (const folder of ["frontend/app", "frontend/components"]) {
     }
   }
 }
-assert.match(backend, /room_router\s*=\s*make_room_router\(\s*require_sameplace_identity\s*,\s*sameplace_database\s*,\s*sameplace_enabled\s*,\s*directory_access\s*=\s*sameplace_directory_access\s*,\s*directory_roster\s*=\s*sameplace_directory_roster\s*,?\s*\)/);
+assert.match(backend, /room_router\s*=\s*make_room_router\(\s*require_sameplace_identity\s*,\s*sameplace_database\s*,\s*sameplace_enabled\s*,\s*directory_access\s*=\s*sameplace_directory_access\s*,\s*directory_roster\s*=\s*sameplace_directory_roster\s*,\s*assistant\s*=\s*assistant_adapter\(\s*settings\s*\)\s*,\s*creator_mail\s*=\s*creator_mail_adapter\(\s*settings\s*\)\s*,?\s*\)/);
 assert.match(backend, /app\.include_router\(room_router, prefix="\/api"\)/);
 console.log("SamePlace integration boundaries: PASS");

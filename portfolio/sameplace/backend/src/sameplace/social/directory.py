@@ -438,6 +438,11 @@ class DirectoryService:
                         "interior",
                     }
                 }
+                item["can_design"] = can(room, actor.uid, "designer")
+                if room.get("place_id"):
+                    place = unit.get("place_" + room["place_id"])
+                    if place and actor.uid in place["members"]:
+                        item["place_id"] = place["id"]
                 item["architects"] = architect_names(unit, room, accounts)
                 item["people"] = []
                 if room["status"] == "active":

@@ -24,6 +24,9 @@ from .company import RosterLimiter
 from .directory import DirectoryService
 from . import directory_models as d
 from . import calendar as cal
+from ..experience.actions import ExperienceActions, ShortQuestion, CreatorRequest
+from ..experience.book import BookCommand, book_command
+from ..experience import places as pl
 
 
 async def send_frame(socket, frame):
@@ -56,6 +59,8 @@ def make_social_router(
     media_capacity=configured_media_capacity,
     directory_access=lambda uid: False,
     directory_roster=None,
+    assistant=None,
+    creator_mail=None,
 ):
     class EnabledRoute(PrivateRoute):
         feature_enabled = staticmethod(enabled)
@@ -120,6 +125,91 @@ def make_social_router(
             return cal.CalendarService(FirestoreStore(db, transactional), directory_access)
 
         return run(build)
+
+    def experience_service():
+        def build():
+            db, transactional = database_provider()
+            return ExperienceActions(
+                FirestoreStore(db, transactional),
+                directory_access,
+                assistant=assistant,
+                creator_mail=creator_mail,
+            )
+
+        return run(build)
+
+    @router.post("/social/creator_request")
+    def request_creator(
+        command: CreatorRequest, current=Depends(actor), experience=Depends(experience_service)
+    ):
+        return run(lambda: experience.request_creator(current, command))
+
+    @router.post("/rooms/{slug}/assistant")
+    def ask_assistant(
+        slug: SlugPath,
+        command: ShortQuestion,
+        current=Depends(actor),
+        experience=Depends(experience_service),
+    ):
+        return run(lambda: experience.ask(current, slug, command))
+
+    @router.post("/rooms/{slug}/book")
+    def activity_book(
+        slug: SlugPath, command: BookCommand, current=Depends(actor), social=Depends(service)
+    ):
+        if not realtime_enabled():
+            raise HTTPException(503, "REALTIME_DISABLED")
+        epoch = hub.version()
+        run(lambda: social.access(current, slug))
+        return book_command(hub, slug, current.uid, command, epoch)
+
+    def place_service():
+        def build():
+            db, transactional = database_provider()
+            return pl.PlaceService(FirestoreStore(db, transactional), directory_access)
+
+        return run(build)
+
+    @router.get("/places")
+    def list_places(current=Depends(actor), places=Depends(place_service)):
+        return run(lambda: places.list(current))
+
+    @router.post("/places/create")
+    def create_place(
+        command: pl.PlaceCreate, current=Depends(actor), places=Depends(place_service)
+    ):
+        return run(lambda: places.create(current, command))
+
+    @router.post("/places/member")
+    def place_member(
+        command: pl.PlaceMember, current=Depends(actor), places=Depends(place_service)
+    ):
+        return run(lambda: places.membership(current, command))
+
+    @router.post("/places/feed")
+    def place_feed(command: pl.PlaceRead, current=Depends(actor), places=Depends(place_service)):
+        return run(lambda: places.feed(current, command.place_id))
+
+    @router.post("/places/post")
+    def place_post(command: pl.PlacePost, current=Depends(actor), places=Depends(place_service)):
+        return run(lambda: places.post(current, command))
+
+    @router.post("/places/delete")
+    def place_delete(
+        command: pl.PlaceDelete, current=Depends(actor), places=Depends(place_service)
+    ):
+        return run(lambda: places.delete(current, command))
+
+    @router.post("/rooms/{slug}/place")
+    def place_assign(
+        slug: SlugPath,
+        command: pl.PlaceAssign,
+        current=Depends(actor),
+        places=Depends(place_service),
+    ):
+        result = run(lambda: places.assign(current, slug, command))
+        hub.fence(slug)
+        return result
 
     @router.get("/calendar/events")
     def calendar_events(current=Depends(actor), calendar=Depends(calendar_service)):

@@ -96,9 +96,12 @@ class OpenAIResponsesClient:
             reasoning_effort=settings.openai_reasoning_effort,
         )
 
-    def answer(self, prompt: PromptBundle) -> str:
+    def answer(self, prompt: PromptBundle, *, store: bool | None = None) -> str:
+        options = self._request_options(prompt)
+        if store is not None:
+            options["store"] = store
         try:
-            response = self._client.responses.create(**self._request_options(prompt))
+            response = self._client.responses.create(**options)
         except Exception as exc:
             raise ProviderRequestError("OpenAI response request failed.") from exc
 

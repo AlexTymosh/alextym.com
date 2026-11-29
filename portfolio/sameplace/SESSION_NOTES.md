@@ -1,14 +1,33 @@
 # SamePlace — Session notes and implementation roadmap
 
-**Revision:** 5.7 | **Date:** 2026-11-29 | **Scope:** SamePlace only
+**Revision:** 5.8 (continuation candidate) | **Date:** 2026-11-29 | **Scope:** SamePlace only
 
-**Status:** SP01–SP05.6 MERGED; SP05.7 candidate. Hosted regression and filter acceptance pending.
+**Status:** SP01–SP05.7 MERGED; partial SP05.8 UI candidate. Hosted regression and filter acceptance pending.
 
 Canonical path: `portfolio/sameplace/SESSION_NOTES.md`.
 
 Requirements: [SAMEPLACE_FULL_TECHNICAL_SPECIFICATION.ru.md](docs/SAMEPLACE_FULL_TECHNICAL_SPECIFICATION.ru.md) (SP-TRS-001, 1.0-draft, 2026-11-27). The document is already committed in SP01. The Owner's latest explicit decisions override earlier proposals; record any approved requirements change in the specification and an ADR, not only in this log.
 
-## SP05.7 — current handoff
+## SP05.8 — PR #327 security review correction
+
+- Pinned PR head `0801a1203c7915a6b55e8e58564ad763fa0daa7b`. CodeQL alert 14 (`js/xss-through-dom`) reports the local backdrop video probe. Published rule tracks file inputs through object URLs; the reviewed native media path has no demonstrated HTML execution. Full private alert trace unavailable.
+- Extract one local backdrop trust boundary: exact MIME, byte and signature checks, normalized Blob, stored-record validation, canonical same-origin object URLs with URI-context encoding, inert media-only sinks, bounded storage reads and URL cleanup. No raw CSS URL interpolation; prevent stale account/room asset display. No suppression, shared upload, paid provider, new dependency or legacy edits.
+- Eight new Node security cases and five existing quality cases passed in the isolated compiled module; strict ES5 module typecheck and TSX syntax pass. Real Chromium smoke blocked by environment policy. Full host CI, real-browser smoke and fresh CodeQL scan remain gates for this same PR; see SP05_8_CONTINUATION.md for limits. No remote writes or production changes.
+
+## SP05.8 — continuation candidate
+
+- Based on branch `3342a3efc6746db352b0c8bbe24e658b6e940958`; continue existing `feat/sameplace-calendar-notebook-ui`, one final PR. Existing calendar and notebook work preserved.
+- Latest Owner decision: keep chat retention and quotas; no permanent chat. AI requires explicit paid-usage activation and no automatic transcript transfer. Resource saving uses hysteresis; never expose original camera automatically.
+- Candidate adds bounded creator mail/assistant ports, circle invitation selection, off-room editing and capacity admission fence, shared activity catalogue, stage objects, local backgrounds and quality monitor. No live provider or production acceptance. See SP05_8_CONTINUATION.md for limitations and tests.
+- PlaceNode V1 and scoped feed implemented as a candidate. Still open: shared media storage if approved; photorealistic assets and visual acceptance; two-account asymmetric media regression. Do not merge as a completed SP05.8 without resolving these requirements. SP06 remains next numbered stage.
+
+## SP05.8 — historical partial UI candidate
+
+- Verified main `15ffb7f4eec90ccc4018dc8598bb0a977a729d20` (SP05.7 merged). Candidate branch `feat/sameplace-calendar-notebook-ui`.
+- Calendar three-month view, selected-date creation, contact notebook pagination, profile scope notice, platform administration navigation, scene-relative EXIT, compact room controls. No server changes. Manual chat cleanup UI removed; 30-day server retention remains and must not be represented as permanent history.
+- Remaining requested work and architecture gates: [SP05_8_NEXT_SCOPE.md](docs/SP05_8_NEXT_SCOPE.md). Do not mark SP05.8 complete or merge as final without Owner review. Full CI and hosted UAT pending.
+
+## SP05.7 — historical handoff
 
 - Verified main: `7b8b2fa33cd85494aba794488a68dee7d47de15a` (SP05.6 merged). Candidate branch `feat/sameplace-social-experience`.
 - Approved: eight themed creation templates, scoped client background effects, Calendar V1, friend scrapbook, profile skills, Owner quota exemption, archive controls. See ADR 0013 and CALENDAR_PLAN.md. Model/vendor preparation and full CI required before commit; real browser inference and two-account UAT before merge/release. No new paid infrastructure or production settings.

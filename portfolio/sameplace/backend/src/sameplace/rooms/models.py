@@ -50,6 +50,13 @@ class CreateRoom(Command):
     name: Name
     capacity: int = Field(ge=2, le=10)
     interior: Interior = "apartment"
+    place_id: Annotated[str, StringConstraints(pattern=r"^[a-f0-9]{32}$")] | None = None
+    invite_groups: list[Literal["all", "friend", "colleague", "acquaintance"]] = Field(
+        default_factory=list, max_length=4
+    )
+    invite_targets: list[Annotated[str, StringConstraints(pattern=r"^[a-f0-9]{32}$")]] = Field(
+        default_factory=list, max_length=40
+    )
 
     @field_validator("slug")
     @classmethod

@@ -104,6 +104,8 @@ def view(room, uid):
             "can_moderate": can(room, uid, "moderator"),
         }
     )
+    if own and room.get("place_id"):
+        result["place_id"] = room["place_id"]
     if own or can(room, uid, "moderator"):
         result["members"] = [
             {
@@ -175,7 +177,8 @@ def redeem_record(unit, room, invite, actor, now):
 
 
 class RoomService:
-    def __init__(self, store: Store, now: Callable[[], int] | None = None):
+    def __init__(self, store: Store, now: Callable[[], int] | None = None, *, prepare_create=None):
+        self.prepare_create = prepare_create
         self.store = store
         self.now = now or (lambda: int(time.time() * 1000))
 
@@ -353,6 +356,9 @@ class RoomService:
                 "transfer": None,
                 "created_at_ms": now,
             }
+            if command.invite_groups or command.invite_targets or command.place_id is not None:
+                require(self.prepare_create is not None, 503, "INVITATIONS_UNAVAILABLE")
+                self.prepare_create(unit, actor, room, command, now)
             index["owned"].append(room_id)
             index["rooms"].append(room_id)
             current["stored"] += 1
