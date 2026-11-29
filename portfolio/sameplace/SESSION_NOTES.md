@@ -2,13 +2,19 @@
 
 **Revision:** 5.5 | **Date:** 2026-11-28 | **Scope:** SamePlace only
 
-**Status:** SP01–SP05.4 MERGED; SP05.5 candidate. Two-account admission, friendship and two-way media previously confirmed by Owner at SP05.3; SP05.5 hosted regression pending.
+**Status:** SP01–SP05.5 MERGED; SP05.6 candidate. Two-account admission, friendship and two-way media previously confirmed by Owner at SP05.3; SP05.5 hosted regression pending.
 
 Canonical path: `portfolio/sameplace/SESSION_NOTES.md`.
 
 Requirements: [SAMEPLACE_FULL_TECHNICAL_SPECIFICATION.ru.md](docs/SAMEPLACE_FULL_TECHNICAL_SPECIFICATION.ru.md) (SP-TRS-001, 1.0-draft, 2026-11-27). The document is already committed in SP01. The Owner's latest explicit decisions override earlier proposals; record any approved requirements change in the specification and an ADR, not only in this log.
 
-## SP05.5 — current handoff
+## SP05.6 — current handoff
+
+- Verified main: `10fbf16b2d801f064e7d0a07c198dcd3bf86e08a` (SP05.5 merged). Candidate branch `feat/sameplace-room-templates`, archive `sameplace-sp05-6-room-templates-r01.zip`.
+- See ADR 0012 and the SP05.6 acceptance section. Two-user media worked previously but the newly created room has an unresolved asymmetric connection failure; investigate the visible error after deployment.
+- Full local CI, CodeQL and private hosted acceptance are required before SP06. No paid services, production flag changes or new dependencies.
+
+## SP05.5 — historical handoff
 
 - Verified main: `50dc56172d7c4fd1e7402211a692d99087ffcfb1` (SP05.4 merged). Candidate branch `feat/sameplace-modern-nostalgia`, archive `sameplace-sp05-5-modern-nostalgia-r01.zip`.
 - Approved Modern Nostalgia, postcard dialogs, envelope messages and Polaroid presentation; context-specific project navigation; room access with existing roster disclosure boundary; scene-relative EXIT; muted shared appearance and personal browser override; window/Polaroid presentations; local UI and WebRTC FPS.
@@ -399,3 +405,7 @@ End of current log. Append new entries in chronological order; update the resume
 - Evidence: 64 focused Python tests in reconstructed checkout (9 new media tests + 55 existing room/social/decor tests); FastAPI 0.128.2, synthetic identity/store, not locked full host. Pure TypeScript strict check and 16 Node tests passed (4 new, 12 regression); actual compiled controller fixture tests. Real Chromium smoke navigation blocked by author environment policy (ERR_BLOCKED_BY_ADMINISTRATOR); do not bypass; optional local script prepared. Full repository CI, host Ruff/ESLint, locked typecheck/build, Docker, Playwright, Emulator, real two-device/network and capacity acceptance remain open.
 - No legacy files, dependency lock, billing, provider configuration, remote writes or production activation. P2P cannot enforce tampered-client revocation; STUN-only may fail across NAT; no verified capacity beyond tests. Private UAT begins after local CI in an approved isolated test environment; hosted pilot only with explicit Owner authorization and verified GBP 0. Real game-switch proof SP06/SP07. Full RoomTemplate/display prefs and final art/radio rights remain open.
 - Next: apply ZIP, run full CI, review and merge; perform private two-user test per MEDIA_OPERATIONS, report results. SP06 only after SP05 merge and with known media limitations; keep public production off. Rollback disable media, revert candidate without deleting room data.
+
+## SP05.6 — template slot compositions and meeting usability
+
+- Base: `10fbf16b2d801f064e7d0a07c198dcd3bf86e08a` (SP05.5 merged). Owner reports missing selectable templates and a new-room connection failure on one device. Candidate: `sameplace-sp05-6-room-templates-r01.zip`. See ADR 0012. New templates, preserved legacy data, compact chat, HUD, resize control and navigation confirmation. Full CI and actual two-device regression remain required; do not proceed to SP06 until the connection failure is investigated.

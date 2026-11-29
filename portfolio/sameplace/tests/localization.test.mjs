@@ -202,6 +202,11 @@ test("SP05.5 presentation and local diagnostics labels exist", () => {
   for (const key of ["modern.room_access","modern.present","modern.absent","modern.opacity","modern.color","modern.layout_windows","modern.layout_polaroid","modern.fps","modern.site_settings"]) assert.ok(ru[key], key);
 });
 
+test("SP05.6 first-class room templates are localized",()=>{
+  for(const id of ["window_house","memory_wall","art_gallery","bar_counter","matrix"])for(const key of [`interior.${id}`,`decor.${id}`,`retro.description_${id}`])assert.ok(ru[key],key);
+  for(const key of ["room.leave_confirm","room.drawer_wide","chat.enter_hint","connection.ticket_timeout"])assert.ok(ru[key],key);
+});
+
 test("SP05.1 navigation and privacy labels exist",()=>{
   for(const key of ["retro.places","retro.friends","retro.workshop","retro.audio","retro.diagnostics","discovery.query","discovery.opt_in","discovery.add","discovery.invite","discovery.inbox"]) assert.ok(ru[key],key);
 });

@@ -14,8 +14,8 @@ export async function roomRequest<T>(path: string, payload?: object, signal?: Ab
 }
 export type Role = "designer" | "moderator" | "dj" | "organizer" | "inviter";
 export const ROLES: Role[] = ["designer", "moderator", "dj", "organizer", "inviter"];
-export type Interior = "apartment" | "garage" | "beach" | "kindergarten_boat" | "card_club";
-export const INTERIORS: Interior[] = ["apartment", "garage", "beach", "kindergarten_boat", "card_club"];
+export type Interior = "apartment" | "garage" | "beach" | "kindergarten_boat" | "card_club" | "window_house" | "memory_wall" | "art_gallery" | "bar_counter" | "matrix";
+export const INTERIORS: Interior[] = ["card_club", "window_house", "memory_wall", "art_gallery", "bar_counter", "matrix"];
 export type RoomPerson = { public_id: string; display_name: string; photo_url?: string | null; uid?: string };
 export type RoomSummary = { architects?: string[]; interior?: Interior; people?: { public_id: string; nickname: string; avatar: string }[]; id: string; slug: string; name: string; capacity: number; status: "active" | "archived"; version: number; is_owner: boolean };
 export type Room = RoomSummary & { interior: Interior; roles: Role[]; can_invite: boolean; can_moderate: boolean; members?: { uid: string; roles: Role[]; status: string; owner: boolean }[]; invites?: { id: string; expires_at_ms: number; status: string }[]; transfer?: { id: string; target: string; expires_at_ms: number }; invitation_token?: string };

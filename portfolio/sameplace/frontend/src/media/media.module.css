@@ -39,3 +39,5 @@
 .entryDialog .controls { margin-top:16px; }
 .fpsBar { flex:0 0 auto;background:#242b30;color:#cbe0ce;font:12px ui-monospace,monospace;padding:5px 10px;overflow-wrap:anywhere; }
 .fpsInline { font:12px ui-monospace,monospace;overflow-wrap:anywhere; }
+
+.fpsBar {position:absolute;bottom:8px;left:10px;z-index:5;max-width:calc(100% - 20px);background:#fff;color:#111;box-shadow:0 1px 5px #0002;border-radius:3px;font:11px/1.4 ui-monospace,monospace;pointer-events:none;padding:4px 7px;}

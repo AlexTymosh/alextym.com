@@ -99,3 +99,7 @@ GET `/rooms/{slug}/people_profiles` returns authorized room-scoped display names
 ## SP05.3 invitation recovery
 
 `GET /social/invitations` adds the room `slug` only to a valid recipient-bound pending invitation. The receiver may accept from the catalogue or a denied room route via the unchanged `POST /social/invite_answer`; no room access is granted by discovery or by reading the inbox. `POST /social/contact_rooms` reports `pending` for a valid outstanding direct invitation, distinct from active membership. `POST /rooms/{slug}/invite_friend` returns `sent: false` for an already active member (new request only); a repeated original command retains its receipt semantics. No new endpoint, membership bypass or public room enumeration.
+
+## SP05.6 compatible extensions
+
+Existing room create/update/design commands accept five new `interior` IDs: `window_house`, `memory_wall`, `art_gallery`, `bar_counter`, `matrix`. Existing scene publish/template commands accept `gallery`, `bar`, `matrix` layouts and optional strict boolean `show_surface`, `show_stereo` (default true for legacy scenes). No new endpoints or permissions.
