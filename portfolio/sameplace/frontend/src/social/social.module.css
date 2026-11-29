@@ -90,3 +90,28 @@
 .postcardDialog { width:min(92vw,440px);border:1px solid #bfb098;border-radius:6px;background:#faf4e5;color:#242b30;box-shadow:0 18px 65px #0005;padding:24px; }.postcardDialog::backdrop { background:#11182088; }.postcardHeader { display:flex!important;align-items:start;gap:12px;border-bottom:1px solid #c8baa2;padding-bottom:12px;margin-bottom:14px; }.postcardHeader > div { flex:1;min-width:0; }.postcardHeader h2{font:700 1.4rem Georgia,serif;margin:6px 0;}.postcardHeader small{font-size:.7rem;letter-spacing:.14em;color:#776951;}.postcardStamp{flex:none;display:grid;place-content:center;justify-items:center;gap:3px;width:54px;height:62px;background:#527769;border:4px dotted #e8d8be;color:white;transform:rotate(3deg);font:700 10px Georgia,serif;}.postcardDialog button{margin:3px;}.photoPostcard{background:#fff;border:8px solid #fff;border-bottom-width:20px;}
 .chat li { border:1px solid #dfd5c3;padding:10px;background:#faf6ec;border-radius:5px; }.noticeEnvelope li { background:#faf4e5;border:1px solid #d5c6aa;padding:12px; }
 .envelope { border-radius:6px;background-color:#faf4e5;background-image:linear-gradient(155deg,transparent 49%,#d9c9ad44 49.5%,#d9c9ad44 50.5%,transparent 51%),linear-gradient(205deg,transparent 49%,#d9c9ad44 49.5%,#d9c9ad44 50.5%,transparent 51%);background-repeat:no-repeat;background-size:50% 80px;background-position:left top,right top; }.envelope h3 { position:relative; }.noticeEnvelope { padding-left:0;list-style:none; }.noticeEnvelope li { border-radius:4px; }
+
+.roomMain{position:relative;}
+.connectionDetail{overflow-wrap:anywhere;color:#844b3c;}
+.templatedPerson {grid-template-rows:auto 18px minmax(28px,auto);width:100%;min-width:0;color:#fff;display:grid;justify-items:stretch;gap:3px;}
+.templatedPerson .mediaVisual {width:100%;aspect-ratio:16/9;}
+.templatedPerson .personName {color:inherit;}
+.templatedPerson small{color:inherit;font-size:.72rem;}
+.templatedPerson .selfControls {min-height:28px;}
+.chatPanel{border:0;padding:4px;gap:7px;}
+.chatPanel>p{font-size:.72rem;margin:0;color:#67736e;}
+.chatPanel>.chat {list-style:none;padding:3px 2px;margin:0;gap:6px;max-height:52dvh;display:flex;flex-direction:column;}
+.chatPanel .chat li{position:relative;max-width:88%;border:0;border-radius:7px;padding:6px 26px 6px 9px;box-shadow:none;font-size:.86rem;min-width:0;}
+.chatPanel .chatOwn{align-self:flex-end;background:#dbe7e1;}
+.chatPanel .chatOther{align-self:flex-start;background:#f0eeeb;}
+.chatPanel .chatMeta{display:flex;align-items:baseline;gap:7px;flex-wrap:wrap;font-size:.72rem;}
+.chatPanel .chatMeta time{font-size:.64rem;}
+.chatPanel .chat li p{margin:3px 0;}
+.chatPanel .chatDelete{position:absolute;right:3px;top:3px;padding:2px;min-height:24px;width:24px;background:transparent;border:0;box-shadow:none;}
+.chatDelete svg{width:16px;height:16px;}
+.chatPanel textarea{min-height:45px;resize:vertical;font:inherit;}
+.chatPanel form small{color:#68726b;font-size:.7rem;}
+.chatToasts{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);z-index:4;display:flex;flex-direction:column;gap:7px;width:min(78%,480px);max-height:75%;overflow:hidden;pointer-events:none;}
+.chatToast{border:1px solid #b9c5be;color:#202b26;background:#fffffff2;box-shadow:0 3px 14px #0003;border-radius:8px;padding:9px 13px;display:grid;gap:3px;font-size:.9rem;overflow-wrap:anywhere;}
+.chatToast strong{font-size:.75rem;color:#526f62;}
+.chatToast span{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;white-space:pre-wrap;}

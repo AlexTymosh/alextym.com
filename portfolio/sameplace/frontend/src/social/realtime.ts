@@ -34,15 +34,18 @@ export function openMeeting(slug: string, roomId: string, handlers: { snapshot: 
   async function connect() {
     if (stopped) return;
     handlers.status("connecting"); request = new AbortController();
+    const currentRequest=request;let ticketTimedOut=false;
+    const ticketDeadline=setTimeout(()=>{ticketTimedOut=true;currentRequest.abort();},15000);
     try {
       const ticket = await roomRequest<Ticket>(`rooms/${slug}/ticket`, { origin: window.location.origin }, request.signal);
+      clearTimeout(ticketDeadline);
       if (stopped) return;
       const url = new URL(ticket.ws_url);
       if (ticket.protocol_version !== 1 || !tokenPattern.test(ticket.ticket) || url.pathname !== "/api/sameplace/realtime" || url.search || url.hash || url.username || url.password || !["wss:", "ws:"].includes(url.protocol) || (url.protocol === "ws:" && !["localhost", "127.0.0.1"].includes(url.hostname))) throw new Error("Invalid realtime endpoint");
       const current = socket = new WebSocket(url);
       let lastMeeting = "", lastSequence = -1, lastInbox = -1;
       let lastError = "";
-      connectDeadline = setTimeout(() => { if (socket === current) schedule("degraded"); }, 20000);
+      connectDeadline = setTimeout(() => { if (socket === current) schedule("degraded","SNAPSHOT_TIMEOUT"); }, 20000);
       current.onopen = () => { if (socket === current) current.send(JSON.stringify({ type: "auth", ticket: ticket.ticket })); };
       current.onmessage = event => {
         if (stopped || socket !== current || typeof event.data !== "string" || event.data.length > 100000) return;
@@ -87,8 +90,9 @@ export function openMeeting(slug: string, roomId: string, handlers: { snapshot: 
         if (cause.code === "REALTIME_DISABLED") { handlers.status("disabled", cause.code); return; }
         if (cause.status === 403) { handlers.denied(); return; }
       }
-      schedule("degraded", undefined, cause instanceof RoomRequestError ? cause.retryAfterSeconds : 0);
-    }
+      const code=ticketTimedOut?"TICKET_TIMEOUT":cause instanceof RoomRequestError&&/^[A-Z_]{3,50}$/.test(cause.code)?cause.code:"REALTIME_UNAVAILABLE";
+      schedule(["WAIT_CAPACITY","OTHER_MEETING","TAB_LIMIT"].includes(code)?"waiting":"degraded",code,cause instanceof RoomRequestError?cause.retryAfterSeconds:0);
+    } finally {clearTimeout(ticketDeadline);}
   }
   queueMicrotask(() => { if (!stopped) void connect(); });
   return () => { stopped = true; request?.abort(); if (retry) clearTimeout(retry); clearSocket(); };
