@@ -19,3 +19,7 @@ SP04 merged: room creation, guest access, presence/chat and decor can be exercis
 ## SP05.6 stabilization
 
 Introduce first-class room templates with shared slot geometry, compact chat and transient message stack, drawer expansion, local diagnostics HUD and bounded connection errors. Preserve all existing room and media authorization. See ADR 0012 and UX_ACCEPTANCE.
+
+## SP05.7 — Social experience
+
+One candidate PR with template renderer, private Calendar V1, skills/profile, client background segmentation, owner quota and archive controls. See ADR 0013, CALENDAR_PLAN.md and current session handoff; historical PR counts do not include all stabilization iterations. Provision pinned media resources, run CI, verify actual peer video and calendar privacy. No new paid service. Proceed to SP06 only after hosted acceptance.

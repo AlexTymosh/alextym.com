@@ -1,7 +1,7 @@
 export type Location = "lounge" | "table";
 export type Scope = "room" | Location;
 export type DecorObject = {id:string;asset_id:string;x:number;y:number;scale:number;rotation:number;z:number};
-export type Scene = {schema_version:1;background:string;lighting:string;surface:string;skin:string;objects:DecorObject[]; layout?:"table"|"windows"|"polaroid"|"gallery"|"bar"|"matrix"; show_surface?:boolean; show_stereo?:boolean; ambience?:"original"|"cafe"|"train"|"terrace"; opacity?:number; background_color?:string};
+export type Scene = {schema_version:1;background:string;lighting:string;surface:string;skin:string;objects:DecorObject[]; layout?:"table"|"windows"|"polaroid"|"gallery"|"bar"|"matrix"|"cars"|"umbrellas"|"gaming_club"; show_surface?:boolean; show_stereo?:boolean; ambience?:"original"|"cafe"|"train"|"terrace"; opacity?:number; background_color?:string};
 export type SceneVersion = {revision:number;scene:Scene};
 export type Template = {id:string;revision:number;name:string;scene:Scene;updated_at_ms:number};
 export type Source = {id:string;mode:"live_radio"|"recorded";available:boolean;duration_ms:number|null;url?:string};

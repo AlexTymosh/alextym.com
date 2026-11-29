@@ -3,7 +3,7 @@ import {SceneCanvas} from "./SceneCanvas";
 import styles from "./decor.module.css";
 export function Ambience({scene,hide=false}:{scene:Scene;hide?:boolean}){
   if(hide)return null;
-  if(["window_house","memory_wall","art_gallery","bar_counter","matrix"].includes(scene.background))return <SceneCanvas scene={scene}/>;
+  if(["window_house","memory_wall","art_gallery","bar_counter","matrix","cars","umbrellas","gaming_club"].includes(scene.background))return <SceneCanvas scene={scene}/>;
   if(scene.ambience===undefined||scene.ambience==="original"){
     if(scene.layout==="windows")return <svg className={styles.scene} viewBox="0 0 800 450" aria-hidden="true"><rect width="800" height="450" fill="#665e58"/>{Array.from({length:12},(_,row)=><g key={row}><path d={`M0 ${row*40}H800`} stroke="#a4978a" strokeWidth="2"/>{Array.from({length:9},(_,col)=><path key={col} d={`M${col*100+(row%2)*50} ${row*40}v40`} stroke="#a4978a" strokeWidth="2"/>)}</g>)}<path d="M0 15H800M0 435H800" stroke="#443d39" strokeWidth="20"/></svg>;
     if(scene.layout==="polaroid")return <svg className={styles.scene} viewBox="0 0 800 450" aria-hidden="true"><rect width="800" height="450" fill="#aaa9a0"/>{Array.from({length:16},(_,i)=><path key={i} d={`M${i*54} 0l-24 105 14 63-30 112 10 170`} fill="none" stroke="#777e79" strokeOpacity=".18" strokeWidth="2"/>)}</svg>;

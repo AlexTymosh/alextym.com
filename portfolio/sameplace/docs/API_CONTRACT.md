@@ -103,3 +103,10 @@ GET `/rooms/{slug}/people_profiles` returns authorized room-scoped display names
 ## SP05.6 compatible extensions
 
 Existing room create/update/design commands accept five new `interior` IDs: `window_house`, `memory_wall`, `art_gallery`, `bar_counter`, `matrix`. Existing scene publish/template commands accept `gallery`, `bar`, `matrix` layouts and optional strict boolean `show_surface`, `show_stereo` (default true for legacy scenes). No new endpoints or permissions.
+
+## SP05.7 calendar and skills
+
+- GET `/calendar/events`: caller's eligible event projections only. POST `/calendar/create`: request_id, title, description, starts_at_ms, ends_at_ms, optional room_slug, recipient public IDs. POST `/calendar/answer`: request_id, event_id, accepted/maybe/declined. POST `/calendar/cancel`: request_id, event_id (organizer only). Event attendance never authorizes room access.
+- GET/POST `/social/skills`: own skill map (POST includes request_id); accepted game IDs preferans/domino/chess/checkers/backgammon/poker, levels learn/amateur/professional. Mutual accepted friend cards expose skills; others do not.
+- New room and layout IDs: cars, umbrellas, gaming_club. Existing IDs remain accepted; creation catalogue excludes card_club and older templates. Owner exempt from personal three-room quota only; global limits unchanged.
+- Background processing does not change WebRTC protocol or server APIs.

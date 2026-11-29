@@ -5,7 +5,13 @@ export function roomOperation(method: string, parts: string[]): string | null {
   if (method === "GET" && parts.length === 1 && ["identity", "rooms"].includes(parts[0])) return parts[0];
   if (method === "POST" && parts.length === 1 && ["rooms", "redeem"].includes(parts[0])) return parts[0];
   if (method === "POST" && parts.length === 2 && parts[0] === "admin" && ["approval", "limits"].includes(parts[1])) return parts.join("/");
+  if (parts[0] === "calendar" && parts.length === 2) {
+    if (method === "GET" && parts[1] === "events") return parts.join("/");
+    if (method === "POST" && ["create", "answer", "cancel"].includes(parts[1])) return parts.join("/");
+    return null;
+  }
   if (parts[0] === "social" && parts.length === 2) {
+    if (parts[1] === "skills" && (method === "GET" || method === "POST")) return parts.join("/");
     if (method === "GET" && ["me", "catalogue", "invitations"].includes(parts[1])) return parts.join("/");
     if (method === "POST" && ["profile", "friend", "read_notice", "search", "invite_answer", "contact", "contact_rooms"].includes(parts[1])) return parts.join("/");
     return null;

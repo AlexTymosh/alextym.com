@@ -60,7 +60,8 @@ def test_no_creator_permission_without_owner_approval(context):
 
 
 def test_concurrent_fourth_room_is_rejected(context):
-    s, _, _, owner, _, _ = context
+    s, _, _, platform, owner, _ = context
+    s.approve(platform, cmd(m.Approval, uid=owner.uid, approved=True))
 
     def attempt(n):
         try:
@@ -72,6 +73,14 @@ def test_concurrent_fourth_room_is_rejected(context):
         results = list(pool.map(attempt, range(8)))
     assert results.count("OWNER_LIMIT") == 5
     assert len(s.list_rooms(owner)["rooms"]) == 3
+
+
+def test_platform_owner_personal_room_quota_is_removed(context):
+    s, _, _, owner, _, _ = context
+    rooms = [create(s, owner, f"room-{n}") for n in range(5)]
+    archived = change(s, owner, rooms[0], "archive")
+    assert change(s, owner, archived, "restore")["id"] == rooms[0]["id"]
+    assert len(s.list_rooms(owner)["rooms"]) == 5
 
 
 def test_slug_conflict_and_create_retry(context):
@@ -191,7 +200,8 @@ def test_block_remove_and_revoke_existing_link(context):
 
 
 def test_archive_frees_slot_reserves_slug_and_restore_checks_limit(context):
-    s, _, _, owner, guest, _ = context
+    s, _, _, platform, owner, guest = context
+    s.approve(platform, cmd(m.Approval, uid=owner.uid, approved=True))
     room = create(s, owner)
     redeem(s, guest, invite(s, owner, room, guest))
     create(s, owner, "second")

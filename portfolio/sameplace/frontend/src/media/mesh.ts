@@ -1,5 +1,7 @@
 import { emptyView, type MediaProvider, type MediaView, type MediaFrame, type MediaState, type Peer, type Send, type Signal, type TrackKind } from "./types";
 
+import { processBackground,type EffectMode,type ProcessedVideo } from "./effects";
+
 type Link = { spec: Peer; pc: RTCPeerConnection; remote: MediaStream; queue: Promise<void>; candidates: RTCIceCandidateInit[]; negotiated: boolean; closed: boolean; bytes: number; timestamp: number; loss: number };
 
 /** Fixed audio/video transceivers avoid renegotiation when users toggle tracks.
@@ -10,6 +12,8 @@ export class MeshProvider implements MediaProvider {
   private view = emptyView();
   private links = new Map<string,Link>();
   private tracks = new Map<TrackKind,MediaStreamTrack>();
+  private effect:ProcessedVideo|null=null;
+  private effectEpoch=0;
   private pending = new Set<TrackKind>();
   private generation=0;
   private ended=false;
@@ -24,11 +28,23 @@ export class MeshProvider implements MediaProvider {
   leave(){this.transmit({type:"media.leave"});const state=this.view.state;this.reset();if(state){this.view.state={...state,joined:false,peers:[]};this.emit();}}
   mode(mode:MediaState["mode"]){this.transmit({type:"media.mode",mode});}
   moderate(target:string,muted:boolean){this.transmit({type:"media.mute",target,muted});}
-  private reset(){this.generation++;this.pending.clear();for(const track of Array.from(this.tracks.values()))track.stop();this.tracks.clear();for(const link of Array.from(this.links.values()))this.close(link);this.links.clear();if(this.timer)clearInterval(this.timer);this.timer=null;this.view=emptyView();this.emit();}
+  private reset(){this.clearEffect();this.generation++;this.pending.clear();for(const track of Array.from(this.tracks.values()))track.stop();this.tracks.clear();for(const link of Array.from(this.links.values()))this.close(link);this.links.clear();if(this.timer)clearInterval(this.timer);this.timer=null;this.view=emptyView();this.emit();}
   dispose(){this.ended=true;this.send=null;this.reset();}
   private close(link:Link){link.closed=true;link.pc.ontrack=null;link.pc.onicecandidate=null;link.pc.onconnectionstatechange=null;link.pc.close();for(const track of link.remote.getTracks())track.stop();}
-  private stop(kind:TrackKind){const track=this.tracks.get(kind);if(track){this.tracks.delete(kind);track.stop();}this.refreshLocal();for(const link of Array.from(this.links.values()))this.enqueue(link,()=>this.attach(link));}
-  private refreshLocal(){this.view.local=this.tracks.size?new MediaStream(Array.from(this.tracks.values())):null;this.view.microphone=this.tracks.has("audio");this.view.camera=this.tracks.has("video");this.transmit({type:"media.tracks",microphone:this.view.microphone,camera:this.view.camera});this.emit();}
+  private stop(kind:TrackKind){if(kind==="video")this.clearEffect();const track=this.tracks.get(kind);if(track){this.tracks.delete(kind);track.stop();}this.refreshLocal();for(const link of Array.from(this.links.values()))this.enqueue(link,()=>this.attach(link));}
+  private refreshLocal(){this.view.local=this.tracks.size?new MediaStream(Array.from(this.tracks.entries()).map(([kind,track])=>kind==="video"?this.effect?.track??track:track)):null;this.view.microphone=this.tracks.has("audio");this.view.camera=this.tracks.has("video");this.transmit({type:"media.tracks",microphone:this.view.microphone,camera:this.view.camera});this.emit();}
+  private clearEffect(){this.effectEpoch++;this.effect?.dispose();this.effect=null;this.view.effect="none";this.view.effectStatus=undefined;}
+  async setBackground(mode:EffectMode,file?:File){
+    const raw=this.tracks.get("video");if(!raw||this.ended||this.view.effectStatus==="loading")return;
+    if(mode==="none"){this.clearEffect();this.refreshLocal();for(const link of Array.from(this.links.values()))this.enqueue(link,()=>this.attach(link));return;}
+    const epoch=++this.effectEpoch;this.view.effectStatus="loading";this.emit();for(const link of Array.from(this.links.values()))this.enqueue(link,()=>this.attach(link));
+    let candidate:ProcessedVideo|undefined;const failed=()=>{if((epoch!==this.effectEpoch&&(!candidate||this.effect!==candidate))||this.ended)return;this.stop("video");this.view.effectStatus="error";this.error("MEDIA_EFFECT_FAILED");};
+    try{
+      const next=await processBackground(raw,mode,file,failed);candidate=next;
+      if(epoch!==this.effectEpoch||this.ended||this.tracks.get("video")!==raw){next.dispose();return;}
+      this.effect?.dispose();this.effect=next;this.view.effect=mode;this.view.effectStatus="active";this.view.status="";this.refreshLocal();for(const link of Array.from(this.links.values()))this.enqueue(link,()=>this.attach(link));
+    }catch{failed();}
+  }
   async toggle(kind:TrackKind,deviceId?:string){
     if(!this.view.state?.joined||this.pending.has(kind)||(kind==="audio"&&this.view.state.muted))return;
     if(this.tracks.has(kind)){this.stop(kind);return;}
@@ -68,8 +84,8 @@ export class MeshProvider implements MediaProvider {
     if(spec.offerer){pc.addTransceiver("audio",{direction:"sendrecv"});pc.addTransceiver("video",{direction:"sendrecv"});this.enqueue(link,async()=>{await this.attach(link);const offer=await pc.createOffer();await pc.setLocalDescription(offer);if(offer.sdp)this.relay(link,{kind:"offer",sdp:offer.sdp});});}
   }
   private async attach(link:Link){for(const transceiver of link.pc.getTransceivers()){
-    const kind=transceiver.receiver.track.kind as TrackKind;const track=this.tracks.get(kind)??null;
-    if(kind==="audio"||kind==="video")await transceiver.sender.replaceTrack(track);
+    const kind=transceiver.receiver.track.kind as TrackKind;const track=kind==="video"?(this.effect?.track??(this.view.effectStatus==="loading"?null:this.tracks.get(kind)??null)):(this.tracks.get(kind)??null);
+    if(kind==="audio"||kind==="video"){try{await transceiver.sender.replaceTrack(track);}catch(error){if(kind==="video"&&(this.effect||this.view.effectStatus==="loading")){this.stop("video");this.view.effectStatus="error";this.error("MEDIA_EFFECT_FAILED");}throw error;}}
     if(kind==="video"&&track){const params=transceiver.sender.getParameters();if(params.encodings.length){params.encodings[0].maxBitrate=300000;params.encodings[0].maxFramerate=15;await transceiver.sender.setParameters(params).catch(()=>undefined);}}
   }}
   private async signal(link:Link,signal:Signal){const pc=link.pc;

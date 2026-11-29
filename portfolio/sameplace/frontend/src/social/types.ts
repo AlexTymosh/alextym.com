@@ -15,5 +15,6 @@ export type ChatMessage = { id: string; sender: string; nickname: string; text: 
 export type ChatPage = { messages: ChatMessage[]; before: string | null };
 export type Channel = "internal" | "email" | "sms";
 export type Recipient = Profile & { channels: Channel[] };
-export type SearchUser = Profile & { photo_url?: string|null; description?: string; contact?: Contact; presence?: Friend["presence"]; display_name: string; status: Friend["status"] | "none" };
+export type SkillLevel = "learn" | "amateur" | "professional";
+export type SearchUser = Profile & { skills?: Record<string,SkillLevel>; photo_url?: string|null; description?: string; contact?: Contact; presence?: Friend["presence"]; display_name: string; status: Friend["status"] | "none" };
 export type DirectInvitation = { id: string; room_name: string; slug: string; sender: Profile; expires_at_ms: number };

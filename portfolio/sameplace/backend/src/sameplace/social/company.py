@@ -31,6 +31,8 @@ def card(account, person, own):
         "description": person.get("description", ""),
         "contact": contact_for(own, person["uid"]),
     }
+    if result["status"] == person["friends"].get(own["uid"]) == "accepted":
+        result["skills"] = person.get("skills", {})
     return result
 
 
