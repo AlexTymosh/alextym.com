@@ -33,6 +33,7 @@ def card(account, person, own):
     }
     if result["status"] == person["friends"].get(own["uid"]) == "accepted":
         result["skills"] = person.get("skills", {})
+        result["questionnaire"] = person.get("questionnaire", {})
     return result
 
 

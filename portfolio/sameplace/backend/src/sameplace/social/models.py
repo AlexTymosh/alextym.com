@@ -21,6 +21,25 @@ class Privacy(Model):
     allow_sms_pings: bool = False
 
 
+Question = Literal[
+    "birthday",
+    "city",
+    "hobbies",
+    "sports",
+    "travel",
+    "music",
+    "films",
+    "books",
+    "food",
+    "drinks",
+    "dream",
+    "motto",
+    "quote",
+    "memory",
+]
+Answer = Annotated[str, StringConstraints(strip_whitespace=True, max_length=160)]
+
+
 class Profile(Command):
     nickname: Nickname
     avatar: Literal["initials", "circle", "star", "leaf"] = "initials"
@@ -28,6 +47,8 @@ class Profile(Command):
     directory_name: Annotated[str, StringConstraints(strip_whitespace=True, max_length=80)] = ""
     discoverable: bool = False
     description: Annotated[str, StringConstraints(strip_whitespace=True, max_length=240)] = ""
+
+    questionnaire: dict[Question, Answer] | None = Field(default=None, max_length=14)
 
     @field_validator("nickname", "directory_name")
     @classmethod

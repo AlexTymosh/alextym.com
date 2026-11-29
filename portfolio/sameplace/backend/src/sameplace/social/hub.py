@@ -42,6 +42,7 @@ class Person:
     role: str = "visit"
     connections: dict[str, float] = field(default_factory=dict)
     commands: dict[str, tuple[str, dict]] = field(default_factory=dict)
+    assistant_name_consent: bool = False
 
 
 @dataclass
@@ -316,6 +317,7 @@ class Hub:
                 "inbox_revision": self.inbox_revision.get(uid, 0),
                 "server_now_ms": self.wall(),
                 "book": project_book(meeting),
+                "assistant_name_consent": meeting.people[uid].assistant_name_consent,
                 "people": [
                     {
                         "id": p.public_id,
@@ -337,6 +339,32 @@ class Hub:
         self._cleanup()
         require(self.in_room(slug, uid), 409, "JOIN_MEETING_REQUIRED")
         return self.meetings[slug]
+
+    def assistant_context(self, slug, uid):
+        with self.lock:
+            meeting = self._meeting(slug, uid)
+            return {
+                "meeting_id": meeting.id,
+                "room_id": meeting.room_id,
+                "location": meeting.people[uid].location,
+                "activity": meeting.book.get("activity") if meeting.book else None,
+                "people": tuple(
+                    sorted(
+                        (key, person.nickname, person.assistant_name_consent)
+                        for key, person in meeting.people.items()
+                    )
+                ),
+            }
+
+    def assistant_consent(self, slug, uid, enabled):
+        with self.lock:
+            meeting = self._meeting(slug, uid)
+            person = meeting.people[uid]
+            changed = person.assistant_name_consent != enabled
+            person.assistant_name_consent = enabled
+            if changed:
+                self._touch(meeting)
+            return meeting.id, changed
 
     def location_command(self, slug, uid, action, command):
         with self.lock:

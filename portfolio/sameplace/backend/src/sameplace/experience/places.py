@@ -1,17 +1,17 @@
-"""Bounded durable place tree, explicit per-node ACL, and private short-retention feed.
+"""Bounded place DAG with typed parent edges and independent ACLs.
 
-Parent links are immutable in V1; a newly generated node cannot form a cycle.
-Membership in a parent/child never implies membership in any other node or room.
+Legacy parent pointers are read as containment edges; writes preserve legacy projection.
+Edges never imply membership in an ancestor, descendant or room.
 """
 
 import json
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import uuid4
 
-from pydantic import StringConstraints
+from pydantic import Field, StringConstraints
 
 from ..rooms.models import Command, Model, Name, Versioned
-from ..rooms.service import RoomService, hash_value, require, room_key, user
+from ..rooms.service import RoomService, can, hash_value, require, room_key, user
 from ..social.company import visible
 from ..social.directory_policy import eligible
 from ..social.service import DAY, blocked, profile, public
@@ -20,7 +20,7 @@ PlaceId = Annotated[str, StringConstraints(pattern=r"^[a-f0-9]{32}$")]
 MAX_NODES = 100
 MAX_INDEX = 40
 MAX_MEMBERS = 40
-MAX_DEPTH = 6
+MAX_PARENTS = 8
 MAX_POSTS = 100
 MAX_FEED_BYTES = 100_000
 
@@ -52,6 +52,18 @@ class PlaceDelete(Command):
 
 class PlaceAssign(Versioned):
     place_id: PlaceId | None = None
+    new_place_name: Name | None = None
+
+
+class ParentLink(Model):
+    parent_id: PlaceId
+    kind: Literal["contains", "geography", "community", "interest", "collection"] = "contains"
+
+
+class PlaceLinks(Command):
+    place_id: PlaceId
+    parents: list[ParentLink] = Field(max_length=MAX_PARENTS)
+    revision: int = Field(ge=0)
 
 
 def index_key(uid):
@@ -72,10 +84,65 @@ def authorized(unit, place_id, uid):
     return node
 
 
-def attach_place(unit, actor, room, place_id):
-    if place_id is not None:
+def links_of(node):
+    if "parents" in node:
+        return node["parents"]
+    return [{"parent_id": node["parent"], "kind": "contains"}] if node.get("parent") else []
+
+
+def create_node(unit, actor, name, place_id, parent=None):
+    if parent:
+        authorized(unit, parent, actor.uid)
+    registry = unit.get("places_count_v1") or {"count": 0}
+    own = index(unit, actor.uid)
+    require(registry["count"] < MAX_NODES and len(own["ids"]) < MAX_INDEX, 409, "PLACE_LIMIT")
+    require(unit.get(node_key(place_id)) is None, 409, "REQUEST_CONFLICT")
+    registry["count"] += 1
+    own["ids"].append(place_id)
+    unit.set("places_count_v1", registry)
+    unit.set(index_key(actor.uid), own)
+    unit.set(
+        node_key(place_id),
+        {
+            "id": place_id,
+            "name": name,
+            "owner": actor.uid,
+            "members": [actor.uid],
+            "parent": parent,
+            "parents": [{"parent_id": parent, "kind": "contains"}] if parent else [],
+            "revision": 1,
+        },
+    )
+    return place_id
+
+
+def attach_place(unit, actor, room, place_id, new_place_name=None):
+    require(not (place_id and new_place_name), 422, "INVALID_REQUEST")
+    if new_place_name:
+        place_id = create_node(unit, actor, new_place_name, uuid4().hex)
+    elif place_id is not None:
         authorized(unit, place_id, actor.uid)
     room["place_id"] = place_id
+
+
+def validate_graph(unit, child_id, parents):
+    """All graph edits read ancestor documents in the same transaction as the write.
+
+    Concurrent opposing edges conflict and retry under Firestore's transaction semantics.
+    The global node cap also bounds traversal without assuming geography or a fixed depth.
+    """
+    seen = set()
+    pending = [link["parent_id"] for link in parents]
+    while pending:
+        item = pending.pop()
+        require(item != child_id, 409, "PLACE_CYCLE")
+        if item in seen:
+            continue
+        seen.add(item)
+        require(len(seen) <= MAX_NODES, 409, "PLACE_LIMIT")
+        node = unit.get(node_key(item))
+        require(node is not None, 409, "PLACE_NOT_FOUND")
+        pending.extend(link["parent_id"] for link in links_of(node))
 
 
 class PlaceService:
@@ -92,13 +159,22 @@ class PlaceService:
                 node = unit.get(node_key(place_id))
                 if not node or actor.uid not in node["members"]:
                     continue
-                # Hide even parent identifiers unless this account can access the parent.
-                parent = node["parent"] if node["parent"] in ids else None
+                # Never reveal an ancestor identifier without current access to that ancestor.
+                parents = [
+                    link
+                    for link in links_of(node)
+                    if link["parent_id"] in ids
+                    and actor.uid
+                    in (unit.get(node_key(link["parent_id"])) or {}).get("members", [])
+                ]
+                parent = parents[0]["parent_id"] if parents else None
                 row = {
                     "id": place_id,
                     "name": node["name"],
                     "parent": parent,
-                    "owner": node["owner"] == actor.uid,
+                    "parents": parents,
+                    "revision": node.get("revision", 0),
+                    "owner": node["owner"] == actor.uid or actor.platform_owner,
                 }
                 if row["owner"]:
                     row["members"] = [
@@ -119,41 +195,53 @@ class PlaceService:
             if previous:
                 authorized(unit, previous["subject"], actor.uid)
                 return {"id": previous["subject"]}, False
-            parent = authorized(unit, command.parent, actor.uid) if command.parent else None
-            if parent:
-                require(parent["owner"] == actor.uid or actor.platform_owner)
-            depth = parent["depth"] + 1 if parent else 1
-            require(depth <= MAX_DEPTH, 409, "PLACE_LIMIT")
-            registry = unit.get("places_count_v1") or {"count": 0}
-            own = index(unit, actor.uid)
-            require(
-                registry["count"] < MAX_NODES and len(own["ids"]) < MAX_INDEX, 409, "PLACE_LIMIT"
-            )
-            registry["count"] += 1
-            own["ids"].append(place_id)
-            unit.set("places_count_v1", registry)
-            unit.set(index_key(actor.uid), own)
-            unit.set(
-                node_key(place_id),
-                {
-                    "id": place_id,
-                    "name": command.name,
-                    "owner": actor.uid,
-                    "members": [actor.uid],
-                    "parent": command.parent,
-                    "depth": depth,
-                },
-            )
+            create_node(unit, actor, command.name, place_id, command.parent)
             return {"id": place_id}, True
 
         return self.rooms.execute_command(actor, "place.create", "places", command, execute)
 
+    def links(self, actor, command):
+        def execute(unit, now, previous):
+            node = authorized(unit, command.place_id, actor.uid)
+            require(node["owner"] == actor.uid or actor.platform_owner)
+            if previous:
+                return {"id": node["id"]}, False
+            require(node.get("revision", 0) == command.revision, 409, "STALE_VERSION")
+            visible_ids = set(index(unit, actor.uid)["ids"])
+            # Preserve edges that the editor cannot currently see; do not disclose them.
+            hidden = [
+                link
+                for link in links_of(node)
+                if link["parent_id"] not in visible_ids
+                or actor.uid not in (unit.get(node_key(link["parent_id"])) or {}).get("members", [])
+            ]
+            selected = [link.model_dump() for link in command.parents]
+            for link in selected:
+                authorized(unit, link["parent_id"], actor.uid)
+            parents = hidden + selected
+            require(len(parents) <= MAX_PARENTS, 409, "PLACE_LIMIT")
+            require(
+                len({link["parent_id"] for link in parents}) == len(parents), 422, "INVALID_REQUEST"
+            )
+            validate_graph(unit, node["id"], parents)
+            node["parents"] = parents
+            node["parent"] = parents[0]["parent_id"] if parents else None
+            node["revision"] = node.get("revision", 0) + 1
+            unit.set(node_key(node["id"]), node)
+            return {"id": node["id"]}, True
+
+        return self.rooms.execute_command(actor, "place.links", command.place_id, command, execute)
+
     def membership(self, actor, command):
         def execute(unit, now, previous):
             node = authorized(unit, command.place_id, actor.uid)
-            require(node["owner"] == actor.uid)
+            require(node["owner"] == actor.uid or actor.platform_owner)
             mapping = unit.get("public_" + command.target)
-            require(mapping and mapping["uid"] != actor.uid, 404, "PROFILE_NOT_FOUND")
+            require(
+                mapping and mapping["uid"] not in {actor.uid, node["owner"]},
+                404,
+                "PROFILE_NOT_FOUND",
+            )
             uid = mapping["uid"]
             if previous:
                 return {"id": node["id"]}, False
@@ -189,11 +277,11 @@ class PlaceService:
     def assign(self, actor, slug, command):
         def execute(unit, now, previous):
             room = self.rooms.authorized_room(unit, slug, actor)
-            require(room["owner_uid"] == actor.uid)
+            require(can(room, actor.uid, "designer"))
             if previous:
                 return {"id": room["id"]}, False
             require(room["version"] == command.version, 409, "STALE_VERSION")
-            attach_place(unit, actor, room, command.place_id)
+            attach_place(unit, actor, room, command.place_id, command.new_place_name)
             room["version"] += 1
             unit.set(room_key(room["id"]), room)
             return {"id": room["id"]}, True

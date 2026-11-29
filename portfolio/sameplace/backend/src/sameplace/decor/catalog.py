@@ -30,6 +30,7 @@ THEMED_LAYOUTS = {
     "cars": "cars",
     "umbrellas": "umbrellas",
     "gaming_club": "gaming_club",
+    "film_strip": "film_strip",
 }
 BACKGROUNDS = (*LEGACY_BACKGROUNDS, "card_club", *THEMED_LAYOUTS)
 CREATABLE_BACKGROUNDS = tuple(THEMED_LAYOUTS)

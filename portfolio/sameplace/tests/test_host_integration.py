@@ -90,3 +90,60 @@ def test_contracts_and_host_import_only_their_owned_layers():
             for module in modules:
                 if module.split(".")[0] == "sameplace":
                     assert source == host / "main.py" and module == "sameplace.router"
+
+
+def test_contextual_assistant_host_adapter_preserves_roles_and_limits(monkeypatch):
+    from types import SimpleNamespace
+    from unittest.mock import MagicMock
+
+    from app.services import sameplace_experience
+    from sameplace.assistant.models import AssistantRequest, Turn
+
+    settings = SimpleNamespace(
+        openai_api_key="synthetic-key",
+        openai_model="synthetic-model",
+        openai_reasoning_effort="low",
+    )
+    provider = MagicMock()
+    create = provider.return_value.__enter__.return_value.responses.create
+    create.return_value.output_text = "Synthetic answer"
+    monkeypatch.setattr(sameplace_experience, "OpenAI", provider)
+    monkeypatch.setenv("SAMEPLACE_ASSISTANT_ENABLED", "true")
+    monkeypatch.delenv("SAMEPLACE_ASSISTANT_MODEL", raising=False)
+    request = AssistantRequest(
+        system="System",
+        context="Authorized room context",
+        history=(Turn("Earlier question", "Earlier answer"),),
+        question="Current question",
+        max_output_tokens=500,
+    )
+    ask = sameplace_experience.assistant_adapter(settings)
+    assert ask is not None
+    assert ask(request) == "Synthetic answer"
+    provider.assert_called_once_with(api_key="synthetic-key", timeout=15, max_retries=0)
+    create.assert_called_once_with(
+        model="synthetic-model",
+        input=[
+            {"role": "system", "content": "System"},
+            {"role": "user", "content": "Authorized room context"},
+            {"role": "user", "content": "Earlier question"},
+            {"role": "assistant", "content": "Earlier answer"},
+            {"role": "user", "content": "Current question"},
+        ],
+        max_output_tokens=500,
+        store=False,
+        reasoning={"effort": "low"},
+    )
+
+
+def test_contextual_assistant_host_adapter_disabled_does_not_create_client(monkeypatch):
+    from types import SimpleNamespace
+
+    from app.services import sameplace_experience
+
+    provider = Mock(side_effect=AssertionError("Unexpected provider access"))
+    monkeypatch.setattr(sameplace_experience, "OpenAI", provider)
+    monkeypatch.setenv("SAMEPLACE_ASSISTANT_ENABLED", "false")
+    settings = SimpleNamespace(openai_api_key="synthetic-key", openai_model="synthetic-model")
+    assert sameplace_experience.assistant_adapter(settings) is None
+    provider.assert_not_called()

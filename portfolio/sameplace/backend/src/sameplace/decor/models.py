@@ -39,6 +39,7 @@ class Scene(Model):
         "cars",
         "umbrellas",
         "gaming_club",
+        "film_strip",
     ] = "table"
     show_surface: bool = True
     show_stereo: bool = True

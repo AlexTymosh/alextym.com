@@ -26,8 +26,8 @@ class CreatorRequest(Command):
     message: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
 
 
-def reserve(unit, kind, uid, request_id, now_ms):
-    per_user, total = LIMITS[kind]
+def reserve(unit, kind, uid, request_id, now_ms, *, limits=None):
+    per_user, total = limits or LIMITS[kind]
     key = "experience_quota_" + kind
     day = now_ms // DAY_MS
     record = unit.get(key) or {"day": day, "total": 0, "users": {}, "requests": []}

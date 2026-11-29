@@ -3,7 +3,6 @@
     <path d="M14 51a35 35 0 0 1 70 0c0 25-35 65-35 65S14 76 14 51" fill="#536e65" stroke="#35443d" stroke-width="2"/>
     <g fill="#f4ebda"><circle cx="37" cy="47" r="4"/><circle cx="61" cy="47" r="4"/></g>
     <path d="M35 61q14 14 28 0" fill="none" stroke="#f4ebda" stroke-width="3.5" stroke-linecap="round"/>
-    <path d="M15 40Q9 24 23 15Q38 2 54 8Q76 5 85 18Q91 26 84 38L72 28L63 37L51 28L40 38L29 29L22 39Z" fill="#805b43" stroke="#3b2e24" stroke-width="2.5"/><path d="M27 19Q43 9 51 23M56 17Q68 13 76 24" fill="none" stroke="#d7b58b" stroke-width="2" stroke-linecap="round"/>
   </g>
   <g transform="translate(104 10) rotate(5 50 65)">
     <path d="M14 51a35 35 0 0 1 70 0c0 25-35 65-35 65S14 76 14 51" fill="#ac584d" stroke="#713b34" stroke-width="2"/>

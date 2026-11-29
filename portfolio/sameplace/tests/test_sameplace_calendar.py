@@ -120,6 +120,16 @@ def test_skills_friend_visibility(fixture):
 
 
 def test_catalogue_hides_legacy_card_club():
-    assert len(CREATABLE_BACKGROUNDS) == 8
+    assert len(CREATABLE_BACKGROUNDS) == 9
+    assert set(CREATABLE_BACKGROUNDS) == {
+        "window_house",
+        "memory_wall",
+        "art_gallery",
+        "bar_counter",
+        "matrix",
+        "cars",
+        "umbrellas",
+        "gaming_club",
+        "film_strip",
+    }
     assert "card_club" not in CREATABLE_BACKGROUNDS
-    assert {"cars", "umbrellas", "gaming_club"} <= set(CREATABLE_BACKGROUNDS)

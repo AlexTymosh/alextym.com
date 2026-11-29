@@ -24,6 +24,7 @@ Interior = Literal[
     "cars",
     "umbrellas",
     "gaming_club",
+    "film_strip",
 ]
 
 
@@ -51,6 +52,7 @@ class CreateRoom(Command):
     capacity: int = Field(ge=2, le=10)
     interior: Interior = "apartment"
     place_id: Annotated[str, StringConstraints(pattern=r"^[a-f0-9]{32}$")] | None = None
+    new_place_name: Name | None = None
     invite_groups: list[Literal["all", "friend", "colleague", "acquaintance"]] = Field(
         default_factory=list, max_length=4
     )

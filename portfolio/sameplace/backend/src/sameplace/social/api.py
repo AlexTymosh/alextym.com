@@ -24,7 +24,11 @@ from .company import RosterLimiter
 from .directory import DirectoryService
 from . import directory_models as d
 from . import calendar as cal
-from ..experience.actions import ExperienceActions, ShortQuestion, CreatorRequest
+from ..experience.actions import ExperienceActions, CreatorRequest
+from ..assistant.memory import Memory
+from ..assistant.models import Ask, NameConsent
+from ..assistant.policies import Limits as AssistantLimits
+from ..assistant.service import AssistantService
 from ..experience.book import BookCommand, book_command
 from ..experience import places as pl
 
@@ -61,6 +65,7 @@ def make_social_router(
     directory_roster=None,
     assistant=None,
     creator_mail=None,
+    assistant_rules=None,
 ):
     class EnabledRoute(PrivateRoute):
         feature_enabled = staticmethod(enabled)
@@ -69,6 +74,12 @@ def make_social_router(
 
     read_limiter = RequestLimiter()
     roster_limiter = RosterLimiter()
+    assistant_memory = Memory()
+    try:
+        assistant_limits = AssistantLimits.from_env()
+    except ValueError:
+        assistant_limits = AssistantLimits()
+        assistant = None  # Invalid assistant-only configuration must not break the host.
     media = MediaState(hub, media_enabled, ice_servers, media_capacity)
 
     def available():
@@ -132,7 +143,6 @@ def make_social_router(
             return ExperienceActions(
                 FirestoreStore(db, transactional),
                 directory_access,
-                assistant=assistant,
                 creator_mail=creator_mail,
             )
 
@@ -144,14 +154,34 @@ def make_social_router(
     ):
         return run(lambda: experience.request_creator(current, command))
 
+    def assistant_service():
+        def build():
+            db, transactional = database_provider()
+            return AssistantService(
+                FirestoreStore(db, transactional),
+                hub,
+                assistant_memory,
+                assistant,
+                limits=assistant_limits,
+                rules=assistant_rules,
+            )
+
+        return run(build)
+
     @router.post("/rooms/{slug}/assistant")
     def ask_assistant(
-        slug: SlugPath,
-        command: ShortQuestion,
-        current=Depends(actor),
-        experience=Depends(experience_service),
+        slug: SlugPath, command: Ask, current=Depends(actor), helper=Depends(assistant_service)
     ):
-        return run(lambda: experience.ask(current, slug, command))
+        return run(lambda: helper.ask(current, slug, command))
+
+    @router.post("/rooms/{slug}/assistant_consent")
+    def assistant_consent(
+        slug: SlugPath,
+        command: NameConsent,
+        current=Depends(actor),
+        helper=Depends(assistant_service),
+    ):
+        return run(lambda: helper.consent(current, slug, command))
 
     @router.post("/rooms/{slug}/book")
     def activity_book(
@@ -179,6 +209,10 @@ def make_social_router(
         command: pl.PlaceCreate, current=Depends(actor), places=Depends(place_service)
     ):
         return run(lambda: places.create(current, command))
+
+    @router.post("/places/links")
+    def place_links(command: pl.PlaceLinks, current=Depends(actor), places=Depends(place_service)):
+        return run(lambda: places.links(current, command))
 
     @router.post("/places/member")
     def place_member(

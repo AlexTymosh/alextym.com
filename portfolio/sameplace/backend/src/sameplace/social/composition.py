@@ -66,6 +66,7 @@ def make_room_router(
     directory_roster=None,
     assistant=None,
     creator_mail=None,
+    assistant_rules=None,
 ):
     hub = Hub()
     circuit = QuotaCircuit()
@@ -81,7 +82,7 @@ def make_room_router(
             hub.fence(slug)
 
     def prepare_create(unit, actor, room, command, now):
-        attach_place(unit, actor, room, command.place_id)
+        attach_place(unit, actor, room, command.place_id, command.new_place_name)
         prepare_invitations(unit, actor, room, command, now, directory_access)
 
     router = APIRouter()
@@ -114,6 +115,7 @@ def make_room_router(
             directory_roster=directory_roster,
             assistant=assistant,
             creator_mail=creator_mail,
+            assistant_rules=assistant_rules,
         )
     )
     router.include_router(
