@@ -34,3 +34,46 @@
 .empty {margin-bottom:52px;}
 .preview .empty {margin-bottom:0;}
 .stage[data-layout="polaroid"] .frame > div {color:#222b2d;}
+
+/* SP05.7: architectural slot frames, dim surfaces and bounded ambience. */
+.stage[data-layout="windows"]{align-items:start;padding-top:4%;padding-bottom:14%;}
+.entrance{position:absolute;bottom:0;left:45%;width:10%;height:13%;background:linear-gradient(90deg,#3d4140 48%,#989088 49% 51%,#3d4140 52%);border:4px solid #898077;z-index:0;pointer-events:none;}
+.stage[data-layout="gallery"]{align-items:start;padding-top:9%;padding-bottom:17%;background-color:#473b3e;}
+.stage[data-layout="gallery"] .frame{border-color:#a38a60;box-shadow:inset 0 0 0 2px #6d542e,0 6px 15px #0008;}
+.stage[data-layout="bar"]{align-items:center;padding-bottom:13%;}
+.stage[data-layout="bar"] .slot:after{display:none;}
+.counter{position:absolute;left:0;right:0;bottom:0;height:14%;background:linear-gradient(#9a7753 0 9%,#735136 10% 18%,#3c2b21 20% 98%,#251c17);box-shadow:0 -3px 10px #0006;pointer-events:none;}
+.drink{position:absolute;z-index:2;width:18px;height:32px;bottom:5%;right:8%;background:linear-gradient(#e2d4b5 10%,#bc914e 11% 89%,#cfc4af 90%);border:2px solid #b8b6aa;border-radius:3px 3px 6px 6px;pointer-events:none;}
+.drink[data-drink="cocktail"]{clip-path:polygon(0 0,100% 0,66% 68%,60% 90%,94% 96%,94% 100%,6% 100%,6% 96%,40% 90%,34% 68%);background:#ac8271;}
+.stage[data-layout="polaroid"] .background{background:radial-gradient(ellipse at 38% 25%,#bcbab2,#6e706e 85%);}
+.stage[data-layout="polaroid"] .slot:nth-child(odd){transform:rotate(-1.5deg);}
+.stage[data-layout="polaroid"] .slot:nth-child(even){transform:rotate(1.5deg);}
+.stage[data-layout="polaroid"] .frame{border-bottom-width:24px;box-shadow:3px 6px 14px #0007;}
+.rain{filter:blur(.65px);}
+.rain span{top:-140%;animation-timing-function:linear;opacity:.55;}
+@keyframes fall {from{transform:translateY(-20%)}to{transform:translateY(430%)}}
+.empty svg{display:block;width:100%;height:100%;object-fit:cover;}
+.emptyLabel,.demo{display:grid;place-items:center;height:100%;min-height:40px;color:#a6a9a2;font:small ui-monospace,monospace;}
+.demo{color:#b7c9ae;background:repeating-linear-gradient(0deg,#283435 0 2px,#303d3c 2px 4px);}
+.demo small{font-size:.6rem;}
+.carGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:clamp(14px,2vw,30px);width:100%;}
+.car{position:relative;isolation:isolate;background:linear-gradient(130deg,#747c80,#40494d);border:4px solid #33393c;border-radius:18% 18% 8% 8%;padding:18px 10px 14px;box-shadow:0 8px 14px #0007;text-align:center;color:#e6e2d8;}
+.car[data-car="1"]{background:linear-gradient(140deg,#273949,#101d32);}
+.car[data-car="2"]{background:linear-gradient(140deg,#333638,#111416);}
+.carRoof{position:absolute;inset:1px 14% auto;height:14px;border-radius:18px 18px 0 0;background:#7c858a55;pointer-events:none;}
+.carWindows{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;}
+.car .frame{border:3px solid #343a3b;background:#202729;border-radius:12px 12px 3px 3px;}
+.car small{font-size:.68rem;letter-spacing:.04em;}
+.carWheels{position:absolute;bottom:-8px;left:6%;right:6%;height:10px;background:linear-gradient(90deg,#151819 0 13%,transparent 13% 87%,#151819 87%);z-index:-1;}
+.stage[data-layout="umbrellas"] .slot{padding-top:clamp(24px,4vw,52px);}
+.stage[data-layout="umbrellas"] .slot:before{content:"";position:absolute;left:-2%;right:-2%;top:0;height:clamp(34px,5vw,65px);background:repeating-conic-gradient(from 0deg at 50% 100%,#4f6268 0 26deg,#64767a 26deg 52deg);border-radius:100% 100% 5% 5%;box-shadow:0 3px 7px #0006;pointer-events:none;}
+.stage[data-layout="umbrellas"] .frame{border-color:#68797d;}
+.streetRain{position:absolute;inset:-40px;background:repeating-linear-gradient(110deg,transparent 0 22px,#b9c9ce38 23px 24px,transparent 25px 50px);animation:streetRain 1.2s linear infinite;}
+@keyframes streetRain{to{transform:translate(-20px,35px)}}
+.stage[data-layout="gaming_club"] .frame{border:clamp(7px,1.1vw,16px) solid #666965;border-bottom-width:clamp(13px,2vw,27px);border-radius:14px;background:#222829;box-shadow:inset 0 0 0 2px #272c2e,0 7px 15px #0007;}
+.preview .carGrid{gap:8px;grid-template-columns:repeat(auto-fit,minmax(min(100%,110px),1fr));}.preview .car{padding:8px 3px;}.preview .carRoof,.preview .carWheels,.preview .drink{display:none;}.preview .car small{font-size:.48rem;}
+.preview .slot{transform:none!important;}.preview .entrance{border-width:2px;}.preview .counter{height:9%;}.preview[data-layout="umbrellas"] .slot{padding-top:16px;}.preview[data-layout="umbrellas"] .slot:before{height:21px;}
+@media(max-width:700px){.stage[data-layout="gallery"],.stage[data-layout="windows"],.stage[data-layout="bar"]{padding-bottom:55px;}.carGrid{grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));}}
+@media(prefers-reduced-motion:reduce){.streetRain{animation:none;}}
+
+.stage[data-layout="polaroid"] .background{background:#5d5b58 url(/sameplace-assets/wall.webp) repeat;}.stage[data-layout="polaroid"] .background>svg{opacity:.25;}

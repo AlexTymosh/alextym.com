@@ -27,9 +27,12 @@ THEMED_LAYOUTS = {
     "art_gallery": "gallery",
     "bar_counter": "bar",
     "matrix": "matrix",
+    "cars": "cars",
+    "umbrellas": "umbrellas",
+    "gaming_club": "gaming_club",
 }
 BACKGROUNDS = (*LEGACY_BACKGROUNDS, "card_club", *THEMED_LAYOUTS)
-CREATABLE_BACKGROUNDS = ("card_club", *THEMED_LAYOUTS)
+CREATABLE_BACKGROUNDS = tuple(THEMED_LAYOUTS)
 LIGHTS = ("day", "evening", "dim")
 SURFACES = {
     "apartment": ("table_round", "table_square", "table_felt"),

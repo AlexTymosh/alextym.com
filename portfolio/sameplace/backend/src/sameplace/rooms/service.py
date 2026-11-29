@@ -329,7 +329,7 @@ class RoomService:
                 return view(room, actor.uid), False
             require(actor.platform_owner or index["approved"])
             current = policy(unit)
-            require(len(index["owned"]) < 3, 409, "OWNER_LIMIT")
+            require(actor.platform_owner or len(index["owned"]) < 3, 409, "OWNER_LIMIT")
             require(len(index["rooms"]) < MAX_INDEX, 409, "MEMBERSHIP_LIMIT")
             require(current["stored"] < current["limits"]["storage_rooms"], 409, "STORAGE_LIMIT")
             require(
@@ -410,7 +410,7 @@ class RoomService:
                 require(room["status"] == "archived", 409, "INVALID_STATE")
                 index = user(unit, actor.uid)
                 require(actor.platform_owner or index["approved"])
-                require(len(index["owned"]) < 3, 409, "OWNER_LIMIT")
+                require(actor.platform_owner or len(index["owned"]) < 3, 409, "OWNER_LIMIT")
                 require(
                     room["capacity"] <= policy(unit)["limits"]["capacity_ceiling"],
                     409,
@@ -501,7 +501,7 @@ class RoomService:
                 )
                 incoming, outgoing = user(unit, actor.uid), user(unit, room["owner_uid"])
                 require(actor.platform_owner or incoming["approved"], 403, "CREATOR_REQUIRED")
-                require(len(incoming["owned"]) < 3, 409, "OWNER_LIMIT")
+                require(actor.platform_owner or len(incoming["owned"]) < 3, 409, "OWNER_LIMIT")
                 outgoing["owned"].remove(room["id"])
                 incoming["owned"].append(room["id"])
                 old = room["owner_uid"]

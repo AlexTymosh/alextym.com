@@ -29,7 +29,17 @@ class Scene(Model):
     surface: Identifier
     skin: Identifier
     objects: list[DecorObject] = Field(max_length=16)
-    layout: Literal["table", "windows", "polaroid", "gallery", "bar", "matrix"] = "table"
+    layout: Literal[
+        "table",
+        "windows",
+        "polaroid",
+        "gallery",
+        "bar",
+        "matrix",
+        "cars",
+        "umbrellas",
+        "gaming_club",
+    ] = "table"
     show_surface: bool = True
     show_stereo: bool = True
     ambience: Literal["original", "cafe", "train", "terrace"] = "original"

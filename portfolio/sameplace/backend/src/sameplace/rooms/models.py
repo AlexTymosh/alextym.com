@@ -21,6 +21,9 @@ Interior = Literal[
     "art_gallery",
     "bar_counter",
     "matrix",
+    "cars",
+    "umbrellas",
+    "gaming_club",
 ]
 
 
