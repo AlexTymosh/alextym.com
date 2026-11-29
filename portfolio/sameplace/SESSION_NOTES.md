@@ -8,6 +8,12 @@ Canonical path: `portfolio/sameplace/SESSION_NOTES.md`.
 
 Requirements: [SAMEPLACE_FULL_TECHNICAL_SPECIFICATION.ru.md](docs/SAMEPLACE_FULL_TECHNICAL_SPECIFICATION.ru.md) (SP-TRS-001, 1.0-draft, 2026-11-27). The document is already committed in SP01. The Owner's latest explicit decisions override earlier proposals; record any approved requirements change in the specification and an ADR, not only in this log.
 
+## SP05.8 — PR #327 security review correction
+
+- Pinned PR head `0801a1203c7915a6b55e8e58564ad763fa0daa7b`. CodeQL alert 14 (`js/xss-through-dom`) reports the local backdrop video probe. Published rule tracks file inputs through object URLs; the reviewed native media path has no demonstrated HTML execution. Full private alert trace unavailable.
+- Extract one local backdrop trust boundary: exact MIME, byte and signature checks, normalized Blob, stored-record validation, canonical same-origin object URLs with URI-context encoding, inert media-only sinks, bounded storage reads and URL cleanup. No raw CSS URL interpolation; prevent stale account/room asset display. No suppression, shared upload, paid provider, new dependency or legacy edits.
+- Eight new Node security cases and five existing quality cases passed in the isolated compiled module; strict ES5 module typecheck and TSX syntax pass. Real Chromium smoke blocked by environment policy. Full host CI, real-browser smoke and fresh CodeQL scan remain gates for this same PR; see SP05_8_CONTINUATION.md for limits. No remote writes or production changes.
+
 ## SP05.8 — continuation candidate
 
 - Based on branch `3342a3efc6746db352b0c8bbe24e658b6e940958`; continue existing `feat/sameplace-calendar-notebook-ui`, one final PR. Existing calendar and notebook work preserved.
