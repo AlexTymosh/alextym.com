@@ -1,0 +1,16 @@
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import {createRequire} from "node:module";
+import {test} from "node:test";
+const require=createRequire(import.meta.url);
+const ts=require(process.env.SAMEPLACE_TEST_TSC||"../../../frontend/node_modules/typescript");
+const source=readFileSync(new URL("../frontend/src/experience/quality.ts",import.meta.url),"utf8");
+const compiled=ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES5,module:ts.ModuleKind.ESNext}}).outputText;
+const {nextQuality,initialQuality}=await import("data:text/javascript;base64,"+Buffer.from(compiled).toString("base64"));
+const good={ui:60,rtt:100,tx:15,rx:15,lossDelta:0,connected:true};
+const bad={...good,ui:15};
+test("three consecutive bad samples trigger degraded state",()=>{let s=initialQuality;for(let i=0;i<2;i++){s=nextQuality(s,bad);assert.equal(s.mode,"normal");}assert.equal(nextQuality(s,bad).mode,"degraded");});
+test("intermittent lag does not trigger resource saving",()=>{let s=initialQuality;for(let i=0;i<8;i++)s=nextQuality(nextQuality(s,bad),good);assert.equal(s.mode,"normal");});
+test("five consecutive good samples clear the warning",()=>{let s={mode:"degraded",bad:3,good:0};for(let i=0;i<4;i++){s=nextQuality(s,good);assert.equal(s.mode,"degraded");}assert.equal(nextQuality(s,good).mode,"normal");});
+test("missing and 15 FPS capped camera stats are not bad quality",()=>{assert.equal(nextQuality(initialQuality,good).bad,0);assert.equal(nextQuality(initialQuality,{...good,tx:null,rx:null,rtt:null}).bad,0);assert.equal(nextQuality({mode:"normal",bad:2,good:0},{...good,ui:null}).bad,0);});
+test("network metrics are independent of UI FPS",()=>{assert.equal(nextQuality(initialQuality,{...good,rtt:600}).bad,1);assert.equal(nextQuality(initialQuality,{...good,rx:5}).bad,1);assert.equal(nextQuality(initialQuality,{...good,connected:false,rx:0,rtt:600}).bad,0);});

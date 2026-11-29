@@ -1,6 +1,6 @@
 # SamePlace — Session notes and implementation roadmap
 
-**Revision:** 5.8 (partial candidate) | **Date:** 2026-11-29 | **Scope:** SamePlace only
+**Revision:** 5.8 (continuation candidate) | **Date:** 2026-11-29 | **Scope:** SamePlace only
 
 **Status:** SP01–SP05.7 MERGED; partial SP05.8 UI candidate. Hosted regression and filter acceptance pending.
 
@@ -8,7 +8,14 @@ Canonical path: `portfolio/sameplace/SESSION_NOTES.md`.
 
 Requirements: [SAMEPLACE_FULL_TECHNICAL_SPECIFICATION.ru.md](docs/SAMEPLACE_FULL_TECHNICAL_SPECIFICATION.ru.md) (SP-TRS-001, 1.0-draft, 2026-11-27). The document is already committed in SP01. The Owner's latest explicit decisions override earlier proposals; record any approved requirements change in the specification and an ADR, not only in this log.
 
-## SP05.8 — partial UI candidate
+## SP05.8 — continuation candidate
+
+- Based on branch `3342a3efc6746db352b0c8bbe24e658b6e940958`; continue existing `feat/sameplace-calendar-notebook-ui`, one final PR. Existing calendar and notebook work preserved.
+- Latest Owner decision: keep chat retention and quotas; no permanent chat. AI requires explicit paid-usage activation and no automatic transcript transfer. Resource saving uses hysteresis; never expose original camera automatically.
+- Candidate adds bounded creator mail/assistant ports, circle invitation selection, off-room editing and capacity admission fence, shared activity catalogue, stage objects, local backgrounds and quality monitor. No live provider or production acceptance. See SP05_8_CONTINUATION.md for limitations and tests.
+- PlaceNode V1 and scoped feed implemented as a candidate. Still open: shared media storage if approved; photorealistic assets and visual acceptance; two-account asymmetric media regression. Do not merge as a completed SP05.8 without resolving these requirements. SP06 remains next numbered stage.
+
+## SP05.8 — historical partial UI candidate
 
 - Verified main `15ffb7f4eec90ccc4018dc8598bb0a977a729d20` (SP05.7 merged). Candidate branch `feat/sameplace-calendar-notebook-ui`.
 - Calendar three-month view, selected-date creation, contact notebook pagination, profile scope notice, platform administration navigation, scene-relative EXIT, compact room controls. No server changes. Manual chat cleanup UI removed; 30-day server retention remains and must not be represented as permanent history.
