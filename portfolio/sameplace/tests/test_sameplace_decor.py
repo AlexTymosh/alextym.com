@@ -5,7 +5,7 @@ from uuid import uuid4
 
 import pytest
 from pydantic import ValidationError
-from sameplace.decor.catalog import BACKGROUNDS, SKINS, SURFACES, catalogue, preset
+from sameplace.decor.catalog import BACKGROUNDS, SKINS, SURFACES, THEMED_LAYOUTS, catalogue, preset
 from sameplace.decor.models import DeleteTemplate, MusicCommand, PublishScene, SaveTemplate, Scene
 from sameplace.decor.service import DecorService, position
 from sameplace.decor.sources import sources
@@ -41,12 +41,12 @@ def fails(code, callback):
 
 
 def test_catalogue_is_bounded_and_every_scene_valid():
-    assert len(BACKGROUNDS) == 5 and len(SKINS) == 3
-    assert len(catalogue()["scenes"]) == 5
+    assert len(BACKGROUNDS) == 10 and len(SKINS) == 3
+    assert len(catalogue()["scenes"]) == 10
     for background in BACKGROUNDS:
         scene = Scene.model_validate(preset(background))
         assert scene.surface in SURFACES[background]
-        assert len(SURFACES[background]) >= 2
+        assert len(SURFACES[background]) >= (1 if background in THEMED_LAYOUTS else 2)
     assert preset("beach")["surface"].startswith("mat")
     assert preset("kindergarten_boat")["surface"].startswith("boat")
     assert sum(o["asset_id"] == "speaker_s50" for o in preset("apartment")["objects"]) == 2

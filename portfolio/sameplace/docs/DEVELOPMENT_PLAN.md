@@ -15,3 +15,7 @@ Implement the approved contextual navigation, postcard/envelope presentation, sc
 ## User acceptance checkpoints
 
 SP04 merged: room creation, guest access, presence/chat and decor can be exercised locally. SP05: private two-user room/media UAT at `/portfolio/sameplace/rooms`, then `/r/<slug>`; see [MEDIA_OPERATIONS](MEDIA_OPERATIONS.md). A hosted test is conditional on explicit Owner approval, isolated configuration, verified GBP 0 and deployment flags. SP06: validate pause/resume and media lifetime with a test-only activity, no pretend games. SP07: three-person actual Preferans and observers; SP08 bots; SP09 Domino and repeated game switching. SP10: public activation only after all release gates and approval. No media release capacity claimed without real devices/networks. SP05.1: repeat the hosted two-user acceptance using [UX_ACCEPTANCE](UX_ACCEPTANCE.md); only proceed to SP06 after addressing blockers. SP05.2: first prove discovery of an existing granted account that has never opened SamePlace, then complete the two-device checklist. SP05.3: complete invitation acceptance from Locations or denied-room recovery, then two-device audio/video UAT. Planned commits: 4+5+5+5+4+5+5+4+5+6+4+4+4 = 60. ADR 0006 supersedes old ordering.
+
+## SP05.6 stabilization
+
+Introduce first-class room templates with shared slot geometry, compact chat and transient message stack, drawer expansion, local diagnostics HUD and bounded connection errors. Preserve all existing room and media authorization. See ADR 0012 and UX_ACCEPTANCE.

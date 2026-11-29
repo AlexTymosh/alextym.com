@@ -25,3 +25,11 @@ After full CI, merge and successful Vercel/Render deploy of the same commit, ope
 6. Check desktop 1280x720 and 1920x1080, mobile 360x640 and 390x844. Record screenshots and failures. No whole-page horizontal scroll at 100% zoom. Check console and Network status without copying credentials. Run full repository CI and CodeQL.
 
 Exit gate: granted-but-unvisited account discoverable, bilateral request accepted, direct room invitation accepted, actual two-device voice and video confirmed. SP06 remains blocked by failed acceptance. Provider budget, actual visual polish and video capacity still require measurement.
+
+## SP05.6 acceptance
+
+- Create each of the six offered interiors (Card Club and five themed interiors). The preview matches the empty slot geometry in the room. Test capacities 2, 4, 6 and 10 without exceeding the hosted media capacity. Legacy rooms are retained.
+- Test actual media in a newly created room on two distinct accounts; close previous room tabs first. Record the connection reason if admission fails. Verify the camera prompt appears only once media state is available, and the retry button recovers a failed handshake.
+- Remove an object, clear all optional objects, hide the surface and stereo; publish, reload and verify.
+- Expand and collapse the right panel, open chat, send with Enter, insert a newline with Shift+Enter, verify icon moderation. Close chat, send two messages from another account; check the three-second stacked overlays and no initial history replay.
+- Toggle the diagnostic HUD without opening a drawer. Cancel and confirm top navigation from a room; verify cancel preserves media, confirm releases it. Verify reduced motion disables matrix animation.
