@@ -41,8 +41,8 @@ def fails(code, callback):
 
 
 def test_catalogue_is_bounded_and_every_scene_valid():
-    assert len(BACKGROUNDS) == 10 and len(SKINS) == 3
-    assert len(catalogue()["scenes"]) == 10
+    assert len(BACKGROUNDS) == 13 and len(SKINS) == 3
+    assert len(catalogue()["scenes"]) == 13
     for background in BACKGROUNDS:
         scene = Scene.model_validate(preset(background))
         assert scene.surface in SURFACES[background]

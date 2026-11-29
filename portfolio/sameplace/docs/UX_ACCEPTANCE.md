@@ -33,3 +33,12 @@ Exit gate: granted-but-unvisited account discoverable, bilateral request accepte
 - Remove an object, clear all optional objects, hide the surface and stereo; publish, reload and verify.
 - Expand and collapse the right panel, open chat, send with Enter, insert a newline with Shift+Enter, verify icon moderation. Close chat, send two messages from another account; check the three-second stacked overlays and no initial history replay.
 - Toggle the diagnostic HUD without opening a drawer. Cancel and confirm top navigation from a room; verify cancel preserves media, confirm releases it. Verify reduced motion disables matrix animation.
+
+## SP05.7 acceptance (not yet passed in hosted environment)
+
+- Create each of the eight new templates. Check empty/occupied slots at 2, 4, 6, 8 and 10 configured places without claiming those media capacities; verify third car at places 5–6, frame alignment, Matrix rain, reduced motion, foreground drinks and no blocking controls. Verify legacy card club still opens but is not offered for new creation. Inspect on desktop/mobile.
+- Create four rooms as platform Owner; ordinary approved creator cannot create a fourth. Archive and restore from workshop card; membership and global quotas remain.
+- Profile pencil, skills and first 20 friend cards; check accepted versus nonfriend skill visibility and blocked users.
+- Create Calendar event using account A; B sees pending invitation, responds, A sees response; C cannot read or answer; cancellation propagates on refresh. Test invitee with no room membership sees no room link and cannot enter. Test local time display and invalid times. No email/SMS/Google sync yet.
+- Prepare pinned resources and verify runtime/model network requests are same-origin. Two accounts: enable camera, apply blur then image, confirm REMOTE peer sees effect. Test turn off, switch to no effect, disconnect/reconnect, unsupported device, unavailable model, processing error, file size limit, no raw fallback on error; verify audio unaffected, no external upload, no persistent selected image. Measure UI/remote FPS, CPU, browser CSP, actual transferred asset bytes. Recheck new-room asymmetric connection case.
+- Full local CI and CodeQL, then private hosted verification; no paid relay/provider changes.

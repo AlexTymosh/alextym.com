@@ -207,6 +207,16 @@ test("SP05.6 first-class room templates are localized",()=>{
   for(const key of ["room.leave_confirm","room.drawer_wide","chat.enter_hint","connection.ticket_timeout"])assert.ok(ru[key],key);
 });
 
+test("SP05.7 private calendar routes and new template labels",()=>{
+  for(const id of ["cars","umbrellas","gaming_club"])for(const key of [`interior.${id}`,`decor.${id}`,`retro.description_${id}`])assert.ok(ru[key],key);
+  assert.equal(roomOperation("GET",["calendar","events"]),"calendar/events");
+  assert.equal(roomOperation("POST",["calendar","events"]),null);
+  for(const action of ["create","answer","cancel"]){assert.equal(roomOperation("POST",["calendar",action]),`calendar/${action}`);assert.equal(roomOperation("GET",["calendar",action]),null);}
+  assert.equal(roomOperation("GET",["social","skills"]),"social/skills");
+  assert.equal(roomOperation("POST",["social","skills"]),"social/skills");
+  for(const key of ["retro.calendar","skill.learn","skill.amateur","skill.professional","media.effects_blur","media.effects_image"])assert.ok(ru[key],key);
+});
+
 test("SP05.1 navigation and privacy labels exist",()=>{
   for(const key of ["retro.places","retro.friends","retro.workshop","retro.audio","retro.diagnostics","discovery.query","discovery.opt_in","discovery.add","discovery.invite","discovery.inbox"]) assert.ok(ru[key],key);
 });

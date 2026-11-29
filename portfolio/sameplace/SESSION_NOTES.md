@@ -1,14 +1,20 @@
 # SamePlace — Session notes and implementation roadmap
 
-**Revision:** 5.5 | **Date:** 2026-11-28 | **Scope:** SamePlace only
+**Revision:** 5.7 | **Date:** 2026-11-29 | **Scope:** SamePlace only
 
-**Status:** SP01–SP05.5 MERGED; SP05.6 candidate. Two-account admission, friendship and two-way media previously confirmed by Owner at SP05.3; SP05.5 hosted regression pending.
+**Status:** SP01–SP05.6 MERGED; SP05.7 candidate. Hosted regression and filter acceptance pending.
 
 Canonical path: `portfolio/sameplace/SESSION_NOTES.md`.
 
 Requirements: [SAMEPLACE_FULL_TECHNICAL_SPECIFICATION.ru.md](docs/SAMEPLACE_FULL_TECHNICAL_SPECIFICATION.ru.md) (SP-TRS-001, 1.0-draft, 2026-11-27). The document is already committed in SP01. The Owner's latest explicit decisions override earlier proposals; record any approved requirements change in the specification and an ADR, not only in this log.
 
-## SP05.6 — current handoff
+## SP05.7 — current handoff
+
+- Verified main: `7b8b2fa33cd85494aba794488a68dee7d47de15a` (SP05.6 merged). Candidate branch `feat/sameplace-social-experience`.
+- Approved: eight themed creation templates, scoped client background effects, Calendar V1, friend scrapbook, profile skills, Owner quota exemption, archive controls. See ADR 0013 and CALENDAR_PLAN.md. Model/vendor preparation and full CI required before commit; real browser inference and two-account UAT before merge/release. No new paid infrastructure or production settings.
+- Prior successful two-account media is not evidence for this candidate. Keep the unresolved asymmetric connection case as a regression gate. SP06 is the next numbered stage.
+
+## SP05.6 — historical handoff
 
 - Verified main: `10fbf16b2d801f064e7d0a07c198dcd3bf86e08a` (SP05.5 merged). Candidate branch `feat/sameplace-room-templates`, archive `sameplace-sp05-6-room-templates-r01.zip`.
 - See ADR 0012 and the SP05.6 acceptance section. Two-user media worked previously but the newly created room has an unresolved asymmetric connection failure; investigate the visible error after deployment.
