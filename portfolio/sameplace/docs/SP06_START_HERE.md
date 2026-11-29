@@ -3,7 +3,7 @@
 **Scope:** Activity SDK & authoritative activity lifecycle.
 **Branch:** `feat/sameplace-activity-host`.
 **Planning baseline:** `c2017060d6ef3635e924416a614c1f82b3b27cc8` (main, 2026-11-29, after SP05.9).
-**Current checkpoint:** A0 — documentation only. No implementation is authorized by the planning commit.
+**Current checkpoint:** A1 contracts prepared and isolated tests passed; verify actual checkout, then continue with A2. See the progress ledger for blockers and evidence.
 **Owner's objective:** a persistent place for friends, with replaceable game modules and independently selectable presentations. This is not a standalone game site.
 
 ## 1. Mandatory reading order

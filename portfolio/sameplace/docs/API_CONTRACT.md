@@ -114,3 +114,7 @@ Existing room create/update/design commands accept five new `interior` IDs: `win
 ## SP06 planned activity operations
 
 The existing `/api/sameplace` mount and scoped BFF remain authoritative; canonical older `/v1` examples were illustrative. See [SDK §6](ACTIVITY_SDK.md#6-api-realtime-and-frontend-seam) for candidate explicit operations, current BFF body bound, auth, typed errors, idempotency, revision and generation. Use the existing room WS transport with compatible typed revision/authorized projections; no separate socket per game, no raw-state broadcast. A1 must finalize exact DTO/paths, negotiate versions and add tests before code; old endpoints and exact allowlist remain intact. Next-game intent, seat readiness, result and post-game actions are separate from membership/location; no API added by the documentation commit. [State compatibility](STATE_COMPATIBILITY.md) and [acceptance](SP06_ACCEPTANCE_MATRIX.md) govern recovery and privacy.
+
+## SP06 A1 wire types
+
+Strict DTOs are implemented in `contracts/activity_runtime.py` with generated TS structural types; see [SDK](ACTIVITY_SDK.md), A1 seam. No HTTP/WS routes added. Continue with existing `/api/sameplace` mount and scoped BFF exact allowlist. A2/A3 finalize service operations and error mapping; A4 add only explicit authorized route/method pairs and bounded response parsing. Keep `RoomError` conventions and auth-first activity receipts, not raw engine state. Registry error codes are internal until mapped to stable safe route errors. Existing endpoints unchanged.

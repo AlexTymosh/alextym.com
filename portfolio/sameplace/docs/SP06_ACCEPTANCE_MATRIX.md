@@ -1,6 +1,6 @@
 # SP06 acceptance matrix and evidence
 
-**Status at A0: all implementation checks NOT RUN.** This is a test design, not evidence of implementation. See [plan](SP06_IMPLEMENTATION_PLAN.md), [progress](SP06_PROGRESS.md), [canonical T-IDs](SAMEPLACE_FULL_TECHNICAL_SPECIFICATION.ru.md), [SDK](ACTIVITY_SDK.md), [presentation](SP06_PRESENTATION_CONTRACT.md), [compatibility](STATE_COMPATIBILITY.md). Keep stable IDs; update each row's status and link actual test path/node ID, command, environment, exact counts/exit and date or a durable evidence reference. Do not mark based on syntax, documentation, merge or mock alone. Record deferred real game/bot/3D scenarios as FUTURE, not passed. A row may have separate evidence at domain, HTTP/WS, Emulator and browser layers.
+**Status at A1: isolated contract evidence only.** Full integrated checks remain NOT RUN unless explicitly noted. See A1 progress evidence for exact environment and command. See [plan](SP06_IMPLEMENTATION_PLAN.md), [progress](SP06_PROGRESS.md), [canonical T-IDs](SAMEPLACE_FULL_TECHNICAL_SPECIFICATION.ru.md), [SDK](ACTIVITY_SDK.md), [presentation](SP06_PRESENTATION_CONTRACT.md), [compatibility](STATE_COMPATIBILITY.md). Keep stable IDs; update each row's status and link actual test path/node ID, command, environment, exact counts/exit and date or a durable evidence reference. Do not mark based on syntax, documentation, merge or mock alone. Record deferred real game/bot/3D scenarios as FUTURE, not passed. A row may have separate evidence at domain, HTTP/WS, Emulator and browser layers.
 
 ## Contract and security (A1–A3, A6)
 
@@ -119,3 +119,11 @@ Actual 3D Table/Immersive rendering, personalized models, WebGL/WebGPU/VR perfor
 5. With mock provider, ask assistant about exact active rules and room; inspect payload for consent and byte bound, versioned excerpts and no secret state. Render mode switch, twenty teardown cycles, network trace for lazy loading and one room transport; real two-account audio/video check separately. Verify freeze and full CI. No production game fixtures, real 3D, live AI billing, or real private data in logs.
 
 Record results under stable IDs. Full SP06 readiness means generic contracts verified, not real Preferans/Domino parity, bots, 3D or public release. Any remaining blocker must be explicit and approved before progressing; never waive hidden-state/transaction/authorization/freeze failures.
+
+## A1 isolated evidence (2026-11-29)
+
+- `tests/test_activity_manifest.py` (20 existing) + `tests/test_activity_sdk_contract.py` (33 new): 53 passed; Python 3.13.5/Pydantic 2.13.5, reconstructed source subset. `tests/activity-wire.test.mjs`: 1 passed, Node 22.16.0/global TypeScript. Actual locked checkout and host tests not run.
+- C01/C02: isolated PASS for v1 unchanged, DTO strictness, known version/loader validation, structural shared fixture/type generation; runtime browser schema and full build still NOT RUN.
+- C03/C04: isolated registry and access-policy PASS only. Production registry empty; real API membership, grants and revocation NOT RUN.
+- C06/C07/C08/C11: fixture projection, event default server-only, bounded payload and receipt shape PASS in subset; actual HTTP/WS privacy, stale generation/revoke, logs and integration NOT RUN. No claim of full criterion pass.
+- P01/P04: deterministic engine fixture and two descriptor metadata choices only; actual presenters and switching NOT RUN. A02: exact-version/config-specific bounded rules excerpt PASS in isolation; actual assistant integration NOT RUN. All other rows unchanged; no full gate cleared by mocks.
