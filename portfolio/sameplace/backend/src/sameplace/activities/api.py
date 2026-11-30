@@ -17,6 +17,7 @@ from ..rooms.api import PrivateRoute, SlugPath
 from ..rooms.service import RoomError
 from .ports import ActivityError
 from .session_models import CreateSession, SessionIntent
+from .templates import TemplateDraft, TemplateLibrary, TemplateRevision
 
 
 class ConnectionRequest(Contract):
@@ -42,6 +43,19 @@ class ViewRequest(ConnectionRequest):
 class ListRequest(ConnectionRequest):
     offset: Annotated[int, Field(ge=0, le=200)] = 0
     limit: Annotated[int, Field(ge=1, le=20)] = 20
+
+
+class TemplateCreateRequest(ConnectionRequest):
+    command: TemplateDraft
+
+
+class TemplateReviseRequest(ConnectionRequest):
+    command: TemplateRevision
+
+
+class TemplateReadRequest(ConnectionRequest):
+    template_id: OpaqueId
+    revision: Annotated[int, Field(ge=1, le=20)]
 
 
 def make_activity_router(
@@ -173,6 +187,85 @@ def make_activity_router(
             slug,
             body,
             lambda proof: host.list_sessions(actor, slug, offset=body.offset, limit=body.limit),
+        )
+
+    @router.post("/rooms/{slug}/activity/result")
+    def result(
+        slug: SlugPath,
+        body: ViewRequest,
+        actor=Depends(actor_dependency),
+        host=Depends(host_dependency),
+    ):
+        return execute(
+            actor,
+            host,
+            slug,
+            body,
+            lambda proof: host.result_view(actor, slug, body.activity_id, proof),
+        )
+
+    @router.post("/rooms/{slug}/activity/presentations")
+    def presentations(
+        slug: SlugPath,
+        body: ViewRequest,
+        actor=Depends(actor_dependency),
+        host=Depends(host_dependency),
+    ):
+        return execute(
+            actor,
+            host,
+            slug,
+            body,
+            lambda proof: host.presentation_options(actor, slug, body.activity_id, proof),
+        )
+
+    def library(host):
+        return TemplateLibrary(host.store, host.registry, host.access_for, epoch=host._epoch)
+
+    @router.post("/rooms/{slug}/activity/template_list")
+    def template_list(
+        slug: SlugPath,
+        body: ConnectionRequest,
+        actor=Depends(actor_dependency),
+        host=Depends(host_dependency),
+    ):
+        return execute(actor, host, slug, body, lambda proof: library(host).list(actor, slug))
+
+    @router.post("/rooms/{slug}/activity/template_create")
+    def template_create(
+        slug: SlugPath,
+        body: TemplateCreateRequest,
+        actor=Depends(actor_dependency),
+        host=Depends(host_dependency),
+    ):
+        return execute(
+            actor, host, slug, body, lambda proof: library(host).create(actor, slug, body.command)
+        )
+
+    @router.post("/rooms/{slug}/activity/template_revise")
+    def template_revise(
+        slug: SlugPath,
+        body: TemplateReviseRequest,
+        actor=Depends(actor_dependency),
+        host=Depends(host_dependency),
+    ):
+        return execute(
+            actor, host, slug, body, lambda proof: library(host).revise(actor, slug, body.command)
+        )
+
+    @router.post("/rooms/{slug}/activity/template_read")
+    def template_read(
+        slug: SlugPath,
+        body: TemplateReadRequest,
+        actor=Depends(actor_dependency),
+        host=Depends(host_dependency),
+    ):
+        return execute(
+            actor,
+            host,
+            slug,
+            body,
+            lambda proof: library(host).read(actor, slug, body.template_id, body.revision),
         )
 
     if runtime is not None:

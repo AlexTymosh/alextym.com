@@ -58,3 +58,7 @@ Room and ephemeral Meeting are independent of durable ActivitySession and module
 ## SP06 partial lifecycle continuation (2026-11-29)
 
 Session records distinguish preparation/readiness, running, paused, final review and terminal state; stable logical seat IDs and controller generations, durable room slot and global active-seat locks. Lobby is separate, meeting-local and not a seat reservation. Required non-playing game master and seat replacement are not implemented.
+
+## SP06 additive domain fields
+
+Optional separate `game_master` controller, bounded accepted `occupancy` replacements, `mixed` result eligibility, configuration-only lobby state and immutable private rule-template revisions extend existing v1 records. The `activity_runtime_generation_v1` server record fences commands from displaced registered processes. Rule JSON belongs to reviewed configuration; engine private state and raw result remain server-only. No destructive migration.

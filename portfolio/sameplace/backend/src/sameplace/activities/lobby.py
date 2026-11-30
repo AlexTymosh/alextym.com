@@ -10,7 +10,7 @@ from time import monotonic
 from uuid import uuid4
 
 from ..rooms.service import require
-from .session_models import CreateSession, Roster
+from .session_models import CreateSession, LobbyConfiguration, Roster
 
 TTL_SECONDS = 300
 MAX_SEEN = 100
@@ -77,7 +77,14 @@ class NextGameLobby:
                 ]
                 self.revision += 1
 
-    def propose(self, participant_id, expected, *, organizer=False, roster: Roster | None = None):
+    def propose(
+        self,
+        participant_id,
+        expected,
+        *,
+        organizer=False,
+        roster: Roster | LobbyConfiguration | None = None,
+    ):
         with self.lock:
             self._expire()
             self._version(expected)
@@ -89,7 +96,10 @@ class NextGameLobby:
                 self.intents = dict.fromkeys(self.people, "undecided")
             if roster is not None:
                 # Configuration and roster changes require fresh explicit willingness.
-                self.proposal["roster"] = roster.model_copy(deep=True)
+                configuration = (
+                    LobbyConfiguration.from_roster(roster) if isinstance(roster, Roster) else roster
+                )
+                self.proposal["roster"] = configuration.model_copy(deep=True)
                 self.intents = dict.fromkeys(self.people, "undecided")
                 self.selected = []
             self.expires = self.clock() + TTL_SECONDS
@@ -121,9 +131,12 @@ class NextGameLobby:
                 "LOBBY_NOT_CONFIGURED",
             )
             require(
-                1 <= len(selected) <= 10
+                len(selected) <= self.proposal["roster"].player_count
                 and len(set(selected)) == len(selected)
-                and all(self.intents.get(uid) == "play" for uid in selected),
+                and all(
+                    self.intents.get(uid) == "play" and uid != self.proposal["roster"].game_master
+                    for uid in selected
+                ),
                 422,
                 "INVALID_ROSTER",
             )
@@ -152,6 +165,9 @@ class NextGameLobby:
                     {"id": guest.public_id, "name": guest.display_name} for guest in self.arrivals
                 ],
                 "configured": bool(self.proposal and self.proposal["roster"] is not None),
+                "configuration": self.proposal["roster"].model_dump(mode="json")
+                if self.proposal and self.proposal["roster"] is not None
+                else None,
                 "promoting": self.promoting is not None,
             }
 
@@ -178,6 +194,12 @@ class NextGameLobby:
             )
             request_id = self.proposal["id"]
             data = self.proposal["roster"].model_dump()
+            require(len(self.selected) == data.pop("player_count"), 422, "INVALID_ROSTER")
+            require(
+                data["game_master"] is None or data["game_master"] in self.people,
+                409,
+                "PLAYERS_NOT_READY",
+            )
             data["participants"] = list(self.selected)
             command = CreateSession(request_id=request_id, **data)
             self.promoting = request_id

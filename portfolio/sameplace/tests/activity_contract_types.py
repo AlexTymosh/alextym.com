@@ -13,9 +13,19 @@ from sameplace.activities.api import (
     ListRequest,
     MoveRequest,
     ViewRequest,
+    TemplateCreateRequest,
+    TemplateReviseRequest,
+    TemplateReadRequest,
 )
-from sameplace.activities.session_models import CreateSession, Roster, SessionIntent, SessionSummary
+from sameplace.activities.session_models import (
+    CreateSession,
+    LobbyConfiguration,
+    Roster,
+    SessionIntent,
+    SessionSummary,
+)
 from sameplace.activities.templates import TemplateDraft, TemplateRevision
+from sameplace.activities.runtime import LobbyRequest
 from sameplace.contracts.activity import ActivityManifest
 from sameplace.contracts.activity_runtime import (
     ActivityCommand,
@@ -41,6 +51,11 @@ MODELS = (
     ViewRequest,
     TemplateDraft,
     TemplateRevision,
+    LobbyConfiguration,
+    LobbyRequest,
+    TemplateCreateRequest,
+    TemplateReviseRequest,
+    TemplateReadRequest,
 )
 TARGET = Path(__file__).resolve().parents[1] / "frontend/src/activities/wire.generated.ts"
 

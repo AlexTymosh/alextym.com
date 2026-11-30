@@ -103,3 +103,7 @@ No actual 3D acceptance is implied by contract tests. Record DESIGN / IMPLEMENTE
 ## SP06 partial lifecycle continuation (2026-11-29)
 
 The local PresentationController implements trusted lazy descriptors, stale-load fencing, fallback and disposal; six synthetic Node scenarios exercise switching and post-game action ports. No React game view, existing room resource remount test, real 3D/immersive renderer or actual device/network evidence yet.
+
+## Final candidate: room mounting
+
+`ActivitySurface.tsx` obtains scoped view plus trusted descriptors; `PresentationController` owns only the renderer, discards late loads, disposes on authority change, invalidates stale callbacks and falls back to classic 2D on load/update error. A stale room/status/view revision hides and suspends the surface. `renderers.ts` currently exposes only `generic_2d`, an explicit text-only diagnostic/general adapter for reviewed modules with empty-payload actions; no dynamic URL loading, raw HTML, real card UI, actual 3D or immersive mode. Missing loaders are not advertised. Existing room media/socket/chat are not renderer-owned. Actual browser resource counters, simultaneous presentations and real AV remain acceptance gates.

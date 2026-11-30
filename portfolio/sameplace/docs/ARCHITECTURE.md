@@ -107,3 +107,7 @@ The independent backend `sameplace.activities` package now contains trusted regi
 ## SP06 partial lifecycle continuation (2026-11-29)
 
 New activity host, persistence, lobby, rules template, ranking, HTTP and presence bridge are independent components. Existing runtime room/decor/media/assistant composition is untouched. No duplicate transport or production test module. A4 integration and real-media gate remain open.
+
+## SP06 final candidate integration
+
+The conditional activity runtime uses the existing Store, Room Core authorization and Hub. A single active runtime generation is fenced durably; cross-room restart recovery checks exact prior records and locks before technical pause. Activity-specific templates, history, result projection and trusted renderer loading stay inside the activity boundary, not in the room/AV ownership layer. Empty production registry means inactive runtime; no new infrastructure or provider. See state compatibility and progress for unsupported multiworker operation and pending acceptance.

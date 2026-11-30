@@ -76,6 +76,7 @@ export type CreateSession = {
   config: Record<string, JsonValue>;
   participants: Array<string>;
   spectator_mode?: "social_only" | "public_summary" | "public_board" | null;
+  game_master?: string | null;
   request_id: string;
 };
 
@@ -88,6 +89,24 @@ export type ListRequest = {
   connection_id: string;
   offset?: number;
   limit?: number;
+};
+
+export type LobbyConfiguration = {
+  module: ModuleRef;
+  config: Record<string, JsonValue>;
+  player_count: number;
+  spectator_mode?: "social_only" | "public_summary" | "public_board" | null;
+  game_master?: string | null;
+};
+
+export type LobbyRequest = {
+  connection_id: string;
+  action: "view" | "propose" | "configure" | "intent" | "select" | "promote";
+  expected_revision?: number | null;
+  roster?: Roster | null;
+  configuration?: LobbyConfiguration | null;
+  intent?: "play" | "company" | "undecided" | null;
+  selected?: Array<string> | null;
 };
 
 export type ModuleRef = {
@@ -135,6 +154,7 @@ export type Roster = {
   config: Record<string, JsonValue>;
   participants: Array<string>;
   spectator_mode?: "social_only" | "public_summary" | "public_board" | null;
+  game_master?: string | null;
 };
 
 export type SeatSummary = {
@@ -147,9 +167,10 @@ export type SessionIntent = {
   request_id: string;
   activity_id: string;
   expected_revision: number;
-  action: "configure" | "ready" | "unready" | "start" | "pause_propose" | "pause_accept" | "pause_decline" | "resume" | "abandon_propose" | "abandon_accept" | "abandon_decline" | "archive" | "takeover" | "review_confirm" | "transfer_propose" | "transfer_accept";
+  action: "configure" | "ready" | "unready" | "start" | "pause_propose" | "pause_accept" | "pause_decline" | "resume" | "abandon_propose" | "abandon_accept" | "abandon_decline" | "archive" | "takeover" | "review_confirm" | "transfer_propose" | "transfer_accept" | "replacement_propose" | "replacement_accept" | "replacement_decline";
   roster?: Roster | null;
   target?: string | null;
+  seat_id?: string | null;
 };
 
 export type SessionSummary = {
@@ -164,6 +185,19 @@ export type SessionSummary = {
   pause_reason?: string | null;
   result_available?: boolean;
   compatible?: boolean;
+  config?: Record<string, JsonValue> | null;
+  game_master?: SeatSummary | null;
+  vote_kind?: "pause" | "abandon" | "replacement" | null;
+  can_vote?: boolean;
+  can_confirm_review?: boolean;
+  can_accept_transfer?: boolean;
+  replacement_target?: string | null;
+  replacement_seat_id?: string | null;
+};
+
+export type TemplateCreateRequest = {
+  connection_id: string;
+  command: TemplateDraft;
 };
 
 export type TemplateDraft = {
@@ -172,6 +206,17 @@ export type TemplateDraft = {
   module: ModuleRef;
   player_count: number;
   config: Record<string, JsonValue>;
+};
+
+export type TemplateReadRequest = {
+  connection_id: string;
+  template_id: string;
+  revision: number;
+};
+
+export type TemplateReviseRequest = {
+  connection_id: string;
+  command: TemplateRevision;
 };
 
 export type TemplateRevision = {

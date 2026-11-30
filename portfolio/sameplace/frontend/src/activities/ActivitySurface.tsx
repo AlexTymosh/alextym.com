@@ -1,0 +1,76 @@
+"use client";
+import {useEffect,useRef,useState} from "react";
+import {roomRequest} from "../rooms/client";
+import {t,failure} from "../social/helpers";
+import type {ActivityCommand,AuthorizedView,CommandReceipt,PresentationDescriptor,SessionSummary} from "./wire.generated";
+import {PresentationController,type HostNavigation} from "./presentation";
+import {roomLoaders} from "./renderers";
+import styles from "../social/social.module.css";
+
+type SurfaceProps = {slug:string;connection:string;session:SessionSummary;revisionKey:string;authorized:boolean;onRefresh:()=>void;onNavigate:(action:HostNavigation)=>void};
+type Projection = {key:string;view:AuthorizedView};
+
+/** Fetch private projections only for this live connection; stale views are hidden immediately. */
+export function ActivitySurface({slug,connection,session,revisionKey,authorized,onRefresh,onNavigate}:SurfaceProps) {
+  const id=session.activity_id;
+  const identity=`${slug}:${connection}:${id}`;
+  const requestKey=`${identity}:${revisionKey}:${session.revision}`;
+  const [projection,setProjection]=useState<Projection|null>(null);
+  const [options,setOptions]=useState<{identity:string;values:PresentationDescriptor[]}|null>(null);
+  const [error,setError]=useState("");
+  useEffect(()=>{
+    const abort=new AbortController();
+    void roomRequest<{activity_id:string;presentations:PresentationDescriptor[]}>(`rooms/${slug}/activity/presentations`,{connection_id:connection,activity_id:id},abort.signal)
+      .then(value=>{if(!abort.signal.aborted&&value.activity_id===id)setOptions({identity,values:value.presentations});})
+      .catch(cause=>{if(!abort.signal.aborted){setOptions(null);setError(failure(cause));}});
+    return()=>abort.abort();
+  },[slug,connection,id,identity]);
+  useEffect(()=>{
+    const abort=new AbortController();
+    void roomRequest<AuthorizedView>(`rooms/${slug}/activity/view`,{connection_id:connection,activity_id:id},abort.signal)
+      .then(view=>{if(!abort.signal.aborted&&view.activity_id===id){setProjection({key:requestKey,view});setError("");}})
+      .catch(cause=>{if(!abort.signal.aborted){setProjection(null);setError(failure(cause));}});
+    return()=>abort.abort();
+  },[slug,connection,id,requestKey]);
+  const view=projection?.key.startsWith(`${identity}:`)?projection.view:null;
+  const descriptors=options?.identity===identity?options.values:null;
+  const fresh=authorized&&projection?.key===requestKey;
+  if(!view||!descriptors)return <p role="status">{error||t("activity.loading_view")}</p>;
+  return <RendererFrame key={identity} view={view} fresh={fresh} descriptors={descriptors} slug={slug} connection={connection} onRefresh={onRefresh} onNavigate={onNavigate}/>;
+}
+
+function RendererFrame({view,fresh,descriptors,slug,connection,onRefresh,onNavigate}:{view:AuthorizedView;fresh:boolean;descriptors:PresentationDescriptor[];slug:string;connection:string;onRefresh:()=>void;onNavigate:(action:HostNavigation)=>void}) {
+  const container=useRef<HTMLDivElement>(null), controller=useRef<PresentationController|null>(null);
+  const current=useRef(view), callbacks=useRef({onRefresh,onNavigate}), freshness=useRef(fresh);
+  useEffect(()=>{freshness.current=fresh;},[fresh]);
+  const [modes,setModes]=useState<PresentationDescriptor[]>([]),[mode,setMode]=useState<string|null>(null);
+  const signature=JSON.stringify(descriptors);
+  useEffect(()=>{callbacks.current={onRefresh,onNavigate};},[onRefresh,onNavigate]);
+  useEffect(()=>{current.current=view;controller.current?.accept(view);},[view]);
+  useEffect(()=>{
+    const root=container.current;
+    if(!root)return;
+    const entries=JSON.parse(signature) as PresentationDescriptor[];
+    const fallback=entries.find(item=>item.mode_id==="classic_2d");
+    if(!fallback)return;
+    let alive=true;
+    const instance=new PresentationController(entries,roomLoaders(root,t("error.UNAVAILABLE"),name=>t("activity.action",{name})),fallback.layout_profiles[0],fallback.scene_surfaces[0],
+      async (command:ActivityCommand)=>{try{return await roomRequest<CommandReceipt>(`rooms/${slug}/activity/command`,{connection_id:connection,command});}finally{callbacks.current.onRefresh();}},
+      action=>callbacks.current.onNavigate(action),()=>crypto.randomUUID(),"ru",value=>queueMicrotask(()=>{if(alive)setMode(value);}));
+    controller.current=instance;
+    instance.bind(current.current);
+    queueMicrotask(()=>{if(alive)setModes([...instance.available()]);});
+    if(!freshness.current||document.visibilityState==="hidden")instance.suspend();
+    void instance.select("classic_2d");
+    const visibility=()=>{if(document.visibilityState==="hidden"||!freshness.current)instance.suspend();else instance.resume();};
+    document.addEventListener("visibilitychange",visibility);
+    return()=>{alive=false;document.removeEventListener("visibilitychange",visibility);instance.dispose();if(controller.current===instance)controller.current=null;};
+  },[signature,slug,connection]);
+  useEffect(()=>{if(fresh&&document.visibilityState!=="hidden")controller.current?.resume();else controller.current?.suspend();},[fresh]);
+  return <section className={styles.panel} aria-label={t("activity.presentation")}>
+    {modes.map(item=><button type="button" key={item.presentation_id} aria-pressed={mode===item.mode_id} disabled={!fresh} onClick={()=>void controller.current?.select(item.mode_id)}>{item.mode_id==="classic_2d"?t("activity.mode_2d"):item.mode_id==="table_3d"?t("activity.mode_table_3d"):item.mode_id==="immersive_3d"?t("activity.mode_immersive"):item.mode_id}</button>)}
+    {!mode&&<p role="status">{t("activity.renderer_unavailable")}</p>}
+    <div hidden={!fresh} ref={container}/>
+    {!fresh&&<p role="status">{t("activity.loading_view")}</p>}
+  </section>;
+}

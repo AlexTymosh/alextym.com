@@ -4,13 +4,14 @@ No fixture registration, database initialization, provider, or dedicated socket.
 When no reviewed registry and authorization policy are supplied, it stays inactive.
 """
 
+from threading import RLock
 from typing import Annotated, Literal, Self
 from uuid import uuid4
 
 from pydantic import Field, model_validator
 
 from ..contracts.activity import Contract
-from ..contracts.activity_runtime import OpaqueId
+from ..contracts.activity_runtime import ModuleRef, OpaqueId
 from ..rooms.service import can, member, require
 from . import persistence as p
 from .bridge import HubPresence
@@ -19,7 +20,7 @@ from .lobby import Guest, NextGameLobby
 from .registry import Access
 from .ports import ActivityError
 from ..rooms.service import RoomError
-from .session_models import Roster
+from .session_models import LobbyConfiguration, Roster
 
 
 class LobbyRequest(Contract):
@@ -27,6 +28,7 @@ class LobbyRequest(Contract):
     action: Literal["view", "propose", "configure", "intent", "select", "promote"]
     expected_revision: Annotated[int, Field(ge=0)] | None = None
     roster: Roster | None = None
+    configuration: LobbyConfiguration | None = None
     intent: Literal["play", "company", "undecided"] | None = None
     selected: Annotated[list[OpaqueId], Field(max_length=10)] | None = None
 
@@ -34,8 +36,10 @@ class LobbyRequest(Contract):
     def validate_fields(self) -> Self:
         if (self.action != "view") != (self.expected_revision is not None):
             raise ValueError("Revision required for mutation")
-        if (self.action == "configure") != (self.roster is not None):
-            raise ValueError("Roster required only for configuration")
+        if (self.action == "configure") != (
+            self.roster is not None or self.configuration is not None
+        ) or (self.roster is not None and self.configuration is not None):
+            raise ValueError("Exactly one configuration required only for configure")
         if (self.action == "intent") != (self.intent is not None):
             raise ValueError("Intent required only for willingness")
         if (self.action == "select") != (self.selected is not None):
@@ -50,6 +54,8 @@ class ActivityRuntime:
         self.access_for = access_for
         self.process_id = uuid4().hex
         self.presence = HubPresence(hub, self.process_id)
+        self._epoch_lock = RLock()
+        self._registered = False
 
     @property
     def enabled(self):
@@ -57,7 +63,17 @@ class ActivityRuntime:
 
     def host(self, store):
         require(self.enabled, 404, "ACTIVITY_NOT_FOUND")
-        return ActivityHost(store, self.registry, self.access_for, process_id=self.process_id)
+        # Once per process, outside the Hub lock. A displaced process must never
+        # re-register on every request; subsequent transactions only read the fence.
+        with self._epoch_lock:
+            if not self._registered:
+                store.run(
+                    lambda unit: unit.set(p.RUNTIME_GENERATION_KEY, {"process_id": self.process_id})
+                )
+                self._registered = True
+        return ActivityHost(
+            store, self.registry, self.access_for, process_id=self.process_id, enforce_epoch=True
+        )
 
     def fence_room_change(self, unit, room):
         # The host fence only uses the supplied UoW, never starts another transaction.
@@ -68,11 +84,11 @@ class ActivityRuntime:
 
     def assistant_context(self, unit, room, uid, presence):
         # Same authorized UoW as the assistant's quota reservation.
-        if not self.enabled:
+        if not self.enabled or not self._registered:
             return None
         try:
             return ActivityHost(
-                None, self.registry, self.access_for, process_id=self.process_id
+                None, self.registry, self.access_for, process_id=self.process_id, enforce_epoch=True
             ).assistant_context_for_presence(unit, room, uid, presence)
         except ActivityError:
             return None
@@ -81,6 +97,7 @@ class ActivityRuntime:
                 "ACTIVITY_NOT_FOUND",
                 "ACTIVITY_RECOVERY_REQUIRED",
                 "ACTIVITY_STATE_UNAVAILABLE",
+                "ACTIVITY_RUNTIME_FENCED",
             }:
                 return None
             raise
@@ -186,6 +203,7 @@ class ActivityRuntime:
     def catalogue(self, host, actor, slug, proof):
         def read(unit):
             room = host.rooms.authorized_room(unit, slug, actor)
+            host._epoch(unit)
             host._present(room, actor, proof)
 
             def access(ref):
@@ -201,21 +219,26 @@ class ActivityRuntime:
         # Membership and organizer capability are read fresh, outside Hub lock.
         def read(unit):
             room = host.rooms.authorized_room(unit, slug, actor)
+            host._epoch(unit)
             host._present(room, actor, proof)
             idx = p.index(unit, room["id"])
             running = False
             if idx["active"]:
                 running = p.activity(unit, room["id"], idx["active"])["lifecycle"] in p.PLAYING
-            if body.roster is not None:
+            config = body.configuration or (
+                LobbyConfiguration.from_roster(body.roster) if body.roster else None
+            )
+            if config is not None:
                 require(can(room, actor.uid, "organizer"))
-                host._roster(unit, room, actor, body.roster)
+                config = host.validate_lobby_config(unit, room, actor, config)
             return (
                 can(room, actor.uid, "organizer"),
                 set(uid for uid in room["members"] if member(room, uid)),
                 running,
+                config,
             )
 
-        organizer, eligible, running = host.store.run(read)
+        organizer, eligible, running, config = host.store.run(read)
         with self.hub.lock:
             latest = self.presence.verify(slug, actor.uid, proof)
             require(latest == proof, 409, "RETRY_REALTIME")
@@ -235,7 +258,7 @@ class ActivityRuntime:
         expected = body.expected_revision
         action = body.action
         if action in {"propose", "configure"}:
-            lobby.propose(participant, expected, organizer=organizer, roster=body.roster)
+            lobby.propose(participant, expected, organizer=organizer, roster=config)
         elif action == "intent":
             lobby.intent(participant, expected, body.intent)
         elif action == "select":
@@ -251,4 +274,18 @@ class ActivityRuntime:
         if action != "view":
             self.changed(slug, proof)
         # The HTTP adapter rechecks current room ACL and connection before sending.
-        return {"lobby": lobby.snapshot(participant), "can_organize": organizer}
+        snapshot = lobby.snapshot(participant)
+        # Rule configuration is shared only with users currently entitled to this module.
+        config = snapshot.get("configuration")
+        if config is not None:
+
+            def permitted(unit):
+                room = host.rooms.authorized_room(unit, slug, actor)
+                host._epoch(unit)
+                return self.access_for(
+                    unit, room, actor.uid, ModuleRef.model_validate(config["module"])
+                ).permits()
+
+            if not host.store.run(permitted):
+                snapshot["configuration"] = None
+        return {"lobby": snapshot, "can_organize": organizer}

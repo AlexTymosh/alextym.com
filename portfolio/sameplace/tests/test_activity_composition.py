@@ -36,7 +36,22 @@ def test_actual_composition_only_mounts_activity_routes_for_explicit_reviewed_re
     # A POST endpoint is absent in the default app and mounted in the configured app.
     # This also works with FastAPI's lazy included routers and hidden OpenAPI routes.
     with TestClient(normal) as default, TestClient(configured) as registered:
-        for name in ("create", "intent", "command", "view", "list", "lobby", "catalogue", "status"):
+        for name in (
+            "create",
+            "intent",
+            "command",
+            "view",
+            "list",
+            "lobby",
+            "catalogue",
+            "status",
+            "result",
+            "presentations",
+            "template_list",
+            "template_create",
+            "template_revise",
+            "template_read",
+        ):
             path = f"/sameplace/rooms/friday/activity/{name}"
             assert default.post(path, json={}).status_code == 404, name
             assert default.get(path).status_code == 404, name

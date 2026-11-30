@@ -19,13 +19,39 @@ class Roster(Contract):
     config: dict[str, JsonValue]
     participants: Annotated[list[OpaqueId], Field(min_length=1, max_length=10)]
     spectator_mode: SpectatorMode | None = None
+    game_master: OpaqueId | None = None
 
     @model_validator(mode="after")
     def validate_roster(self) -> Self:
         if len(set(self.participants)) != len(self.participants):
             raise ValueError("Duplicate participants")
+        if self.game_master in self.participants:
+            raise ValueError("Game master cannot occupy a player seat")
         bounded_json(self.config, max_nodes=512, max_text=8192)
         return self
+
+
+class LobbyConfiguration(Contract):
+    module: ModuleRef
+    config: dict[str, JsonValue]
+    player_count: Annotated[int, Field(ge=1, le=10)]
+    spectator_mode: SpectatorMode | None = None
+    game_master: OpaqueId | None = None
+
+    @model_validator(mode="after")
+    def validate_config(self) -> Self:
+        bounded_json(self.config, max_nodes=512, max_text=8192)
+        return self
+
+    @classmethod
+    def from_roster(cls, roster: Roster):
+        return cls(
+            module=roster.module,
+            config=roster.config,
+            player_count=len(roster.participants),
+            spectator_mode=roster.spectator_mode,
+            game_master=roster.game_master,
+        )
 
 
 class CreateSession(Roster):
@@ -53,16 +79,24 @@ class SessionIntent(Contract):
         "review_confirm",
         "transfer_propose",
         "transfer_accept",
+        "replacement_propose",
+        "replacement_accept",
+        "replacement_decline",
     ]
     roster: Roster | None = None
     target: OpaqueId | None = None
+    seat_id: Identifier | None = None
 
     @model_validator(mode="after")
     def validate_payload(self) -> Self:
         if (self.action == "configure") != (self.roster is not None):
             raise ValueError("Configuration required only for configure")
-        if (self.action == "transfer_propose") != (self.target is not None):
-            raise ValueError("Target required only for transfer proposal")
+        if (self.action in {"transfer_propose", "replacement_propose"}) != (
+            self.target is not None
+        ):
+            raise ValueError("Target required only for a transfer or replacement proposal")
+        if (self.action == "replacement_propose") != (self.seat_id is not None):
+            raise ValueError("Seat required only for replacement proposal")
         return self
 
 
@@ -93,3 +127,11 @@ class SessionSummary(Contract):
     pause_reason: str | None = None
     result_available: bool = False
     compatible: bool = True
+    config: dict[str, JsonValue] | None = None
+    game_master: SeatSummary | None = None
+    vote_kind: Literal["pause", "abandon", "replacement"] | None = None
+    can_vote: bool = False
+    can_confirm_review: bool = False
+    can_accept_transfer: bool = False
+    replacement_target: OpaqueId | None = None
+    replacement_seat_id: Identifier | None = None

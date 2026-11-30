@@ -33,3 +33,7 @@
 ## SP06 partial lifecycle continuation (2026-11-29)
 
 Partial candidate decision: encoded JSON private snapshots, bounded per-room index and auth-first idempotency receipts; module-defined additive rating metrics, no shared game formula. Keep runtime composition unchanged while real-media baseline and Emulator integration are unresolved. This is not a supersession of the acceptance gates. See progress for missing implementation.
+
+### Final candidate decisions
+
+Separate master controller with explicit readiness and narrow reviewed role; consented replacement only at module-approved paused boundary with predecessor-private data rotation, mixed ranking eligibility. Durable process generation supports single-worker recovery without age-only seat stealing; old registered processes cannot reacquire automatically. Lobby configuration independent of willingness; private versioned rule templates. Generic authorized text 2D fallback only, game-specific editors/loaders and actual 3D deferred. Full Emulator/real-device and CI acceptance still open. No new mandatory infrastructure.

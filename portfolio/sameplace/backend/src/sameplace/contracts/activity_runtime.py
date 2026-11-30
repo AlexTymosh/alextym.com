@@ -128,8 +128,15 @@ class AuthorizedView(Contract):
                 raise ValueError("Player requires seat and controller generation")
             if self.seats[ids.index(self.viewer_seat_id)].controller != "human":
                 raise ValueError("Human player must control a human seat")
+        elif self.role == "game_master":
+            if self.viewer_seat_id is not None or (
+                self.actions and self.controller_generation is None
+            ):
+                raise ValueError(
+                    "Game master has no seat and actions require a controller generation"
+                )
         elif self.viewer_seat_id is not None or self.controller_generation is not None:
-            raise ValueError("Non-player cannot own a seat")
+            raise ValueError("Spectator cannot own a seat")
         if self.role == "spectator" and self.actions:
             raise ValueError("Spectator cannot issue module actions")
         if self.lifecycle not in {"running", "final_review"} and self.actions:

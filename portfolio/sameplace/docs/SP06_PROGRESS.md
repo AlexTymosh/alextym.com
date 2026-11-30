@@ -4,43 +4,38 @@ Human handoff; not a CI/build/installer contract. This file is the **single curr
 
 ## Current checkpoint
 
-- Date: 2026-11-29.
-- Branch: `feat/sameplace-activity-host`; verified base `8155b075c08fb970762b7df34c348077d0b8f67c` (A1 pushed, Owner reports green CI).
-- Verified remote continuation base: `e73576773f17d337e7f90799e5e7a2598ffebc2a`; Owner reports previous candidate full local CI green and push.
-- Package: `sameplace-sp06-room-integration-r01.zip`. **Partial integration candidate: existing composition, guarded activity routes, optional room panel, deadline/departure recovery and assistant injection prepared. SP06 incomplete.** No remote writes by assistant.
-- Next action: apply exact-base package, run full local CI and inspect actual composition regression. Then test real Hub + Firestore Emulator and browser scenarios with explicitly injected test registry and policy (never register a test game in production). Finish required game-master roles, replacement, stale cross-room lock recovery, entitlement/template UI, module-specific config and presenter integration, complete room UX and public assistant consent/budget regression; obtain G02 real media baseline and finish A6. Do not merge or start SP07 yet.
-- Evidence: 78 focused Python tests passed (53 A1 and 25 new); 7 Node tests passed (1 A1 and 6 new), with strict TypeScript compilation. Python 3.13.5, Pydantic 2.13.5, pytest 9.0.2, FastAPI 0.128.2, Node 22.16.0. Reconstructed isolated source subset, real MemoryStore and synthetic ACL/HTTP/meeting fixtures, not a full repository checkout or Firestore Emulator. Owner reported A1 full local CI green and push; remote branch HEAD verified. No full CI, Ruff, CodeQL, actual browser/media or provider calls for this package.
-- Scope: same branch, one eventual SP06 PR. No production composition changes, legacy edits, paid infrastructure, real game/3D/bot/voice implementation, billing or deployment changes.
+- Date: 2026-11-29. Branch: `feat/sameplace-activity-host`. Verified remote HEAD before this candidate: `d23924ede1e52b77db7a06593f3bd1874f7fb291` (room integration plus composition-test fix pushed by Owner). Latest full CI result not independently observed.
+- Package: `sameplace-sp06-final-candidate-r01.zip`. **UNCOMMITTED final implementation candidate; SP06 acceptance is not complete.** Adds separate game-master consent and command scope, consented module-controlled human replacement, restart epoch fencing and cross-room lock recovery, rules/templates/history/results UI, authorized presentation mounting and static 2D fallback, new guarded endpoints and real-project integration tests. Production registry remains empty. No game, 3D engine, bot, paid provider or deployment activation.
+- Evidence: 91 focused Python tests passed (reconstructed subset, MemoryStore and synthetic ACL/ASGI/meeting adapters); 10 Node tests passed (strict TS for non-React activity contract, renderer and transport); 3 TSX syntax transpilation checks passed. Local emulator test skipped (no emulator). Actual Hub/AssistantService tests and composition extension added but not executed on the full checkout here. Full locked CI, Ruff, React typecheck/lint/build/Playwright, CodeQL, Firestore Emulator and real-device AV have not run. No claim of final acceptance.
+- Next action: apply on exact base, run full local CI, including new actual Hub/AssistantService tests. Run opt-in emulator test against a loopback emulator and complete all remaining matrix gates. Review any failures without weakening checks; reconcile acceptance evidence and update this ledger. Resolve G02 real two-account media baseline and measure resource limits; do not merge or start SP07 while release gates remain unresolved. Real module-specific editors/visualizations and actual 3D are future module work, not fake UI in this package.
 
 ## Checkpoint ledger
 
-Status vocabulary: `PLANNED`, `IN PROGRESS`, `PREPARED`, `VERIFIED_LOCAL`, `BLOCKED`, `MERGED`. Evidence result vocabulary: `PASS`, `FAIL`, `NOT RUN`, `BLOCKED`, `NOT APPLICABLE`, `FUTURE`. Distinguish code implemented from tests passed, and isolated/mocked tests from actual integration.
+| Checkpoint | Scope | Status | Evidence / next action |
+|---|---|---|---|
+| A0 | Docs, plan, acceptance | VERIFIED_LOCAL | Earlier docs commit verified |
+| A1 | Contracts, registry, schema parity | VERIFIED_LOCAL (Owner reported) | Earlier commit `8155b075c08f`, reported CI green |
+| A2 | Lifecycle, seats, master, replacement, lobby | PREPARED | Focused implementation and tests; actual integration/Emulator gates open |
+| A3 | Durable transitions, recovery, results | PREPARED | Cross-room recovery and epoch fencing tested with MemoryStore; Emulator/fault evidence pending |
+| A4 | Room UX, guarded routes, results/templates | PREPARED | Actual conditional room integration previously pushed; new UI/endpoint changes need full CI/browser |
+| A5 | Presentation and assistant | PREPARED | Static 2D mount, trusted adapters, lifecycle and assistant injection; real-project tests added; full browser and provider-mock integration pending |
+| A6 | Acceptance, audit, cleanup, PR | BLOCKED | Full checkout CI, Emulator, CodeQL, browser, actual media and budget review pending |
 
-| Checkpoint | Scope | Status | Commit / actual evidence | Next action |
-|---|---|---|---|---|
-| A0 | Detailed docs, agent routing, plan, acceptance, canonical addendum | VERIFIED_LOCAL | Remote branch HEAD `a246dc6d3ae7` verified; docs-only comparison | Complete |
-| A1 | Audit, contracts, trusted registry, schema parity | VERIFIED_LOCAL (Owner reported) | `8155b075c08f`; CI green reported | Preserve evidence |
-| A2 | Lifecycle, seat locks, readiness, next-game lobby | PREPARED (partial) | Isolated host/lobby tests pass | Complete roles, replacement, policy and race gates |
-| A3 | Commands/projection, pause/resume, recovery, results | PREPARED (partial) | Isolated host tests pass | Complete runtime recovery, timers, Emulator |
-| A4 | Room UX, realtime/API, post-game actions | PREPARED (partial integration) | Conditional real composition wiring and room panel; synthetic runtime tests only | Actual composition CI, complete module configuration/view UI, G02 |
-| A5 | Presentation contracts, assistant integration, resource tests | PREPARED (partial) | Assistant transaction port connected conditionally; previous local adapter tests | Actual provider mock/consent/byte-budget and renderer mounting tests |
-| A6 | Integrated tests, CI, CodeQL, cleanup, PR | BLOCKED | Focused tests only | Full gates after implementation |
-
-Current numbered project roadmap (merge status, not release readiness): SP01–SP05.9 merged as of planning base; SP06 partial A2/A3 core candidate; SP07 Preferans, SP08 virtual players, SP09 Domino (approved rules prerequisite), SP10 acceptance/release planned. Historical `SESSION_NOTES` rows may reflect earlier candidates; this is current SP06 working status.
+Current roadmap: SP01-SP05.9 merged; SP06 candidate, not accepted; SP07 Preferans, SP08 virtual players, SP09 Domino, SP10 final release. Do not start SP07 on a false green.
 
 ## Open gates / decisions
 
 | ID | Item | State / required action |
 |---|---|---|
-| G01 | Actual main/branch and docs-only installation | A1 remote HEAD verified; Owner reported local CI green. Candidate not applied. |
-| G02 | SP05.9 two-account admission, symmetric voice/video and visual acceptance | PR #328 reports CI and CodeQL checked, real two-account and visual/mobile acceptance unchecked. PR #327 reports two-account acceptance but still lists asymmetric media regression. Obtain real baseline/disposition before integration. |
-| G03 | Full locked CI/CodeQL/host preview after SP06 | NOT RUN; A6; verify no legacy/host security regression. |
-| G04 | Firestore Emulator concurrency, recovery, revoke and privacy | NOT RUN; A2/A3/A6; record whether actual Emulator or mock. |
-| G05 | Existing provider limits/usage, shared Firebase reads/writes, Render/AV load | No measurements in A0; measure and enforce conservative cap; no billing changes, no claims of free capacity. |
-| G06 | A1 implementation choices | Durable keys, bounded storage, receipts and result/ranking core implemented; actual lifecycle wiring and provider limits remain open. |
-| G07 | Assistant consent/byte budget and rules version | Existing 10 pairs/7600-byte default/1200-character rule excerpt; isolated public SDK context port tested; actual AssistantService injection and consent/budget regression pending. |
-| G08 | Actual 3D/immersive, asset storage, dynamic realtime transport, proactive host/voice, actual bots/engines | FUTURE, not SP06 acceptance; separate approval and verified costs/consent. |
-| G09 | Branch creation through connector | Resolved by Owner branch creation/push; no remote writes by assistant. A1 package is local delivery. |
+| G01 | Exact branch/base | Verified remote `d23924ede1e5`; install and commit pending |
+| G02 | Real SP05.9 admission/AV/visual baseline | NOT RUN; verify bidirectional audio/video on two accounts, earlier asymmetry disposition; real room scenario after approval |
+| G03 | Full local and hosted CI/CodeQL/freeze | NOT RUN for this candidate; run packaged CI script and inspect hosted checks |
+| G04 | Actual emulator transaction/restart/revoke/client deny | New loopback-only test supplied, skipped here; remaining direct-client deny and contention cases require evidence |
+| G05 | Resource measurements and final review | NOT RUN; no new infrastructure, no quota or cost guarantee |
+| G06 | Durable policy | One reviewed process per deployment; durable epoch prevents already-registered old processes continuing after takeover. Concurrent cold-start/multiworker operation unsupported; verify single-worker configuration. Corrupt/missing referenced locks fail closed. |
+| G07 | Assistant | Existing injection retained; actual service consent/budget test supplied, not run in this environment |
+| G08 | Real engines, 3D, bots, storage, proactive voice | FUTURE; separate approval and review |
+| G09 | Remote writes | None by assistant; Owner applies/commits/pushes |
 
 ## Acceptance tracking
 
@@ -92,3 +87,11 @@ Append a dated concise record **before ending a substantial work session**, incl
 - Evidence: 84 isolated Python tests passed (78 previous + 6 new at initial checkpoint), real MemoryStore plus synthetic Hub/ACL/ASGI fixtures. See delivery validation for final counts. Actual composition regression added for full local CI, not run in isolated environment. Full clone unavailable due DNS; no Firestore Emulator, actual browser/media, CodeQL or live provider calls.
 - Open risks: no complete configuration editor, real presentation mount, result/history view, observer room flows or full lifecycle UI yet; required master and consented replacement remain; actual presence/commit race, deadline behavior under load, stale global seat recovery after restart, quota/reauth and entitlement invalidation require Emulator and real integration. The room panel is gated, not evidence that a real game can be played. Do not claim all 76 criteria complete. Actual live media acceptance remains open.
 - Next: apply and verify full CI, then complete remaining A2/A3 lifecycle and A4/A5 integration gaps and A6. Record tests and decisions here; clean only owned scratch files.
+
+## 2026-11-29 — SP06 final implementation candidate
+
+- Base: `d23924ede1e52b77db7a06593f3bd1874f7fb291`, branch `feat/sameplace-activity-host`; no remote writes. Deliverables: activity host/persistence/DTO/lobby/runtime/templates/API; generated TS contracts; activity panel, rules editor, trusted renderer/controller/surface; transport and translations; focused, composition, real-Hub/assistant and loopback-emulator tests; maintained docs. No changes outside SamePlace. Installer tools and scratch outputs remain external to the repository.
+- Focused test command in isolated reconstructed subset: `PYTHONPATH=<sameplace>/backend/src:<sameplace>/tests python -m pytest -q <sameplace>/tests --ignore=<sameplace>/tests/test_activity_live_boundaries.py` -> 91 passed, 1 skipped (emulator). Node: `SAMEPLACE_TEST_TSC=<global typescript>/bin/tsc node --test <sameplace>/tests/activity-{wire,presentation,integration-transport}.test.mjs` -> 10 passed. TSX `transpileModule` -> 3 syntax checks. Python 3.13.5, Pydantic 2.13.5, pytest 9.0.2, FastAPI 0.128.2, Node 22.16.0. Full checkout unavailable due GitHub DNS; source inspected using GitHub connector and earlier verified payload. No full CI/CodeQL/browser/real AV/Firestore result.
+- Design choices: game master is a separate controller (no player seat), optional nonprivileged mode does not receive master actions; replacement only while paused from running, all affected current controllers and incoming human present and consented, module safe-boundary hook must rotate predecessor-private data, mixed ranking eligibility. Epoch registered once per active runtime, old known generations can be safely paused in new start transaction; no age-based lock deletion. Generic editor uses JSON validated by module, private templates versioned and reusable; result uses reviewed public projection or metadata only; static generic 2D renderer for explicitly registered empty-payload module actions, not an actual game. No fake 3D selection. All further module-specific capabilities depend on reviewed game adapters.
+- Historical issue: prior `test_activity_composition` inspected `_IncludedRouter.path` and failed with installed FastAPI; Owner pushed correction at verified base. This package extends dispatch-based test only.
+- Next: full repository CI, actual Hub/AssistantService and Emulator tests, browser/device and budget gates, matrix and docs review, one cohesive SP06 PR only after acceptance. Do not claim all 76 criteria satisfied.

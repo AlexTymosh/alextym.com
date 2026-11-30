@@ -8,6 +8,7 @@ from pydantic import JsonValue, TypeAdapter
 from ..contracts.activity_runtime import bounded_json
 from ..rooms.service import require
 
+RUNTIME_GENERATION_KEY = "activity_runtime_generation_v1"
 MAX_SESSIONS = 200
 MAX_UNFINISHED = 10
 MAX_RECEIPTS = 128
@@ -41,7 +42,14 @@ def checked_json(value, *, max_nodes=1024, max_text=8192, max_bytes=None):
 
 
 def fingerprint(command):
-    return digest(canonical(command.model_dump(mode="json")))
+    value = command.model_dump(mode="json")
+    # Keep v1 receipts valid when the new optional fields are omitted.
+    for field in ("game_master", "seat_id"):
+        if value.get(field) is None:
+            value.pop(field, None)
+    if isinstance(value.get("roster"), dict) and value["roster"].get("game_master") is None:
+        value["roster"].pop("game_master", None)
+    return digest(canonical(value))
 
 
 def public_id(uid):
@@ -83,11 +91,16 @@ def lock_value(record, seat):
     }
 
 
+def controllers(record):
+    master = record.get("game_master")
+    return [*record["seats"], master] if master else record["seats"]
+
+
 def claim(unit, record):
-    for seat in record["seats"]:
+    for seat in controllers(record):
         old = unit.get(lock_key(seat["uid"]))
         require(not old or old.get("activity_id") is None, 409, "ACTIVE_SEAT_OCCUPIED")
-    for seat in record["seats"]:
+    for seat in controllers(record):
         unit.set(lock_key(seat["uid"]), lock_value(record, seat))
 
 
@@ -97,9 +110,9 @@ def check_lock(unit, record, seat):
 
 def release(unit, record):
     # Never release a lock belonging to a newer controller or a different game.
-    for seat in record["seats"]:
+    for seat in controllers(record):
         check_lock(unit, record, seat)
-    for seat in record["seats"]:
+    for seat in controllers(record):
         unit.set(lock_key(seat["uid"]), {"activity_id": None})
 
 

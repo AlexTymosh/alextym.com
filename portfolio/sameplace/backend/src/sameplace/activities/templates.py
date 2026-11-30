@@ -32,14 +32,16 @@ class TemplateRevision(TemplateDraft):
 
 
 class TemplateLibrary:
-    def __init__(self, store, registry, access_for):
+    def __init__(self, store, registry, access_for, *, epoch=lambda unit: None):
         self.store = store
         self.registry = registry
         self.access_for = access_for
         self.rooms = RoomService(store)
+        self.epoch = epoch
 
     def _authorized(self, unit, actor, slug, ref):
         room = self.rooms.authorized_room(unit, slug, actor)
+        self.epoch(unit)
         require(can(room, actor.uid, "organizer"))
         access = self.access_for(unit, room, actor.uid, ref)
         require(access.permits(), 404, "ACTIVITY_NOT_FOUND")
@@ -67,6 +69,42 @@ class TemplateLibrary:
     @staticmethod
     def _key(uid, template_id):
         return "activity_template_" + p.digest(uid + "\0" + template_id)
+
+    def list(self, actor, slug):
+        def read(unit):
+            room = self.rooms.authorized_room(unit, slug, actor)
+            self.epoch(unit)
+            require(can(room, actor.uid, "organizer"))
+            idx = unit.get("activity_templates_" + p.digest(actor.uid)) or {"ids": []}
+            rows = []
+            for template_id in idx["ids"][:MAX_TEMPLATES]:
+                key = self._key(actor.uid, template_id)
+                meta = unit.get(key)
+                if not meta:
+                    continue
+                draft = unit.get(key + "_" + str(meta["revision"]))
+                if (
+                    draft
+                    and draft["player_count"] <= room["capacity"]
+                    and self.access_for(
+                        unit, room, actor.uid, ModuleRef.model_validate(draft["module"])
+                    ).permits()
+                ):
+                    rows.append(
+                        {
+                            "template_id": template_id,
+                            "revision": meta["revision"],
+                            "name": draft["name"],
+                            "module": draft["module"],
+                            "player_count": draft["player_count"],
+                            "config": p.JSON_OBJECT.validate_json(
+                                draft["config_json"], strict=True
+                            ),
+                        }
+                    )
+            return {"templates": rows}
+
+        return self.store.run(read)
 
     def create(self, actor, slug, command: TemplateDraft):
         template_id = p.digest(actor.uid + "\0" + command.request_id)[:32]
@@ -109,6 +147,12 @@ class TemplateLibrary:
             key = self._key(actor.uid, command.template_id)
             meta = unit.get(key)
             require(meta, 404, "TEMPLATE_NOT_FOUND")
+            previous = unit.get(key + "_" + str(meta["revision"]))
+            require(previous, 404, "TEMPLATE_NOT_FOUND")
+            self._authorized(unit, actor, slug, ModuleRef.model_validate(previous["module"]))
+            require(
+                previous["module"]["module_id"] == command.module.module_id, 422, "INVALID_CONFIG"
+            )
             if meta["last_request"] == command.request_id:
                 require(meta["last_fingerprint"] == p.fingerprint(command), 409, "REQUEST_CONFLICT")
                 return {"template_id": command.template_id, "revision": meta["revision"]}
@@ -131,6 +175,7 @@ class TemplateLibrary:
 
         def read(unit):
             room = self.rooms.authorized_room(unit, slug, actor)
+            self.epoch(unit)
             require(can(room, actor.uid, "organizer"))
             key = self._key(actor.uid, template_id)
             draft = unit.get(key + "_" + str(revision))

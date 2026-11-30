@@ -38,7 +38,8 @@ export class PresentationController {
               private readonly send: (command: ActivityCommand) => Promise<CommandReceipt>,
               private readonly navigation: (action: HostNavigation) => void,
               private readonly requestId: () => string,
-              private readonly locale = "ru") {}
+              private readonly locale = "ru",
+              private readonly onMode: (mode: string | null) => void = () => {}) {}
 
   private compatible(descriptor: PresentationDescriptor): boolean {
     return descriptor.host_contract_version === 1 && descriptor.layout_profiles.includes(this.layout)
@@ -64,7 +65,7 @@ export class PresentationController {
   private async submit(input: Input, generation: number): Promise<CommandReceipt> {
     const view = this.current;
     if (this.disposed || !this.mounted || this.busy || this.suspended || generation !== this.generation || !view ||
-        view.role !== "player" || view.lifecycle !== "running" || !view.controller_generation ||
+        (view.role !== "player" && view.role !== "game_master") || view.lifecycle !== "running" || !view.controller_generation ||
         !view.actions.some(action => action.action === input.action)) throw new Error("ACTION_UNAVAILABLE");
     this.busy = true;
     try {
@@ -82,9 +83,20 @@ export class PresentationController {
         view.module.module_version !== this.current.module.module_version ||
         view.module.state_schema_version !== this.current.module.state_schema_version ||
         view.module.rules_schema_version !== this.current.module.rules_schema_version)) return false;
+    const changedAuthority = this.current && (view.role !== this.current.role ||
+      view.controller_generation !== this.current.controller_generation || view.viewer_seat_id !== this.current.viewer_seat_id);
+    const priorMode = this.mode;
     this.current = view;
-    try { this.mounted?.update(this.context(view)); }
-    catch { this.detach(); this.mode = null; }
+    if (changedAuthority && priorMode) {
+      // Destroy the previous private surface before showing a changed audience.
+      void this.select(priorMode);
+    } else {
+      try { this.mounted?.update(this.context(view)); }
+      catch {
+        this.detach(); this.mode = null; this.onMode(null);
+        if (priorMode && priorMode !== "classic_2d") void this.select("classic_2d");
+      }
+    }
     return true;
   }
 
@@ -92,7 +104,7 @@ export class PresentationController {
   bind(view: AuthorizedView): void {
     if (this.disposed) throw new Error("DISPOSED");
     if (view.module.contract_version !== 1) throw new Error("INCOMPATIBLE_MODULE");
-    this.detach(); this.activeId = view.activity_id; this.mode = null; this.current = view;
+    this.detach(); this.activeId = view.activity_id; this.mode = null; this.current = view; this.onMode(null);
   }
 
   private detach(): void {
@@ -106,8 +118,8 @@ export class PresentationController {
     const choices = this.available();
     const preferred = choices.find(item => item.mode_id === modeId);
     const fallback = choices.find(item => item.mode_id === "classic_2d");
-    const candidates = [...new Set([preferred, fallback].filter((v): v is PresentationDescriptor => v !== undefined))];
-    this.detach(); this.mode = null;
+    const candidates = Array.from(new Set([preferred, fallback].filter((v): v is PresentationDescriptor => v !== undefined)));
+    this.detach(); this.mode = null; this.onMode(null);
     let generation = this.generation;
     for (const descriptor of candidates) {
       if (this.disposed || generation !== this.generation || !this.current) return null;
@@ -117,7 +129,7 @@ export class PresentationController {
         if (this.disposed || generation !== this.generation || !this.current) return null;
         instance = factory(this.context(this.current));
         if (this.suspended) instance.suspend();
-        this.mounted = instance; this.mode = descriptor.mode_id;
+        this.mounted = instance; this.mode = descriptor.mode_id; this.onMode(this.mode);
         return this.mode;
       } catch {
         try { instance?.dispose(); } catch { /* Local renderer cleanup only. */ }
@@ -128,9 +140,9 @@ export class PresentationController {
     return null;
   }
 
-  suspend(): void { this.suspended = true; try { this.mounted?.suspend(); } catch { this.detach(); this.mode = null; } }
-  resume(): void { this.suspended = false; try { this.mounted?.resume(); } catch { this.detach(); this.mode = null; } }
+  suspend(): void { this.suspended = true; try { this.mounted?.suspend(); } catch { this.detach(); this.mode = null; this.onMode(null); } }
+  resume(): void { this.suspended = false; try { this.mounted?.resume(); } catch { this.detach(); this.mode = null; this.onMode(null); } }
   /** Disconnect/revocation clears private projections and invalidates old callbacks. */
-  clear(): void { this.detach(); this.current = null; this.activeId = null; this.mode = null; }
+  clear(): void { this.detach(); this.current = null; this.activeId = null; this.mode = null; this.onMode(null); }
   dispose(): void { this.clear(); this.disposed = true; }
 }

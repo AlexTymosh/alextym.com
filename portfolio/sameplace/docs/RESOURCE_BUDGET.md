@@ -44,3 +44,7 @@ No new mandatory paid infrastructure, tier/billing or provider change; A0 docs o
 ## SP06 partial lifecycle continuation (2026-11-29)
 
 No new dependencies or cloud services. Bounded JSON and per-room storage/index caps are provisional, not proof of shared Firebase free capacity. Real read/write counts, latency, provider limits, actual AV and browser resource measurements remain pending.
+
+## SP06 candidate cost delta
+
+No new dependency, service, socket, environment flag, billing change or actual 3D runtime. Enabled activity transactions add one durable generation read; one registration write per active process; rare restart recovery may read/write a bounded number of prior controller records. Private template/history/result reads occur on explicit activity interaction and revision invalidation. Existing room behavior is unchanged when registry empty. Do not infer actual free-tier headroom from MemoryStore tests. Measure Firestore operation counts, latency and actual AV/renderer load before real activation; emulator local only.

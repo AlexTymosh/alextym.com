@@ -13,8 +13,8 @@ const requireFromHost = createRequire(resolve(root, "frontend/package.json"));
 const out = mkdtempSync(join(tmpdir(), "sameplace-activity-presentation-"));
 after(() => rmSync(out, { recursive: true, force: true }));
 const tsc = process.env.SAMEPLACE_TEST_TSC || requireFromHost.resolve("typescript/bin/tsc");
-execFileSync(process.execPath, [tsc, "--strict", "--target", "ES2020", "--module", "commonjs",
-  "--outDir", out, resolve(source,"presentation.ts"), resolve(source,"post-game.ts")], {stdio:"inherit"});
+execFileSync(process.execPath, [tsc, "--strict", "--target", "ES5", "--lib", "ESNext,DOM", "--module", "commonjs",
+  "--outDir", out, resolve(source,"presentation.ts"), resolve(source,"post-game.ts"), resolve(source,"renderers.ts")], {stdio:"inherit"});
 const requireCompiled = createRequire(join(out,"entry.cjs"));
 const {PresentationController}=requireCompiled("./presentation.js");
 const {postGameAction}=requireCompiled("./post-game.js");
@@ -85,4 +85,23 @@ test("failed renderer retained callbacks lose authority before fallback",async()
   await assert.rejects(failed.submit({action:"increment",payload:{}}),/ACTION_UNAVAILABLE/);
   assert.equal(f.commands.length,0);
   f.controller.dispose();
+});
+
+
+test("renderer update failure falls back and authority changes invalidate callbacks",async()=>{
+  let stale;
+  const f=fixture({board:async()=>context=>{stale=context;return {update(){throw Error("lost surface");},suspend(){},resume(){},dispose(){}};}});
+  f.controller.bind(initial());await f.controller.select("table_3d");
+  f.controller.accept(initial({revision:2}));await new Promise(resolve=>setImmediate(resolve));
+  await assert.rejects(stale.submit({action:"increment",payload:{}}),/ACTION_UNAVAILABLE/);
+  const old=f.contexts.at(-1);assert.ok(old);
+  f.controller.accept(initial({revision:3,role:"spectator",viewer_seat_id:null,controller_generation:null,actions:[]}));
+  await new Promise(resolve=>setImmediate(resolve));
+  await assert.rejects(old.submit({action:"increment",payload:{}}),/ACTION_UNAVAILABLE/);
+  assert.equal(f.commands.length,0);f.controller.dispose();
+});
+
+test("static room loader does not claim an immersive or game-specific renderer",()=>{
+  const {roomLoaders}=requireCompiled("./renderers.js");
+  assert.deepEqual(Object.keys(roomLoaders({},"Unavailable")),["generic_2d"]);
 });

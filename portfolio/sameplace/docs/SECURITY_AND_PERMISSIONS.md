@@ -59,3 +59,7 @@ SamePlace verified identity, membership, exact Origin, ticket and lease are prer
 ## SP06 partial lifecycle continuation (2026-11-29)
 
 Synthetic tests cover fresh membership/entitlement checks, connection proof, stale generation, replay, observer isolation and post-commit revoke. Hub bridge is not wired into live transport; real authorization, cross-process/restart fencing, Emulator and CodeQL remain gates. Do not enable the adapter before those checks.
+
+## SP06 candidate security review points
+
+No global administrator secret override: player/master/spectator projections and module actions derive from verified live actor/controller, membership and entitlement. A nonprivileged master has spectator scope. Replacement requires explicit unanimous controller/incoming consent plus reviewed safe-boundary hook; predecessor secrets must be rotated by the module. Generation fence is single-worker only; inconsistent locks fail closed. Template access is private organizer-owned and checked for module version/grant. `project_result` must be public-safe. Frontend uses authorized view and static loader allowlist, hides stale projections, uses textContent rather than HTML. Emulator, actual authorization races, hosted CodeQL and real room acceptance still required.

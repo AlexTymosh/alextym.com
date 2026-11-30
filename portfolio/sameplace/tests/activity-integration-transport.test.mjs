@@ -14,7 +14,7 @@ test("SP06 activity transport allows exact paths only",()=>{
     const compiler=process.env.SAMEPLACE_TEST_TSC||requireHost.resolve("typescript/bin/tsc");
     execFileSync(process.execPath,[compiler,"--strict","--target","ES2020","--module","commonjs","--outDir",out,resolve(root,"portfolio/sameplace/frontend/src/room-transport.ts")]);
     const {roomOperation}=createRequire(join(out,"entry.cjs"))("./room-transport.js");
-    for(const action of ["create","intent","command","view","list","lobby","catalogue","status"]){
+    for(const action of ["create","intent","command","view","list","lobby","catalogue","status","result","presentations","template_list","template_create","template_revise","template_read"]){
       const parts=["rooms","friday","activity",action];
       assert.equal(roomOperation("POST",parts),parts.join("/"));
       assert.equal(roomOperation("GET",parts),null);

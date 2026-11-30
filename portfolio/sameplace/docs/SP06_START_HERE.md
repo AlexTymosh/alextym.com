@@ -3,7 +3,7 @@
 **Scope:** Activity SDK & authoritative activity lifecycle.
 **Branch:** `feat/sameplace-activity-host`.
 **Planning baseline:** `c2017060d6ef3635e924416a614c1f82b3b27cc8` (main, 2026-11-29, after SP05.9).
-**Current checkpoint:** A1 and prior lifecycle candidate CI reported green by Owner; conditional room integration candidate prepared. SP06 incomplete; read progress and acceptance evidence before continuing.
+**Current checkpoint:** Final implementation candidate prepared on verified `d23924ede1e5`; acceptance remains open. Read the progress ledger and execute its remaining gates before merge.
 **Owner's objective:** a persistent place for friends, with replaceable game modules and independently selectable presentations. This is not a standalone game site.
 
 ## 1. Mandatory reading order
