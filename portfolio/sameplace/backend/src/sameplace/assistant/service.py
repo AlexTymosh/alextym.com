@@ -11,13 +11,16 @@ from .ports import RuleRegistry
 
 
 class AssistantService:
-    def __init__(self, store, hub, memory, provider, limits=None, rules=None, now=None):
+    def __init__(
+        self, store, hub, memory, provider, limits=None, rules=None, now=None, activity_context=None
+    ):
         self.store = store
         self.hub = hub
         self.memory = memory
         self.provider = provider
         self.limits = limits or Limits()
         self.rules = rules or RuleRegistry()
+        self.activity_context = activity_context
         self.now = now or (lambda: int(time() * 1000))
         self.rooms = RoomService(store, self.now)
 
@@ -40,6 +43,12 @@ class AssistantService:
             def authorize(unit):
                 room = self.rooms.authorized_room(unit, slug, actor)
                 context = room_context(unit, room, actor.uid, presence, self.rules)
+                if self.activity_context is not None:
+                    # Actual session context overrides the catalogue selection.
+                    game = self.activity_context(unit, room, actor.uid, presence)
+                    context["activity_proposal"] = context.pop("activity", None)
+                    context["verified_rules"] = None
+                    context["active_game"] = game
                 request = build_request(context, history, command.question, self.limits)
                 reserve(
                     unit,

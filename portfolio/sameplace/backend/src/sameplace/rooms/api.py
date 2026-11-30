@@ -73,6 +73,7 @@ def make_room_router(
     limiter=None,
     prepare_create=None,
     capacity_guard=None,
+    activity_fence=None,
 ):
     class EnabledRoute(PrivateRoute):
         feature_enabled = staticmethod(enabled)
@@ -106,7 +107,9 @@ def make_room_router(
         try:
             database, transactional = database_provider()
             return RoomService(
-                FirestoreStore(database, transactional), prepare_create=prepare_create
+                FirestoreStore(database, transactional),
+                prepare_create=prepare_create,
+                activity_fence=activity_fence,
             )
         except Exception as exc:
             circuit.observe(exc)

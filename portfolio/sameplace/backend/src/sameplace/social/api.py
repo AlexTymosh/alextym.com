@@ -66,6 +66,7 @@ def make_social_router(
     assistant=None,
     creator_mail=None,
     assistant_rules=None,
+    activity_runtime=None,
 ):
     class EnabledRoute(PrivateRoute):
         feature_enabled = staticmethod(enabled)
@@ -154,6 +155,28 @@ def make_social_router(
     ):
         return run(lambda: experience.request_creator(current, command))
 
+    if activity_runtime is not None:
+        from ..activities.api import make_activity_router
+
+        def activity_host():
+            def build():
+                db, transactional = database_provider()
+                return activity_runtime.host(FirestoreStore(db, transactional))
+
+            return run(build)
+
+        router.include_router(
+            make_activity_router(
+                actor,
+                activity_host,
+                activity_runtime.presence,
+                enabled=lambda: enabled() and realtime_enabled(),
+                after_commit=activity_runtime.changed,
+                prefix="",
+                runtime=activity_runtime,
+            )
+        )
+
     def assistant_service():
         def build():
             db, transactional = database_provider()
@@ -164,6 +187,9 @@ def make_social_router(
                 assistant,
                 limits=assistant_limits,
                 rules=assistant_rules,
+                activity_context=activity_runtime.assistant_context
+                if activity_runtime is not None
+                else None,
             )
 
         return run(build)
@@ -507,7 +533,22 @@ def make_social_router(
                 if hub.clock() - last_auth >= AUTH_SECONDS:
                     await run_in_threadpool(authorize, ticket)
                     last_auth = hub.clock()
-                snapshot = hub.snapshot(ticket.slug, ticket.uid, connection)
+                if activity_runtime is not None:
+                    try:
+                        await run_in_threadpool(
+                            activity_runtime.maintain,
+                            activity_host,
+                            current,
+                            ticket.slug,
+                            connection,
+                        )
+                    except Exception as error:
+                        circuit.observe(error)
+                snapshot = (
+                    activity_runtime.snapshot(ticket.slug, ticket.uid, connection)
+                    if activity_runtime is not None
+                    else hub.snapshot(ticket.slug, ticket.uid, connection)
+                )
                 revision = (snapshot["sequence"], snapshot["inbox_revision"])
                 if revision != last:
                     await send_frame(socket, snapshot)
@@ -605,6 +646,21 @@ def make_social_router(
                 await asyncio.gather(reader, return_exceptions=True)
             if ticket and connection:
                 media.disconnect(ticket.slug, ticket.uid, connection)
+                before = None
+                if activity_runtime is not None:
+                    with hub.lock:
+                        meeting = hub.meetings.get(ticket.slug)
+                        if meeting is not None:
+                            before = (meeting.room_id, meeting.id)
                 hub.leave(ticket.slug, ticket.uid, connection)
+                if before is not None:
+                    try:
+                        await run_in_threadpool(
+                            lambda: activity_runtime.departure(
+                                activity_host(), ticket.slug, *before
+                            )
+                        )
+                    except Exception as error:
+                        circuit.observe(error)
 
     return router

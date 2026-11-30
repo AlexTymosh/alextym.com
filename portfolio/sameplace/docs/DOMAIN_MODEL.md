@@ -50,3 +50,15 @@ Within `sameplace_room_core_v1`, `decor_<room-id>` stores schema_version 1, opti
 ## SP05 ephemeral media domain
 
 `MediaState` owns a meeting-keyed Session: room/local mode, one Endpoint per UID (active connection, public ID, opt-in track flags, bounded inbox and signal rate), temporary moderator mute set and pair-generation identifiers. The existing Hub owns authoritative presence/location; MediaState observes it under the same lock, never creates a game seat or alters durable room state. Pair removed when endpoint/channel no longer permitted; obsolete signaling pruned. Local preference model is versioned browser-only, no credential or device info server-side. Restart loses media policy and endpoints; room/chat remain. No schema migration.
+
+## SP06 planned activity domain extension
+
+Room and ephemeral Meeting are independent of durable ActivitySession and module-owned Round. One activated slot per room (including configuration and final review), multiple recoverable paused sessions, global human active-seat lock, stable logical seats and separate controller generation, explicit readiness and observer roles. NextGameLobby is bounded ephemeral intention/proposal, not a second active game. Completion fixes result once and releases locks without closing room; next game has new ID and consent. See [SDK](ACTIVITY_SDK.md) and [state compatibility](STATE_COMPATIBILITY.md) for candidate record keys in existing server-only Store, transaction boundaries and safe recovery. No new record schema is installed in A0; A1/A2 must reconcile exact names/caps with actual code and test evidence.
+
+## SP06 partial lifecycle continuation (2026-11-29)
+
+Session records distinguish preparation/readiness, running, paused, final review and terminal state; stable logical seat IDs and controller generations, durable room slot and global active-seat locks. Lobby is separate, meeting-local and not a seat reservation. Required non-playing game master and seat replacement are not implemented.
+
+## SP06 additive domain fields
+
+Optional separate `game_master` controller, bounded accepted `occupancy` replacements, `mixed` result eligibility, configuration-only lobby state and immutable private rule-template revisions extend existing v1 records. The `activity_runtime_generation_v1` server record fences commands from displaced registered processes. Rule JSON belongs to reviewed configuration; engine private state and raw result remain server-only. No destructive migration.

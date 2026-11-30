@@ -1,0 +1,156 @@
+{
+  "manifest": {
+    "module_id": "fixture_table",
+    "module_version": "1.0.0",
+    "contract_version": 1,
+    "state_schema_version": 1,
+    "rules_schema_version": 1,
+    "display_name_key": "activities.fixture_table.title",
+    "kind": "turn_based",
+    "players": {
+      "min": 2,
+      "max": 2,
+      "allowed": [
+        2
+      ]
+    },
+    "roles": {
+      "game_master": "none"
+    },
+    "capabilities": {
+      "pause": false,
+      "resume": false,
+      "spectators": true,
+      "bots": false,
+      "replace_controller": false,
+      "rankings": false,
+      "hidden_information": true,
+      "reconnect": true
+    },
+    "spectator_modes": [
+      "social_only",
+      "public_summary",
+      "public_board"
+    ],
+    "layout_profiles": [
+      "two_seats"
+    ],
+    "supported_locales": [
+      "ru"
+    ],
+    "supported_scene_surfaces": [
+      "table"
+    ],
+    "rules_schema_ref": "fixture_table.rules.v1",
+    "ui_entrypoint_key": "fixture_flat"
+  },
+  "command": {
+    "activity_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "request_id": "request_12345678",
+    "expected_revision": 1,
+    "controller_generation": 1,
+    "module": {
+      "module_id": "fixture_table",
+      "module_version": "1.0.0",
+      "contract_version": 1,
+      "state_schema_version": 1,
+      "rules_schema_version": 1
+    },
+    "action": "increment",
+    "payload": {}
+  },
+  "view": {
+    "activity_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "module": {
+      "module_id": "fixture_table",
+      "module_version": "1.0.0",
+      "contract_version": 1,
+      "state_schema_version": 1,
+      "rules_schema_version": 1
+    },
+    "revision": 1,
+    "lifecycle": "running",
+    "role": "player",
+    "viewer_seat_id": "seat_a",
+    "controller_generation": 1,
+    "seats": [
+      {
+        "seat_id": "seat_a",
+        "order": 0,
+        "participant_id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "controller": "human"
+      }
+    ],
+    "actions": [
+      {
+        "action": "increment"
+      }
+    ],
+    "view": {
+      "score": 0
+    }
+  },
+  "invalid_commands": [
+    {
+      "activity_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "request_id": "request_12345678",
+      "expected_revision": 1,
+      "controller_generation": 1,
+      "module": {
+        "module_id": "fixture_table",
+        "module_version": "1.0.0",
+        "contract_version": 1,
+        "state_schema_version": 1,
+        "rules_schema_version": 1
+      },
+      "action": 17,
+      "payload": {}
+    },
+    {
+      "activity_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "request_id": "request_12345678",
+      "expected_revision": "1",
+      "controller_generation": 1,
+      "module": {
+        "module_id": "fixture_table",
+        "module_version": "1.0.0",
+        "contract_version": 1,
+        "state_schema_version": 1,
+        "rules_schema_version": 1
+      },
+      "action": "increment",
+      "payload": {}
+    },
+    {
+      "activity_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "request_id": "request_12345678",
+      "expected_revision": 1,
+      "controller_generation": 1,
+      "module": {
+        "module_id": "fixture_table",
+        "module_version": "1.0.0",
+        "contract_version": 1,
+        "state_schema_version": 1,
+        "rules_schema_version": 1
+      },
+      "action": "increment",
+      "payload": []
+    },
+    {
+      "activity_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "request_id": "request_12345678",
+      "expected_revision": 1,
+      "controller_generation": 1,
+      "module": {
+        "module_id": "fixture_table",
+        "module_version": "1.0.0",
+        "contract_version": 1,
+        "state_schema_version": 1,
+        "rules_schema_version": 1
+      },
+      "action": "increment",
+      "payload": {},
+      "role": "admin"
+    }
+  ]
+}

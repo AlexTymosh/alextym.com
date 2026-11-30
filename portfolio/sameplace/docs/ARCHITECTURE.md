@@ -95,3 +95,19 @@ Room Core retains its storage and authorization ownership. The project factory i
 ## SP05 room media boundary
 
 MeetingPanel owns MediaProvider and local audio preferences. Existing room WS provides addressed signaling; MediaState shares the Hub lock and checks current room/channel membership, not game seats. The browser P2P provider owns peers, tracks, device selection and cleanup. Audio sinks stay above the visible scene; VideoTile is a replaceable presentation. No media frame is proxied, persisted or recorded. Future Activity SDK (SP06) mounts below the room lifecycle, and independent Preferans (SP07) must not remount the provider. ADR 0006 supersedes the previous order. Private pilot and actual capacity/rights evidence are conditional; public release remains SP10.
+
+## SP06 planning — current architecture extension (not implemented)
+
+SP05.9 merged at planning base `c2017060d6ef3635e924416a614c1f82b3b27cc8`; older candidate-status headings above are historical. [SP06 entry](SP06_START_HERE.md) and [ADR 0014](adr/0014-activity-sdk-host.md) define the next stage. [Activity SDK](ACTIVITY_SDK.md) owns lifecycle, module registry, permissions, seats/locks, state projections, result and next-game lobby; [presentation](SP06_PRESENTATION_CONTRACT.md) owns independent local 2D/3D adapters. Room/meeting and room-owned media/chat/music survive activity changes. Existing Room Core, social hub, decor, assistant and Store ports are reused, no new host service or arbitrary plugin loader. Server-authoritative pure module state; transport and renderer independent. [Compatibility](STATE_COMPATIBILITY.md) defines durable boundaries and version axes. [Implementation plan](SP06_IMPLEMENTATION_PLAN.md) identifies actual integration seams and A1 decisions; [progress](SP06_PROGRESS.md) is current evidence, not a build gate. No runtime change in A0.
+
+## SP06 A1 candidate
+
+The independent backend `sameplace.activities` package now contains trusted registry and pure module interfaces. `sameplace.contracts.activity_runtime` owns renderer-independent DTOs; existing manifest v1 remains unchanged. Generated TypeScript structural types are in `frontend/src/activities/wire.generated.ts`. No route composition, Store mutation, active room runtime, renderer loader, assistant integration or user-visible game is wired. Registry is empty by default and synthetic module lives in tests. See [SDK](ACTIVITY_SDK.md) and [progress](SP06_PROGRESS.md) for actual evidence and pending A2–A6 gates.
+
+## SP06 partial lifecycle continuation (2026-11-29)
+
+New activity host, persistence, lobby, rules template, ranking, HTTP and presence bridge are independent components. Existing runtime room/decor/media/assistant composition is untouched. No duplicate transport or production test module. A4 integration and real-media gate remain open.
+
+## SP06 final candidate integration
+
+The conditional activity runtime uses the existing Store, Room Core authorization and Hub. A single active runtime generation is fenced durably; cross-room restart recovery checks exact prior records and locks before technical pause. Activity-specific templates, history, result projection and trusted renderer loading stay inside the activity boundary, not in the room/AV ownership layer. Empty production registry means inactive runtime; no new infrastructure or provider. See state compatibility and progress for unsupported multiworker operation and pending acceptance.

@@ -7,6 +7,8 @@ const tokenPattern = /^[A-Za-z0-9_-]{43}$/;
 function validSnapshot(value: unknown): value is Snapshot {
   if (!value || typeof value !== "object") return false;
   const v = value as Snapshot;
+  const activity=v.activity_runtime;
+  if(activity!==undefined&&(!activity||typeof activity!=="object"||typeof activity.connection_id!=="string"||!/^[a-f0-9]{32}$/.test(activity.connection_id)||!Number.isSafeInteger(activity.revision)||activity.revision<0))return false;
   return v.type === "room.snapshot" && v.protocol_version === 1 && typeof v.meeting_id === "string" && typeof v.room_id === "string" && Number.isSafeInteger(v.sequence) && Number.isSafeInteger(v.chat_revision) && Number.isSafeInteger(v.room_revision) && Number.isSafeInteger(v.inbox_revision) && Array.isArray(v.people) && v.people.length <= 10 && Array.isArray(v.proposals) && v.proposals.length <= 8;
 }
 export function openMeeting(slug: string, roomId: string, handlers: { snapshot: (value: Snapshot) => void; status: (status: ConnectionStatus, code?: string) => void; denied: () => void; media?: (frame: MediaFrame) => void; transport?: (send: Send | null) => void }): () => void {

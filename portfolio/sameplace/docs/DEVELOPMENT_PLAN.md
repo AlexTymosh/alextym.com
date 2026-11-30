@@ -23,3 +23,7 @@ Introduce first-class room templates with shared slot geometry, compact chat and
 ## SP05.7 — Social experience
 
 One candidate PR with template renderer, private Calendar V1, skills/profile, client background segmentation, owner quota and archive controls. See ADR 0013, CALENDAR_PLAN.md and current session handoff; historical PR counts do not include all stabilization iterations. Provision pinned media resources, run CI, verify actual peer video and calendar privacy. No new paid service. Proceed to SP06 only after hosted acceptance.
+
+## Current SP06 work plan (2026-11-29)
+
+SP05.9 merged at `c2017060d6ef3635e924416a614c1f82b3b27cc8`. Historical PR/commit counts and candidate statuses above are not current. SP06 branch `feat/sameplace-activity-host`, one final PR, A0 documentation first; implementation A1–A6 only after Owner instruction. [Start here](SP06_START_HERE.md), [implementation plan](SP06_IMPLEMENTATION_PLAN.md), [progress](SP06_PROGRESS.md). Latest scope includes end-of-game independent actions, observers/newcomers and next-party lobby, independently selectable 2D/3D Table/Immersive modes via minimal tested contracts, and authorized assistant rules/state seam. Actual games/3D/storage/bots outside SP06. Existing media acceptance remains a gate; no claim of resolution. Update durable docs and checkpoint before ending each session; clean only temporary owned artifacts. SP07–SP10 ordering unchanged.

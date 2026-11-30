@@ -177,8 +177,16 @@ def redeem_record(unit, room, invite, actor, now):
 
 
 class RoomService:
-    def __init__(self, store: Store, now: Callable[[], int] | None = None, *, prepare_create=None):
+    def __init__(
+        self,
+        store: Store,
+        now: Callable[[], int] | None = None,
+        *,
+        prepare_create=None,
+        activity_fence=None,
+    ):
         self.prepare_create = prepare_create
+        self.activity_fence = activity_fence
         self.store = store
         self.now = now or (lambda: int(time.time() * 1000))
 
@@ -552,6 +560,15 @@ class RoomService:
             else:
                 raise RoomError(404, "UNKNOWN_COMMAND")
             room["version"] += 1
+            if self.activity_fence is not None and action in {
+                "archive",
+                "block",
+                "remove",
+                "roles",
+                "update",
+                "accept_transfer",
+            }:
+                self.activity_fence(unit, room)
             unit.set(room_key(room["id"]), room)
             return {**view(room, actor.uid), **result_extra}, True
 

@@ -110,3 +110,19 @@ Existing room create/update/design commands accept five new `interior` IDs: `win
 - GET/POST `/social/skills`: own skill map (POST includes request_id); accepted game IDs preferans/domino/chess/checkers/backgammon/poker, levels learn/amateur/professional. Mutual accepted friend cards expose skills; others do not.
 - New room and layout IDs: cars, umbrellas, gaming_club. Existing IDs remain accepted; creation catalogue excludes card_club and older templates. Owner exempt from personal three-room quota only; global limits unchanged.
 - Background processing does not change WebRTC protocol or server APIs.
+
+## SP06 planned activity operations
+
+The existing `/api/sameplace` mount and scoped BFF remain authoritative; canonical older `/v1` examples were illustrative. See [SDK §6](ACTIVITY_SDK.md#6-api-realtime-and-frontend-seam) for candidate explicit operations, current BFF body bound, auth, typed errors, idempotency, revision and generation. Use the existing room WS transport with compatible typed revision/authorized projections; no separate socket per game, no raw-state broadcast. A1 must finalize exact DTO/paths, negotiate versions and add tests before code; old endpoints and exact allowlist remain intact. Next-game intent, seat readiness, result and post-game actions are separate from membership/location; no API added by the documentation commit. [State compatibility](STATE_COMPATIBILITY.md) and [acceptance](SP06_ACCEPTANCE_MATRIX.md) govern recovery and privacy.
+
+## SP06 A1 wire types
+
+Strict DTOs are implemented in `contracts/activity_runtime.py` with generated TS structural types; see [SDK](ACTIVITY_SDK.md), A1 seam. No HTTP/WS routes added. Continue with existing `/api/sameplace` mount and scoped BFF exact allowlist. A2/A3 finalize service operations and error mapping; A4 add only explicit authorized route/method pairs and bounded response parsing. Keep `RoomError` conventions and auth-first activity receipts, not raw engine state. Registry error codes are internal until mapped to stable safe route errors. Existing endpoints unchanged.
+
+## SP06 partial lifecycle continuation (2026-11-29)
+
+`activities/api.py` defines a not-yet-mounted injected adapter with exact POST operations `rooms/{slug}/activity/{create,intent,command,view,list}`. Strict request bodies and synthetic current-presence verification; safe receipts/projections rechecked after commit. No changes to existing BFF allowlist, routes or WS. Do not advertise these operations as available until composition and authorization are verified.
+
+## Final candidate: conditional activity transport additions
+
+In the existing gated `/rooms/{slug}/activity/` POST namespace, `result` and `presentations` accept `connection_id, activity_id`. `template_list` accepts `connection_id`; `template_create` and `template_revise` accept `connection_id, command` with strict validated rule draft, request id and expected revision on edit; `template_read` accepts `connection_id, template_id, revision`. Templates belong to the requesting organizer, not a public room catalogue. `lobby/configure` is the `lobby` POST action with `configuration` (module, config, player_count, spectator_mode, game_master), with legacy roster input retained. `intent` adds replacement proposal/accept/decline with target and seat on proposal, and optional separate master on roster. Summary includes role-specific vote/review/transfer flags and bounded config. All use existing BFF allowlist, authenticated actor, verified live connection and server grants. No new socket. Status/result/history/projection use fresh checks; errors remain bounded generic codes. Production registration is still disabled by empty registry.

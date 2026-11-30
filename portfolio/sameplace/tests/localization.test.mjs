@@ -220,3 +220,10 @@ test("SP05.7 private calendar routes and new template labels",()=>{
 test("SP05.1 navigation and privacy labels exist",()=>{
   for(const key of ["retro.places","retro.friends","retro.workshop","retro.audio","retro.diagnostics","discovery.query","discovery.opt_in","discovery.add","discovery.invite","discovery.inbox"]) assert.ok(ru[key],key);
 });
+
+// SP06 A1: exercise shared Python/TypeScript wire fixtures in the registered suite.
+import "./activity-wire.test.mjs";
+
+import "./activity-presentation.test.mjs";
+
+import "./activity-integration-transport.test.mjs";
