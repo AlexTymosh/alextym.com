@@ -27,3 +27,7 @@ One candidate PR with template renderer, private Calendar V1, skills/profile, cl
 ## Current SP06 work plan (2026-11-29)
 
 SP05.9 merged at `c2017060d6ef3635e924416a614c1f82b3b27cc8`. Historical PR/commit counts and candidate statuses above are not current. SP06 branch `feat/sameplace-activity-host`, one final PR, A0 documentation first; implementation A1–A6 only after Owner instruction. [Start here](SP06_START_HERE.md), [implementation plan](SP06_IMPLEMENTATION_PLAN.md), [progress](SP06_PROGRESS.md). Latest scope includes end-of-game independent actions, observers/newcomers and next-party lobby, independently selectable 2D/3D Table/Immersive modes via minimal tested contracts, and authorized assistant rules/state seam. Actual games/3D/storage/bots outside SP06. Existing media acceptance remains a gate; no claim of resolution. Update durable docs and checkpoint before ending each session; clean only temporary owned artifacts. SP07–SP10 ordering unchanged.
+
+## SP07 — pinned core extraction
+
+See [SP07 progress](SP07_PROGRESS.md) for current checkpoints and exact extraction provenance. SP06 is merged; its specialized release gates remain open. Keep SP07 in one feature branch and one eventual PR, with internal verified checkpoints.

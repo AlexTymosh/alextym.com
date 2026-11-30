@@ -5,6 +5,7 @@ import {roomRequest} from "../rooms/client";
 import {command,failure,t} from "../social/helpers";
 import type {ActivityManifest,JsonValue,LobbyConfiguration,ModuleRef,TemplateDraft} from "./wire.generated";
 import styles from "../social/social.module.css";
+import {PreferansRules} from "./PreferansRules";
 
 type Guest = {id:string;name:string};
 type SavedTemplate = {template_id:string;revision:number;name:string;module:ModuleRef;player_count:number;config:Record<string,JsonValue>};
@@ -70,7 +71,7 @@ export function RulesEditor({slug,connection,modules,people,capacity,configurati
       <label>{t("activity.player_count")} <select value={count} onChange={e=>setCount(Number(e.target.value))}>{counts.map(n=><option key={n} value={n}>{n}</option>)}</select></label>
       {selectedManifest&&selectedManifest.roles.game_master!=="none"&&<label>{t("activity.master")} <select value={master} onChange={e=>setMaster(e.target.value)}><option value="">{t("activity.no_master")}</option>{people.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>}
       {!!selectedManifest?.spectator_modes.length&&<label>{t("activity.spectators")} <select value={spectators??""} onChange={e=>setSpectators((e.target.value||null) as LobbyConfiguration["spectator_mode"])}><option value="">{t("activity.mode_social_only")}</option>{selectedManifest.spectator_modes.map(item=><option key={item} value={item}>{t(`activity.mode_${item}`)}</option>)}</select></label>}
-      <label>{t("activity.configuration_json")}<textarea rows={6} maxLength={8192} value={raw} onChange={e=>setRaw(e.target.value)}/></label>
+      {moduleId==="preferans"?<PreferansRules raw={raw} onChange={setRaw}/>:<label>{t("activity.configuration_json")}<textarea rows={6} maxLength={8192} value={raw} onChange={e=>setRaw(e.target.value)}/></label>}
       <button type="button" disabled={!valid} onClick={()=>{const config=value();if(config)onConfigure(config);}}>{t("activity.configure")}</button>
       <hr/>
       <button type="button" onClick={()=>void loadTemplates()}>{t("activity.load_templates")}</button>

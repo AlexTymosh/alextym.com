@@ -1,0 +1,160 @@
+{
+  "schema_version": 1,
+  "baseline": "1e76eaa4c0ba58ceed0e5b5615917a6ee229f777",
+  "initial_extraction": [
+    {
+      "kind": "domain",
+      "source": "portfolio/preferans/backend/src/preferans/domain/__init__.py",
+      "path": "portfolio/sameplace/backend/src/sameplace/games/preferans/domain/__init__.py",
+      "oid": "184903da5c562fbef11c315409889e388a9ceac0",
+      "initial_sha256": "a4368b4e738c93917fe39bab7246172b7fde4db0ab85790810d4b6d18c47de93"
+    },
+    {
+      "kind": "domain",
+      "source": "portfolio/preferans/backend/src/preferans/domain/auction.py",
+      "path": "portfolio/sameplace/backend/src/sameplace/games/preferans/domain/auction.py",
+      "oid": "d30bd9b3c0305a395e8c8e94dad53c0bbadc5c3c",
+      "initial_sha256": "2595aebceaf760d0f2042f0294be76d42be3d3012a30620f3cbfabe9bc29f71a"
+    },
+    {
+      "kind": "domain",
+      "source": "portfolio/preferans/backend/src/preferans/domain/cards.py",
+      "path": "portfolio/sameplace/backend/src/sameplace/games/preferans/domain/cards.py",
+      "oid": "a963110a9852a889a335c57bc5873ffd13ac2346",
+      "initial_sha256": "e37e3078065a558c39fa942d9247190f340ad0761b03a500fbc8b1aac998ad25"
+    },
+    {
+      "kind": "domain",
+      "source": "portfolio/preferans/backend/src/preferans/domain/claims.py",
+      "path": "portfolio/sameplace/backend/src/sameplace/games/preferans/domain/claims.py",
+      "oid": "66ca521d40bf90f44e3e896e679e8f38a9775417",
+      "initial_sha256": "642761a6ce921322818259434863b70bd47f7fa0e66684b8c519aba38582941f"
+    },
+    {
+      "kind": "domain",
+      "source": "portfolio/preferans/backend/src/preferans/domain/game.py",
+      "path": "portfolio/sameplace/backend/src/sameplace/games/preferans/domain/game.py",
+      "oid": "024168c445e95dc2ab5b2db5d93e2fc388843e34",
+      "initial_sha256": "e6f88e7141e5b32a993d1e85a4ac158ebe46e257ff1ac9aeccb262c05352d281"
+    },
+    {
+      "kind": "domain",
+      "source": "portfolio/preferans/backend/src/preferans/domain/history.py",
+      "path": "portfolio/sameplace/backend/src/sameplace/games/preferans/domain/history.py",
+      "oid": "f7908222a660f7375ab7ea6803e41f035f482a68",
+      "initial_sha256": "762201ce0dc8b0f605015c7b6534c4474fa876d3f5628163eb701d6ea9b109c7"
+    },
+    {
+      "kind": "domain",
+      "source": "portfolio/preferans/backend/src/preferans/domain/ledger.py",
+      "path": "portfolio/sameplace/backend/src/sameplace/games/preferans/domain/ledger.py",
+      "oid": "04a81c679ce792b1a0f84b374684b3d433393373",
+      "initial_sha256": "436193a4f0e27acf014629500b82e5c28036c54a9ef0dd54327017173a424d9f"
+    },
+    {
+      "kind": "domain",
+      "source": "portfolio/preferans/backend/src/preferans/domain/play.py",
+      "path": "portfolio/sameplace/backend/src/sameplace/games/preferans/domain/play.py",
+      "oid": "a9aab7cd2c214b969b71c3e3098e72d7d8c21f20",
+      "initial_sha256": "9c9bf08dd41b80f92c1d1cdb5f90e3b0956bc5571e87a9bd7930f99f086616dc"
+    },
+    {
+      "kind": "domain",
+      "source": "portfolio/preferans/backend/src/preferans/domain/reward_routing.py",
+      "path": "portfolio/sameplace/backend/src/sameplace/games/preferans/domain/reward_routing.py",
+      "oid": "dafe062a26742f7beba008788b4ecce44affe956",
+      "initial_sha256": "b8f5723f8da901cf5599058ad094afef5d9fc9b9b5529b2ee6b2e5bdbb78ccec"
+    },
+    {
+      "kind": "domain",
+      "source": "portfolio/preferans/backend/src/preferans/domain/rulesets.py",
+      "path": "portfolio/sameplace/backend/src/sameplace/games/preferans/domain/rulesets.py",
+      "oid": "8c82f52871a92c03f9c5b3dbedfd935ae66c1281",
+      "initial_sha256": "293f03ed6c3461f3e507447403f083b66a36525f5936f4b33ea33973053a9056"
+    },
+    {
+      "kind": "domain",
+      "source": "portfolio/preferans/backend/src/preferans/domain/scoring.py",
+      "path": "portfolio/sameplace/backend/src/sameplace/games/preferans/domain/scoring.py",
+      "oid": "87248182c43ef59712a087cac0fe84ba2d5970c8",
+      "initial_sha256": "b49221ca3173e472b27a46b3735cc04842958b05fa008ec43851f1467b69cdf7"
+    },
+    {
+      "kind": "domain",
+      "source": "portfolio/preferans/backend/src/preferans/domain/settlement.py",
+      "path": "portfolio/sameplace/backend/src/sameplace/games/preferans/domain/settlement.py",
+      "oid": "aeb629604f743e7e5c1beadf84c2722574def726",
+      "initial_sha256": "41a97f18ec23ee0bfb7aeb3bdd73983e7e4c28907c5aedba81e52e65d8964bdc"
+    },
+    {
+      "kind": "wire",
+      "source": "portfolio/preferans/backend/src/preferans/online/codec.py",
+      "path": "portfolio/sameplace/backend/src/sameplace/games/preferans/codec.py",
+      "oid": "f9a01078534f986cb3ce2ef69f1bfbd324b5e6ae",
+      "initial_sha256": "b7d557ac2fcabd345fb04c8a923ef5a3d7b33b53aba3baf6e3c9a5c02c503460"
+    },
+    {
+      "kind": "wire",
+      "source": "portfolio/preferans/backend/src/preferans/online/commands.py",
+      "path": "portfolio/sameplace/backend/src/sameplace/games/preferans/commands.py",
+      "oid": "086f4d2bc2bfeb8df6014c1c330f72fdf8759f16",
+      "initial_sha256": "b7cfcbb113e9aad12150756924128bf9f4f1f0cf2d6c5e7e31c28e4b10505065"
+    },
+    {
+      "kind": "test",
+      "source": "portfolio/preferans/tests/test_auction.py",
+      "path": "portfolio/sameplace/tests/test_sp07_ref_auction.py",
+      "oid": "861de76ee967a7bffb27eb288183d1e88fccdb36",
+      "initial_sha256": "7ef2613ad259db9649673505c8a88a0f14cb081f3912954111d68fa81341f6dc"
+    },
+    {
+      "kind": "test",
+      "source": "portfolio/preferans/tests/test_cards.py",
+      "path": "portfolio/sameplace/tests/test_sp07_ref_cards.py",
+      "oid": "11ff526780bb31827a5648e53a2bc29a024e687d",
+      "initial_sha256": "ebaf634b217e9efede27456e8fa38f4ee20b84f62e48cae8977ae6f2773e2d63"
+    },
+    {
+      "kind": "test",
+      "source": "portfolio/preferans/tests/test_game.py",
+      "path": "portfolio/sameplace/tests/test_sp07_ref_game.py",
+      "oid": "5e5579df65b0b97506c7d761800e83dbec134c51",
+      "initial_sha256": "eaf555b1e3ed524b401cf0306e8f41ce1fe71784ec473c10641b16aa476d2085"
+    },
+    {
+      "kind": "test",
+      "source": "portfolio/preferans/tests/test_play.py",
+      "path": "portfolio/sameplace/tests/test_sp07_ref_play.py",
+      "oid": "9b394833e62cc354b122d4f03d22e4d4f887b20e",
+      "initial_sha256": "9ebeb6e05d08be2b4478bc780a2d97c7b2791becfe73a782b9ad53786d792bae"
+    },
+    {
+      "kind": "test",
+      "source": "portfolio/preferans/tests/test_randomized.py",
+      "path": "portfolio/sameplace/tests/test_sp07_ref_randomized.py",
+      "oid": "988fb97b01f6690b23155066b1a4ef33f5742981",
+      "initial_sha256": "4f6b21a9fb6e88ab255552b286f57bf092aea4f77d269b31faf4c2738c6bb14f"
+    },
+    {
+      "kind": "test",
+      "source": "portfolio/preferans/tests/test_rulesets_and_settlement.py",
+      "path": "portfolio/sameplace/tests/test_sp07_ref_rulesets_and_settlement.py",
+      "oid": "84b6e721712dc0e482a5c9973b201e68c6755192",
+      "initial_sha256": "96a5407e2df97ea0d79d1478ed4398323406fed02e20851c81fa643b9204fc8a"
+    },
+    {
+      "kind": "test",
+      "source": "portfolio/preferans/tests/test_scoring.py",
+      "path": "portfolio/sameplace/tests/test_sp07_ref_scoring.py",
+      "oid": "470900a9b20d0d1ecb4eb95819a176413e96f1af",
+      "initial_sha256": "f0012ce7790fe1826ed566a0e5d408afa10317d0de4bd71b8e74f3496eab04db"
+    },
+    {
+      "kind": "test",
+      "source": "portfolio/preferans/tests/test_scoring_properties.py",
+      "path": "portfolio/sameplace/tests/test_sp07_ref_scoring_properties.py",
+      "oid": "b0633e42ac5aa876322984f778c872fab8d6a353",
+      "initial_sha256": "52e5379f9f19e63faf9501d12f20448708a41c4000d9321245268bf66bb2d3ae"
+    }
+  ]
+}

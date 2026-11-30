@@ -73,6 +73,10 @@ def make_room_router(
     activity_access=None,
 ):
     hub = Hub()
+    if activity_registry is None and activity_access is None:
+        from ..games.preferans_activity.registration import preview_configuration
+
+        activity_registry, activity_access = preview_configuration(realtime_enabled)
     activity_runtime = ActivityRuntime(
         hub,
         activity_registry if activity_registry is not None else PRODUCTION_REGISTRY,

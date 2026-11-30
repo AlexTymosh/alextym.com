@@ -2,6 +2,7 @@
 import {useEffect,useRef,useState} from "react";
 import {roomRequest} from "../rooms/client";
 import {t,failure} from "../social/helpers";
+import type {MessageKey} from "../i18n/messages";
 import type {ActivityCommand,AuthorizedView,CommandReceipt,PresentationDescriptor,SessionSummary} from "./wire.generated";
 import {PresentationController,type HostNavigation} from "./presentation";
 import {roomLoaders} from "./renderers";
@@ -54,7 +55,7 @@ function RendererFrame({view,fresh,descriptors,slug,connection,onRefresh,onNavig
     const fallback=entries.find(item=>item.mode_id==="classic_2d");
     if(!fallback)return;
     let alive=true;
-    const instance=new PresentationController(entries,roomLoaders(root,t("error.UNAVAILABLE"),name=>t("activity.action",{name})),fallback.layout_profiles[0],fallback.scene_surfaces[0],
+    const instance=new PresentationController(entries,roomLoaders(root,t("error.UNAVAILABLE"),name=>t("activity.action",{name}),key=>t(key as MessageKey)),fallback.layout_profiles[0],fallback.scene_surfaces[0],
       async (command:ActivityCommand)=>{try{return await roomRequest<CommandReceipt>(`rooms/${slug}/activity/command`,{connection_id:connection,command});}finally{callbacks.current.onRefresh();}},
       action=>callbacks.current.onNavigate(action),()=>crypto.randomUUID(),"ru",value=>queueMicrotask(()=>{if(alive)setMode(value);}));
     controller.current=instance;

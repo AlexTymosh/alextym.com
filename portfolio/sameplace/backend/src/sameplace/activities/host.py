@@ -944,7 +944,15 @@ class ActivityHost:
             require(idx["active"] == record["id"], 409, "ACTIVITY_SLOT_OCCUPIED")
             p.check_lock(unit, record, seat)
             state = p.read_state(unit, record, module)
-            viewer = Viewer("game_master") if master else Viewer("player", seat["seat_id"])
+            remaining = (
+                None if record["deadline_ms"] is None else max(0, record["deadline_ms"] - now)
+            )
+            viewer = Viewer(
+                "game_master" if master else "player",
+                None if master else seat["seat_id"],
+                organizer=self._organizer(room, record, actor.uid),
+                remaining_ms=remaining,
+            )
             require(command.action in module.legal_actions(state, viewer), 422, "ILLEGAL_ACTION")
             require(
                 record["deadline_ms"] is None or now < record["deadline_ms"],
@@ -955,7 +963,7 @@ class ActivityHost:
             # A move invalidates an outstanding vote tied to the previous position.
             record["vote"] = None
             transition = module.apply_command(
-                state, command.action, command.payload, CommandContext(viewer, now, seed)
+                state, command.action, command.payload, CommandContext(viewer, now, seed, remaining)
             )
             self._transition(unit, record, module, transition, idx, now)
             response = p.record_receipt(record, actor.uid, command)
@@ -1008,6 +1016,8 @@ class ActivityHost:
         return self.store.run(execute)
 
     def view(self, actor, slug, activity_id, proof: MeetingProof):
+        now = self.now()
+
         def read(unit):
             room = self.rooms.authorized_room(unit, slug, actor)
             self._epoch(unit)
@@ -1022,7 +1032,16 @@ class ActivityHost:
             privileged_master = bool(
                 master and module.manifest().roles.game_master in {"optional", "required"}
             )
-            viewer = Viewer(role, seat["seat_id"] if seat else None, mode)
+            remaining = record.get("remaining_ms")
+            if record["deadline_ms"] is not None:
+                remaining = max(0, record["deadline_ms"] - now)
+            viewer = Viewer(
+                role,
+                seat["seat_id"] if seat else None,
+                mode,
+                organizer=bool(seat and self._organizer(room, record, actor.uid)),
+                remaining_ms=remaining,
+            )
             if master and not privileged_master:
                 viewer = Viewer("spectator", spectator_mode=mode or "social_only")
             content, actions = {}, []
