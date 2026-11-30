@@ -483,3 +483,7 @@ Main `934a8a9b3159d3de21515606c458c63fd3de1b5f` verified after SP06 merge report
 
 - Continuation base `e752140b490a`; E1 CI green per Owner. Private session/round state, deterministic retry-stable shuffle, frozen scoring, initial authorized views and test-only host integration prepared. No production registration or legacy changes.
 - Full focused adapter/differential and locked CI to run on Owner checkout. Remaining controls/timers, final correction and punch choices, ranking, UI, Emulator and real multi-client acceptance tracked in docs/SP07_PROGRESS.md and docs/SP07_ACTIVITY_ADAPTER.md.
+
+## 2026-11-30 - SP07 controls and classic table candidate
+
+Base `10a4707d220d5a9ddb1a7a1ef031ae3173f26327`; Owner reports E2 green CI. Version 0.2.0 candidate adds module controls, bounded projection, optional private room registration and local card renderer. See `docs/SP07_FINAL_CANDIDATE.md` and `docs/SP07_PROGRESS.md` for evidence, behavior differences and unresolved release gates. Original Preferans remains frozen; no provider changes or preview activation. Full checkout/Emulator/browser acceptance not established.

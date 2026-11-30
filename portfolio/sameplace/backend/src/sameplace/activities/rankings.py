@@ -11,8 +11,13 @@ MAX_METRICS = 16
 MAX_SAFE_INTEGER = 9007199254740991
 
 
-def family(record):
-    return p.digest(p.canonical(record["module"]) + "\0" + record["config_json"])
+def family(record, module=None):
+    config = record["config_json"]
+    if callable(getattr(module, "ranking_config", None)):
+        config = p.checked_json(
+            module.ranking_config(p.JSON_OBJECT.validate_json(config, strict=True))
+        )
+    return p.digest(p.canonical(record["module"]) + "\0" + config)
 
 
 def apply_rankings(unit, record, module, result):
@@ -21,7 +26,7 @@ def apply_rankings(unit, record, module, result):
     seats = {seat["seat_id"]: seat["uid"] for seat in record["seats"]}
     deltas = module.ranking_delta(result, tuple(seats))
     require(isinstance(deltas, dict) and set(deltas) == set(seats), 503, "INVALID_RANKING_DELTA")
-    ranking_family = family(record)
+    ranking_family = family(record, module)
     for seat_id, metrics in deltas.items():
         require(
             isinstance(metrics, dict) and 1 <= len(metrics) <= MAX_METRICS,

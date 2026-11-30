@@ -31,3 +31,9 @@
 ## 2026-11-30 - E2/E3 candidate
 
 Previous E1 extraction candidate installed and pushed by Owner. The E2 adapter uses the existing private rule engine and SDK storage rather than copying the legacy room store. Refer to SP07_ACTIVITY_ADAPTER.md for exact behavior, differences and acceptance boundaries. E1 source and initial provenance are preserved. Full local CI of this new package is still required.
+
+## 2026-11-30 - SP07 final candidate (E3-E6 continuation)
+
+Owner reports E2 full local CI green and push; remote base verified `10a4707d220d5a9ddb1a7a1ef031ae3173f26327`. The new version 0.2.0 candidate includes frozen legacy control helpers, host-owned active-time budgets, undo, counters, auto-deal, corrections, terminal choices, ranking deltas, between-deal human replacement, typed rules form and a lazy classic card-table renderer using copied CC0 artwork. The 0.1.0 adapter remains the E2 parity oracle; no old saved-state migration. Explicit preview registration is off by default and restricted to an operator allowlist and single-worker realtime. No cloud configuration change. See SP07_FINAL_CANDIDATE.md.
+
+E3-E5 are implementation candidates, not accepted. The original visual experience is not fully reproduced: advanced animations, synchronized replay, drag/drop, full notebook design, avatars and visual fidelity require acceptance/remaining work. Ranking writes are implemented, public ranking read UI and correction workflow after immutable completion remain open. Long ledger cap, emulator and real device gates remain open. E6 blocked by unavailable full checkout and real-device/provider evidence. Do not enable preview or claim complete SP07 before remaining criteria are addressed. Preserve the frozen legacy baseline and one eventual PR.

@@ -26,6 +26,8 @@ class Viewer:
     role: ViewerRole
     seat_id: str | None = None
     spectator_mode: str | None = None
+    organizer: bool = False
+    remaining_ms: int | None = None
 
 
 @dataclass(frozen=True)
@@ -35,6 +37,7 @@ class CommandContext:
     viewer: Viewer
     now_ms: int
     seed: str
+    remaining_ms: int | None = None
 
 
 @dataclass(frozen=True)

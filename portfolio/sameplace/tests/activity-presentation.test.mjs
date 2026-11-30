@@ -101,7 +101,20 @@ test("renderer update failure falls back and authority changes invalidate callba
   assert.equal(f.commands.length,0);f.controller.dispose();
 });
 
-test("static room loader does not claim an immersive or game-specific renderer",()=>{
+test("static room loader exposes exactly the reviewed 2D renderers",()=>{
   const {roomLoaders}=requireCompiled("./renderers.js");
-  assert.deepEqual(Object.keys(roomLoaders({},"Unavailable")),["generic_2d"]);
+  assert.deepEqual(Object.keys(roomLoaders({},"Unavailable")).sort(),["generic_2d","preferans_classic"]);
+});
+
+const {artwork:preferansArtwork,permitted:preferansPermitted}=requireCompiled("./preferans-renderer.js");
+test("Preferans artwork uses only fixed legal card assets",()=>{
+  assert.equal(preferansArtwork({rank:14,suit:"S"}),"/sameplace/cards/14S.png");
+  assert.equal(preferansArtwork({rank:6,suit:"S"}),null);
+  assert.equal(preferansArtwork({rank:14,suit:"../"}),null);
+});
+test("Preferans table intersects projected choices with host authority",()=>{
+  const view=initial({actions:[{action:"pass"}],view:{command_choices:{pass:[{}],bid:[{bid:{kind:"regular"}}]}}});
+  assert.deepEqual(preferansPermitted({view}),{pass:[{}]});
+  assert.deepEqual(preferansPermitted({view:{...view,role:"spectator"}}),{});
+  assert.deepEqual(preferansPermitted({view:{...view,lifecycle:"paused"}}),{});
 });

@@ -1,10 +1,11 @@
 import type { Loaders, Presentation, PresentationContext } from "./presentation";
 
 /** Static reviewed entrypoints. New games add their own loader here, not a URL from the server. */
-export function roomLoaders(root: HTMLElement, unavailable: string, actionLabel: (name: string)=>string = name=>name): Loaders {
+export function roomLoaders(root: HTMLElement, unavailable: string, actionLabel: (name: string)=>string = name=>name, label: (key:string)=>string = key=>key): Loaders {
   // This renderer is appropriate only for modules explicitly registering generic_2d:
   // their actions must accept an empty payload. Real games own their input surfaces.
-  return {generic_2d: async () => context => generic2D(root, context, unavailable, actionLabel)};
+  return {generic_2d: async () => context => generic2D(root, context, unavailable, actionLabel),
+    preferans_classic: async () => { const {preferans2D}=await import("./preferans-renderer"); return context=>preferans2D(root,context,unavailable,label); }};
 }
 
 export function generic2D(root: HTMLElement, initial: PresentationContext, unavailable: string, actionLabel: (name: string)=>string = name=>name): Presentation {
