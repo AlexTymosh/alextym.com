@@ -478,3 +478,8 @@ Branch `feat/sameplace-activity-host`, base `d23924ede1e52b77db7a06593f3bd1874f7
 ## SP07 — pinned core extraction
 
 Main `934a8a9b3159d3de21515606c458c63fd3de1b5f` verified after SP06 merge reported by Owner. Begin independent Preferans extraction, using the original immutable baseline. See [SP07 progress](docs/SP07_PROGRESS.md). E1 candidate only; no production module registered. Actual parity and CI pending.
+
+## SP07 - E2/E3 Preferans activity adapter candidate
+
+- Continuation base `e752140b490a`; E1 CI green per Owner. Private session/round state, deterministic retry-stable shuffle, frozen scoring, initial authorized views and test-only host integration prepared. No production registration or legacy changes.
+- Full focused adapter/differential and locked CI to run on Owner checkout. Remaining controls/timers, final correction and punch choices, ranking, UI, Emulator and real multi-client acceptance tracked in docs/SP07_PROGRESS.md and docs/SP07_ACTIVITY_ADAPTER.md.

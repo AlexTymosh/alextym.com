@@ -2,18 +2,19 @@
 
 ## Current checkpoint
 
-- Base: main `934a8a9b3159d3de21515606c458c63fd3de1b5f`. Owner reports SP06 merged, previous full local CI green; Vercel status success observed. Existing smoke checklist marked all nine items; no independent real-device observation. SP06 Emulator, hosted security and capacity evidence remains open; permission to proceed with isolated SP07 engineering is not production activation approval.
-- Frozen reference: `1e76eaa4c0ba58ceed0e5b5615917a6ee229f777`; existing 336-blob freeze guard must pass before and after applying. Never edit the legacy package or regenerate its inventory.
-- Candidate: `sameplace-sp07-extraction-r01.zip`. This is the first internal checkpoint of one eventual SP07 PR, not a playable ActivityModule. The installer reads exact local Git blobs, not a live legacy import or runtime copy. Domain files copied byte-for-byte; command and codec imports relocated; reference regression tests adapted only by import paths. See SP07_PROVENANCE.json for initial hashes after installation.
-- Status: extraction installer prepared, exact source paths and hashes reviewed via GitHub; actual extraction and tests require Owner checkout. No full CI, engine parity or live Firebase test claimed in this environment.
+- Verified remote continuation HEAD: `e752140b490aac7eeea84bee155e945f3429a9ab`, branch `feat/sameplace-preferans`. Owner reports E1 full local CI green and push; source inventory confirms extracted engine and regression suites. Raw CI logs not independently inspected.
+- Frozen legacy baseline remains `1e76eaa4c0ba58ceed0e5b5615917a6ee229f777`, 336 protected blobs. No legacy edits, no runtime legacy import, no provider/production activation changes.
+- Current package: `sameplace-sp07-activity-adapter-r01.zip`. E2 session/round adapter and initial E3 projections prepared, not fully accepted. New module is not in production registry; `rankings`, `bots`, `replace_controller` false. See [adapter contract and limitations](SP07_ACTIVITY_ADAPTER.md).
+- Evidence: new source and tests pass Python syntax/AST checks; standalone entropy checks and synthetic installer checks recorded in kit README. 24 new differential scenarios plus config/privacy/reward and actual host integration tests supplied. Full adapter/legacy differential execution, locked CI, real host, Firestore Emulator, browser and media are not verified in assistant environment (direct checkout unavailable).
+- Next: run focused tests and full local CI, commit/push on the same branch. Then complete E3: trusted organizer privileges, undo/counter/auto-deal clock reconciliation, settlement/final correction and punch choices, full ranking parity, safe replacement boundary and storage sizing. Continue E4-E6 only after applicable gates. Do not open PR yet or register a production module.
 
 ## Checkpoints
 
 | ID | Deliverable | Status |
 |---|---|---|
-| E1 | Frozen domain, strict commands and codec, independent tests | Candidate; local parity gate |
-| E2 | Session/round adapter, deterministic dealer and RNG, all settlements, accounting and final confirmation | Pending |
-| E3 | Audience-specific views, legacy controls, timers, undo, claim and settlement workflow parity | Pending |
+| E1 | Frozen domain, strict commands and codec, independent tests | Verified by Owner-reported local CI; remote HEAD confirmed |
+| E2 | Session/round adapter, deterministic dealer and RNG, settlements, accounting | Candidate prepared; full parity and final workflows pending |
+| E3 | Audience-scoped projections, controls, timers, undo, claims and settlement | Initial projections prepared; remaining controls pending |
 | E4 | Original table experience adapted to SamePlace and authorized transport; asset provenance | Pending |
 | E5 | Room/user grants, registration, real three-player + observer test, media continuity | Pending |
 | E6 | Full CI/CodeQL, Emulator, differential, security, capacity, acceptance and one final PR | Pending |
@@ -25,4 +26,8 @@
 - Core still offers `shuffled_deck()` with a default system RNG. The SamePlace adapter must always supply a seeded RNG with seed pinned outside retries. No call to that default in host transactions. Preserve complete immutable score ledger and passout levels; assess host state depth/size limits before registration. Codec is private state, never an authorized projection; raw redacted_action is not a general privacy guarantee.
 - Legacy `hide_under_sheet` accepts a presentation option; copying command decoder alone does not implement the corresponding room/score workflow. Extract and map controls, undo, counters, reward routing, settlement choices, notebook, final punch choices and ranking formulas separately. Keep retired accidental-reveal workflows retired.
 - Need exact parity for misere/no-widow, Here, all-mine/by-own, without-three, half-vist, score corrections, final review, dealer consent, and visual assets. No new room store or second websocket. Existing SamePlace activity registry remains empty until actual module readiness; no bots in SP07. Use existing policy/grant and one-worker constraints. Tests may import frozen legacy as an oracle; production SamePlace must not import it.
-- Next: run extracted reference suite and differential test on actual repository. Record exact pass/fail counts and full local CI. After that, implement E2/E3 with private round/session state, explicit semantic commands and module-specific projections. Do not merge E1 separately unless Owner changes the one-PR plan.
+- E1 reference and differential suite: Owner reports full local CI green; E1 remains the frozen extraction baseline for the next adapter tests.
+
+## 2026-11-30 - E2/E3 candidate
+
+Previous E1 extraction candidate installed and pushed by Owner. The E2 adapter uses the existing private rule engine and SDK storage rather than copying the legacy room store. Refer to SP07_ACTIVITY_ADAPTER.md for exact behavior, differences and acceptance boundaries. E1 source and initial provenance are preserved. Full local CI of this new package is still required.
