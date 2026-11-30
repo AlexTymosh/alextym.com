@@ -474,3 +474,7 @@ Package `sameplace-sp06-a2-a6-candidate-r01.zip` is a partial candidate. No remo
 ## 2026-11-29 — SamePlace SP06 final implementation candidate
 
 Branch `feat/sameplace-activity-host`, base `d23924ede1e52b77db7a06593f3bd1874f7fb291`. See [current progress](docs/SP06_PROGRESS.md) and [acceptance matrix](docs/SP06_ACCEPTANCE_MATRIX.md). Candidate implements remaining generic master/replacement/lock recovery, templates/results/configuration UI and authorized presentation mounting. Isolated 91 Python and 10 Node tests passed; emulator skipped, actual integration tests provided but not executed on full checkout, real AV and full CI/CodeQL pending. No merge, deployment, production game registration, legacy change or new paid service. Keep this note historical; current evidence lives in progress ledger.
+
+## SP07 — pinned core extraction
+
+Main `934a8a9b3159d3de21515606c458c63fd3de1b5f` verified after SP06 merge reported by Owner. Begin independent Preferans extraction, using the original immutable baseline. See [SP07 progress](docs/SP07_PROGRESS.md). E1 candidate only; no production module registered. Actual parity and CI pending.
