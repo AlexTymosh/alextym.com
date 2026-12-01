@@ -1,6 +1,6 @@
 # SamePlace — Session notes and implementation roadmap
 
-> **Current handoff (2026-11-29): SP05.9 merged; SP06 A0 documentation only.** Read [SP06_START_HERE.md](docs/SP06_START_HERE.md) and [SP06_PROGRESS.md](docs/SP06_PROGRESS.md) for current status and the next authorized checkpoint. Historical revision/status/roadmap counts below are retained as history. Implementation begins only after the Owner's explicit instruction.
+> **Current handoff (2026-11-30): SP06 and SP07 merged; SP07.1 candidate.** Verified main `8479b689f64700fa03b7eed40c157b003d9f28b1` (PR #333). Read [SP07.1](docs/SP07_1_CATALOGUE.md) for current policy, implementation, tests and first private three-player/observer acceptance. Historical revision/status/roadmap counts below are retained as history. SP08 remains next only after the SP07.1 gate.
 
 **Revision:** 5.8 (continuation candidate) | **Date:** 2026-11-29 | **Scope:** SamePlace only
 
@@ -487,3 +487,10 @@ Main `934a8a9b3159d3de21515606c458c63fd3de1b5f` verified after SP06 merge report
 ## 2026-11-30 - SP07 controls and classic table candidate
 
 Base `10a4707d220d5a9ddb1a7a1ef031ae3173f26327`; Owner reports E2 green CI. Version 0.2.0 candidate adds module controls, bounded projection, optional private room registration and local card renderer. See `docs/SP07_FINAL_CANDIDATE.md` and `docs/SP07_PROGRESS.md` for evidence, behavior differences and unresolved release gates. Original Preferans remains frozen; no provider changes or preview activation. Full checkout/Emulator/browser acceptance not established.
+
+## 2026-11-30 — SP07.1 Activity Catalogue & Invitations candidate
+
+- Owner approved one PR, branch `feat/sameplace-activity-catalogue`; base `8479b689f64700fa03b7eed40c157b003d9f28b1`. Register reviewed Preferans 0.2.0 independently of the two old preview variables; replace with bounded persistent policy, room inheritance and Owner-managed room/user grants. Keep existing project gate and active membership. Default Preferans global/free/published within authorized rooms. No payment, cloud configuration or public deployment action.
+- Extend the existing lobby with recipient list, play/watch/stay consent, exact rules revision, final roster confirmation and temporary location-only audio. New room settings and administrator catalogue UI, localized activity tree and recipient notice. Direct production creation/configuration bypass rejected. Existing host, state, media, room and legacy freeze retained.
+- Candidate is not merged or fully accepted. Direct checkout unavailable (GitHub DNS in author environment); selected base source reviewed through connector and installer pins exact blobs. Full locked CI, Firestore Emulator, hosted three-player + observer and visual/media acceptance remain pending. See package VALIDATION.md for executed checks. Existing SP07 parity, ranking read, long-session storage and visual gates remain open. Remove obsolete Render variables only after new code deploys and passes private smoke. Do not enable public access or paid resources.
+- Next: install, run CI and private acceptance at `/portfolio/sameplace/rooms`, enter a private room, select the activity and obtain three confirmations plus observer. SP08 after successful gate.

@@ -4,9 +4,10 @@ from copy import deepcopy
 
 import pytest
 from sameplace.activities.ports import ActivityError, CommandContext, Viewer
-from sameplace.activities.registry import PRODUCTION_REGISTRY, module_ref
+from sameplace.activities.registry import module_ref
+from sameplace.rooms.store import MemoryStore
 from sameplace.games.preferans_activity import clock
-from sameplace.games.preferans_activity.registration import preview_configuration
+from sameplace.games.preferans_activity.registration import production_configuration
 from sameplace.games.preferans_activity.table import PreferansTable, load
 from sameplace.contracts.activity_runtime import bounded_json
 
@@ -134,20 +135,19 @@ def test_technical_finish_no_cards_and_exact_metrics():
     assert not TABLE.legal_actions(transition.state, Viewer("player", SEATS[1]))
 
 
-def test_preview_explicit_room_scope_and_default_off(monkeypatch):
-    monkeypatch.delenv("SAMEPLACE_PREFERANS_PREVIEW_ENABLED", raising=False)
-    assert preview_configuration(lambda: True) == (None, None)
-    assert not PRODUCTION_REGISTRY.has_modules
-    monkeypatch.setenv("SAMEPLACE_PREFERANS_PREVIEW_ENABLED", "true")
-    monkeypatch.setenv("SAMEPLACE_PREFERANS_PREVIEW_ROOMS", "friday")
-    assert preview_configuration(lambda: False) == (None, None)
-    registry, access = preview_configuration(lambda: True)
+def test_registered_preferans_uses_catalogue_policy():
+    registry, access = production_configuration()
     ref = module_ref(TABLE.manifest())
     room = {"slug": "friday", "status": "active", "members": {"alice": {"status": "active"}}}
-    assert registry.catalogue(lambda r: access(None, room, "alice", r))
-    assert not access(None, room, "stranger", ref).permits()
-    assert not access(None, {**room, "slug": "elsewhere"}, "alice", ref).permits()
-    assert not access(None, {**room, "status": "archived"}, "alice", ref).permits()
+    store = MemoryStore()
+
+    def check(unit):
+        assert registry.catalogue(lambda r: access(unit, room, "alice", r))
+        assert not access(unit, room, "stranger", ref).permits()
+        assert access(unit, {**room, "slug": "elsewhere"}, "alice", ref).allows_new()
+        assert not access(unit, {**room, "status": "archived"}, "alice", ref).permits()
+
+    store.run(check)
 
 
 def test_state_limit_trace():

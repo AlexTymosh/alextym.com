@@ -62,3 +62,7 @@ Session records distinguish preparation/readiness, running, paused, final review
 ## SP06 additive domain fields
 
 Optional separate `game_master` controller, bounded accepted `occupancy` replacements, `mixed` result eligibility, configuration-only lobby state and immutable private rule-template revisions extend existing v1 records. The `activity_runtime_generation_v1` server record fences commands from displaced registered processes. Rule JSON belongs to reviewed configuration; engine private state and raw result remain server-only. No destructive migration.
+
+## SP07.1 — Catalogue policy
+
+`activity_catalogue_v1` holds a revision and bounded policy keyed by reviewed activity ID; missing record uses code-owned defaults. `Room.activities` is optional selection metadata; `Room.activity_licences` holds explicit grants; `activity_user_licence_<hash(uid)>` holds grants scoped to the current owner's rooms. Missing fields require no migration. `InvitationLobby` extends the existing `NextGameLobby` with recipients, explicit watch intent, sender and media-isolation preference; it owns no durable session or seat. Promotion uses the existing host and receipt. A temporary meeting isolation bit narrows existing media pair selection without overwriting the room's configured mode.
