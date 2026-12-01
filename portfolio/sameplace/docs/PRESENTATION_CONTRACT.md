@@ -40,3 +40,7 @@ The original game transport is never imported as an independent socket or API. M
 - The generic runtime offers drag/drop and anchor-to-anchor movement. The module decides what is legally draggable and what command/payload a valid drop requests. Keyboard alternatives remain available.
 - Domino may reuse a rack/board anchor, tile draw/move effects and media slots. It must not import Preferans bids, score tables, card validation, or copied game-state logic. Quest props may reuse open/close and focus primitives without any game session.
 - Tests: event envelope validation, ordering, duplicates, gap fallback, unsupported event, cancel on leave, no private payload for observer, reduced motion, no mutation from animation, full original visual parity. SP07.4 only provides the new envelope and public journal identity; these runtime and integration gates belong to SP07.5.
+
+## SP07.5 integration candidate
+
+See [SP07.5 presentation](SP07_5_PRESENTATION.md) for the live projection transport, atomic setup, event queue, scene anchors, compatibility and remaining parity checks. Presentation events are decorative and never the source of game authority. Snapshot differences remain the source of existing original table animations until their parity is verified.

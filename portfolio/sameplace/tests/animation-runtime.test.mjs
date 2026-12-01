@@ -1,0 +1,31 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { createRequire } from "node:module";
+import { after, test } from "node:test";
+const root=fileURLToPath(new URL("../../../",import.meta.url));
+const out=mkdtempSync(join(tmpdir(),"sp075-events-"));
+after(()=>rmSync(out,{recursive:true,force:true}));
+const host=createRequire(resolve(root,"frontend/package.json"));
+const tsc=process.env.SAMEPLACE_TEST_TSC||host.resolve("typescript/bin/tsc");
+execFileSync(process.execPath,[tsc,"--strict","--target","ES5","--lib","ESNext,DOM","--module","commonjs","--outDir",out,resolve(root,"portfolio/sameplace/frontend/src/activities/animation-runtime.ts")],{stdio:"inherit"});
+const {AnimationRuntime}=createRequire(join(out,"entry.cjs"))("./animation-runtime.js");
+const event=(revision,ordinal)=>({activity_id:"a",revision,ordinal,kind:"move",payload:{}});
+test("baseline, ordered unique events, stale revision and gaps",async()=>{
+  const seen=[];const runtime=new AnimationRuntime(()=>null);
+  runtime.register("move",e=>{seen.push(e.ordinal)});
+  runtime.accept("a",1,[event(1,0)]);
+  runtime.accept("a",2,[event(2,2),event(2,1),event(2,1)]);
+  await runtime.idle();assert.deepEqual(seen,[1,2]);
+  runtime.accept("a",2,[event(2,3)]);runtime.accept("a",4,[event(4,0)]);
+  await runtime.idle();assert.deepEqual(seen,[1,2]);runtime.dispose();
+});
+test("new revision cancels queued work; reduced motion bypasses effects",async()=>{
+  const seen=[];const runtime=new AnimationRuntime(()=>null);runtime.register("move",e=>{seen.push(e.revision)});
+  runtime.accept("a",1,[]);runtime.accept("a",2,[event(2,0)]);runtime.accept("a",3,[event(3,0)]);
+  await runtime.idle();assert.deepEqual(seen,[3]);runtime.dispose();
+  const reduced=new AnimationRuntime(()=>null,()=>true);reduced.register("move",()=>{throw Error("must not animate")});reduced.accept("a",1,[]);reduced.accept("a",2,[event(2,0)]);await reduced.idle();reduced.dispose();
+});

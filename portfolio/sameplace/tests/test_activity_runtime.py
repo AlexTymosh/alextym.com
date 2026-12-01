@@ -11,6 +11,7 @@ from sameplace.activities.registry import PRODUCTION_REGISTRY
 from sameplace.activities.runtime import ActivityRuntime, LobbyRequest
 from sameplace.activities.session_models import SessionIntent
 from sameplace.rooms.service import RoomError
+from sameplace.social.wakeup import Wakeups
 
 from test_activity_host import World
 
@@ -18,6 +19,7 @@ from test_activity_host import World
 class HubFixture:
     def __init__(self, world):
         self.lock = RLock()
+        self.wakeups = Wakeups()
         self.world = world
         self.meetings = {
             "friday": SimpleNamespace(

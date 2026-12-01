@@ -49,3 +49,7 @@ Owner-approved correction before SP08. Separate invitation/admission from rule c
 - SP07.4: durable child rooms, admission/presence split, re-entry, one scoped live workspace, navigation, central invitations, public presentation-event contract, personal palette foundations and normative documentation. Candidate; see SP07_4_ACCEPTANCE.md.
 - SP07.5: full reusable scene and animation runtime; authorized event delivery; full Preferans presentation restoration and simplified game preparation; remaining platform design migration; global cross-root location directory. Accept with real users and visual parity before bots (SP08) or Domino (SP09).
 - SP10 remains release acceptance; no public launch, paid provider or billing change is authorized by this plan.
+
+## SP07.5 integration checkpoint
+
+SP07.4 merged in #337. SP07.5 candidate covers realtime projection, simplified start and initial reusable presentation runtime. Full CI, real three-player and spectator acceptance, original interface parity and platform-wide design migration remain release gates. See SP07_5_PRESENTATION.md. Do not advance to SP08 on syntax checks alone.
