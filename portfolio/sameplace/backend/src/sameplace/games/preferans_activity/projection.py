@@ -139,6 +139,8 @@ def project(session, viewer):
         turn=game.turn,
         declarer=game.declarer,
         high_bid=bid(game.auction.high_bid),
+        winning_bid=bid(game.winning_bid),
+        is_passout=game.is_passout,
         contract=bid(game.contract),
         tricks_won=list(game.tricks_won),
         played_tricks=len(game.completed_tricks),
@@ -155,6 +157,7 @@ def project(session, viewer):
         last_trick=[played(p) for p in game.completed_tricks[-1].cards]
         if game.completed_tricks
         else [],
+        last_trick_winner=game.completed_tricks[-1].winner if game.completed_tricks else None,
         hand_counts=[len(h) for h in game.hands],
         defense=[d.value if d else None for d in game.defense],
         mode=game.mode.value if game.mode else None,
