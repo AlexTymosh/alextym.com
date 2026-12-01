@@ -1,0 +1,52 @@
+# Room SDK — implementation and extension contract
+
+## 1. Scope
+
+The Room SDK is a boundary inside the existing SamePlace application, not a new service. It is composed with Room Core, Activity SDK and the Realtime Hub. Current code locations:
+
+| Responsibility | SP07.4 implementation |
+| --- | --- |
+| Parent identity, roles and membership | `rooms/service.py`, existing Room Core |
+| Durable child descriptors and grant operations | `rooms/child_rooms.py` |
+| Live activation and invitations | `activities/spaces.py` (compatibility name) |
+| Navigation and policy coordination | `activities/space_runtime.py` |
+| Live presence and scope proof | `social/hub.py`, `activities/bridge.py` |
+| Session transaction and seat locks | `activities/host.py`, `activities/persistence.py` |
+| Channel routing | `media/signaling.py` with existing `spaces.channel()` adapter |
+| Room shell and navigation | `MeetingPanel.tsx`, `ActivitySpaces.tsx` |
+| Palette and common UI foundation | `frontend/src/design-system/`, scoped root CSS |
+
+The first release uses one live activity room cache on `Meeting.activity_space`. It is not a database of rooms. Multiple durable rooms and unfinished sessions can exist; multiple simultaneous child activations, non-game template loaders and global cross-root navigation are future extension. Do not create a second competing room framework.
+
+## 2. Durable storage
+
+`child_rooms_<parent_id>` in the existing server-side Store contains `schema_version: 1` and a map of descriptors keyed by opaque stable child ID. Each descriptor has `id`, `kind: activity`, `owner` (public participant reference), `grants` (public participant references), `modules.primary` (exact registry ModuleRef), `isolate` and `activity_id` (null until a session is bound). The parent ID is the storage namespace; a child cannot be resolved across a parent boundary. Module slots form the composition seam. `kind` is a template discriminator, not a Python subclass. Only `activity` is implemented for new child descriptors in SP07.4. Lounge remains the root's existing default workspace. Grant references are not auth credentials; server verifies actual actor UID and parent membership. Never expose a grant list to unauthorized clients.
+
+Limits: at most 12 durable child descriptors per parent and 100 distinct historical/current grant references per descriptor, plus existing 10-human meeting capacity and 10 unfinished game limit. Explicit close retires empty drafts or terminal descriptors. Opening a new game also removes obsolete terminal descriptors from this directory, not from game records. Unfinished session records, results and seat-lock semantics are unchanged. An empty unbound draft can be re-entered by a granted member and closed by a parent organizer. No TTL deletes unfinished games. Bound session state has its existing storage limits. These bounds are initial engineering decisions, not pricing tiers.
+
+The module/session binding is written in the same buffered transaction as `ActivityHost.create`, with the current live scope and grant roster checked. A committed game is never copied to a second record when re-entered. If a create receipt arrives late, the live workspace refreshes its binding from the durable descriptor.
+
+## 3. Existing transport
+
+Use the existing authenticated `/rooms/{slug}/activity/space` endpoint and BFF allowlist. No new REST prefix, provider, socket or Firebase client permissions. Connection ID is supplied by the existing authorized realtime session. DTO validation rejects extra fields.
+
+| Action | Fields | Authorization and result |
+| --- | --- | --- |
+| invite | module, recipients, isolate; optional resume_id | Organizer, exact available module or compatible saved session, all recipients eligible; persist child and owner's grant, enter sender, send addressed pending notices |
+| answer | space_id, accept | Valid pending notice, or compatible duplicate response. On accept recheck parent ACL, entitlement, inviter role, blocking relationship and saved phase; commit grant; enter. Decline has no grant write. |
+| join | space_id | Fresh parent ACL, durable grant or proven legacy saved controller/organizer; exact module compatibility; slot constraints. No new invitation or seat. |
+| leave | space_id | Current live membership; remove presence only, preserve grant and session; technical pause if a required controller departed |
+| watch | space_id | Current admission and spectator policy; voluntary watch selection, no seat |
+| close | space_id | Current parent organizer in room; return people to lounge; preserve unfinished session and grants; retire empty/terminal descriptor |
+
+`activity/status` projects `room_directory` to the current actor as a list of `{id,module,activity_id,phase,occupants,can_enter}`. No internal UIDs, private state, grants or other-root data. One bounded read per explicit status, invalidated by the existing activity revision. `session_page` in production is restricted to granted sessions, legacy-authorized controllers and authorized session organizers (management metadata only) and includes the currently bound saved session even when older than the first page. The existing organizer may invite again to a saved session when the live activity room is closed. No mass update of existing room records is required.
+
+## 4. Migration and compatibility
+
+A legacy unfinished activity without a descriptor is projected using its activity ID as a stable child alias, with admission derived from its current organizer and active saved controllers only. This does not resurrect unknown historical spectators or unaccepted invitations. On authorized open/join, materialize the descriptor lazily in the same parent namespace. A newer descriptor already bound to the session wins; never create a second alias. Existing session ID, rules version, state revision, score, result and lock keys stay unchanged. No data rewrite of legacy Preferans or root documents.
+
+Deployment must use matching frontend/backend revisions. Old clients may still create invitations without the new join action; they must not be used for acceptance. A backend rollback to SP07.3 ignores the new child metadata and loses the re-entry UI, but existing game records remain readable. Do not delete the new metadata to roll back. Check the active game slot and pause before rollback. No automatic deployment is performed by the installer.
+
+## 5. Extending room templates later
+
+A new template declares a stable ID, trusted module slots, scene shell, admission policy, optional session and media behavior. The root ACL, navigation, directory and consent mechanism remain common. Define a second actual template only when it can exercise the contract. A future parallel-room implementation replaces the single live cache with a bounded child-ID map and a user-to-current-room map; it must preserve one current location per person and the root capacity. Never use the legacy string `table` as the authority for a new module. See `MODULE_DEVELOPMENT_GUIDE.md`.

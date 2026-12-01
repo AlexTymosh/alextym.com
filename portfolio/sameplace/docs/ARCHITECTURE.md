@@ -115,3 +115,7 @@ The conditional activity runtime uses the existing Store, Room Core authorizatio
 ## SP07.1 — Catalogue boundary
 
 Trusted static registration, catalogue publication, room activation and entitlement remain separate. `CatalogueService` reuses Room Core transactions and command receipts. `InvitationLobby` extends the existing process-local lobby; `ActivityHost` remains the only durable session engine. Room media and presentation lifetime remain separate. No additional persistent room, socket, payment provider or service. See [ADR 0015](adr/0015-activity-catalogue-and-invitations.md).
+
+## SP07.4 — normative room-first architecture
+
+The approved principles in [Room-First Architecture](ROOM_FIRST_ARCHITECTURE.md) supersede older location/table assumptions. See [Room SDK](ROOM_SDK.md), [Room Lifecycle](ROOM_LIFECYCLE.md), [Presentation Contract](PRESENTATION_CONTRACT.md), [Design System](DESIGN_SYSTEM.md), [Module Development Guide](MODULE_DEVELOPMENT_GUIDE.md) and [SP07.4 Acceptance](SP07_4_ACCEPTANCE.md). The current candidate deliberately keeps one occupied child room and one active game per root; the durable model permits several saved child rooms. Full acceptance is not yet recorded.
