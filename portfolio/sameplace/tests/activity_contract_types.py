@@ -26,6 +26,8 @@ from sameplace.activities.session_models import (
 )
 from sameplace.activities.templates import TemplateDraft, TemplateRevision
 from sameplace.activities.runtime import LobbyRequest
+from sameplace.activities.spaces import SpaceRequest
+from sameplace.contracts.presentation_events import PresentationEvent
 from sameplace.contracts.activity import ActivityManifest
 from sameplace.contracts.activity_runtime import (
     ActivityCommand,
@@ -56,6 +58,8 @@ MODELS = (
     TemplateCreateRequest,
     TemplateReviseRequest,
     TemplateReadRequest,
+    SpaceRequest,
+    PresentationEvent,
 )
 TARGET = Path(__file__).resolve().parents[1] / "frontend/src/activities/wire.generated.ts"
 

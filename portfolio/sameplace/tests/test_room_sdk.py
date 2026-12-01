@@ -1,0 +1,265 @@
+"""Durable room, live admission and presentation-envelope regression cases."""
+
+from threading import RLock
+from types import SimpleNamespace as NS
+
+import pytest
+from pydantic import ValidationError
+
+from sameplace.activities import persistence as p, space_runtime
+from sameplace.activities.spaces import SpaceRequest, channel
+from sameplace.contracts.activity_runtime import ModuleRef
+from sameplace.contracts.presentation_events import PresentationEvent, committed_events
+from sameplace.rooms import child_rooms as rooms
+from sameplace.rooms.service import RoomError, require
+from sameplace.rooms.store import MemoryStore
+
+ROOT = "a" * 32
+CHILD = "b" * 32
+GAME = "c" * 32
+CONNECTION = "d" * 32
+MODULE = ModuleRef(
+    module_id="preferans",
+    module_version="0.2.0",
+    contract_version=1,
+    state_schema_version=2,
+    rules_schema_version=1,
+)
+REF = MODULE.model_dump(mode="json")
+OWNER, GUEST, OUTSIDER = [p.public_id(uid) for uid in ("owner", "guest", "other")]
+
+
+def test_child_grant_and_atomic_session_binding():
+    store = MemoryStore()
+    store.run(lambda u: rooms.create(u, ROOT, CHILD, REF, OWNER, [OWNER], True))
+    with pytest.raises(RoomError):
+        store.run(lambda u: rooms.bind(u, ROOT, CHILD, GAME, REF, [OWNER, GUEST]))
+    assert store.run(lambda u: rooms.find(u, ROOT, CHILD))["activity_id"] is None
+    store.run(lambda u: rooms.grant(u, ROOT, CHILD, GUEST))
+    store.run(lambda u: rooms.grant(u, ROOT, CHILD, GUEST))
+    store.run(lambda u: rooms.bind(u, ROOT, CHILD, GAME, REF, [OWNER, GUEST]))
+    row = store.run(lambda u: rooms.find(u, ROOT, CHILD))
+    assert row["activity_id"] == GAME and set(row["grants"]) == {OWNER, GUEST}
+    assert rooms.primary(row) == REF
+    assert store.run(lambda u: rooms.find(u, "e" * 32, CHILD)) is None
+    with pytest.raises(RoomError):
+        store.run(lambda u: rooms.bind(u, ROOT, CHILD, "f" * 32, REF, [OWNER]))
+
+
+def test_transaction_failure_does_not_partially_bind():
+    store = MemoryStore()
+    store.run(lambda u: rooms.create(u, ROOT, CHILD, REF, OWNER, [OWNER], True))
+
+    def fail(unit):
+        rooms.bind(unit, ROOT, CHILD, GAME, REF, [OWNER])
+        raise RuntimeError("rolled back")
+
+    with pytest.raises(RuntimeError):
+        store.run(fail)
+    assert store.run(lambda u: rooms.find(u, ROOT, CHILD))["activity_id"] is None
+
+
+def test_retirement_and_parent_revocation():
+    store = MemoryStore()
+    store.run(lambda u: rooms.create(u, ROOT, CHILD, REF, OWNER, [OWNER, GUEST], True, GAME))
+    store.run(lambda u: u.set("activity_" + GAME, {"value": "saved"}))
+    store.run(lambda u: rooms.prune(u, ROOT, {OWNER}))
+    assert store.run(lambda u: rooms.find(u, ROOT, CHILD))["grants"] == [OWNER]
+    assert not store.run(lambda u: rooms.retire(u, ROOT, CHILD, terminal=False))
+    assert store.run(lambda u: rooms.retire(u, ROOT, CHILD, terminal=True))
+    assert store.run(lambda u: u.get("activity_" + GAME)) == {"value": "saved"}
+
+
+def test_room_limit_and_duplicate_activity_binding():
+    store = MemoryStore()
+    store.run(lambda u: rooms.create(u, ROOT, CHILD, REF, OWNER, [OWNER], True, GAME))
+    with pytest.raises(RoomError):
+        store.run(lambda u: rooms.create(u, ROOT, "e" * 32, REF, OWNER, [OWNER], True, GAME))
+    for i in range(rooms.MAX_ROOMS - 1):
+        store.run(lambda u: rooms.create(u, ROOT, f"{i:032x}", REF, OWNER, [OWNER], True))
+    with pytest.raises(RoomError):
+        store.run(lambda u: rooms.create(u, ROOT, "f" * 32, REF, OWNER, [OWNER], True))
+
+
+class World:
+    """Real space coordinator + transactional memory store; injected transport/ACL ports."""
+
+    def __init__(self, monkeypatch):
+        self.store = MemoryStore()
+        self.room = {
+            "id": ROOT,
+            "owner_uid": "owner",
+            "members": {
+                "owner": {"status": "active", "roles": ["organizer"]},
+                "guest": {"status": "active", "roles": []},
+                "other": {"status": "active", "roles": []},
+            },
+        }
+        self.meeting = NS(
+            id="1" * 32,
+            room_id=ROOT,
+            activity_space=None,
+            activity_space_mutating=False,
+            activity_revision=0,
+            sequence=0,
+            people={
+                uid: NS(public_id=p.public_id(uid), nickname=uid, location="lounge", role="visit")
+                for uid in self.room["members"]
+            },
+        )
+        self.proof = NS(
+            connections=tuple((uid, (CONNECTION,)) for uid in self.room["members"]),
+            room_id=ROOT,
+            meeting_id=self.meeting.id,
+        )
+        self.hub = NS(
+            lock=RLock(),
+            meetings={"test": self.meeting},
+            version=lambda: 0,
+            clock=lambda: 10,
+            _touch=lambda meeting: None,
+        )
+        self.denied = set()
+        self.departed = []
+        self.runtime = NS(
+            hub=self.hub,
+            presence=NS(verify=lambda *args: self.proof),
+            registry=NS(activate=lambda *args: None, resolve_saved=lambda *args: None),
+            access_for=self.access,
+            departure=lambda *args: self.departed.append(args),
+        )
+        self.host = NS(
+            store=self.store,
+            rooms=NS(authorized_room=self.authorized),
+            _epoch=lambda unit: None,
+            _present=lambda *args: None,
+            _organizer=lambda room, rec, uid: uid == "owner",
+            _controller=lambda rec, uid: next((s for s in rec["seats"] if s["uid"] == uid), None),
+        )
+        monkeypatch.setattr(space_runtime, "profile", lambda unit, uid: {"uid": uid, "friends": {}})
+        monkeypatch.setattr(
+            space_runtime,
+            "invitation_people",
+            lambda unit, actor, live: {p.public_id(uid): {"uid": uid} for uid in live},
+        )
+
+    def authorized(self, unit, slug, actor):
+        require(self.room["members"][actor.uid]["status"] == "active", 404, "ROOM_NOT_FOUND")
+        return self.room
+
+    def access(self, unit, room, uid, ref):
+        return NS(permits=lambda: uid not in self.denied, allows_new=lambda: uid not in self.denied)
+
+    def action(self, uid, action, **fields):
+        return space_runtime.space_action(
+            self.runtime,
+            self.host,
+            NS(uid=uid),
+            "test",
+            self.proof,
+            SpaceRequest(connection_id=CONNECTION, action=action, **fields),
+        )
+
+    def directory(self, uid):
+        space = self.meeting.activity_space
+        return self.store.run(
+            lambda unit: space_runtime.directory(
+                unit,
+                self.runtime,
+                self.room,
+                NS(uid=uid),
+                space.id if space else None,
+                len(space.joined) if space else 0,
+            )
+        )
+
+    def invite(self):
+        return self.action("owner", "invite", module=MODULE, recipients=[GUEST], isolate=True)[
+            "space"
+        ]["id"]
+
+
+def test_consent_leave_rejoin_and_empty_runtime(monkeypatch):
+    w = World(monkeypatch)
+    child = w.invite()
+    assert not w.directory("guest")
+    with pytest.raises(RoomError):
+        w.action("other", "join", space_id=child)
+    w.action("guest", "answer", space_id=child, accept=True)
+    assert w.directory("guest")[0]["id"] == child
+    assert channel(w.meeting, "guest") == child
+    w.action("guest", "leave", space_id=child)
+    assert channel(w.meeting, "guest") == "lounge"
+    assert w.directory("guest")[0]["can_enter"]
+    w.action("owner", "leave", space_id=child)
+    assert w.meeting.activity_space is None
+    assert w.action("guest", "join", space_id=child)["space"]["id"] == child
+    assert channel(w.meeting, "guest") == child
+    assert not w.meeting.activity_space_mutating
+
+
+def test_decline_and_entitlement_revocation_do_not_grant_access(monkeypatch):
+    w = World(monkeypatch)
+    child = w.invite()
+    w.action("guest", "answer", space_id=child, accept=False)
+    with pytest.raises(RoomError):
+        w.action("guest", "join", space_id=child)
+    assert not w.directory("guest")
+    w.denied.add("owner")
+    # Departure must still work after licence revocation.
+    w.action("owner", "leave", space_id=child)
+    with pytest.raises(RoomError):
+        w.action("owner", "join", space_id=child)
+    assert not w.meeting.activity_space_mutating
+
+
+def test_legacy_saved_room_reopens_same_game_identity(monkeypatch):
+    w = World(monkeypatch)
+    record = {
+        "id": GAME,
+        "schema_version": 1,
+        "room_id": ROOT,
+        "module": REF,
+        "organizer": "owner",
+        "seats": [{"uid": "guest"}],
+        "game_master": None,
+        "lifecycle": "paused",
+    }
+
+    def seed(unit):
+        unit.set("activity_" + GAME, record)
+        idx = p.index(unit, ROOT)
+        idx["ids"] = idx["unfinished"] = [GAME]
+        p.save_index(unit, ROOT, idx)
+
+    w.store.run(seed)
+    assert w.directory("guest")[0]["id"] == GAME
+    assert not w.directory("other")
+    assert w.action("guest", "join", space_id=GAME)["space"]["activity_id"] == GAME
+    assert w.store.run(lambda u: rooms.by_session(u, ROOT, GAME))["id"] == GAME
+    w.action("guest", "leave", space_id=GAME)
+    assert w.action("owner", "join", space_id=GAME)["space"]["activity_id"] == GAME
+    assert len(w.store.run(lambda u: rooms.load(u, ROOT))["rooms"]) == 1
+    assert w.store.run(lambda u: p.activity(u, ROOT, GAME)) == record
+
+
+def test_presentation_event_identity_and_legacy_fallback():
+    rows = [
+        {"revision": 5, "kind": "old", "payload_json": "{}"},
+        {"revision": 6, "ordinal": 0, "kind": "round.completed", "payload_json": "{}"},
+        {"revision": 6, "ordinal": 1, "kind": "game.completed", "payload_json": "{}"},
+    ]
+    events = committed_events(GAME, rows)
+    assert [(e.activity_id, e.revision, e.ordinal) for e in events] == [(GAME, 6, 0), (GAME, 6, 1)]
+    with pytest.raises(ValidationError):
+        PresentationEvent(activity_id=GAME, revision=1, ordinal=-1, kind="test", payload={})
+    with pytest.raises(ValidationError):
+        PresentationEvent(
+            activity_id=GAME, revision=1, ordinal=1, kind="test", payload={}, private_hand=[]
+        )
+
+
+def test_join_dto_rejects_game_configuration():
+    assert SpaceRequest(connection_id=CONNECTION, action="join", space_id=CHILD).action == "join"
+    with pytest.raises(ValidationError):
+        SpaceRequest(connection_id=CONNECTION, action="join", space_id=CHILD, module=MODULE)
