@@ -44,3 +44,6 @@
 
 /* SP05.9: room controls live on the stage; editor is outside the meeting. */
 .stageToolbar{left:12px;right:12px;gap:8px;align-items:center}.stageToolbar>button,.stageToolbar>strong{pointer-events:auto}.drawerClose{justify-self:end;font-size:1.2rem;line-height:1;min-width:36px}.musicOverlay .drawerClose{display:block}
+
+/* Conversation drawer: fixed header and composer, flexible message list. */
+.inspector.conversationDrawer:not([hidden]){display:flex;flex-direction:column;align-content:stretch;overflow:hidden;height:100%;min-height:0;gap:6px}.inspector.conversationDrawer>div:not([hidden]){display:flex;flex-direction:column;flex:1 1 0;min-height:0}.conversationDrawer>.drawerClose,.conversationDrawer>.drawerResize{align-self:flex-end;flex:none}@media(max-width:850px){.inspector.conversationDrawer:not([hidden]){height:min(65dvh,520px);min-height:260px}}
