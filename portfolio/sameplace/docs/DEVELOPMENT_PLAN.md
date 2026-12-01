@@ -35,3 +35,7 @@ See [SP07 progress](SP07_PROGRESS.md) for current checkpoints and exact extracti
 ## Current continuation — SP07.1 (2026-11-30)
 
 SP07 PR #333 is in main at `8479b689f64700fa03b7eed40c157b003d9f28b1`. Insert SP07.1 Activity Catalogue & Invitations before SP08. One PR, five logical commit groups. Candidate replaces temporary preview activation with persistent policy, room configuration, licences and targeted lobby invitations. First private three-player/observer acceptance is the SP07.1 checkpoint. SP08 bots and SP09 Domino remain after that gate; SP10 final release. Historical SP06/SP07 candidate text is retained, not current evidence. See SP07_1_CATALOGUE.md.
+
+## SP07.2 - UX and activity reliability (2026-12-01)
+
+SP07.1 PR #334 is merged. Insert SP07.2 before SP08: deployment parity, explicit disabled reasons, private assistant isolation checks, room chat composer, local foreground masks, location cards, notebook, game catalogue and calendar. One candidate PR; no new cloud services or billing. Private three-player and observer acceptance is required before bots and Domino. See [acceptance](SP07_2_ACCEPTANCE.md).
