@@ -91,3 +91,22 @@
 
 /* Room cards use the same local interior templates; controls never nest inside links. */
 .roomActions{display:flex;align-items:center;justify-content:flex-end;gap:8px;padding:0 16px 12px}.shell .roomActions>a,.shell .roomActions>button{display:grid;place-items:center;width:42px;min-width:42px;height:42px;padding:0;border:1px solid #b7b4a9;border-radius:7px;background:#faf7ed;color:#344a41;box-shadow:0 2px 4px #0001}.shell .roomActions>a:hover,.shell .roomActions>button:hover:not(:disabled){background:#e5ece4}.roomActions button[aria-pressed=true] svg{fill:#d4ae60;stroke:#8a612c}.roomActions button:disabled{opacity:.42;cursor:not-allowed}.gamesCatalogue{display:grid;gap:14px;max-width:920px;margin:auto}.gameCard{display:grid;grid-template-columns:120px minmax(0,1fr);align-items:center;gap:16px;background:#faf7ef;border:1px solid #d5c8b0;border-radius:9px;padding:12px;color:#34483e}.gameCard h3{margin:0}.gameCard p{margin:8px 0}.gameArt{height:88px;display:flex;justify-content:center;align-items:center;gap:2px;background:radial-gradient(ellipse at center,#527965,#263e35);border:4px solid #9e7653;border-radius:6px;box-shadow:inset 0 0 12px #0004}.gameArt span{display:grid;place-items:center;background:#fff9e8;color:#28332e;font-size:1.7rem;width:27px;height:45px;border:1px solid #d4c4a7;border-radius:4px;transform:rotate(-12deg);box-shadow:2px 3px 4px #0004}.gameArt span:nth-child(2){transform:rotate(7deg);color:#a64a3f}.gameArt span:nth-child(3){transform:rotate(17deg)}.gameArt[data-game=domino]{background:#725b40}.gameArt[data-game=domino] span{font-size:2rem;color:#26372e}.gameArt[data-game=chess] span{background:#d8c5a3;font-size:2rem}@media(max-width:550px){.gameCard{grid-template-columns:90px minmax(0,1fr);gap:9px}.gameArt{height:74px}.gameArt span{width:21px;font-size:1.2rem}}
+
+/* SP07.4: platform-only design tokens. Artwork and game scene CSS stay independent. */
+.shell[data-palette]{font-family:Inter,Geist,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;--sp-radius:12px;--sp-radius-card:16px;--sp-primary:#111;--sp-primary-text:#fff;--sp-danger:#b63434;--sp-input:var(--surface);--sp-focus:var(--sage)}
+.shell[data-palette=warm]{--paper:#f5f2ec;--surface:#fffdfa;--ink:#343b35;--muted:#696e66;--sage:#516e5c;--seal:#516e5c;--border:#dedbd3;--sp-primary:#304b3b;--sp-top:#fffdfa;--sp-top-ink:#343b35}
+.shell[data-palette=cool]{--paper:#f1f4f7;--surface:#fff;--ink:#263749;--muted:#596a7c;--sage:#42678b;--seal:#42678b;--border:#dce2e9;--sp-primary:#385b7c;--sp-top:#fff;--sp-top-ink:#263749}
+.shell[data-palette=dark]{color-scheme:dark;--paper:#191f1d;--surface:#252e29;--ink:#e9eee9;--muted:#b2c0b7;--sage:#8eb69a;--seal:#8eb69a;--border:#3c4840;--sp-primary:#8eb69a;--sp-primary-text:#152019;--sp-danger:#ffb4ae;--sp-top:#252e29;--sp-top-ink:#e9eee9}
+.shell[data-palette=neutral]{--paper:#f7f7f7;--surface:#fff;--ink:#202020;--muted:#666;--sage:#333;--seal:#333;--border:#dedede;--sp-primary:#111;--sp-top:#fff;--sp-top-ink:#202020}
+.shell[data-palette] .topbar{background:var(--sp-top);color:var(--sp-top-ink);border-bottom:1px solid var(--border)}
+.shell[data-palette] .topbar button{background:var(--surface);border-color:var(--border);color:var(--ink);border-radius:10px}
+.shell[data-palette] .topbar button[aria-pressed=true]{background:var(--sp-primary);color:var(--sp-primary-text)}
+.shell[data-palette] .wordmark{border-color:var(--border)}.shell[data-palette] .wordmark small{color:var(--muted)}
+.shell[data-palette] .projectRail{background:var(--surface);color:var(--ink);border-color:var(--border)}
+.shell[data-palette] .projectRail button{background:var(--surface);color:var(--ink);border-radius:10px}
+.shell[data-palette] .projectRail button[aria-pressed=true]{background:var(--paper);color:var(--ink);font-weight:600}
+.shell[data-palette] .panel{border-radius:var(--sp-radius-card);background:var(--surface);color:var(--ink);border-color:var(--border)}
+.shell[data-palette] .content button{border-radius:var(--sp-radius)}
+.shell[data-palette] input:not([type=checkbox]),.shell[data-palette] select,.shell[data-palette] textarea{background:var(--sp-input);border-radius:10px;color:var(--ink)}
+
+.shell[data-palette]{--sp-space-1:4px;--sp-space-2:8px;--sp-space-3:12px;--sp-space-4:16px;--sp-space-6:24px;--sp-space-8:32px;--sp-text-sm:13px;--sp-text-base:15px;--sp-text-title:20px}
