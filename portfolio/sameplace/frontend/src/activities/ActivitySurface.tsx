@@ -10,11 +10,13 @@ import {PresentationController,type HostNavigation} from "./presentation";
 import {roomLoaders} from "./renderers";
 import styles from "../social/social.module.css";
 
-type SurfaceProps = {slug:string;connection:string;session:SessionSummary;revisionKey:string;authorized:boolean;onRefresh:()=>void;onNavigate:(action:HostNavigation)=>void;workspace?:WorkspaceMedia};
+import type {PresentationEvent} from "./wire.generated";
+
+type SurfaceProps = {slug:string;connection:string;session:SessionSummary;revisionKey:string;authorized:boolean;onRefresh:()=>void;onNavigate:(action:HostNavigation)=>void;workspace?:WorkspaceMedia;streamed?:boolean;liveView?:AuthorizedView|null;events?:PresentationEvent[]};
 type Projection = {key:string;view:AuthorizedView};
 
 /** Fetch private projections only for this live connection; stale views are hidden immediately. */
-export function ActivitySurface({slug,connection,session,revisionKey,authorized,onRefresh,onNavigate,workspace}:SurfaceProps) {
+export function ActivitySurface({slug,connection,session,revisionKey,authorized,onRefresh,onNavigate,workspace,streamed=false,liveView=null,events}:SurfaceProps) {
   const id=session.activity_id;
   const identity=`${slug}:${connection}:${id}`;
   const requestKey=`${identity}:${revisionKey}:${session.revision}`;
@@ -29,17 +31,18 @@ export function ActivitySurface({slug,connection,session,revisionKey,authorized,
     return()=>abort.abort();
   },[slug,connection,id,identity]);
   useEffect(()=>{
+    if(streamed)return;
     const abort=new AbortController();
     void roomRequest<AuthorizedView>(`rooms/${slug}/activity/view`,{connection_id:connection,activity_id:id},abort.signal)
       .then(view=>{if(!abort.signal.aborted&&view.activity_id===id){setProjection({key:requestKey,view});setError("");}})
       .catch(cause=>{if(!abort.signal.aborted){setProjection(null);setError(failure(cause));}});
     return()=>abort.abort();
-  },[slug,connection,id,requestKey]);
-  const view=projection?.key.startsWith(`${identity}:`)?projection.view:null;
+  },[slug,connection,id,requestKey,streamed]);
+  const view=streamed?(liveView?.activity_id===id?liveView:null):projection?.key.startsWith(`${identity}:`)?projection.view:null;
   const descriptors=options?.identity===identity?options.values:null;
-  const fresh=authorized&&projection?.key===requestKey;
+  const fresh=authorized&&(streamed?!!view&&view.revision===session.revision:projection?.key===requestKey);
   if(!view||!descriptors)return <p role="status">{error||t("activity.loading_view")}</p>;
-  if(workspace&&view.module.module_id==="preferans"&&descriptors.some(d=>d.loader_key==="preferans_classic"))return <Suspense fallback={<p>{t("activity.loading_view")}</p>}><PreferansSurface key={identity} view={view} session={session} fresh={fresh} slug={slug} connection={connection} onRefresh={onRefresh} workspace={workspace}/></Suspense>;
+  if(workspace&&view.module.module_id==="preferans"&&descriptors.some(d=>d.loader_key==="preferans_classic"))return <Suspense fallback={<p>{t("activity.loading_view")}</p>}><PreferansSurface key={identity} view={view} session={session} fresh={fresh} slug={slug} connection={connection} onRefresh={onRefresh} workspace={workspace} events={events} retainScene={streamed}/></Suspense>;
   return <RendererFrame key={identity} view={view} fresh={fresh} descriptors={descriptors} slug={slug} connection={connection} onRefresh={onRefresh} onNavigate={onNavigate}/>;
 }
 

@@ -18,6 +18,7 @@ from ..contracts.activity_runtime import (
     PublicSeat,
     bounded_json,
 )
+from ..contracts.presentation_events import committed_events
 from ..rooms import child_rooms
 from ..rooms.service import RoomService, can, member, require
 from . import persistence as p
@@ -293,8 +294,11 @@ class ActivityHost:
             else None,
         )
 
-    def create(self, actor, slug, command: CreateSession, proof: MeetingProof):
-        now = self.now()
+    def create(self, actor, slug, command: CreateSession, proof: MeetingProof, *, start=False):
+        now, seed = self.now(), token_hex(32)
+        if start:
+            # Only a server-captured activity-space consent can request atomic start.
+            require(proof.scope_members is not None and proof.scope_id, 403, "ACCESS_DENIED")
 
         # Stable ID even if the caller retries a committed create after a lost response.
         def execute(unit):
@@ -316,6 +320,7 @@ class ActivityHost:
                 if proof.scope_members is not None:
                     child = child_rooms.by_session(unit, room["id"], activity_id)
                     require(child and child["id"] == proof.scope_id, 409, "RETRY_REALTIME")
+                require(not start or old["state_revision"] is not None, 409, "REQUEST_CONFLICT")
                 return old["create_receipt"].copy()
             idx = p.index(unit, room["id"])
             require(idx["active"] is None, 409, "ACTIVITY_SLOT_OCCUPIED")
@@ -324,7 +329,7 @@ class ActivityHost:
                 409,
                 "ACTIVITY_STORAGE_LIMIT",
             )
-            _, config, seats, master = self._roster(unit, room, actor, command)
+            module, config, seats, master = self._roster(unit, room, actor, command)
             if proof.scope_members is not None:
                 require(
                     proof.scope_id
@@ -380,11 +385,32 @@ class ActivityHost:
                 "eligibility": "human_only",
                 "occupancy": [],
             }
-            response = p.record_receipt(record, actor.uid, command)
-            record["create_receipt"] = response.copy()
             idx["active"] = activity_id
             idx["ids"].append(activity_id)
             idx["unfinished"].append(activity_id)
+            if start:
+                # Entering the game room is consent to play if selected. Bind a
+                # single actual live connection per controller; never impersonate
+                # another HTTP actor or choose arbitrarily between multiple tabs.
+                for controller in p.controllers(record):
+                    uid = controller["uid"]
+                    links = proof.live(uid)
+                    require(
+                        bool(links) and (uid == actor.uid or len(links) == 1),
+                        409,
+                        "PLAYERS_NOT_READY",
+                    )
+                    controller.update(
+                        ready=True,
+                        connection=proof.actor_connection(uid) if uid == actor.uid else links[0],
+                    )
+                self._activate(unit, room, record, proof, idx)
+                state = module.create_state(config, tuple(s["seat_id"] for s in seats), seed)
+                ctx = CommandContext(Viewer("spectator", spectator_mode="social_only"), now, seed)
+                record["lifecycle"] = "running"
+                self._transition(unit, record, module, module.start(state, ctx), idx, now)
+            response = p.record_receipt(record, actor.uid, command)
+            record["create_receipt"] = response.copy()
             p.save_index(unit, room["id"], idx)
             p.save_activity(unit, record)
             return response
@@ -1101,7 +1127,7 @@ class ActivityHost:
 
         return self.store.run(execute)
 
-    def view(self, actor, slug, activity_id, proof: MeetingProof):
+    def view(self, actor, slug, activity_id, proof: MeetingProof, *, live_packet=False):
         proof.require_activity(actor.uid, activity_id)
         now = self.now()
 
@@ -1148,7 +1174,7 @@ class ActivityHost:
                     actions = [
                         ActionDescriptor(action=a) for a in module.legal_actions(state, viewer)
                     ]
-            return AuthorizedView(
+            projected = AuthorizedView(
                 activity_id=activity_id,
                 module=ModuleRef.model_validate(record["module"]),
                 revision=record["revision"],
@@ -1168,6 +1194,30 @@ class ActivityHost:
                 actions=actions,
                 view=content,
             )
+            if not live_packet:
+                return projected
+            # A saved grant is distinct from presence and must still exist.
+            child = child_rooms.by_session(unit, room["id"], activity_id)
+            require(
+                child
+                and child["id"] == proof.scope_id
+                and p.public_id(actor.uid) in child["grants"],
+                404,
+                "ACTIVITY_NOT_FOUND",
+            )
+            events = (
+                committed_events(
+                    activity_id,
+                    [row for row in record["events"] if row["revision"] == record["revision"]],
+                )
+                if content
+                else ()
+            )
+            return {
+                "session": self._summary(room, actor, record).model_dump(mode="json"),
+                "view": projected.model_dump(mode="json"),
+                "events": [event.model_dump(mode="json") for event in events],
+            }
 
         return self.store.run(read)
 

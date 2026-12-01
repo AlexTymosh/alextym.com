@@ -12,6 +12,8 @@ from ..rooms.service import RoomError, require
 from ..rooms.store import FirestoreStore
 from . import models as m
 from .hub import AUTH_SECONDS
+from .wakeup import wait_for_input
+from ..activities import live_projection
 from ..media.signaling import (
     MAX_MEDIA_FRAME,
     MediaState,
@@ -487,6 +489,8 @@ def make_social_router(
         ticket = None
         connection = None
         reader = None
+        wake_token = None
+        wake_meeting = None
         accepted = False
         try:
             await socket.accept()
@@ -515,6 +519,12 @@ def make_social_router(
                     },
                 }
             connection = hub.admit(ticket, access, epoch)
+            with hub.lock:
+                wake_meeting = hub.meetings[ticket.slug].id
+            wake_token = hub.wakeups.subscribe(wake_meeting)
+            wake = wake_token[1]
+            last_activity = None
+            retry_activity_at = 0.0
             await run_in_threadpool(social.visit, current, ticket.slug)
             hub.end_handshake()
             handshake = False
@@ -526,6 +536,7 @@ def make_social_router(
             moderation_count = 0
             reader = asyncio.create_task(receive_frame(socket))
             while enabled() and realtime_enabled():
+                wake.clear()
                 if not hub.alive(ticket.slug, ticket.uid, connection):
                     raise RoomError(403, "REALTIME_REVOKED")
                 if circuit.remaining():
@@ -533,6 +544,49 @@ def make_social_router(
                 if hub.clock() - last_auth >= AUTH_SECONDS:
                     await run_in_threadpool(authorize, ticket)
                     last_auth = hub.clock()
+                snapshot = (
+                    activity_runtime.snapshot(ticket.slug, ticket.uid, connection)
+                    if activity_runtime is not None
+                    else hub.snapshot(ticket.slug, ticket.uid, connection)
+                )
+                revision = (snapshot["sequence"], snapshot["inbox_revision"])
+                if revision != last:
+                    await send_frame(socket, snapshot)
+                    last = revision
+                if activity_runtime is not None:
+                    key = live_projection.projection_key(snapshot)
+                    if key is None:
+                        last_activity = None
+                        retry_activity_at = 0.0
+                    elif key != last_activity or (
+                        retry_activity_at and hub.clock() >= retry_activity_at
+                    ):
+                        try:
+                            frame = await run_in_threadpool(
+                                live_projection.project,
+                                activity_runtime,
+                                activity_host,
+                                current,
+                                ticket.slug,
+                                key,
+                            )
+                        except Exception as error:
+                            circuit.observe(error)
+                            frame = live_projection.envelope(key, code="ACTIVITY_UNAVAILABLE")
+                        if frame is not None and live_projection.current(
+                            activity_runtime, ticket.slug, current, key
+                        ):
+                            if len(json.dumps(frame)) > 95000:
+                                frame = live_projection.envelope(key, code="ACTIVITY_UNAVAILABLE")
+                            await send_frame(socket, frame)
+                            last_activity = key
+                            retry_activity_at = hub.clock() + 5 if frame["code"] else 0.0
+                media_view, signals = media.state(ticket.slug, ticket.uid, connection)
+                if media_view != last_media:
+                    await send_frame(socket, media_view or {"type": "media.disabled"})
+                    last_media = media_view
+                for signal in signals:
+                    await send_frame(socket, signal)
                 if activity_runtime is not None:
                     try:
                         await run_in_threadpool(
@@ -544,23 +598,7 @@ def make_social_router(
                         )
                     except Exception as error:
                         circuit.observe(error)
-                snapshot = (
-                    activity_runtime.snapshot(ticket.slug, ticket.uid, connection)
-                    if activity_runtime is not None
-                    else hub.snapshot(ticket.slug, ticket.uid, connection)
-                )
-                revision = (snapshot["sequence"], snapshot["inbox_revision"])
-                if revision != last:
-                    await send_frame(socket, snapshot)
-                    last = revision
-                media_view, signals = media.state(ticket.slug, ticket.uid, connection)
-                if media_view != last_media:
-                    await send_frame(socket, media_view or {"type": "media.disabled"})
-                    last_media = media_view
-                for signal in signals:
-                    await send_frame(socket, signal)
-                done, _ = await asyncio.wait({reader}, timeout=1)
-                if done:
+                if await wait_for_input(reader, wake):
                     frame = reader.result()
                     if frame == {"type": "ping"}:
                         if not hub.ping(ticket.slug, ticket.uid, connection):
@@ -639,6 +677,8 @@ def make_social_router(
                 except (RuntimeError, WebSocketDisconnect, TimeoutError):
                     pass
         finally:
+            if wake_token is not None:
+                hub.wakeups.unsubscribe(wake_meeting, wake_token)
             if handshake:
                 hub.end_handshake()
             if reader:

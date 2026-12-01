@@ -557,3 +557,41 @@ def lobby_action(runtime, host, actor, slug, proof, body):
             else {}
         ),
     }
+
+
+def start_space(runtime, host, actor, slug, proof, command):
+    """One explicit organizer action; the host owns all durable game mutations."""
+    hub = runtime.hub
+    with hub.lock:
+        meeting = _capture(runtime, slug, actor, proof)
+        space = meeting.activity_space
+        participant = meeting.people[actor.uid].public_id
+        require(
+            space and space.id == proof.scope_id and participant in space.joined,
+            404,
+            "LOBBY_NOT_FOUND",
+        )
+        require(not space.busy and not meeting.activity_space_mutating, 409, "LOBBY_PROMOTING")
+        require(
+            command.module == space.module
+            and set(command.participants) <= space.joined
+            and (command.game_master is None or command.game_master in space.joined),
+            422,
+            "INVALID_ROSTER",
+        )
+        space.busy = True
+    try:
+        result = host.create(actor, slug, command, proof, start=True)
+        with hub.lock:
+            if hub.meetings.get(slug) is meeting and meeting.activity_space is space:
+                space.activity_id = result["activity_id"]
+                meeting.activity_session_active = True
+                if command.spectator_mode in {"public_summary", "public_board"}:
+                    space.watchers = (
+                        space.joined - set(command.participants) - {command.game_master}
+                    )
+                _touch(hub, meeting)
+        return result
+    finally:
+        with hub.lock:
+            space.busy = False
