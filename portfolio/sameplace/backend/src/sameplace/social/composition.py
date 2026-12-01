@@ -73,20 +73,46 @@ def make_room_router(
     activity_access=None,
 ):
     hub = Hub()
-    if activity_registry is None and activity_access is None:
-        from ..games.preferans_activity.registration import preview_configuration
+    production_activities = activity_registry is None and activity_access is None
+    if production_activities:
+        from ..games.preferans_activity.registration import production_configuration
 
-        activity_registry, activity_access = preview_configuration(realtime_enabled)
+        activity_registry, activity_access = production_configuration()
     activity_runtime = ActivityRuntime(
         hub,
         activity_registry if activity_registry is not None else PRODUCTION_REGISTRY,
         activity_access,
+        targeted=production_activities,
     )
     circuit = QuotaCircuit()
     limiter = RequestLimiter()
 
     def changed(action, result, command):
         slug = result.get("slug")
+        if action == "catalogue":
+            with hub.lock:
+                hub.fence()
+                for meeting in hub.meetings.values():
+                    if hasattr(meeting.activity_lobby, "clear"):
+                        meeting.activity_lobby.clear()
+                    meeting.room_revision += 1
+                    meeting.activity_revision += 1
+                    hub._touch(meeting)
+            return
+        if slug and action in {
+            "update",
+            "activity_licence",
+            "roles",
+            "block",
+            "remove",
+            "accept_transfer",
+        }:
+            with hub.lock:
+                meeting = hub.meetings.get(slug)
+                if meeting and hasattr(meeting.activity_lobby, "clear"):
+                    meeting.activity_lobby.clear()
+                    meeting.activity_revision += 1
+                    hub._touch(meeting)
         if action == "archive" and slug:
             hub.invalidate(slug)
         elif action in {"block", "remove"} and slug:

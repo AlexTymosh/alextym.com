@@ -32,6 +32,10 @@ class Access:
     room_activated: bool
     room_entitled: bool
     user_entitled_for_room: bool
+    new_sessions: bool = True
+
+    def allows_new(self) -> bool:
+        return self.permits() and self.new_sessions
 
     def permits(self) -> bool:
         return (
@@ -135,11 +139,18 @@ class Registry:
             for manifest, entry in self._entries.values()
             if not entry.test_only
             and entry.available_for_new
-            and access_for(module_ref(manifest)).permits()
+            and access_for(module_ref(manifest)).allows_new()
+        )
+
+    def saved_catalogue(self, access_for):
+        return tuple(
+            manifest.model_copy(deep=True)
+            for manifest, entry in self._entries.values()
+            if not entry.test_only and access_for(module_ref(manifest)).permits()
         )
 
     def activate(self, ref: ModuleRef, access: Access) -> ActivityModule:
-        if not access.permits():
+        if not access.allows_new():
             raise ActivityError("ACTIVITY_NOT_FOUND")
         entry = self._entries.get(key(ref))
         if (
