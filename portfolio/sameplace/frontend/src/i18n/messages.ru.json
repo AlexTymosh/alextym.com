@@ -952,5 +952,22 @@
   "space.select_three": "Выбрать трёх игроков; остальные наблюдают",
   "space.seats_ready": "За столом: {count} из 3",
   "space.wait_start": "Ожидаем начала игры. Ведущий выбирает размер пули и сдающего.",
-  "space.syncing": "Синхронизация…"
+  "space.syncing": "Синхронизация…",
+  "space.invitation_pending": "Ожидает ответа",
+  "space.invitation_joined": "В игровой комнате",
+  "space.invitation_declined": "Остался в гостиной",
+  "space.invitation_expired": "Не ответил",
+  "space.invitation_left": "Вышел или отключился",
+  "space.game_title": "Частная игра · Преферанс по-запорожски · Версия 1.0",
+  "space.live": "Обновление в реальном времени",
+  "space.fallback": "Резервная связь",
+  "space.finished": "Партия завершена",
+  "space.new_party": "Начать новую партию",
+  "space.rematch_wait": "Ожидаем решения остальных участников",
+  "space.goodbye": "Попрощаться и уйти",
+  "space.result_saved": "Результаты сохранены",
+  "space.settings_title": "Настройки видео и звука",
+  "space.unknown_guest": "Участник не в сети",
+  "space.menu": "Меню",
+  "space.preferans_rules": "Преферанс по-запорожски"
 }

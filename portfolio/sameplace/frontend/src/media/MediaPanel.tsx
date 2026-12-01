@@ -24,7 +24,7 @@ function Voice({stream,volume,muted,output,onBlocked}:{stream:MediaStream;volume
 }
 type Props={provider:RefObject<MediaProvider|null>;view:MediaView;audio:AudioPreferences;updateAudio:(change:Partial<AudioPreferences>)=>void;people:Person[];canModerate:boolean;canChannel:boolean};
 export function TrackButtons({provider,view,audio}:{provider:RefObject<MediaProvider|null>;view:MediaView;audio:AudioPreferences}){
-  return <div className={styles.trackButtons}>{(["audio","video"] as const).map(kind=>{const mic=kind==="audio",on=mic?view.microphone:view.camera;const text=t(mic?(on?"media.mic_off":"media.mic_on"):(on?"media.cam_off":"media.cam_on"));return <button key={kind} type="button" className={styles.trackSwitch} aria-pressed={on} disabled={!view.state?.joined||(mic&&view.state.muted)} title={text} aria-label={text} onClick={()=>void provider.current?.toggle(kind,mic?audio.microphone:audio.camera)}><RoomIcon name={mic?"mic":"camera"} off={!on}/><span className={styles.switchTrack} aria-hidden="true"><i/></span></button>;})}</div>;
+  return <div className={styles.trackButtons} data-media-track-buttons="true">{(["audio","video"] as const).map(kind=>{const mic=kind==="audio",on=mic?view.microphone:view.camera;const text=t(mic?(on?"media.mic_off":"media.mic_on"):(on?"media.cam_off":"media.cam_on"));return <button key={kind} type="button" className={styles.trackSwitch} aria-pressed={on} disabled={!view.state?.joined||(mic&&view.state.muted)} title={text} aria-label={text} onClick={()=>void provider.current?.toggle(kind,mic?audio.microphone:audio.camera)}><RoomIcon name={mic?"mic":"camera"} off={!on}/><span className={styles.switchTrack} data-media-switch-track="true" aria-hidden="true"><i/></span></button>;})}</div>;
 }
 export function RemoteAudio({view,audio,retryRef,onBlocked}:{view:MediaView;audio:AudioPreferences;retryRef:RefObject<(()=>void)|null>;onBlocked:()=>void}){
   const sinks=useRef<HTMLDivElement>(null);
@@ -34,7 +34,7 @@ export function RemoteAudio({view,audio,retryRef,onBlocked}:{view:MediaView;audi
 export function MediaPanel({provider,view,audio,blocked=false,retrySound=()=>undefined}:Pick<Props,"provider"|"view"|"audio"> & {blocked?:boolean;retrySound?:()=>void}){
   const state=view.state;
   // Keep the audio sinks mounted independently of visible video tiles.
-  return <section className={styles.compactMedia} aria-label={t("media.title")}>
+  return <section className={styles.compactMedia} data-media-compact="true" aria-label={t("media.title")}>
     {!state?<small role="status">{t("media.disabled")}</small>:<>{!state.joined&&<small role="status" className={styles.mediaStatus}>{state.occupied?t("media.tab"):t("media.ready")}</small>}<div className={styles.controls}>
     {!state.joined&&<button type="button" disabled={state.occupied} title={t("media.join")} aria-label={t("media.join")} onClick={()=>provider.current?.join()}><RoomIcon name="join" off/></button>}
     {state.joined&&<TrackButtons provider={provider} view={view} audio={audio}/>}

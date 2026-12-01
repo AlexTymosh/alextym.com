@@ -19,6 +19,7 @@ import { CallFriends } from "./CallFriends";
 import { Locations } from "./Locations";
 import { ActivityPanel } from "../activities/ActivityPanel";
 import {ActivityWorkspace,SpaceInvitation,SpacePicker} from "../activities/ActivitySpaces";
+import {RoomDialog} from "../design-system/RoomDialog";
 import {acceptPacket,packetFor,type ActivityUpdate} from "../activities/live-projection";
 import spaceStyles from "../activities/activity-space.module.css";
 import { t } from "./helpers";
@@ -71,7 +72,8 @@ export function MeetingPanel({uid,room,profiles,onProfiles,scale,onDenied,onRoom
       drawer={<><div hidden={tool!=="chat"}><ChatPanel room={room} revision={snapshot?`${snapshot.meeting_id}:${snapshot.chat_revision}`:"manual"} online={status==="online"} me={me?.id??""} onLatest={chat.latest}/></div><div hidden={tool!=="assistant"}><AssistantChat key={assistantMeeting} slug={room.slug} online={status==="online"&&!!snapshot} nameConsent={!!snapshot?.assistant_name_consent}/></div>{panel}</>}
       overlay={<>{chat.overlay}{activityInvitation&&tool!=="activity"&&<button type="button" onClick={()=>setTool("activity")}>{t("catalogue.invited")}</button>}</>} selfControls={<><MediaPanel provider={media.provider} view={media.view} audio={media.audio} blocked={soundBlocked} retrySound={()=>{setSoundBlocked(false);soundRetry.current?.();}}/><button type="button" className={styles.deviceGear} title={t("media.settings")} aria-label={t("media.settings")} onClick={()=>toggle("audio")}><RoomIcon name="manage"/></button></>}/>
       </div>
-      {snapshot&&joined&&<ActivityWorkspace key={joined.id} room={room} snapshot={snapshot} space={joined} livePacket={packetFor(livePacket,snapshot)} profiles={profiles} media={media.view} onLounge={()=>setTool("activity")} controls={<MediaPanel provider={media.provider} view={media.view} audio={media.audio} blocked={soundBlocked} retrySound={()=>{setSoundBlocked(false);soundRetry.current?.();}}/>}/>}
+      {snapshot&&joined&&<ActivityWorkspace key={joined.id} room={room} snapshot={snapshot} space={joined} livePacket={packetFor(livePacket,snapshot)} profiles={profiles} media={media.view} onLounge={()=>setTool("activity")} controls={<><MediaPanel provider={media.provider} view={media.view} audio={media.audio} blocked={soundBlocked} retrySound={()=>{setSoundBlocked(false);soundRetry.current?.();}}/><button type="button" className={styles.deviceGear} title={t("media.settings")} aria-label={t("media.settings")} onClick={()=>toggle("audio")}><RoomIcon name="manage"/></button></>}/>}
+      {joined&&tool==="audio"&&<RoomDialog title={t("space.settings_title")} onDismiss={()=>setTool("")}><MediaSettings provider={media.provider} view={media.view} audio={media.audio} updateAudio={media.updateAudio} people={snapshot?.people??[]} canModerate={room.can_moderate} canChannel={room.can_moderate||room.roles.includes("organizer")} diagnostics={showFps} showFps={showFps} onShowFps={changeFps}/><button type="button" onClick={()=>setTool("")}>{t("company.close")}</button></RoomDialog>}
     </div>
   </div>;
 }
