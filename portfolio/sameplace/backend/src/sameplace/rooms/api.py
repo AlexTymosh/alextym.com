@@ -11,6 +11,8 @@ from .service import RoomError, RoomService
 from .quota import QuotaCircuit
 from .rate_limit import RequestLimiter
 from .store import FirestoreStore
+from ..activities.catalogue import CatalogueService
+from ..activities.catalogue_models import CatalogueChange, LicenceChange
 
 SlugPath = Annotated[
     str, Path(min_length=3, max_length=48, pattern=r"^[a-z0-9][a-z0-9-]*[a-z0-9]$")
@@ -124,6 +126,32 @@ def make_room_router(
             circuit.observe(exc)
             # No provider details, request payload or credentials returned.
             raise HTTPException(503, "STORAGE_UNAVAILABLE", headers={"Retry-After": "60"}) from exc
+
+    @router.get("/activities/catalogue")
+    def activity_catalogue(current=Depends(actor), rooms=Depends(service)):
+        return run(lambda: CatalogueService(rooms.store).read(current))
+
+    @router.post("/admin/activity_catalogue")
+    def update_activity_catalogue(
+        command: CatalogueChange, current=Depends(actor), rooms=Depends(service)
+    ):
+        result = run(lambda: CatalogueService(rooms.store).change(current, command))
+        if on_change is not None:
+            on_change("catalogue", result, command)
+        return result
+
+    @router.post("/admin/activity_licence")
+    def update_activity_licence(
+        command: LicenceChange, current=Depends(actor), rooms=Depends(service)
+    ):
+        result = run(
+            lambda: CatalogueService(rooms.store, activity_fence).licence(current, command)
+        )
+        if on_change is not None:
+            on_change(
+                "catalogue" if command.uid is not None else "activity_licence", result, command
+            )
+        return result
 
     @router.get("/identity")
     def identity(current=Depends(actor), rooms=Depends(service)):

@@ -94,9 +94,8 @@ class MediaState:
         allowed = set()
         for left, right in combinations(sorted(session.endpoints), 2):
             if (
-                session.mode == "room"
-                or meeting.people[left].location == meeting.people[right].location
-            ):
+                session.mode == "room" and not getattr(meeting, "activity_isolated", False)
+            ) or meeting.people[left].location == meeting.people[right].location:
                 allowed.add((left, right))
         session.pairs = {
             key: session.pairs[key] if key in session.pairs else token_hex(16)
@@ -149,7 +148,9 @@ class MediaState:
             result = {
                 "type": "media.state",
                 "meeting_id": meeting.id,
-                "mode": session.mode,
+                "mode": "location"
+                if getattr(meeting, "activity_isolated", False)
+                else session.mode,
                 "joined": joined,
                 "occupied": own is not None and not joined,
                 "muted": uid in session.muted,

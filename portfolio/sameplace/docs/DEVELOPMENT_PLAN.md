@@ -31,3 +31,7 @@ SP05.9 merged at `c2017060d6ef3635e924416a614c1f82b3b27cc8`. Historical PR/commi
 ## SP07 — pinned core extraction
 
 See [SP07 progress](SP07_PROGRESS.md) for current checkpoints and exact extraction provenance. SP06 is merged; its specialized release gates remain open. Keep SP07 in one feature branch and one eventual PR, with internal verified checkpoints.
+
+## Current continuation — SP07.1 (2026-11-30)
+
+SP07 PR #333 is in main at `8479b689f64700fa03b7eed40c157b003d9f28b1`. Insert SP07.1 Activity Catalogue & Invitations before SP08. One PR, five logical commit groups. Candidate replaces temporary preview activation with persistent policy, room configuration, licences and targeted lobby invitations. First private three-player/observer acceptance is the SP07.1 checkpoint. SP08 bots and SP09 Domino remain after that gate; SP10 final release. Historical SP06/SP07 candidate text is retained, not current evidence. See SP07_1_CATALOGUE.md.

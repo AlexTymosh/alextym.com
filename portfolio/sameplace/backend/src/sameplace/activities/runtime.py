@@ -17,6 +17,8 @@ from . import persistence as p
 from .bridge import HubPresence
 from .host import ActivityHost
 from .lobby import Guest, NextGameLobby
+from .invitations import InvitationLobby
+from .invitation_runtime import targeted_action
 from .registry import Access
 from .ports import ActivityError
 from ..rooms.service import RoomError
@@ -25,21 +27,43 @@ from .session_models import LobbyConfiguration, Roster
 
 class LobbyRequest(Contract):
     connection_id: OpaqueId
-    action: Literal["view", "propose", "configure", "intent", "select", "promote"]
+    action: Literal[
+        "view",
+        "propose",
+        "configure",
+        "intent",
+        "select",
+        "promote",
+        "invite",
+        "cancel",
+        "watch_active",
+    ]
     expected_revision: Annotated[int, Field(ge=0)] | None = None
     roster: Roster | None = None
     configuration: LobbyConfiguration | None = None
-    intent: Literal["play", "company", "undecided"] | None = None
+    intent: Literal["play", "company", "undecided", "watch"] | None = None
     selected: Annotated[list[OpaqueId], Field(max_length=10)] | None = None
+    recipients: Annotated[list[OpaqueId], Field(min_length=1, max_length=10)] | None = None
+    isolate: bool | None = None
 
     @model_validator(mode="after")
     def validate_fields(self) -> Self:
         if (self.action != "view") != (self.expected_revision is not None):
             raise ValueError("Revision required for mutation")
-        if (self.action == "configure") != (
+        if (self.action in {"configure", "invite"}) != (
             self.roster is not None or self.configuration is not None
         ) or (self.roster is not None and self.configuration is not None):
             raise ValueError("Exactly one configuration required only for configure")
+        if self.action == "invite":
+            if (
+                self.configuration is None
+                or self.roster is not None
+                or self.recipients is None
+                or self.isolate is None
+            ):
+                raise ValueError("Targeted invitation fields required")
+        elif self.recipients is not None or self.isolate is not None:
+            raise ValueError("Unexpected invitation fields")
         if (self.action == "intent") != (self.intent is not None):
             raise ValueError("Intent required only for willingness")
         if (self.action == "select") != (self.selected is not None):
@@ -48,7 +72,8 @@ class LobbyRequest(Contract):
 
 
 class ActivityRuntime:
-    def __init__(self, hub, registry, access_for):
+    def __init__(self, hub, registry, access_for, *, targeted=False):
+        self.targeted = targeted
         self.hub = hub
         self.registry = registry
         self.access_for = access_for
@@ -114,12 +139,28 @@ class ActivityRuntime:
         with self.hub.lock:
             require(self.hub.alive(slug, uid, connection), 403, "REALTIME_REVOKED")
             meeting = self.hub.meetings[slug]
+            notice = None
+            if self.targeted and isinstance(meeting.activity_lobby, InvitationLobby):
+                lobby = meeting.activity_lobby
+                before = lobby.revision
+                notice = lobby.pending(meeting.people[uid].public_id)
+                if lobby.revision != before:
+                    meeting.activity_revision += 1
+                    self.hub._touch(meeting)
+                if (
+                    not meeting.activity_session_active
+                    and lobby.proposal is None
+                    and meeting.activity_isolated
+                ):
+                    meeting.activity_isolated = False
+                    self.hub._touch(meeting)
             snapshot = self.hub.snapshot(slug, uid, connection)
             return {
                 **snapshot,
                 "activity_runtime": {
                     "connection_id": connection,
                     "revision": meeting.activity_revision,
+                    **({"invitation": notice} if self.targeted else {}),
                 },
             }
 
@@ -171,9 +212,12 @@ class ActivityRuntime:
                     meeting.activity_due_owner = (
                         state[4] if meeting.activity_due_ms is not None else None
                     )
+                    if self.targeted:
+                        meeting.activity_session_active = state is not None
                     # Seed arrivals before a game starts. Never label the initial group as newcomers.
                     if meeting.activity_lobby is None:
-                        meeting.activity_lobby = NextGameLobby(meeting.id, clock=self.hub.clock)
+                        lobby_type = InvitationLobby if self.targeted else NextGameLobby
+                        meeting.activity_lobby = lobby_type(meeting.id, clock=self.hub.clock)
                         active = False
                     else:
                         active = bool(state and state[2] in p.PLAYING)
@@ -211,11 +255,17 @@ class ActivityRuntime:
                 require(isinstance(value, Access), 503, "ACTIVITY_UNAVAILABLE")
                 return value
 
-            return {"modules": [m.model_dump() for m in self.registry.catalogue(access)]}
+            return {
+                "modules": [m.model_dump() for m in self.registry.catalogue(access)],
+                "saved_modules": [m.model_dump() for m in self.registry.saved_catalogue(access)],
+            }
 
         return host.store.run(read)
 
     def lobby_action(self, host, actor, slug, proof, body):
+        if self.targeted:
+            return targeted_action(self, host, actor, slug, proof, body)
+
         # Membership and organizer capability are read fresh, outside Hub lock.
         def read(unit):
             room = host.rooms.authorized_room(unit, slug, actor)

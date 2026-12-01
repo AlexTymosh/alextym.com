@@ -111,3 +111,7 @@ New activity host, persistence, lobby, rules template, ranking, HTTP and presenc
 ## SP06 final candidate integration
 
 The conditional activity runtime uses the existing Store, Room Core authorization and Hub. A single active runtime generation is fenced durably; cross-room restart recovery checks exact prior records and locks before technical pause. Activity-specific templates, history, result projection and trusted renderer loading stay inside the activity boundary, not in the room/AV ownership layer. Empty production registry means inactive runtime; no new infrastructure or provider. See state compatibility and progress for unsupported multiworker operation and pending acceptance.
+
+## SP07.1 — Catalogue boundary
+
+Trusted static registration, catalogue publication, room activation and entitlement remain separate. `CatalogueService` reuses Room Core transactions and command receipts. `InvitationLobby` extends the existing process-local lobby; `ActivityHost` remains the only durable session engine. Room media and presentation lifetime remain separate. No additional persistent room, socket, payment provider or service. See [ADR 0015](adr/0015-activity-catalogue-and-invitations.md).

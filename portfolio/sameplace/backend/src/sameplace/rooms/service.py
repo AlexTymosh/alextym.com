@@ -104,6 +104,9 @@ def view(room, uid):
             "can_moderate": can(room, uid, "moderator"),
         }
     )
+    from ..activities.catalogue_models import RoomActivities
+
+    result["activities"] = RoomActivities.model_validate(room.get("activities", {})).model_dump()
     if own and room.get("place_id"):
         result["place_id"] = room["place_id"]
     if own or can(room, uid, "moderator"):
@@ -233,6 +236,24 @@ class RoomService:
                     matches = previous["fingerprint"] == hash_value(
                         json.dumps([action, subject, legacy], sort_keys=True, ensure_ascii=True)
                     )
+                if (
+                    not matches
+                    and action in {"room.create", "room.update"}
+                    and getattr(command, "activities", None) is None
+                ):
+                    excludes = {"activities"}
+                    for legacy_excludes in (excludes, excludes | {"new_place_name"}):
+                        if (
+                            "new_place_name" in legacy_excludes
+                            and getattr(command, "new_place_name", None) is not None
+                        ):
+                            continue
+                        legacy = command.model_dump(exclude=legacy_excludes)
+                        if previous["fingerprint"] == hash_value(
+                            json.dumps([action, subject, legacy], sort_keys=True, ensure_ascii=True)
+                        ):
+                            matches = True
+                            break
                 require(matches, 409, "REQUEST_CONFLICT")
             result, changed = operation(unit, now, previous)
             if changed and not previous:
@@ -391,6 +412,8 @@ class RoomService:
                 "transfer": None,
                 "created_at_ms": now,
             }
+            if command.activities is not None:
+                room["activities"] = command.activities.model_dump()
             if (
                 command.invite_groups
                 or command.invite_targets
@@ -442,6 +465,8 @@ class RoomService:
                     "CAPACITY_LIMIT",
                 )
                 room.update(name=command.name, capacity=command.capacity, interior=command.interior)
+                if command.activities is not None:
+                    room["activities"] = command.activities.model_dump()
             elif action == "design":
                 room["interior"] = command.interior
             elif action == "archive":

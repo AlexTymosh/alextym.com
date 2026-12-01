@@ -101,12 +101,14 @@ export type LobbyConfiguration = {
 
 export type LobbyRequest = {
   connection_id: string;
-  action: "view" | "propose" | "configure" | "intent" | "select" | "promote";
+  action: "view" | "propose" | "configure" | "intent" | "select" | "promote" | "invite" | "cancel" | "watch_active";
   expected_revision?: number | null;
   roster?: Roster | null;
   configuration?: LobbyConfiguration | null;
-  intent?: "play" | "company" | "undecided" | null;
+  intent?: "play" | "company" | "undecided" | "watch" | null;
   selected?: Array<string> | null;
+  recipients?: Array<string> | null;
+  isolate?: boolean | null;
 };
 
 export type ModuleRef = {

@@ -122,6 +122,8 @@ def make_activity_router(
         actor=Depends(actor_dependency),
         host=Depends(host_dependency),
     ):
+        if runtime is not None and runtime.targeted:
+            raise RoomError(403, "ACCESS_DENIED")
         return execute(
             actor,
             host,
@@ -138,6 +140,8 @@ def make_activity_router(
         actor=Depends(actor_dependency),
         host=Depends(host_dependency),
     ):
+        if runtime is not None and runtime.targeted and body.command.action == "configure":
+            raise RoomError(403, "ACCESS_DENIED")
         return execute(
             actor,
             host,

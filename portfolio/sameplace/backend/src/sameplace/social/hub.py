@@ -57,6 +57,8 @@ class Meeting:
     room_revision: int = 0
     book: dict | None = None
     activity_revision: int = 0
+    activity_isolated: bool = False
+    activity_session_active: bool = False
     activity_lobby: object | None = None
     activity_sync_key: tuple | None = None
     activity_sync_busy: bool = False

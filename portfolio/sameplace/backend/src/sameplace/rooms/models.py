@@ -3,6 +3,8 @@
 from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
+from ..activities.catalogue_models import RoomActivities
+
 UID = Annotated[str, StringConstraints(min_length=1, max_length=128, pattern=r"^[^/\x00-\x1f]+$")]
 Slug = Annotated[
     str, StringConstraints(min_length=3, max_length=48, pattern=r"^[a-z0-9][a-z0-9-]*[a-z0-9]$")
@@ -47,6 +49,7 @@ class Versioned(Command):
 
 
 class CreateRoom(Command):
+    activities: RoomActivities | None = None
     slug: Slug
     name: Name
     capacity: int = Field(ge=2, le=10)
@@ -79,6 +82,7 @@ class CreateRoom(Command):
 
 
 class UpdateRoom(Versioned):
+    activities: RoomActivities | None = None
     name: Name
     capacity: int = Field(ge=2, le=10)
     interior: Interior

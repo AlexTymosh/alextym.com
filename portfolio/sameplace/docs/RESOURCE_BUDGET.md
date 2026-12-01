@@ -48,3 +48,7 @@ No new dependencies or cloud services. Bounded JSON and per-room storage/index c
 ## SP06 candidate cost delta
 
 No new dependency, service, socket, environment flag, billing change or actual 3D runtime. Enabled activity transactions add one durable generation read; one registration write per active process; rare restart recovery may read/write a bounded number of prior controller records. Private template/history/result reads occur on explicit activity interaction and revision invalidation. Existing room behavior is unchanged when registry empty. Do not infer actual free-tier headroom from MemoryStore tests. Measure Firestore operation counts, latency and actual AV/renderer load before real activation; emulator local only.
+
+## SP07.1 — Catalogue budget
+
+One bounded catalogue document, optional room fields and one owner licence document when paid policy applies. No mass migration or write fanout to room documents on publication. The existing buffered transaction caches reads; organizer status additionally reads at most the bounded live roster of ten profiles. Invitations remain memory-only, one per meeting, existing 300-second TTL. No extra socket, service, provider or background job. Existing activity-maintenance reads now occur for registered production rooms; measure actual Firestore usage before wider rollout. A global policy change invalidates live room revisions in memory; no new database writes per recipient. All existing resource limits remain in force.
