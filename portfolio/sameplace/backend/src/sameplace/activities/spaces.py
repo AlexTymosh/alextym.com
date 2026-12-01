@@ -16,7 +16,7 @@ INVITATION_TTL = 300
 
 class SpaceRequest(Contract):
     connection_id: OpaqueId
-    action: Literal["invite", "answer", "leave", "watch", "close"]
+    action: Literal["invite", "answer", "leave", "watch", "close", "join"]
     space_id: OpaqueId | None = None
     module: ModuleRef | None = None
     recipients: Annotated[list[OpaqueId], Field(min_length=1, max_length=10)] | None = None
@@ -56,9 +56,18 @@ class ActivitySpace:
     """
 
     def __init__(
-        self, meeting_id, module, sender, recipients, isolate, *, clock=monotonic, activity_id=None
+        self,
+        meeting_id,
+        module,
+        sender,
+        recipients,
+        isolate,
+        *,
+        clock=monotonic,
+        activity_id=None,
+        space_id=None,
     ):
-        self.id = uuid4().hex
+        self.id = space_id or uuid4().hex
         self.module = module
         self.sender = sender
         self.invited = set(recipients) - {sender}
