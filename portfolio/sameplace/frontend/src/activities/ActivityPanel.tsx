@@ -8,12 +8,14 @@ import {command,failure,t,label} from "../social/helpers";
 import type {Snapshot} from "../social/types";
 import type {SessionSummary,ActivityManifest,LobbyConfiguration,SessionIntent,JsonValue} from "./wire.generated";
 import {RulesEditor} from "./RulesEditor";
+import {InviteTree,type InviteGuest} from "./InviteTree";
+import type {ActivityCatalogue} from "./Catalogue";
 import {ActivitySurface} from "./ActivitySurface";
 import type {HostNavigation} from "./presentation";
 import styles from "../social/social.module.css";
 
-type Lobby = {revision:number;proposal_id:string|null;people:{id:string;name:string;intent:"play"|"company"|"undecided";selected:boolean}[];arrivals:{id:string;name:string}[];configuration:LobbyConfiguration|null;configured:boolean;promoting:boolean};
-type Data = {lobby:Lobby;can_organize:boolean};
+type Lobby = {revision:number;proposal_id:string|null;people:(InviteGuest&{intent:"play"|"company"|"undecided"|"watch";selected:boolean})[];arrivals:{id:string;name:string}[];configuration:LobbyConfiguration|null;configured:boolean;promoting:boolean;invited?:boolean;my_intent?:"play"|"company"|"undecided"|"watch";rules_label?:MessageKey|null;isolate?:boolean;invitation_ids?:string[];watch_available?:boolean};
+type Data = {lobby:Lobby;can_organize:boolean;catalogue?:ActivityCatalogue};
 type Sessions = {active:SessionSummary|null;sessions:SessionSummary[];next_offset:number|null};
 type Guest = Snapshot["people"][number];
 type Intent = SessionIntent["action"];
@@ -26,7 +28,7 @@ export function ActivityPanel({room,snapshot,onLounge}:{room:Room;snapshot:Snaps
   const revision=snapshot.activity_runtime?.revision??0;
   const membership=snapshot.people.map(p=>p.id).sort().join(":");
   const self=snapshot.people.find(p=>p.self)?.id;
-  const [data,setData]=useState<Data|null>(null),[sessions,setSessions]=useState<Sessions|null>(null),[modules,setModules]=useState<ActivityManifest[]>([]);
+  const [data,setData]=useState<Data|null>(null),[sessions,setSessions]=useState<Sessions|null>(null),[modules,setModules]=useState<ActivityManifest[]>([]),[savedModules,setSavedModules]=useState<ActivityManifest[]>([]);
   const [error,setError]=useState(""),[busy,setBusy]=useState(false),[refresh,setRefresh]=useState(0),[viewResult,setViewResult]=useState<string|null>(null);
   const pending=useRef(false);
   const statusKey=`${connection}:${revision}:${snapshot.room_revision}:${room.version}:${membership}:${refresh}`;
@@ -37,9 +39,9 @@ export function ActivityPanel({room,snapshot,onLounge}:{room:Room;snapshot:Snaps
   useEffect(()=>{
     if(!connection)return;
     const abort=new AbortController();
-    void roomRequest<Data & {session_page:Sessions;modules:ActivityManifest[]}>(`rooms/${room.slug}/activity/status`,{connection_id:connection},abort.signal)
-      .then(value=>{if(!abort.signal.aborted){setData({lobby:value.lobby,can_organize:value.can_organize});setSessions(value.session_page);setModules(value.modules);setLoadedKey(statusKey);setError("");}})
-      .catch(cause=>{if(!abort.signal.aborted){setData(null);setSessions(null);setModules([]);setError(failure(cause));}});
+    void roomRequest<Data & {session_page:Sessions;modules:ActivityManifest[];saved_modules?:ActivityManifest[]}>(`rooms/${room.slug}/activity/status`,{connection_id:connection},abort.signal)
+      .then(value=>{if(!abort.signal.aborted){setData({lobby:value.lobby,can_organize:value.can_organize,catalogue:value.catalogue});setSessions(value.session_page);setModules(value.modules);setSavedModules(value.saved_modules??value.modules);setLoadedKey(statusKey);setError("");}})
+      .catch(cause=>{if(!abort.signal.aborted){setData(null);setSessions(null);setModules([]);setSavedModules([]);setError(failure(cause));}});
     return()=>abort.abort();
   },[room.slug,connection,statusKey]);
   async function send(operation:string,payload:object){
@@ -64,7 +66,7 @@ export function ActivityPanel({room,snapshot,onLounge}:{room:Room;snapshot:Snaps
     try{const page=await roomRequest<Sessions>(`rooms/${room.slug}/activity/list`,{connection_id:connection,offset:sessions.next_offset});if(latestKey.current!==statusKey)return;setSessions(old=>old?{...old,sessions:[...old.sessions,...page.sessions.filter(row=>!old.sessions.some(item=>item.activity_id===row.activity_id))],next_offset:page.next_offset}:null);}
     catch(cause){setError(failure(cause));}finally{pending.current=false;setBusy(false);}
   }
-  function navigate(action:HostNavigation){if(action==="new_party")lobby("propose");else if(action==="lounge")void returnToLounge();else if(action==="exit_sameplace")router.push("/");}
+  function navigate(action:HostNavigation){if(action==="new_party"){if(data?.catalogue)setRefresh(n=>n+1);else lobby("propose");}else if(action==="lounge")void returnToLounge();else if(action==="exit_sameplace")router.push("/");}
   const active=sessions?.active;
   const recent=sessions?.sessions.find(s=>s.lifecycle==="completed");
   const l=data?.lobby;
@@ -77,13 +79,21 @@ export function ActivityPanel({room,snapshot,onLounge}:{room:Room;snapshot:Snaps
     <h3>{t("activity.panel")}</h3>
     {!fresh&&<p role="status">{t("activity.loading_view")}</p>}
     <div hidden={!fresh}>
-    {l?.arrivals.map(p=><p key={p.id}>{t("activity.arrival",{name:p.name})} <button type="button" disabled={disabled||!!l.proposal_id} onClick={()=>lobby("propose")}>{t("activity.next_with",{name:p.name})}</button></p>)}
-    {active&&<><SessionCard key={active.activity_id} session={active} people={snapshot.people} self={self} module={modules.find(item=>item.module_id===active.module.module_id)} slotFree={false} disabled={disabled} intent={intent}/>
-      {active.compatible&&["running","final_review"].includes(active.lifecycle)&&<ActivitySurface key={`${connection}:${active.activity_id}`} slug={room.slug} connection={connection} session={active} revisionKey={statusKey} authorized={fresh} onRefresh={()=>setRefresh(n=>n+1)} onNavigate={navigate}/>}
+    {!data?.catalogue&&l?.arrivals.map(p=><p key={p.id}>{t("activity.arrival",{name:p.name})} <button type="button" disabled={disabled||!!l.proposal_id} onClick={()=>lobby("propose")}>{t("activity.next_with",{name:p.name})}</button></p>)}
+    {active&&<><SessionCard key={active.activity_id} session={active} people={snapshot.people} self={self} module={savedModules.find(item=>item.module_id===active.module.module_id&&item.module_version===active.module.module_version)} slotFree={false} disabled={disabled} intent={intent}/>
+      {data?.catalogue&&l?.watch_available&&!active.seats.some(s=>s.participant_id===self)&&snapshot.people.find(p=>p.self)?.role!=="watch"&&<button type="button" disabled={disabled} onClick={()=>lobby("watch_active")}>{t("catalogue.watch")}</button>}
+      {active.compatible&&["running","final_review"].includes(active.lifecycle)&&(!data?.catalogue||active.seats.some(s=>s.participant_id===self)||active.game_master?.participant_id===self||snapshot.people.some(p=>p.self&&p.location==="table"&&p.role==="watch"))&&<ActivitySurface key={`${connection}:${active.activity_id}`} slug={room.slug} connection={connection} session={active} revisionKey={statusKey} authorized={fresh} onRefresh={()=>setRefresh(n=>n+1)} onNavigate={navigate}/>}
     </>}
     {!active&&recent&&<div><strong>{t("activity.phase_completed")}</strong><button type="button" disabled={disabled} onClick={()=>setViewResult(recent.activity_id)}>{t("activity.result")}</button><button type="button" disabled={disabled} onClick={()=>void returnToLounge()}>{t("activity.lounge")}</button><Link href="/">{t("activity.exit")}</Link></div>}
-    {data&&!l?.proposal_id&&(modules.length>0||!!active||!!recent)&&<button type="button" disabled={disabled} onClick={()=>lobby("propose")}>{t("activity.new_party")}</button>}
-    {l?.proposal_id&&<div>
+    {data?.catalogue&&!active&&!l?.proposal_id&&data.can_organize&&l&&<InviteTree catalogue={data.catalogue} modules={modules} people={l.people} slug={room.slug} connection={connection} capacity={room.capacity} disabled={disabled} send={(configuration,recipients,isolate)=>lobby("invite",{configuration,recipients,isolate})}/>}
+    {data?.catalogue&&l?.proposal_id&&l.configuration&&<section className={styles.proposal}>
+      <h4>{t("catalogue.invited")}</h4><strong>{t(l.rules_label??"catalogue.rules_custom")}</strong><p>{t("activity.player_count")}: {availableCount}</p><p>{t(l.isolate?"catalogue.isolate":"catalogue.keep_audio")}</p>
+      <details><summary>{t("activity.rules")}</summary><pre>{JSON.stringify(l.configuration.config,null,2)}</pre></details>
+      {l.invited&&<div><button type="button" disabled={disabled||l.my_intent==="play"} onClick={()=>lobby("intent",{intent:"play"})}>{t("catalogue.play")}</button>{["public_summary","public_board"].includes(l.configuration.spectator_mode??"")&&<button type="button" disabled={disabled||l.my_intent==="watch"} onClick={()=>lobby("intent",{intent:"watch"})}>{t("catalogue.watch")}</button>}<button type="button" disabled={disabled||l.my_intent==="company"} onClick={()=>lobby("intent",{intent:"company"})}>{t("catalogue.stay")}</button></div>}
+      {data.can_organize&&<><ul>{l.people.filter(p=>l.invitation_ids?.includes(p.id)).map(p=><li key={p.id}><label>{p.id!==l.configuration?.game_master&&<input type="checkbox" checked={p.selected} disabled={disabled||p.intent!=="play"||(!p.selected&&selected.length>=availableCount)} onChange={e=>lobby("select",{selected:e.target.checked?[...selected,p.id]:selected.filter(id=>id!==p.id)})}/>} {p.name} — {t(`activity.intent_${p.intent}`)}</label></li>)}</ul><button type="button" disabled={disabled||!!active||selected.length!==availableCount||l.promoting} onClick={()=>lobby("promote")}>{t("activity.prepare")}</button><button type="button" disabled={disabled||l.promoting} onClick={()=>lobby("cancel")}>{t("catalogue.cancel_invites")}</button></>}
+    </section>}
+    {data&&!data.catalogue&&!l?.proposal_id&&(modules.length>0||!!active||!!recent)&&<button type="button" disabled={disabled} onClick={()=>lobby("propose")}>{t("activity.new_party")}</button>}
+    {!data?.catalogue&&l?.proposal_id&&<div>
       {data?.can_organize&&<RulesEditor key={`${connection}:${l.proposal_id}`} slug={room.slug} connection={connection} modules={modules} people={l.people} capacity={room.capacity} configuration={l.configuration} disabled={disabled||l.promoting} onConfigure={configuration=>lobby("configure",{configuration})}/>}
       {l.configuration&&<><p>{t("activity.player_count")}: {availableCount}</p><details><summary>{t("activity.rules")}</summary><pre>{JSON.stringify(l.configuration.config,null,2)}</pre></details></>}
       <button type="button" disabled={disabled||!l.configuration||self===l.configuration.game_master} onClick={()=>lobby("intent",{intent:"play"})}>{t("activity.play")}</button><button type="button" disabled={disabled} onClick={()=>lobby("intent",{intent:"company"})}>{t("activity.company")}</button>
@@ -91,12 +101,12 @@ export function ActivityPanel({room,snapshot,onLounge}:{room:Room;snapshot:Snaps
       {data?.can_organize&&l.configuration&&<button type="button" disabled={disabled||!!active||selected.length!==availableCount||l.promoting} onClick={()=>lobby("promote")}>{t("activity.prepare")}</button>}
     </div>}
     {!!sessions?.sessions.length&&<section><h4>{t("activity.history")}</h4>{sessions.sessions.filter(row=>row.activity_id!==active?.activity_id).map(row=><div key={row.activity_id}>
-      <SessionCard session={row} people={snapshot.people} self={self} module={modules.find(item=>item.module_id===row.module.module_id)} slotFree={!active} disabled={disabled} intent={intent}/>
+      <SessionCard session={row} people={snapshot.people} self={self} module={savedModules.find(item=>item.module_id===row.module.module_id&&item.module_version===row.module.module_version)} slotFree={!active} disabled={disabled} intent={intent}/>
       {row.result_available&&<button type="button" disabled={disabled} onClick={()=>setViewResult(row.activity_id)}>{t("activity.result")}</button>}
     </div>)}{sessions.next_offset!==null&&<button type="button" disabled={disabled} onClick={()=>void moreHistory()}>{t("activity.more_history")}</button>}</section>}
     </div>
     {fresh&&resultSession&&<ResultCard key={`${connection}:${resultSession.activity_id}`} slug={room.slug} connection={connection} id={resultSession.activity_id} close={()=>setViewResult(null)}/>}
-    {error&&<p role="alert">{error}</p>}
+    {error&&<p role="alert">{error} <button type="button" onClick={()=>setRefresh(n=>n+1)}>{t("room.refresh")}</button></p>}
   </section>;
 }
 
