@@ -123,3 +123,21 @@ def prune(unit, parent_id, allowed):
             changed = True
     if changed:
         unit.set(key(parent_id), data)
+
+
+def reset_completed(unit, parent_id, child_id, expected_activity_id, *, terminal):
+    """Detach a terminal session, keeping the room and grants; caller proves completion.
+
+    The immutable activity and ranking records are not modified.
+    """
+    require(terminal, 409, "INVALID_ACTIVITY_PHASE")
+    data = load(unit, parent_id)
+    row = data["rooms"].get(child_id)
+    require(
+        row and row["activity_id"] == expected_activity_id and expected_activity_id,
+        409,
+        "STALE_VERSION",
+    )
+    row["activity_id"] = None
+    unit.set(key(parent_id), data)
+    return row

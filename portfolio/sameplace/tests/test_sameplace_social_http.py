@@ -122,6 +122,8 @@ def test_websocket_lease_ping_and_single_use(transport):
         assert snapshot["type"] == "room.snapshot"
         assert len(snapshot["people"]) == 1 and snapshot["people"][0]["self"] is True
         before = deepcopy(db.records)
+        # The first snapshot must not precede the initial durable runtime registration.
+        assert "activity_runtime_generation_v1" in before
         calls = state["calls"]
         for _ in range(3):
             ws.send_json({"type": "ping"})

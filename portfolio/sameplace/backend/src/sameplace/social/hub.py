@@ -311,10 +311,14 @@ class Hub:
 
     def notify(self, uids):
         with self.lock:
-            for uid in uids:
+            targets = set(uids)
+            for uid in targets:
                 self.inbox_revision[uid] = self.inbox_revision.get(uid, 0) + 1
             while len(self.inbox_revision) > 512:
                 self.inbox_revision.pop(next(iter(self.inbox_revision)))
+            for meeting in self.meetings.values():
+                if targets.intersection(meeting.people):
+                    self.wakeups.notify(meeting.id)
 
     def snapshot(self, slug, uid, connection):
         with self.lock:
