@@ -115,7 +115,7 @@ export function ActivityPanel({room,snapshot,onLounge}:{room:Room;snapshot:Snaps
   </section>;
 }
 
-function SessionCard({session,people,self,module,slotFree,disabled,intent}:{session:SessionSummary;people:Guest[];self:string|undefined;module:ActivityManifest|undefined;slotFree:boolean;disabled:boolean;intent:(session:SessionSummary,action:Intent,extra?:IntentFields)=>void}) {
+export function SessionCard({session,people,self,module,slotFree,disabled,intent}:{session:SessionSummary;people:Guest[];self:string|undefined;module:ActivityManifest|undefined;slotFree:boolean;disabled:boolean;intent:(session:SessionSummary,action:Intent,extra?:IntentFields)=>void}) {
   const [target,setTarget]=useState(""),[seatId,setSeatId]=useState(""),[transfer,setTransfer]=useState("");
   const controllers=[...session.seats,...(session.game_master?[session.game_master]:[])];
   const mine=controllers.find(s=>s.participant_id===self);
@@ -148,7 +148,7 @@ function SessionCard({session,people,self,module,slotFree,disabled,intent}:{sess
   </article>;
 }
 
-function ResultCard({slug,connection,id,close}:{slug:string;connection:string;id:string;close:()=>void}) {
+export function ResultCard({slug,connection,id,close}:{slug:string;connection:string;id:string;close:()=>void}) {
   const [result,setResult]=useState<{result:Record<string,JsonValue>;eligibility:string}|null>(null),[error,setError]=useState("");
   useEffect(()=>{const abort=new AbortController();void roomRequest<{result:Record<string,JsonValue>;eligibility:string}>(`rooms/${slug}/activity/result`,{connection_id:connection,activity_id:id},abort.signal).then(value=>{if(!abort.signal.aborted)setResult(value);}).catch(cause=>{if(!abort.signal.aborted)setError(failure(cause));});return()=>abort.abort();},[slug,connection,id]);
   return <section className={styles.panel}><h4>{t("activity.result")}</h4>{result?<><pre>{JSON.stringify(result.result,null,2)}</pre><p>{t(result.eligibility==="human_only"?"activity.human_rank":"activity.unrated")}</p></>:<p role="status">{error||t("activity.loading_view")}</p>}<button type="button" onClick={close}>{t("company.close")}</button></section>;
