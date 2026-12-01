@@ -110,3 +110,12 @@
 .shell[data-palette] input:not([type=checkbox]),.shell[data-palette] select,.shell[data-palette] textarea{background:var(--sp-input);border-radius:10px;color:var(--ink)}
 
 .shell[data-palette]{--sp-space-1:4px;--sp-space-2:8px;--sp-space-3:12px;--sp-space-4:16px;--sp-space-6:24px;--sp-space-8:32px;--sp-text-sm:13px;--sp-text-base:15px;--sp-text-title:20px}
+
+/* SP07.5: all palette variants have readable navigation, including the active tab. */
+.shell[data-palette] .topbar nav{background:var(--surface);border:1px solid var(--border);border-radius:12px;color:var(--ink);padding:3px}
+.shell[data-palette] .topbar nav>*{border:0;border-radius:9px;color:var(--ink);background:transparent}
+.shell[data-palette] .topbar nav>:not(:first-child){border-left:0}
+.shell[data-palette] .topbar nav>*:hover,.shell[data-palette] .topbar nav>*[aria-pressed=true]{background:var(--paper);color:var(--ink)}
+.shell[data-palette] .topbar nav>*[aria-pressed=true]{font-weight:600}
+.shell[data-palette] .gameCard,.shell[data-palette] .roomActions>a,.shell[data-palette] .roomActions>button{background:var(--surface);border-color:var(--border);color:var(--ink);border-radius:var(--sp-radius)}
+.shell[data-palette] .roomActions>a:hover,.shell[data-palette] .roomActions>button:hover:not(:disabled){background:var(--paper)}

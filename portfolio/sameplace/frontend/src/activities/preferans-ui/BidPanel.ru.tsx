@@ -4,9 +4,10 @@ import { BID_GROUPS, bidsInGroup, canHold, mayConcede, type BidGroup } from "./i
 import styles from "./preferans-table.module.css";
 
 const labels: Record<BidGroup,string> = {"6":"6","7":"7","8":"8","9":"9","10":"10",misere:"МИЗЕР",misere_no_widow:"МИЗЕР БЕЗ ПРИКУПА",ten_no_widow:"Тотус без прикупа!"};
-export function BidPanel({view,busy,command}: {view:RoomView;busy:boolean;command:(action:CommandAction,args?:Record<string,unknown>)=>void}) {
+export function BidPanel({view,busy,command,authorizedActions}: {view:RoomView;busy:boolean;authorizedActions?:readonly string[];command:(action:CommandAction,args?:Record<string,unknown>)=>void}) {
   const auction = view.phase === "auction";
-  const canConcede = mayConcede(view);
+  const permits=(action:string)=>!authorizedActions||authorizedActions.includes(action);
+  const canConcede = permits("without_three")&&mayConcede(view);
   const availableBids = auction ? view.legal_bids ?? [] : view.legal_contracts ?? [];
   const bids = availableBids;
   const [group,setGroup] = useState<BidGroup|null>(null);
@@ -23,7 +24,7 @@ export function BidPanel({view,busy,command}: {view:RoomView;busy:boolean;comman
     const misere = availableBids.find(b=>b.kind===view.winning_bid?.kind);
     return <div className={styles.bidGroups} aria-label="Окончательный контракт">
       <button type="button" data-bid-tone="sky" disabled={busy||!misere} onClick={()=>misere&&submit(misere)}>{misere?bidLabel(misere):"Мизер"}</button>
-      <button type="button" disabled={busy||!misere} onClick={()=>command("misere_offer")}>Показать карты и предложить что я сыграл</button>
+      {permits("misere_offer")&&<button type="button" disabled={busy||!misere} onClick={()=>command("misere_offer")}>Показать карты и предложить что я сыграл</button>}
     </div>;
   }
   return <div className={styles.bidPanel} aria-label={auction?"Торговля":"Окончательный контракт"}>
@@ -32,7 +33,7 @@ export function BidPanel({view,busy,command}: {view:RoomView;busy:boolean;comman
         <button type="button" data-bid-tone="dark" data-confirm="true" disabled={busy} onClick={()=>{setConcedeVersion(null);command("without_three");}}>Подтвердить «Без трёх»</button>
         <button type="button" disabled={busy} onClick={()=>setConcedeVersion(null)}>Отмена</button>
       </div>:<button type="button" data-bid-tone="dark" disabled={busy} onClick={()=>{setConfirmation(null);setGroup(null);setConcedeVersion(view.version);}}>Без трёх</button>)}
-      {auction && <button type="button" disabled={busy} data-bid-tone="dark" onClick={()=>{setConfirmation(null);command("pass");}}>ПАС</button>}
+      {auction && permits("pass") && <button type="button" disabled={busy} data-bid-tone="dark" onClick={()=>{setConfirmation(null);command("pass");}}>ПАС</button>}
       {BID_GROUPS.filter(key=>key!=="ten_no_widow").map(key=>{
         const available=bidsInGroup(bids,key);
         const totus=key==="10"?bidsInGroup(bids,"ten_no_widow"):[];
@@ -60,7 +61,7 @@ export function BidPanel({view,busy,command}: {view:RoomView;busy:boolean;comman
           </span>}
         </div>;
       })}
-      {auction&&canHold(view)&&<button type="button" disabled={busy} onClick={()=>{setConfirmation(null);setGroup(null);command("here");}}>Здесь {bidLabel(view.high_bid!)}</button>}
+      {auction&&permits("here")&&canHold(view)&&<button type="button" disabled={busy} onClick={()=>{setConfirmation(null);setGroup(null);command("here");}}>Здесь {bidLabel(view.high_bid!)}</button>}
     </div>
 
   </div>;
