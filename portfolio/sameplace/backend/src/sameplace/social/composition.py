@@ -83,6 +83,7 @@ def make_room_router(
         activity_registry if activity_registry is not None else PRODUCTION_REGISTRY,
         activity_access,
         targeted=production_activities,
+        spaces=production_activities,
     )
     circuit = QuotaCircuit()
     limiter = RequestLimiter()

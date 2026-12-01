@@ -7,12 +7,14 @@ activation. Never hold the Hub lock across a transaction or external callback.
 
 from ..rooms.service import require
 from .host import MeetingProof
+from .spaces import space_members
 
 
 class HubPresence:
-    def __init__(self, hub, process_id):
+    def __init__(self, hub, process_id, *, spaces=False):
         self.hub = hub
         self.process_id = process_id
+        self.spaces = spaces
 
     def capture(self, slug, uid, connection):
         with self.hub.lock:
@@ -29,6 +31,13 @@ class HubPresence:
                     )
                 ),
                 connection=connection,
+                scope_members=tuple(sorted(space_members(meeting))) if self.spaces else None,
+                scope_id=meeting.activity_space.id
+                if self.spaces and meeting.activity_space
+                else None,
+                scope_activity=meeting.activity_space.activity_id
+                if self.spaces and meeting.activity_space
+                else None,
             )
 
     def verify(self, slug, uid, proof):

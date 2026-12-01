@@ -19,6 +19,8 @@ from .host import ActivityHost
 from .lobby import Guest, NextGameLobby
 from .invitations import InvitationLobby
 from .invitation_runtime import targeted_action
+from . import space_runtime
+from .spaces import space_members
 from .registry import Access
 from .ports import ActivityError
 from ..rooms.service import RoomError
@@ -72,13 +74,14 @@ class LobbyRequest(Contract):
 
 
 class ActivityRuntime:
-    def __init__(self, hub, registry, access_for, *, targeted=False):
+    def __init__(self, hub, registry, access_for, *, targeted=False, spaces=False):
         self.targeted = targeted
+        self.spaces = spaces
         self.hub = hub
         self.registry = registry
         self.access_for = access_for
         self.process_id = uuid4().hex
-        self.presence = HubPresence(hub, self.process_id)
+        self.presence = HubPresence(hub, self.process_id, spaces=spaces)
         self._epoch_lock = RLock()
         self._registered = False
 
@@ -109,7 +112,11 @@ class ActivityRuntime:
 
     def assistant_context(self, unit, room, uid, presence):
         # Same authorized UoW as the assistant's quota reservation.
-        if not self.enabled or not self._registered:
+        if (
+            not self.enabled
+            or not self._registered
+            or (self.spaces and not presence.get("activity_space_member"))
+        ):
             return None
         try:
             return ActivityHost(
@@ -140,7 +147,13 @@ class ActivityRuntime:
             require(self.hub.alive(slug, uid, connection), 403, "REALTIME_REVOKED")
             meeting = self.hub.meetings[slug]
             notice = None
-            if self.targeted and isinstance(meeting.activity_lobby, InvitationLobby):
+            if self.spaces:
+                space_runtime.reconcile(self.hub, meeting)
+            if (
+                self.targeted
+                and not self.spaces
+                and isinstance(meeting.activity_lobby, InvitationLobby)
+            ):
                 lobby = meeting.activity_lobby
                 before = lobby.revision
                 notice = lobby.pending(meeting.people[uid].public_id)
@@ -160,7 +173,12 @@ class ActivityRuntime:
                 "activity_runtime": {
                     "connection_id": connection,
                     "revision": meeting.activity_revision,
-                    **({"invitation": notice} if self.targeted else {}),
+                    **({"invitation": notice} if self.targeted and not self.spaces else {}),
+                    **(
+                        {"spaces": True, "space": space_runtime.projection(meeting, uid)}
+                        if self.spaces
+                        else {}
+                    ),
                 },
             }
 
@@ -171,6 +189,9 @@ class ActivityRuntime:
                 live = set()
             else:
                 live = {uid for uid, person in meeting.people.items() if person.connections}
+                if self.spaces:
+                    space_runtime.reconcile(self.hub, meeting)
+                    live &= space_members(meeting)
         if host.interrupt_meeting(room_id, meeting_id, live):
             with self.hub.lock:
                 meeting = self.hub.meetings.get(slug)
@@ -183,7 +204,12 @@ class ActivityRuntime:
         proof = self.presence.capture(slug, actor.uid, connection)
         with self.hub.lock:
             meeting = self.hub.meetings[slug]
-            key = (proof.connections, meeting.activity_revision, meeting.room_revision)
+            key = (
+                proof.connections,
+                proof.scope_members,
+                meeting.activity_revision,
+                meeting.room_revision,
+            )
             if meeting.activity_sync_busy or self.hub.clock() < meeting.activity_retry_after:
                 return
             due = meeting.activity_due_ms is not None and meeting.activity_due_ms <= self.hub.wall()
@@ -214,6 +240,9 @@ class ActivityRuntime:
                     )
                     if self.targeted:
                         meeting.activity_session_active = state is not None
+                    if self.spaces:
+                        space_runtime.reconcile(self.hub, meeting)
+                        return
                     # Seed arrivals before a game starts. Never label the initial group as newcomers.
                     if meeting.activity_lobby is None:
                         lobby_type = InvitationLobby if self.targeted else NextGameLobby
@@ -262,7 +291,13 @@ class ActivityRuntime:
 
         return host.store.run(read)
 
+    def space_action(self, host, actor, slug, proof, body):
+        require(self.spaces, 404, "ACTIVITY_NOT_FOUND")
+        return space_runtime.space_action(self, host, actor, slug, proof, body)
+
     def lobby_action(self, host, actor, slug, proof, body):
+        if self.spaces:
+            return space_runtime.lobby_action(self, host, actor, slug, proof, body)
         if self.targeted:
             return targeted_action(self, host, actor, slug, proof, body)
 
