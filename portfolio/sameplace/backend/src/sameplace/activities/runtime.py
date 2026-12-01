@@ -141,6 +141,7 @@ class ActivityRuntime:
             if meeting and meeting.id == proof.meeting_id and meeting.room_id == proof.room_id:
                 meeting.activity_revision += 1
                 meeting.sequence += 1
+                self.hub.wakeups.notify(meeting.id)
 
     def snapshot(self, slug, uid, connection):
         with self.hub.lock:
@@ -175,7 +176,11 @@ class ActivityRuntime:
                     "revision": meeting.activity_revision,
                     **({"invitation": notice} if self.targeted and not self.spaces else {}),
                     **(
-                        {"spaces": True, "space": space_runtime.projection(meeting, uid)}
+                        {
+                            "spaces": True,
+                            "live_views": True,
+                            "space": space_runtime.projection(meeting, uid),
+                        }
                         if self.spaces
                         else {}
                     ),
@@ -198,6 +203,7 @@ class ActivityRuntime:
                 if meeting and meeting.id == meeting_id:
                     meeting.activity_revision += 1
                     meeting.sequence += 1
+                    self.hub.wakeups.notify(meeting.id)
 
     def maintain(self, host_factory, actor, slug, connection):
         """Called by existing realtime loop; no DB work without a change or due deadline."""

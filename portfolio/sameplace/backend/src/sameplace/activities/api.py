@@ -84,8 +84,6 @@ def make_activity_router(
             result = operation(proof)
             if isinstance(result, dict) and "session_page" in result:
                 host.authorize_response(actor, slug, result["session_page"])
-            if runtime is not None and mutation:
-                runtime.departure(host, slug, proof.room_id, proof.meeting_id)
             if mutation:
                 # A notification failure does not undo a committed receipt. Reconnect
                 # or same-ID retry recovers it. Composition supplies bounded fanout.
@@ -93,6 +91,8 @@ def make_activity_router(
                     after_commit(slug, proof, result)
                 except Exception:
                     pass
+            if runtime is not None and mutation:
+                runtime.departure(host, slug, proof.room_id, proof.meeting_id)
             # Fresh room ACL after commit/read; never return a prior projection to a
             # removed member. The production composition must also invalidate leases.
             host.authorize_response(actor, slug, result)
@@ -132,6 +132,17 @@ def make_activity_router(
         actor=Depends(actor_dependency),
         host=Depends(host_dependency),
     ):
+        if runtime is not None and runtime.spaces:
+            from .space_runtime import start_space
+
+            return execute(
+                actor,
+                host,
+                slug,
+                body,
+                lambda proof: start_space(runtime, host, actor, slug, proof, body.command),
+                mutation=True,
+            )
         if runtime is not None and runtime.targeted:
             raise RoomError(403, "ACCESS_DENIED")
         return execute(

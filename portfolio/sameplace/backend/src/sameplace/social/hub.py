@@ -13,6 +13,7 @@ from secrets import token_urlsafe
 from copy import deepcopy
 from ..rooms.service import require
 from ..experience.book import project_book
+from .wakeup import Wakeups
 
 TICKET_SECONDS = 25
 LEASE_SECONDS = 90
@@ -83,9 +84,11 @@ class Hub:
         self.handshakes = 0
         self.media_observer = None
         self.capacity_edits: set[str] = set()
+        self.wakeups = Wakeups()
 
     def _touch(self, meeting):
         meeting.sequence += 1
+        self.wakeups.notify(meeting.id)
         if self.media_observer is not None:
             self.media_observer(meeting)
 
