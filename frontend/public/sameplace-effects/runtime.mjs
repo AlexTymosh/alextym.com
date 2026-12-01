@@ -1,5 +1,6 @@
 // Local-only segmentation. No camera frames or background files are uploaded.
 import { FilesetResolver, ImageSegmenter } from "./vendor/vision_bundle.mjs";
+import {foregroundMask,fillForegroundAlpha} from "./foreground.mjs";
 const ROOT="/sameplace-effects/vendor/";
 let files;
 async function create(raw,mode,file,onFailure){
@@ -14,14 +15,15 @@ async function create(raw,mode,file,onFailure){
   if(mode==="image"){bitmap=await createImageBitmap(file);if(bitmap.width*bitmap.height>16000000)throw new Error("Image too large");}
   video.srcObject=new MediaStream([raw]);await video.play();if(raw.readyState!=="live")throw new Error("Camera closed");
   files??=FilesetResolver.forVisionTasks(ROOT+"wasm");
-  segmenter=await ImageSegmenter.createFromOptions(await files,{baseOptions:{modelAssetPath:ROOT+"selfie_segmenter_landscape.tflite",delegate:"CPU"},runningMode:"VIDEO",outputCategoryMask:true,outputConfidenceMasks:false});
+  segmenter=await ImageSegmenter.createFromOptions(await files,{baseOptions:{modelAssetPath:ROOT+"selfie_segmenter_landscape.tflite",delegate:"CPU"},runningMode:"VIDEO",outputCategoryMask:false,outputConfidenceMasks:true});
   function render(){
    if(raw.readyState!=="live"||!video.videoWidth)throw new Error("Camera unavailable");
    segmenter.segmentForVideo(video,performance.now(),result=>{
-    const cat=result.categoryMask;if(!cat)throw new Error("Segmentation unavailable");
-    const values=cat.getAsUint8Array();mask.width=cat.width;mask.height=cat.height;
-    const pixels=mc.createImageData(cat.width,cat.height);
-    for(let i=0;i<values.length;i++){pixels.data[i*4+3]=values[i]===1?255:0;}mc.putImageData(pixels,0,0);
+    const person=foregroundMask(result.confidenceMasks,segmenter.getLabels());
+    const values=person.getAsFloat32Array();
+    if(mask.width!==person.width||mask.height!==person.height){mask.width=person.width;mask.height=person.height;}
+    const pixels=mc.createImageData(person.width,person.height);
+    fillForegroundAlpha(values,pixels.data);mc.putImageData(pixels,0,0);
     fg.globalCompositeOperation="source-over";fg.clearRect(0,0,640,360);fg.drawImage(video,0,0,640,360);fg.globalCompositeOperation="destination-in";fg.drawImage(mask,0,0,640,360);fg.globalCompositeOperation="source-over";
     if(mode==="blur"){ctx.filter="blur(18px)";ctx.drawImage(video,-24,-24,688,408);ctx.filter="none";}else{const scale=Math.max(640/bitmap.width,360/bitmap.height);ctx.drawImage(bitmap,(640-bitmap.width*scale)/2,(360-bitmap.height*scale)/2,bitmap.width*scale,bitmap.height*scale);}
     ctx.drawImage(subject,0,0);

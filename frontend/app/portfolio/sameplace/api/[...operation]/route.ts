@@ -9,9 +9,10 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 const cookieName = process.env.NODE_ENV === "production" ? "__Secure-sameplace_session" : "sameplace_session";
 const cookieOptions = { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "strict" as const, path: "/portfolio/sameplace", maxAge: LAB_SESSION_MAX_AGE_MS / 1000 };
-function reply(status: number, data: object, retry?: string | null) {
+function reply(status: number, data: object, retry?: string | null, requestId?: string | null) {
   const headers = new Headers({ "Cache-Control": "no-store", "Referrer-Policy": "no-referrer", "X-Content-Type-Options": "nosniff" });
   if (retry && /^\d{1,5}$/.test(retry)) headers.set("Retry-After", retry);
+  if (requestId && /^[A-Za-z0-9_-]{1,80}$/.test(requestId)) headers.set("X-Request-ID", requestId);
   return NextResponse.json(data, { status, headers });
 }
 function backend(path: string) {
@@ -32,7 +33,9 @@ async function forward(path: string, method: string, authorization: string, body
       url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
       return reply(response.status, { ...data, ws_url: url.href });
     }
-    return reply(response.status, data, response.headers.get("Retry-After"));
+    // Never expose Pydantic validation payloads (they can include request input).
+    const safeData = !response.ok && response.status === 422 && Array.isArray((data as {detail?:unknown}).detail) ? {detail:"INVALID_REQUEST"} : data;
+    return reply(response.status, safeData, response.headers.get("Retry-After"), response.headers.get("X-Request-ID"));
   } catch { return reply(502, {detail:"UNAVAILABLE"}); }
 }
 type Context = { params: Promise<{ operation: string[] }> };

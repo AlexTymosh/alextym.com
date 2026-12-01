@@ -97,3 +97,5 @@ test("video probe releases temporary object URLs on metadata success and decoder
     if(original.document===undefined)delete globalThis.document;else globalThis.document=original.document;
   }
 });
+
+import "./foreground.test.mjs";
