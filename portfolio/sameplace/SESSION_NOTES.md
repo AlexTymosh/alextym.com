@@ -510,3 +510,7 @@ PR #336/SP07.3 is merged. Owner observed repeated confirmations, unreachable con
 ## SP07.5 candidate (base 2960a5ba661f0a4924e251968073b79a9e0a264a, #337 merged)
 
 Owner reported successful three-person admission and initial deal, but slow updates, disappearing scene, repeated setup confirmations and developer-only controls. Candidate introduces immediate wakeups and authorized websocket projections, atomic setup/start, persistent scenes for normal revisions, menu and media placement, typed action controls, scene anchors and a bounded animation queue. Preserves the original project and free infrastructure. Full checkout unavailable in authoring environment; isolated tests do not establish integration or visual parity. See docs/SP07_5_PRESENTATION.md for outstanding shared overlays, notebook history, animation migration and design acceptance. No production or provider settings changed.
+
+## SP07.5.1 — candidate (2026-12-01)
+
+Base `eb9afc7bd5f7c7bcbf319837a1d4a563fd492931` (PR #338, merged). Owner reported successful three-player start, audio/video and improved game synchronization. Remaining presentation and room completion work is packaged in `fix/sameplace-presentation-and-realtime`. See `docs/SP07_5_1_FINALIZATION.md` for exact scope, acceptance and remaining limitations. No production settings or original Preferans files changed. This candidate is not merged or release-accepted; full CI, Emulator, real three-player acceptance and latency/viewport measurements remain required.

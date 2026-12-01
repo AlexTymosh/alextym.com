@@ -44,3 +44,7 @@ The original game transport is never imported as an independent socket or API. M
 ## SP07.5 integration candidate
 
 See [SP07.5 presentation](SP07_5_PRESENTATION.md) for the live projection transport, atomic setup, event queue, scene anchors, compatibility and remaining parity checks. Presentation events are decorative and never the source of game authority. Snapshot differences remain the source of existing original table animations until their parity is verified.
+
+## SP07.5.1 room dialog and completion contract
+
+Shared RoomDialog is presentation-only. It owns focus, overlay layout and accessible title; it must never decide membership, command legality, scores or results. Modules supply semantic controls from the authorized view. Room setup is a validated, meeting-local draft; a new party does not create a new permanent room. Completion, rematch and sheet animation use server-confirmed transitions; never synthesize a result from an animation or broadcast another player's private projection. See [SP07.5.1 finalization](SP07_5_1_FINALIZATION.md) for acceptance and compatibility constraints.

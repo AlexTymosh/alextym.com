@@ -38,3 +38,27 @@ def test_input_does_not_cancel_reader_or_require_notification():
         bus.unsubscribe("a", token)
 
     asyncio.run(exercise())
+
+
+def test_inbox_change_wakes_only_meetings_with_recipient():
+    from types import SimpleNamespace
+    from sameplace.social.hub import Hub
+
+    async def exercise():
+        hub = Hub()
+        hub.meetings = {
+            "a": SimpleNamespace(id="a", people={"alice": None}),
+            "b": SimpleNamespace(id="b", people={"bob": None}),
+        }
+        a = hub.wakeups.subscribe("a")
+        b = hub.wakeups.subscribe("b")
+        try:
+            hub.notify(["alice"])
+            await asyncio.sleep(0)
+            assert hub.inbox_revision["alice"] == 1
+            assert a[1].is_set() and not b[1].is_set()
+        finally:
+            hub.wakeups.unsubscribe("a", a)
+            hub.wakeups.unsubscribe("b", b)
+
+    asyncio.run(exercise())
