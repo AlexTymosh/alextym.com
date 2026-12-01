@@ -22,6 +22,7 @@ import {CreatorRequestPanel} from "../experience/Panels";
 import {CirclePicker,type Selection} from "../experience/CirclePicker";
 import {BackdropPicker,templateBackdrop} from "../experience/Backdrop";
 import {PlaceChoice,PlacesPanel} from "../experience/Places";
+import {CatalogueSettings,CatalogueAdmin,defaultActivities,type RoomActivities} from "../activities/Catalogue";
 
 const t = createTranslator("ru");
 export type Authenticate = (mode: "login" | "register" | "google", email: string, password: string) => Promise<"signed-in" | "verify-email">;
@@ -63,17 +64,19 @@ function Login({ authenticate }: { authenticate: Authenticate }) {
     </form>{notice && <p role="status">{notice}</p>}
   </FormPanel>;
 }
-function RoomForm({ initial, busy, ceiling, onSubmit, onInterior, onCapacity }: { initial?: Room; busy: boolean; ceiling: number; onInterior?:(interior:Interior)=>void; onCapacity?:(capacity:number)=>void; onSubmit: (data: { name: string; slug: string; capacity: number; interior: Interior } & Partial<Selection> & {place_id?:string|null;new_place_name?:string|null}) => void }) {
+function RoomForm({ initial, busy, ceiling, onSubmit, onInterior, onCapacity }: { initial?: Room; busy: boolean; ceiling: number; onInterior?:(interior:Interior)=>void; onCapacity?:(capacity:number)=>void; onSubmit: (data: { name: string; slug: string; capacity: number; interior: Interior; activities:RoomActivities } & Partial<Selection> & {place_id?:string|null;new_place_name?:string|null}) => void }) {
   const [name, setName] = useState(initial?.name ?? ""); const [slug, setSlug] = useState(initial?.slug ?? "");
   const [capacity, setCapacity] = useState(initial?.capacity ?? Math.min(3, ceiling)); const [interior, setInterior] = useState<Interior>(initial?.interior ?? "window_house");
+  const [activities,setActivities]=useState<RoomActivities>(initial?.activities??defaultActivities);
   const [selection,setSelection]=useState<Selection>({invite_groups:[],invite_targets:[]});
   const [place,setPlace]=useState(""),[newPlaceName,setNewPlaceName]=useState("");
-  return <form className={styles.form} onSubmit={e => { e.preventDefault(); onSubmit({ name, slug, capacity, interior,...(!initial?{...selection,place_id:place||null,new_place_name:newPlaceName.trim()||null}:{}) }); }}>
+  return <form className={styles.form} onSubmit={e => { e.preventDefault(); onSubmit({ name, slug, capacity, interior,activities,...(!initial?{...selection,place_id:place||null,new_place_name:newPlaceName.trim()||null}:{}) }); }}>
     <label>{t("room.name")}<input required maxLength={80} value={name} onChange={e => setName(e.target.value)} /></label>
     <label>{t("room.slug")}<input required minLength={3} maxLength={48} pattern="[a-z0-9][a-z0-9-]*[a-z0-9]" disabled={!!initial} value={slug} onChange={e => setSlug(e.target.value)} /></label>
     <label>{t("room.capacity")}<input required type="number" min={2} max={ceiling} value={capacity} onChange={e => {const value=Number(e.target.value);setCapacity(value);onCapacity?.(value);}} /></label>
     <label>{t("room.interior")}<select value={interior} onChange={e => {const value=e.target.value as Interior;setInterior(value);onInterior?.(value);}}>{(initial&&!INTERIORS.includes(initial.interior)?[initial.interior,...INTERIORS]:INTERIORS).map(id => <option key={id} value={id}>{t(`interior.${id}`)}</option>)}</select></label>
     {!initial&&<><PlaceChoice place={place} newName={newPlaceName} onPlace={setPlace} onName={setNewPlaceName}/><CirclePicker value={selection} onChange={setSelection}/></>}
+    <CatalogueSettings value={activities} onChange={setActivities}/>
     <button type="submit" disabled={busy}>{t(initial ? "room.save" : "room.create")}</button>
   </form>;
 }
@@ -87,7 +90,7 @@ function PlatformAdmin({ identity, busy, run }: { identity: Identity; busy: bool
     <form className={styles.form} onSubmit={e => { e.preventDefault(); void run("admin/limits", { ...command(), ...limits }); }}>
       {(Object.keys(limits) as (keyof Limits)[]).map(key => <label key={key}>{t(`limit.${key}`)}<input required type="number" min={key === "storage_rooms" || key === "active_rooms" ? 1 : 2} max={{storage_rooms:300,active_rooms:30,active_participants:100,capacity_ceiling:10}[key]} value={limits[key]} onChange={e => setLimits(old => ({ ...old, [key]: Number(e.target.value) }))} /></label>)}
       <button disabled={busy}>{t("room.save")}</button>
-    </form><p>{t("admin.pending")}</p>
+    </form><p>{t("admin.pending")}</p><CatalogueAdmin/>
   </FormPanel>;
 }
 function MemberRow({ item, person, owner, busy, action }: { person?: RoomPerson; item: NonNullable<Room["members"]>[number]; owner: boolean; busy: boolean; action: (name: string, data: object) => void }) {
@@ -106,7 +109,7 @@ function RoomPanel({ room, identity, busy, run, invitation, profiles=[], mode="m
   const link = typeof window === "undefined" ? `${ROOM_ROOT}/r/${room.slug}` : `${window.location.origin}${ROOM_ROOT}/r/${room.slug}`;
   return <>
     {mode==="manage"&&<FormPanel title={room.name}><p>{room.status === "archived" ? t("room.archived") : t("room.lounge")}</p><p>{t("room.capacity")}: {room.capacity}</p><p>{t(`interior.${room.interior}`)}</p><label>{t("room.link")}<input readOnly value={link} onFocus={e => e.currentTarget.select()} /></label><button type="button" onClick={() => { void navigator.clipboard.writeText(link).then(() => setCopied(true)).catch(() => setCopied(false)); }}>{t(copied ? "room.copied" : "room.copy")}</button></FormPanel>}
-    {archiveConfirm&&<PostcardDialog title={t("room.archive_confirm")} close={()=>setArchiveConfirm(false)}><button type="button" onClick={()=>{setArchiveConfirm(false);action("archive");}}>{t("room.archive")}</button><button type="button" onClick={()=>setArchiveConfirm(false)}>{t("company.close")}</button></PostcardDialog>}{mode==="manage"&&room.is_owner && <FormPanel title={t("room.manage")}>{room.status === "active" ? <><RoomForm key={room.version} initial={room} ceiling={identity.limits.capacity_ceiling} busy={busy} onSubmit={({name,capacity,interior}) => action("update", {name,capacity,interior})} /><button disabled={busy} onClick={() => setArchiveConfirm(true)}>{t("room.archive")}</button></> : <button disabled={busy} onClick={() => action("restore")}>{t("room.restore")}</button>}</FormPanel>}
+    {archiveConfirm&&<PostcardDialog title={t("room.archive_confirm")} close={()=>setArchiveConfirm(false)}><button type="button" onClick={()=>{setArchiveConfirm(false);action("archive");}}>{t("room.archive")}</button><button type="button" onClick={()=>setArchiveConfirm(false)}>{t("company.close")}</button></PostcardDialog>}{mode==="manage"&&room.is_owner && <FormPanel title={t("room.manage")}>{room.status === "active" ? <><RoomForm key={room.version} initial={room} ceiling={identity.limits.capacity_ceiling} busy={busy} onSubmit={({name,capacity,interior,activities}) => action("update", {name,capacity,interior,activities})} /><button disabled={busy} onClick={() => setArchiveConfirm(true)}>{t("room.archive")}</button></> : <button disabled={busy} onClick={() => action("restore")}>{t("room.restore")}</button>}</FormPanel>}
     {mode==="manage"&&!room.is_owner && room.status === "active" && room.roles.includes("designer") && <FormPanel title={t("room.interior")}><select aria-label={t("room.interior")} value={room.interior} disabled={busy} onChange={e => action("design", {interior:e.target.value})}>{(INTERIORS.includes(room.interior)?INTERIORS:[room.interior,...INTERIORS]).map(id => <option key={id} value={id}>{t(`interior.${id}`)}</option>)}</select></FormPanel>}
     {mode==="invite"&&room.status === "active" && room.can_invite && <details open={invitation?true:undefined}><summary>{t("retro.link_invite")}</summary><FormPanel title={t("invite.title")}><form className={styles.form} onSubmit={e => { e.preventDefault(); action("invite", {target_kind:kind,target,days}); }}><label>{t("invite.kind")}<select value={kind} onChange={e => { setKind(e.target.value as "uid"|"email");setTarget(""); }}><option value="email">{t("auth.email")}</option><option value="uid">UID</option></select></label><label>{t("invite.target")}<input required type={kind === "email" ? "email" : "text"} maxLength={254} value={target} onChange={e => setTarget(e.target.value)} /></label><label>{t("invite.days")}<input type="number" required min={1} max={30} value={days} onChange={e => setDays(Number(e.target.value))} /></label><button disabled={busy}>{t("invite.create")}</button></form>{invitation && <><p>{t("invite.once")}</p><input aria-label={t("invite.link")} readOnly value={invitation} onFocus={e => e.currentTarget.select()} /><button onClick={() => { void navigator.clipboard.writeText(invitation).catch(() => undefined); }}>{t("room.copy")}</button></>}<ul>{room.invites?.map(item => <li key={item.id}>{t(item.status === "pending" ? "invite.pending" : item.status === "consumed" ? "invite.consumed" : "invite.revoked")} — {new Date(item.expires_at_ms).toLocaleDateString("ru")} {item.status === "pending" && <button disabled={busy} onClick={() => action("revoke_invite", {invite_id:item.id})}>{t("invite.revoke")}</button>}</li>)}</ul></FormPanel></details>}
     {mode==="manage"&&room.status === "active" && room.members && <FormPanel title={t("member.title")}><ul className={styles.members}>{room.members.map(item => <MemberRow key={`${room.version}:${item.uid}`} item={item} person={profiles.find(p=>p.uid===item.uid)} owner={room.is_owner} busy={busy} action={action} />)}</ul></FormPanel>}

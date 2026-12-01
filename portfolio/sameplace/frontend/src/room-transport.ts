@@ -2,9 +2,10 @@ export const ROOM_ROOT = "/portfolio/sameplace";
 const slug = /^[a-z0-9][a-z0-9-]{1,46}[a-z0-9]$/;
 const actions = new Set(["update", "design", "archive", "restore", "roles", "block", "remove", "unblock", "invite", "revoke_invite", "propose_transfer", "cancel_transfer", "accept_transfer"]);
 export function roomOperation(method: string, parts: string[]): string | null {
+  if (method === "GET" && parts.length === 2 && parts[0] === "activities" && parts[1] === "catalogue") return parts.join("/");
   if (method === "GET" && parts.length === 1 && ["identity", "rooms"].includes(parts[0])) return parts[0];
   if (method === "POST" && parts.length === 1 && ["rooms", "redeem"].includes(parts[0])) return parts[0];
-  if (method === "POST" && parts.length === 2 && parts[0] === "admin" && ["approval", "limits"].includes(parts[1])) return parts.join("/");
+  if (method === "POST" && parts.length === 2 && parts[0] === "admin" && ["approval", "limits", "activity_catalogue", "activity_licence"].includes(parts[1])) return parts.join("/");
   if (parts[0] === "places") {
     if (method === "GET" && parts.length === 1) return "places";
     if (method === "POST" && parts.length === 2 && ["create","member","links","feed","post","delete"].includes(parts[1])) return parts.join("/");
