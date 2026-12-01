@@ -647,6 +647,13 @@ class ActivityHost:
                     )
             elif action == "start":
                 require(
+                    self._access(
+                        unit, room, actor.uid, ModuleRef.model_validate(record["module"])
+                    ).allows_new(),
+                    404,
+                    "ACTIVITY_NOT_FOUND",
+                )
+                require(
                     phase == "ready" and idx["active"] == record["id"], 409, "PLAYERS_NOT_READY"
                 )
                 self._activate(unit, room, record, proof, idx)
@@ -1229,6 +1236,12 @@ class ActivityHost:
             and can(room, record["organizer"], "organizer")
             and len(p.controllers(record)) <= room["capacity"]
             and all(member(room, seat["uid"]) for seat in p.controllers(record))
+            and all(
+                self.access_for(
+                    unit, room, seat["uid"], ModuleRef.model_validate(record["module"])
+                ).permits()
+                for seat in p.controllers(record)
+            )
         ):
             return False
         record["revision"] += 1
@@ -1357,6 +1370,17 @@ class ActivityHost:
                         "CONTROLLER_STALE",
                     )
             elif isinstance(result, dict):
+                lobby = result.get("lobby")
+                if isinstance(lobby, dict):
+                    if any("skills" in row for row in lobby.get("people", [])):
+                        require(can(room, actor.uid, "organizer"))
+                    if lobby.get("configuration"):
+                        ref = ModuleRef.model_validate(lobby["configuration"]["module"])
+                        require(
+                            self._access(unit, room, actor.uid, ref).allows_new(),
+                            404,
+                            "ACTIVITY_NOT_FOUND",
+                        )
                 if "templates" in result or "template_id" in result:
                     require(can(room, actor.uid, "organizer"))
                     for draft in result.get("templates", [result] if "module" in result else []):
