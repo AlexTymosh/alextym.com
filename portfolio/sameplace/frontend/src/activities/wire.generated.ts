@@ -140,6 +140,15 @@ export type PresentationDescriptor = {
   scene_surfaces: Array<string>;
 };
 
+export type PresentationEvent = {
+  contract_version?: 1;
+  activity_id: string;
+  revision: number;
+  ordinal: number;
+  kind: string;
+  payload: Record<string, JsonValue>;
+};
+
 export type PublicSeat = {
   seat_id: string;
   order: number;
@@ -195,6 +204,17 @@ export type SessionSummary = {
   can_accept_transfer?: boolean;
   replacement_target?: string | null;
   replacement_seat_id?: string | null;
+};
+
+export type SpaceRequest = {
+  connection_id: string;
+  action: "invite" | "answer" | "leave" | "watch" | "close" | "join";
+  space_id?: string | null;
+  module?: ModuleRef | null;
+  recipients?: Array<string> | null;
+  isolate?: boolean | null;
+  accept?: boolean | null;
+  resume_id?: string | null;
 };
 
 export type TemplateCreateRequest = {

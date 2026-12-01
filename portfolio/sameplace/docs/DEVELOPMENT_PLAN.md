@@ -43,3 +43,9 @@ SP07.1 PR #334 is merged. Insert SP07.2 before SP08: deployment parity, explicit
 ## SP07.3 - Activity spaces and original table restoration
 
 Owner-approved correction before SP08. Separate invitation/admission from rule configuration, retain the existing Activity Host and persistent session model, replace drawer-contained game with independent workspace, adapt original table components from the frozen commit. One active space per meeting initially. Full locked CI, authorization races, actual camera/audio isolation and complete legacy interface parity are mandatory gates; see SP07_3_ACTIVITY_SPACES.md. SP08/09/10 remain pending.
+
+## SP07.4–SP07.5: architecture correction
+
+- SP07.4: durable child rooms, admission/presence split, re-entry, one scoped live workspace, navigation, central invitations, public presentation-event contract, personal palette foundations and normative documentation. Candidate; see SP07_4_ACCEPTANCE.md.
+- SP07.5: full reusable scene and animation runtime; authorized event delivery; full Preferans presentation restoration and simplified game preparation; remaining platform design migration; global cross-root location directory. Accept with real users and visual parity before bots (SP08) or Domino (SP09).
+- SP10 remains release acceptance; no public launch, paid provider or billing change is authorized by this plan.

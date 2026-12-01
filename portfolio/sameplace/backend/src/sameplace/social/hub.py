@@ -61,6 +61,7 @@ class Meeting:
     activity_session_active: bool = False
     activity_lobby: object | None = None
     activity_space: object | None = None
+    activity_space_mutating: bool = False
     activity_sync_key: tuple | None = None
     activity_sync_busy: bool = False
     activity_due_ms: int | None = None

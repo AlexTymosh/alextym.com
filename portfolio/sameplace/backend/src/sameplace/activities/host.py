@@ -18,6 +18,7 @@ from ..contracts.activity_runtime import (
     PublicSeat,
     bounded_json,
 )
+from ..rooms import child_rooms
 from ..rooms.service import RoomService, can, member, require
 from . import persistence as p
 from .ports import ActivityError, CommandContext, Transition, Viewer
@@ -312,6 +313,9 @@ class ActivityHost:
                     409,
                     "REQUEST_CONFLICT",
                 )
+                if proof.scope_members is not None:
+                    child = child_rooms.by_session(unit, room["id"], activity_id)
+                    require(child and child["id"] == proof.scope_id, 409, "RETRY_REALTIME")
                 return old["create_receipt"].copy()
             idx = p.index(unit, room["id"])
             require(idx["active"] is None, 409, "ACTIVITY_SLOT_OCCUPIED")
@@ -330,6 +334,19 @@ class ActivityHost:
                     ),
                     422,
                     "INVALID_ROSTER",
+                )
+            if proof.scope_members is not None:
+                child_rooms.bind(
+                    unit,
+                    room["id"],
+                    proof.scope_id,
+                    activity_id,
+                    command.module.model_dump(mode="json"),
+                    [
+                        p.public_id(actor.uid),
+                        *[p.public_id(s["uid"]) for s in seats],
+                        *([p.public_id(master["uid"])] if master else []),
+                    ],
                 )
             record = {
                 "schema_version": 1,
@@ -374,7 +391,7 @@ class ActivityHost:
 
         return self.store.run(execute)
 
-    def list_sessions(self, actor, slug, *, offset=0, limit=20):
+    def list_sessions(self, actor, slug, *, offset=0, limit=20, include_id=None, scoped=False):
         require(
             type(offset) is int
             and 0 <= offset <= p.MAX_SESSIONS
@@ -390,23 +407,45 @@ class ActivityHost:
             idx = p.index(unit, room["id"])
             rows = []
             ids = list(reversed(idx["ids"]))[offset : offset + limit]
+
+            def admitted(record):
+                if not scoped:
+                    return True
+                row = child_rooms.by_session(unit, room["id"], record["id"])
+                if row is not None:
+                    return p.public_id(actor.uid) in row["grants"] or self._organizer(
+                        room, record, actor.uid
+                    )
+                return (
+                    self._organizer(room, record, actor.uid)
+                    or self._controller(record, actor.uid) is not None
+                )
+
+            page_count = len(ids)
+            if include_id in idx["ids"] and include_id not in ids:
+                ids = [*ids, include_id]
             for activity_id in ids:
                 record = p.activity(unit, room["id"], activity_id)
                 ref = ModuleRef.model_validate(record["module"])
-                if self.access_for(unit, room, actor.uid, ref).permits():
+                if admitted(record) and self.access_for(unit, room, actor.uid, ref).permits():
                     rows.append(self._summary(room, actor, record).model_dump())
             # Do not leak the ID of an active but unentitled module.
             active = None
             if idx["active"]:
                 record = p.activity(unit, room["id"], idx["active"])
-                if self.access_for(
-                    unit, room, actor.uid, ModuleRef.model_validate(record["module"])
-                ).permits():
+                if (
+                    admitted(record)
+                    and self.access_for(
+                        unit, room, actor.uid, ModuleRef.model_validate(record["module"])
+                    ).permits()
+                ):
                     active = self._summary(room, actor, record).model_dump()
             return {
                 "active": active,
                 "sessions": rows,
-                "next_offset": offset + len(ids) if offset + len(ids) < len(idx["ids"]) else None,
+                "next_offset": offset + page_count
+                if offset + page_count < len(idx["ids"])
+                else None,
             }
 
         return self.store.run(read)
@@ -543,6 +582,15 @@ class ActivityHost:
                 record["events"].append(
                     {
                         "revision": record["revision"],
+                        "ordinal": max(
+                            (
+                                row.get("ordinal", -1)
+                                for row in record["events"]
+                                if row["revision"] == record["revision"]
+                            ),
+                            default=-1,
+                        )
+                        + 1,
                         "kind": event.kind,
                         "payload_json": p.checked_json(event.payload, max_nodes=128, max_text=1024),
                     }
@@ -1259,6 +1307,9 @@ class ActivityHost:
         No hub/provider access. A revoked player cannot leave durable locks stranded
         when an active room is archived. Never call after a speculative client leave.
         """
+        child_rooms.prune(
+            unit, room["id"], {p.public_id(uid) for uid in room["members"] if member(room, uid)}
+        )
         idx = p.index(unit, room["id"])
         if idx["active"] is None:
             return False
@@ -1404,6 +1455,28 @@ class ActivityHost:
                         "CONTROLLER_STALE",
                     )
             elif isinstance(result, dict):
+                for entry in result.get("room_directory", []):
+                    ref = ModuleRef.model_validate(entry["module"])
+                    access = self._access(unit, room, actor.uid, ref)
+                    child = child_rooms.find(unit, room["id"], entry["id"])
+                    if child is not None:
+                        require(
+                            p.public_id(actor.uid) in child["grants"]
+                            and child_rooms.primary(child) == entry["module"]
+                            and child["activity_id"] == entry["activity_id"],
+                            404,
+                            "ROOM_NOT_FOUND",
+                        )
+                    else:
+                        require(entry["activity_id"] == entry["id"], 404, "ROOM_NOT_FOUND")
+                        record = p.activity(unit, room["id"], entry["id"])
+                        require(
+                            actor.uid == record["organizer"] or self._controller(record, actor.uid),
+                            404,
+                            "ROOM_NOT_FOUND",
+                        )
+                    if not entry["activity_id"]:
+                        require(access.allows_new(), 404, "ACTIVITY_NOT_FOUND")
                 lobby = result.get("lobby")
                 if isinstance(lobby, dict):
                     if any("skills" in row for row in lobby.get("people", [])):

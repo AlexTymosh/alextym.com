@@ -207,7 +207,13 @@ def make_activity_router(
             host,
             slug,
             body,
-            lambda proof: host.list_sessions(actor, slug, offset=body.offset, limit=body.limit),
+            lambda proof: host.list_sessions(
+                actor,
+                slug,
+                offset=body.offset,
+                limit=body.limit,
+                scoped=bool(runtime and runtime.spaces),
+            ),
         )
 
     @router.post("/rooms/{slug}/activity/result")
@@ -351,7 +357,9 @@ def make_activity_router(
                     proof,
                     LobbyRequest(connection_id=body.connection_id, action="view"),
                 )
-                sessions = host.list_sessions(actor, slug)
+                sessions = host.list_sessions(
+                    actor, slug, include_id=proof.scope_activity, scoped=runtime.spaces
+                )
                 host.authorize_response(actor, slug, sessions)
                 return {
                     **lobby,
