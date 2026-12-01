@@ -11,6 +11,7 @@ import json
 from ...activities.ports import ActivityError, SemanticEvent, Transition
 from ..preferans import controls, discard_gag, punch_choices, table_presentation
 from ..preferans.domain.history import final_result
+from ..preferans.domain.settlement import final_hill_vists, net_results, pairwise_results
 from . import clock, projection
 from .adapter import PreferansActivity
 from .state import canonical, pack, unpack
@@ -89,6 +90,20 @@ def result(session, control):
     }
 
 
+def final_accounting(session, control):
+    if control.get("sheet_loser") is not None:
+        return {"sheet_loser": control["sheet_loser"]}
+    if not session.score.closed:
+        return {}
+    return {
+        "final_accounting": {
+            "pairs": [list(row) for row in pairwise_results(session.score)],
+            "net": list(net_results(session.score)),
+            "hill_vists": list(final_hill_vists(session.score)),
+        }
+    }
+
+
 def choices(session, control, viewer):
     seat = projection.player(session, viewer)
     if seat is None or control["sealed"] or session.phase == "ready":
@@ -105,7 +120,11 @@ def choices(session, control, viewer):
             # Do not generate hundreds of numeric options. Bounds are in final preview.
             allowed["punch_choose"] = []
         if not pending:
+            # Retain the old two-phase API for saved/legacy clients. The current
+            # Preferans presentation uses one explicit organizer confirmation.
             allowed["final_prepare"] = [{}]
+            if viewer.organizer:
+                allowed["final_confirm"] = [{}]
         return allowed
     vote = control.get("vote")
     if vote:
@@ -267,16 +286,16 @@ class PreferansTable(PreferansActivity):
                 )
             elif action == "punch_choose":
                 punch_choices.choose(control["punches"], seat, payload)
-            elif action == "final_prepare":
+            elif action in {"final_prepare", "final_confirm"}:
                 clock.clear(control)
                 control["sealed"] = True
                 return self._emit(
                     core,
                     control,
                     context,
-                    "final_prepared",
+                    "final_prepared" if action == "final_prepare" else "final_confirmed",
                     final=result(session, control),
-                    review=True,
+                    review=action == "final_prepare",
                 )
             elif action == "next_deal":
                 # Organizer may start at a safe between-deal boundary only.
@@ -374,9 +393,15 @@ class PreferansTable(PreferansActivity):
                 "round_no": session.round_no,
                 "score": projection.public_score(session.score),
                 "final_settlement": result(session, control),
+                **final_accounting(session, control),
             }
         view = BASE.project(core, viewer)
-        if seat is None or not view:
+        if not view:
+            return view
+        if seat is None:
+            if session.phase == "final_review":
+                view["final_settlement"] = result(session, control)
+                view.update(final_accounting(session, control))
             return view
         view["command_choices"] = choices(session, control, viewer)
         public = controls.public_controls(control, 0, seat)
@@ -395,6 +420,7 @@ class PreferansTable(PreferansActivity):
         )
         if session.phase == "final_review":
             view["final_settlement"] = result(session, control)
+            view.update(final_accounting(session, control))
         # Compact notebook projection (full ledger retained server-side).
         notebook = table_presentation.notebook(session.score, control)
         view["notebook"] = {
