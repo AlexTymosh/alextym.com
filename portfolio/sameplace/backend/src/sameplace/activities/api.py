@@ -5,6 +5,7 @@ limiting and proof capture are injected by the existing project composition.
 No alternate cookie, database client or websocket is introduced here.
 """
 
+import logging
 import re
 from typing import Annotated
 
@@ -111,8 +112,11 @@ def make_activity_router(
             raise RoomError(status, code) from None
         except HTTPException:
             raise
-        except Exception:
-            # Module/adapter/provider exceptions may include private payloads.
+        except Exception as error:
+            # Exception text, traceback locals and command data may contain private state.
+            logging.getLogger(__name__).warning(
+                "Activity adapter failed (%s)", type(error).__name__
+            )
             raise RoomError(503, "ACTIVITY_UNAVAILABLE") from None
 
     @router.post("/rooms/{slug}/activity/create")
