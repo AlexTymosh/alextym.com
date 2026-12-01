@@ -44,12 +44,31 @@ class MeetingProof:
     process_id: str
     connections: tuple[tuple[str, tuple[str, ...]], ...]
     connection: str | None = None
+    # None preserves injected SDK test/adapter behavior. An empty tuple is an
+    # explicit production scope with no admitted space members.
+    scope_members: tuple[str, ...] | None = None
+    scope_id: str | None = None
+    scope_activity: str | None = None
 
     def live(self, uid):
+        if self.scope_members is not None and uid not in self.scope_members:
+            return ()
         return dict(self.connections).get(uid, ())
 
+    def require_activity(self, uid, activity_id):
+        if self.scope_members is not None:
+            require(
+                uid in self.scope_members and self.scope_id and self.scope_activity == activity_id,
+                404,
+                "ACTIVITY_NOT_FOUND",
+            )
+
     def actor_connection(self, uid):
-        require(self.connection and self.connection in self.live(uid), 409, "JOIN_MEETING_REQUIRED")
+        require(
+            self.connection and self.connection in dict(self.connections).get(uid, ()),
+            409,
+            "JOIN_MEETING_REQUIRED",
+        )
         return self.connection
 
 
@@ -302,6 +321,16 @@ class ActivityHost:
                 "ACTIVITY_STORAGE_LIMIT",
             )
             _, config, seats, master = self._roster(unit, room, actor, command)
+            if proof.scope_members is not None:
+                require(
+                    proof.scope_id
+                    and proof.live(actor.uid)
+                    and all(
+                        proof.live(seat["uid"]) for seat in [*seats, *([master] if master else [])]
+                    ),
+                    422,
+                    "INVALID_ROSTER",
+                )
             record = {
                 "schema_version": 1,
                 "id": activity_id,
@@ -574,6 +603,7 @@ class ActivityHost:
             seat.update(ready=False, connection=None, generation=seat["generation"] + 1)
 
     def lifecycle(self, actor, slug, command: SessionIntent, proof: MeetingProof):
+        proof.require_activity(actor.uid, command.activity_id)
         now, seed = self.now(), token_hex(32)
 
         def execute(unit):
@@ -914,6 +944,7 @@ class ActivityHost:
         )
 
     def command(self, actor, slug, command: ActivityCommand, proof: MeetingProof):
+        proof.require_activity(actor.uid, command.activity_id)
         now, seed = self.now(), token_hex(32)
 
         def execute(unit):
@@ -1023,6 +1054,7 @@ class ActivityHost:
         return self.store.run(execute)
 
     def view(self, actor, slug, activity_id, proof: MeetingProof):
+        proof.require_activity(actor.uid, activity_id)
         now = self.now()
 
         def read(unit):
@@ -1126,6 +1158,8 @@ class ActivityHost:
         return self.store.run(read)
 
     def presentation_options(self, actor, slug, activity_id, proof):
+        proof.require_activity(actor.uid, activity_id)
+
         def read(unit):
             room = self.rooms.authorized_room(unit, slug, actor)
             self._epoch(unit)

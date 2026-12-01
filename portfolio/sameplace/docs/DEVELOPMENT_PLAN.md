@@ -39,3 +39,7 @@ SP07 PR #333 is in main at `8479b689f64700fa03b7eed40c157b003d9f28b1`. Insert SP
 ## SP07.2 - UX and activity reliability (2026-12-01)
 
 SP07.1 PR #334 is merged. Insert SP07.2 before SP08: deployment parity, explicit disabled reasons, private assistant isolation checks, room chat composer, local foreground masks, location cards, notebook, game catalogue and calendar. One candidate PR; no new cloud services or billing. Private three-player and observer acceptance is required before bots and Domino. See [acceptance](SP07_2_ACCEPTANCE.md).
+
+## SP07.3 - Activity spaces and original table restoration
+
+Owner-approved correction before SP08. Separate invitation/admission from rule configuration, retain the existing Activity Host and persistent session model, replace drawer-contained game with independent workspace, adapt original table components from the frozen commit. One active space per meeting initially. Full locked CI, authorization races, actual camera/audio isolation and complete legacy interface parity are mandatory gates; see SP07_3_ACTIVITY_SPACES.md. SP08/09/10 remain pending.

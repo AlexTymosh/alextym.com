@@ -91,11 +91,13 @@ class MediaState:
                 del session.endpoints[uid]
         # Keep moderation for the duration of this meeting (including reconnects),
         # but never allow unbounded accumulation of historical UIDs.
+        from ..activities.spaces import channel, isolated
+
         allowed = set()
         for left, right in combinations(sorted(session.endpoints), 2):
-            if (
-                session.mode == "room" and not getattr(meeting, "activity_isolated", False)
-            ) or meeting.people[left].location == meeting.people[right].location:
+            if (session.mode == "room" and not isolated(meeting)) or channel(
+                meeting, left
+            ) == channel(meeting, right):
                 allowed.add((left, right))
         session.pairs = {
             key: session.pairs[key] if key in session.pairs else token_hex(16)
@@ -150,6 +152,7 @@ class MediaState:
                 "meeting_id": meeting.id,
                 "mode": "location"
                 if getattr(meeting, "activity_isolated", False)
+                or (getattr(meeting, "activity_space", None) and meeting.activity_space.isolate)
                 else session.mode,
                 "joined": joined,
                 "occupied": own is not None and not joined,

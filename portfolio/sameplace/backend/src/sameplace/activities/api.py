@@ -74,11 +74,13 @@ def make_activity_router(
 
     router = APIRouter(prefix=prefix, route_class=EnabledRoute, include_in_schema=False)
 
-    def execute(actor, host, slug, body, operation, *, mutation=False):
+    def execute(actor, host, slug, body, operation, *, mutation=False, activity_id=None):
         try:
             proof = presence.capture(slug, actor.uid, body.connection_id)
             if runtime is not None:
                 runtime.recover(host, actor, slug, proof)
+            if activity_id is not None:
+                proof.require_activity(actor.uid, activity_id)
             result = operation(proof)
             if isinstance(result, dict) and "session_page" in result:
                 host.authorize_response(actor, slug, result["session_page"])
@@ -94,7 +96,11 @@ def make_activity_router(
             # Fresh room ACL after commit/read; never return a prior projection to a
             # removed member. The production composition must also invalidate leases.
             host.authorize_response(actor, slug, result)
-            presence.verify(slug, actor.uid, proof)
+            latest = presence.verify(slug, actor.uid, proof)
+            if activity_id is not None and proof.scope_members is not None:
+                latest.require_activity(actor.uid, activity_id)
+                if latest.scope_id != proof.scope_id:
+                    raise RoomError(409, "RETRY_REALTIME")
             return result
         except RoomError:
             raise
@@ -153,6 +159,7 @@ def make_activity_router(
             body,
             lambda proof: host.lifecycle(actor, slug, body.command, proof),
             mutation=True,
+            activity_id=body.command.activity_id,
         )
 
     @router.post("/rooms/{slug}/activity/command")
@@ -169,6 +176,7 @@ def make_activity_router(
             body,
             lambda proof: host.command(actor, slug, body.command, proof),
             mutation=True,
+            activity_id=body.command.activity_id,
         )
 
     @router.post("/rooms/{slug}/activity/view")
@@ -179,7 +187,12 @@ def make_activity_router(
         host=Depends(host_dependency),
     ):
         return execute(
-            actor, host, slug, body, lambda proof: host.view(actor, slug, body.activity_id, proof)
+            actor,
+            host,
+            slug,
+            body,
+            lambda proof: host.view(actor, slug, body.activity_id, proof),
+            activity_id=body.activity_id,
         )
 
     @router.post("/rooms/{slug}/activity/list")
@@ -225,6 +238,7 @@ def make_activity_router(
             slug,
             body,
             lambda proof: host.presentation_options(actor, slug, body.activity_id, proof),
+            activity_id=body.activity_id,
         )
 
     def library(host):
@@ -278,6 +292,22 @@ def make_activity_router(
 
     if runtime is not None:
         from .runtime import LobbyRequest
+        from .spaces import SpaceRequest
+
+        @router.post("/rooms/{slug}/activity/space")
+        def space(
+            slug: SlugPath,
+            body: SpaceRequest,
+            actor=Depends(actor_dependency),
+            host=Depends(host_dependency),
+        ):
+            return execute(
+                actor,
+                host,
+                slug,
+                body,
+                lambda proof: runtime.space_action(host, actor, slug, proof, body),
+            )
 
         @router.post("/rooms/{slug}/activity/lobby")
         def lobby(

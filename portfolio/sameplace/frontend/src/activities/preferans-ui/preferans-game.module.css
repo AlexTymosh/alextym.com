@@ -1,0 +1,374 @@
+.root {
+  color: var(--foreground, #f3f1e8);
+  padding: clamp(1rem, 2.7vw, 2.4rem);
+  max-width: 1580px;
+  margin-inline: auto;
+  min-height: 80vh;
+}
+.header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+}
+.header h1 {
+  font-family: Georgia, 'Times New Roman', serif;
+  margin: .15rem 0 .5rem;
+  font-size: clamp(2.4rem, 6vw, 4.5rem);
+  font-weight: 600;
+  letter-spacing: -.045em;
+  line-height: 1;
+}
+.headerSub { margin: 0; opacity: .74; max-width: 58ch; line-height: 1.6; }
+.eyebrow { margin: 0; color: #bfaa78; font-size: .78rem; font-weight: 700; text-transform: uppercase; letter-spacing: .11em; }
+.headerStatus {
+  display: flex; align-items: center; gap: .55rem; white-space: nowrap; padding: .6rem .95rem;
+  font-size: .82rem; background: #112f24; border: 1px solid #396650; border-radius: 999px; color: #e6f1e8;
+}
+.statusDot, .statusOff { display: inline-block; width: .58rem; height: .58rem; border-radius: 50%; background: #7dddb1; }
+.statusOff { background: #f1b66d; }
+.shell { display: grid; grid-template-columns: minmax(0, 1fr) minmax(230px, 295px); gap: 1.25rem; align-items: start; }
+.primaryColumn, .sideColumn { min-width: 0; display: flex; flex-direction: column; gap: 1.15rem; }
+.panel, .score, .actionPanel, .handsPanel {
+  background: var(--background, #14281f);
+  border: 1px solid rgba(172, 178, 161, .24);
+  border-radius: 1rem;
+  padding: clamp(1rem, 2vw, 1.5rem);
+}
+.panel h2, .actionPanel h3, .score h3, .handsPanel h3 { font-family: Georgia, 'Times New Roman', serif; font-size: 1.35rem; line-height: 1.3; margin: 0 0 .8rem; font-weight: 600; }
+.panel p, .actionPanel p { line-height: 1.55; }
+.subtle { font-size: .84rem; opacity: .7; line-height: 1.5; }
+.root button:not(.playingCard) {
+  cursor: pointer; border: 1px solid #657965; border-radius: .6rem; padding: .62rem .9rem;
+  color: inherit; background: transparent; font: inherit; font-size: .88rem; min-height: 2.55rem;
+  transition: background .15s, border-color .15s;
+}
+.root button:not(.playingCard):hover:not(:disabled) { border-color: #d5bb7e; background: rgba(208, 181, 124, .12); }
+.root button:focus-visible, .root select:focus-visible, .root input:focus-visible { outline: 3px solid #ddbb75; outline-offset: 2px; }
+.root button:disabled { opacity: .45; cursor: not-allowed; }
+.root button.primary { background: #bca174; border-color: #cbb58f; color: #142820; font-weight: 700; }
+.root button.primary:hover:not(:disabled) { background: #d3b983; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: .65rem; }
+.joinField { display: grid; gap: .65rem; margin-top: 1.5rem; }
+.joinField label, .field { font-size: .89rem; font-weight: 600; }
+.joinField input, .field select {
+  display: block; width: 100%; min-height: 2.8rem; box-sizing: border-box; margin-top: .45rem;
+  font: inherit; border: 1px solid #8c9a80; border-radius: .5rem; padding: .6rem .85rem;
+  background: var(--background, #14281f); color: inherit;
+}
+.roomBar { display: flex; gap: .8rem; align-items: center; flex-wrap: wrap; justify-content: space-between;
+  background: #17382b; color: #f1efe2; border: 1px solid #466f58; padding: .75rem 1rem; border-radius: .9rem; }
+.roomBar > div:first-child { display: flex; align-items: center; flex-wrap: wrap; gap: .65rem; }
+.roomBar code { font-size: .87rem; color: #e4c997; }
+.gameHead { display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; align-items: flex-end; }
+.gameHead h2 { margin: .2rem 0; font: 600 clamp(1.5rem, 3vw, 2.15rem) Georgia, 'Times New Roman', serif; }
+.gameHead p { margin: .1rem 0; opacity: .8; }
+.gameBadges { display: flex; flex-wrap: wrap; gap: .5rem; }
+.gameBadges span { background: #183b2d; color: #e6ecd7; border: 1px solid #4d7658; border-radius: 999px; padding: .45rem .8rem; font-size: .83rem; }
+.table {
+  min-height: 430px;
+  display: flex; flex-direction: column; gap: 1rem; padding: clamp(1rem, 2.7vw, 2rem);
+  border-radius: min(4rem, 8vw); border: clamp(7px, 1.1vw, 15px) solid #433426;
+  box-shadow: inset 0 0 0 3px #bb9558, inset 0 12px 48px #0b221d99, 0 10px 20px #0002;
+  background: radial-gradient(ellipse at center, #1f6449 0%, #174c3b 61%, #0e3227 100%);
+  color: #edf4e7;
+}
+.rivals { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(.5rem, 2vw, 1.2rem); }
+.player { min-width: 0; padding: .85rem; border-radius: 1rem; border: 1px solid #acc2a14d; background: #071c174d; }
+.playerTurn { outline: 2px solid #ddba77; outline-offset: 1px; }
+.playerTitle { display: flex; justify-content: space-between; gap: .5rem; flex-wrap: wrap; font-size: .98rem; }
+.me { color: #e5d2a6; font-weight: 400; }
+.turnLabel { font-size: .72rem; background: #e5cb92; color: #203528; padding: .15rem .55rem; border-radius: 999px; align-self: start; font-weight: 700; }
+.playerStats { display: flex; flex-wrap: wrap; gap: 1rem; margin-top: .65rem; font-size: .81rem; }
+.exposedCards { display: flex; flex-wrap: wrap; gap: .22rem; margin-top: .6rem; }
+.exposedCard { display: inline-flex; padding: .2rem .32rem; border-radius: .25rem; background: #fff9e8; color: #25322d; font-size: .8rem; font-weight: 700; }
+.trickGrid { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(.65rem, 2vw, 1.4rem); flex: 1; }
+.trickBox { border: 1px dashed #a4c6b37e; border-radius: .85rem; display: flex; flex-direction: column;
+  justify-content: center; align-items: center; min-height: 130px; padding: .65rem; }
+.trickBox h3 { margin: 0 0 .8rem; font-size: .82rem; font-weight: 600; text-align: center; }
+.trickCards { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .6rem; }
+.trickCard { display: flex; flex-direction: column; align-items: center; gap: .2rem; }
+.trickCard span { font-size: .68rem; opacity: .8; }
+.trickCard strong { background: #fff8e5; color: #22342d; padding: .4rem .6rem; border-radius: .3rem; min-width: 2.1rem; text-align: center; }
+.handsPanel { border-color: #a38e5c80; }
+.handTitle { display: flex; justify-content: space-between; gap: .8rem; align-items: baseline; flex-wrap: wrap; }
+.handTitle span { font-size: .76rem; opacity: .72; }
+.handRow { display: flex; flex-wrap: wrap; gap: .4rem; align-items: flex-start; margin-top: .9rem; }
+.cardWithSort { display: flex; flex-direction: column; align-items: center; gap: .2rem; }
+.playingCard {
+  position: relative; display: flex; flex-direction: column; justify-content: space-between; align-items: center;
+  background: linear-gradient(145deg, #fffdf1, #e9e1ce); color: #1d3031;
+  border: 2px solid #f6f1e4; border-radius: .52rem; width: clamp(44px, 5.3vw, 65px); height: clamp(80px, 9.2vw, 99px);
+  padding: .3rem .25rem; box-shadow: 0 3px 8px #0004; cursor: pointer; font-family: Georgia, serif;
+  transition: transform .12s, box-shadow .12s;
+}
+.playingCard.red { color: #b32f35; }
+.playingCard.playable { border-color: #ecd398; }
+.playingCard.selected { transform: translateY(-9px); box-shadow: 0 0 0 3px #f0c878, 0 6px 11px #0006; }
+.playingCard:hover:not(:disabled) { transform: translateY(-4px); }
+.playingCard.selected:hover:not(:disabled) { transform: translateY(-9px); }
+.cardCorner { font-size: .95rem; align-self: flex-start; font-weight: 700; }
+.cardSymbol { font-size: clamp(1.65rem, 3vw, 2.5rem); line-height: 1; }
+.cardFoot { font-size: .8rem; align-self: flex-end; transform: rotate(180deg); }
+.sortControls { display: flex; gap: .15rem; }
+.root .sortControls button { padding: .05rem .3rem; font-size: 1rem; min-height: 1.55rem; border-color: transparent; }
+.widowLabel { font-size: .67rem; color: #c9aa72; }
+.actionPanel { border-color: #bca1747d; }
+.actionPanel .field { display: block; margin: .85rem 0; max-width: 320px; }
+.concede { margin-top: 1.2rem; padding-top: 1rem; border-top: 1px solid rgba(172, 178, 161, .3); }
+.scoreTableWrap { overflow-x: auto; }
+.scoreTable { border-collapse: collapse; width: 100%; min-width: 480px; font-size: .86rem; }
+.scoreTable th, .scoreTable td { text-align: left; vertical-align: top; padding: .68rem .5rem; border-bottom: 1px solid #9b9b7e48; }
+.scoreTable thead th { font-weight: 600; color: #bfa776; }
+.notification { position: sticky; bottom: 1rem; z-index: 2; margin: 1.3rem auto 0; background: #203f35;
+  color: #f7f2e6; border: 1px solid #bca174; box-shadow: 0 6px 20px #0004;
+  border-radius: .8rem; padding: .85rem 1.1rem; display: flex; justify-content: space-between; align-items: center; gap: .8rem; }
+@media (max-width: 1050px) {
+  .shell { grid-template-columns: minmax(0, 1fr); }
+  .sideColumn { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 640px) {
+  .root { padding: .65rem; }
+  .header { flex-direction: column; }
+  .headerStatus { align-self: flex-start; }
+  .sideColumn { display: flex; }
+  .table { border-radius: 1.65rem; padding: .65rem; min-height: 340px; }
+  .player { padding: .55rem; }
+  .trickGrid { gap: .35rem; }
+  .trickBox { min-height: 118px; padding: .3rem; }
+  .trickCard strong { padding: .27rem .35rem; }
+  .playingCard { width: 44px; height: 78px; }
+  .handRow { gap: .28rem; }
+  .gameBadges { align-items: flex-start; }
+  .notification { flex-wrap: wrap; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .playingCard, .root button { transition: none; }
+}
+
+/* PR 6 – vote, counter and admin correction surfaces. No global selectors. */
+.controlPanel { display: flex; flex-direction: column; gap: .85rem; background: var(--background, #14281f);
+  padding: clamp(1rem, 2vw, 1.5rem); border: 1px solid #bca17477; border-radius: 1rem; }
+.controlPanel h3 { margin: 0; font: 600 1.3rem Georgia, 'Times New Roman', serif; }
+.controlNote { display: grid; gap: .4rem; padding: .85rem; border: 1px solid #8c996f66;
+  background: #25433555; border-radius: .65rem; }
+.controlNote p { margin: .3rem 0; }
+.controlAlert { background: #55401f; color: #ffdfb5; padding: .9rem; border-radius: .6rem; margin: 0; }
+.adjustments { border-top: 1px solid #9b9b7e48; padding-top: .8rem; }
+.adjustments summary { cursor: pointer; font-weight: 600; }
+.adjustments ol { padding-left: 1.4rem; font-size: .83rem; }
+.adjustments li { margin-block: .4rem; overflow-wrap: anywhere; }
+.adjustGrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(155px, 1fr)); gap: .7rem; margin-block: .8rem; }
+.adjustGrid label { font-size: .82rem; display: grid; gap: .25rem; }
+.adjustGrid select, .adjustGrid input { min-width: 0; box-sizing: border-box; width: 100%; min-height: 2.4rem;
+  border-radius: .5rem; padding: .35rem .5rem; border: 1px solid #8c9a80;
+  color: inherit; background: var(--background, #14281f); }
+
+/* PR 8: non-identifying, bundled nostalgic apartment background.
+   Deliberately behind opaque panels; never used in recordings of private hands. */
+.root { position: relative; isolation: isolate; border-radius: 1.4rem; }
+.root::before { content: ""; position: absolute; inset: 0; pointer-events: none; z-index: -1;
+  border-radius: inherit; background: linear-gradient(#0c211dd8, #0e231de8), url('./nostalgic-room.webp') center top / cover no-repeat; }
+
+/* PR11: fit the existing decision/sort controls into the local scene. */
+.tableRoot { max-width: 1600px; padding: clamp(.5rem,1.5vw,1.3rem); }
+.tableRoot .header { margin-bottom:.65rem; align-items:center; }
+.tableRoot .header h1 { font-size:clamp(1.45rem,3vw,2.45rem); }
+.tableRoot .headerSub { font-size:.82rem; }
+.tableShell { display:flex; flex-direction:column; gap:.75rem; min-width:0; }
+.tableRoot .gameHead h2 { font-size:clamp(1.1rem,2vw,1.65rem); }
+.tableRoot .handsPanel { padding:.25rem 0; border:0; background:transparent; color:#fff4db; }
+.tableRoot .handTitle { justify-content:center; text-align:center; gap:.25rem; }
+.tableRoot .handsPanel h3 { margin:0; font-size:.85rem; }
+.tableRoot .handRow { justify-content:center; flex-wrap:nowrap; gap:2px; margin:.4rem 0 0; }
+.tableRoot .cardWithSort { flex:0 1 var(--card-w,65px); min-width:0; width:var(--card-w,65px); }
+.tableRoot .playingCard { display:block; width:100%; height:auto; aspect-ratio:100/146; padding:0; background:transparent; border:0; border-radius:5%; box-shadow:0 3px 7px #0005; }
+.tableRoot .playingCard.playable { box-shadow:0 0 0 2px #e9ca7f,0 3px 7px #0005; }
+.tableRoot .playingCard.selected { box-shadow:0 0 0 3px #f1d186,0 4px 9px #0006; }
+.tableRoot .playingCard:disabled { opacity:1; cursor:default; }
+.tableRoot .sortControls { justify-content:center; width:100%; }
+.tableRoot .sortControls button { flex:1; min-width:0; padding:0; }
+@media(max-width:900px) and (orientation:landscape) {
+  .tableRoot .headerSub { display:none; }
+  .tableRoot .header { flex-direction:row; }
+  .tableRoot .roomBar { padding:.3rem .5rem; }
+  .tableRoot .roomBar button { min-height:34px; padding:.25rem .45rem; font-size:.72rem; }
+  .tableRoot .gameHead { gap:.25rem; }
+  .tableRoot .gameHead p { font-size:.72rem; }
+  .tableRoot .handRow { gap:1px; }
+  .tableRoot .sortControls button { min-height:26px; font-size:.9rem; }
+}
+
+/* PR15: width follows the viewport; card height follows available height. */
+.tableRoot { max-width:none; width:100%; box-sizing:border-box; padding:clamp(4px,1vw,16px); min-height:0; }
+.tableRoot .header { margin:0 0 .4rem; }
+.tableRoot .handRow { display:flex; flex-wrap:nowrap; justify-content:center; gap:0; padding:.5rem .15rem; }
+.tableRoot .cardWithSort { flex:0 0 var(--card-w); width:var(--card-w); position:relative; }
+.tableRoot .cardWithSort + .cardWithSort { margin-left:calc(var(--card-w)*-.62); }
+.tableRoot .cardWithSort[data-suit-break="true"] { margin-left:calc(var(--card-w)*.14); }
+.tableRoot .cardWithSort:focus-within,.tableRoot .cardWithSort:hover { z-index:3; }
+.tableRoot .cardWithSort[data-from-widow="true"] .playingCard { position:relative; }
+.widowLabel { position:absolute; left:4%; bottom:5%; writing-mode:vertical-rl; transform:rotate(180deg); white-space:nowrap; padding:.22em .12em; font:700 clamp(5px,calc(var(--card-w,65px)*.105),13px)/1 system-ui,sans-serif; background:#f7cf5a; color:#362604; border-radius:2px; pointer-events:none; z-index:1; }
+.tableRoot .sortControls { display:none; }
+.tableRoot .discardSlots { display:flex; align-items:center; justify-content:center; gap:.45rem; margin:.35rem 0; }
+.tableRoot .discardSlot { width:var(--side-w,50px); aspect-ratio:100/146; padding:0!important; border:1px dashed #c2d2b8; border-radius:5px; background:#173b2e; }
+.tableRoot .discardSlot img { width:100%; }
+.tableRoot .ownMediaButtons { display:flex; gap:.25rem; justify-content:center; }
+.tableRoot .ownMediaButtons button { min-width:32px; padding:.25rem .4rem; }
+.tableRoot .settingsPanel { display:grid; gap:.45rem; }
+.tableRoot .settingsPanel label { display:grid; gap:.2rem; }
+.tableRoot .settingsPanel select { max-width:100%; color:inherit; background:#20392d; }
+.tableRoot .settingsPanel button { font-size:.8rem; }
+.tableRoot .roomStatus { font-size:.78rem; margin:0; }
+@media(max-width:1000px) and (orientation:landscape) { .tableRoot .cardWithSort + .cardWithSort { margin-left:calc(var(--card-w)*-.68); } .tableRoot .cardWithSort[data-suit-break="true"] { margin-left:calc(var(--card-w)*.08); } }
+
+/* PR16: remove native-drag lift and maintain fixed hand geometry. */
+.tableRoot .playingCard { touch-action:none; aspect-ratio:2/3; transition:none; }
+.tableRoot .playingCard:hover:not(:disabled),.tableRoot .playingCard.selected:hover:not(:disabled) { transform:none; }
+.tableRoot .playingCard[data-pointer-dragging="true"] { opacity:.35; }
+.tableRoot .header { margin-bottom:.2rem; }
+.tableRoot .header h1 { font-size:clamp(1.1rem,2vw,1.8rem); }
+.tableRoot .handRow { justify-content:center; padding:.45rem 0; }
+.tableRoot .handsPanel { padding:0; }
+
+.tableRoot [data-pending-play="true"] { opacity:0!important; pointer-events:none; }
+
+.tableRoot .fullscreenToggle { font-size:1.25rem; line-height:1; padding:.3rem .5rem; min-width:36px; margin-left:.4rem; }
+.tableRoot .headerStatus { flex-wrap:wrap; }
+.tableRoot .backChoices { border:1px solid #bca477; border-radius:.5rem; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.3rem; min-width:0; padding:.35rem; }
+.tableRoot .backChoices button { display:grid; place-items:center; gap:.2rem; font-size:.72rem; min-width:0; }
+.tableRoot .backChoices img { width:36px; height:auto; }
+.tableRoot .backChoices button[aria-pressed="true"] { outline:2px solid #e8ca88; }
+
+/* Stable right edge for both the initial hand and discard. */
+.tableRoot .handsPanel { width:100%; min-width:0; }
+.tableRoot .handRow,.tableRoot .discardSlots { justify-content:flex-end; }
+.tableRoot .discardSlots { margin:.2rem 0; }
+.tableRoot .compactAction { padding:.2rem .35rem; }
+.tableRoot .compactAction p { font-size:.8rem; margin:0 0 .2rem; }
+.tableRoot .compactAction .actions { justify-content:flex-start; gap:.35rem; }
+
+/* PR19: separate fullscreen control, compact side-by-side hand and result notices. */
+.tableRoot .headerTools { display:flex; align-items:center; gap:.5rem; flex-wrap:wrap; justify-content:flex-end; }
+.tableRoot .headerTools .fullscreenToggle { margin:0; flex-shrink:0; }
+.tableRoot .handRow { justify-content:flex-start; }
+.tableRoot .sheetDrama { font-weight:900; font-size:clamp(2rem,5vw,4.15rem); line-height:1.08; color:#ffdf83; text-align:center; overflow-wrap:anywhere; }
+.tableRoot .concedeDrama { font-size:clamp(1rem,2.1vw,1.7rem); font-weight:800; text-align:center; color:#ffdf83; margin:.2rem 0; }
+
+.tableRoot .compactAction { border:0; box-shadow:none; background:transparent; padding:.2rem 0; }
+
+/* PR21: menu content is portalled outside tableRoot. */
+.settingsPanel { display:grid; gap:.75rem; padding:.35rem; min-width:0; }
+.cycleSetting { display:grid; gap:.3rem; }
+.cycleSetting>div { display:grid; grid-template-columns:2.1rem minmax(0,1fr) 2.1rem; align-items:center; gap:.25rem; text-align:center; }
+.cycleSetting>div>span { background:#203f35; padding:.5rem .2rem; border-radius:.3rem; }
+.cycleSetting button { min-height:36px; font-size:1.25rem; }
+.backChoices { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.55rem; border:1px solid #826b47; border-radius:.5rem; min-width:0; padding:.5rem; }
+.backChoices button { display:flex; flex-direction:column; align-items:center; justify-content:flex-start; gap:.3rem; min-width:0; text-align:center; font-size:.75rem; }
+.backChoices button img,.tableRoot .backChoices button img { display:block; width:clamp(48px,7vw,80px); height:auto; aspect-ratio:2/3; object-fit:contain; flex:none; }
+.backChoices button[aria-pressed="true"] { outline:2px solid #e8ca88; }
+
+.headerStatus[data-offline="true"] { color:#ff6060; }
+.headerStatus[data-offline="true"] .statusOff { background:#ff4545; }
+.transparencySetting { display:grid; gap:.35rem; }
+.transparencySetting input { width:100%; }
+
+/* PR24: compact header and visible correction confirmation. */
+.tableRoot .compactHeader { flex-direction:row; align-items:center; justify-content:space-between; gap:.4rem; }
+.tableRoot .compactHeader .eyebrow { margin:0; }
+.root button.confirmAdjustment { display:block; margin-top:.65rem; background:#e3c674; color:#172a20; font-weight:700; border:2px solid #f4df9d; }
+.root button.confirmAdjustment:disabled { opacity:.65; }
+
+/* Cards share the lower edge with the radio dock. */
+.tableRoot [data-own-hand="true"] .handRow { padding-bottom:0; }
+
+/* A raised defense cue is independent of drag and playable-card state. */
+.tableRoot .playingCard[data-defense-raised="true"]:not([data-pointer-dragging="true"]){transform:translateY(-18%)!important;}
+.tableRoot .playingCard[data-defense-raised="true"]:focus-visible{outline-offset:2px;}
+
+/* Compact undo request stays near the hand; the vote itself is on the field. */
+.undoPanel[data-undo-vote] { gap:.35rem; padding:.4rem; max-height:100%; overflow:auto; }
+.undoPanel:not([data-undo-vote]) { background:transparent; padding:0; border:0; gap:0; align-items:flex-start; }
+.undoPanel:not([data-undo-vote]) button { padding:.25rem .45rem; min-height:24px; font-size:.78rem; }
+
+/* PR34: draft controls remain beside the two slots and do not shift the hand. */
+.tableRoot .discardSlots { flex-wrap:wrap; justify-content:flex-end; align-items:center; }
+.tableRoot .discardActions { display:flex; align-items:center; gap:.3rem; flex-wrap:wrap; justify-content:flex-end; }
+.tableRoot .discardActions button { font-size:clamp(.65rem,1.05cqw,.9rem); min-height:28px; white-space:nowrap; }
+.tableRoot .rewardRoute { display:grid; justify-items:center; gap:.4rem; text-align:center; }
+.tableRoot .rewardRoute>div { display:flex; flex-wrap:wrap; justify-content:center; gap:.3rem; }
+.tableRoot .rewardRoute button[aria-pressed="true"] { background:#bca174; color:#142820; border-color:#cbb58f; }
+.tableRoot .undoIconButton { display:inline-grid; place-items:center; padding:.24rem .4rem; min-width:30px; min-height:30px; }
+.tableRoot .undoIconButton svg,.tableRoot .discardSlots button svg { display:block; width:18px; height:18px; }
+@media(max-height:650px) and (orientation:landscape) { .tableRoot .discardActions button { min-height:24px; padding:.15rem .3rem; } }
+
+/* PR35: vertical discard actions retain the two-card drop area. */
+.tableRoot .discardActions { flex-direction:column; align-items:stretch; flex-wrap:nowrap; gap:.2rem; }
+.tableRoot .discardActions button { min-height:24px; }
+
+/* PR36: all vote/request controls occupy a readable dialog, not the trick circle. */
+.root .undoDialog { position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); width:min(440px,calc(100% - 24px)); max-height:calc(100% - 20px); overflow:auto; box-sizing:border-box; z-index:28; background:#193b30; color:#fff4db; border:1px solid #d5bb7e; box-shadow:0 8px 28px #0009; border-radius:.8rem; padding:clamp(.65rem,2cqw,1.1rem); gap:.6rem; font-size:clamp(.9rem,1.5cqw,1.1rem); text-align:left; }
+.root .undoDialog .controlNote { padding:0; border:0; gap:.5rem; }
+.root .undoDialog strong { font-size:1.1em; }
+.root .undoDialog p { overflow-wrap:anywhere; margin:0; }
+.root .undoDialog label { display:grid; gap:.35rem; }
+.root .undoDialog .undoReason { width:100%; box-sizing:border-box; min-height:2.5rem; background:#fff7e3; color:#1e3029; border:1px solid #d5bb7e; border-radius:.35rem; padding:.45rem; font:inherit; }
+.root .undoDialog form { display:grid; gap:.65rem; }
+.root .undoDialog button { background:#345b47; color:#fff4db; min-height:36px; font-size:1rem; padding:.35rem .7rem; }
+.root .undoDialog button:hover:not(:disabled) { background:#52775d; }
+.root .undoDialog button.primary { color:#142820; background:#d5bb7e; }
+.root .undoDialog button.primary:hover:not(:disabled) { background:#e8cd94; }
+.root .feedbackStack { position:absolute; top:.55rem; left:50%; transform:translateX(-50%); max-width:min(88%,480px); width:max-content; z-index:31; display:grid; gap:.25rem; pointer-events:none; }
+.root .feedbackNotice { padding:.55rem .75rem; background:#17352c; border:1px solid #d5bb7e; color:#fff4db; border-radius:.5rem; box-shadow:0 4px 15px #0007; font-size:clamp(.85rem,1.3cqw,1.05rem); text-align:center; overflow-wrap:anywhere; }
+.zoomToolbar { display:inline-flex; gap:.2rem; align-items:center; white-space:nowrap; }
+.zoomToolbar button { min-width:26px; min-height:28px; background:#203a30; border:1px solid #ad976a; color:#fff4db; border-radius:.35rem; padding:.15rem .35rem; cursor:pointer; font-size:.85rem; }
+.zoomToolbar button:disabled { opacity:.4; }
+
+/* PR37: private discard review and contract selection share the same row. */
+.tableRoot .sheetDrama { font-size:clamp(1.2rem,3vw,2.49rem); }
+.tableRoot .sheetDrama p { margin:0; }
+.tableRoot .sheetDrama p+p { margin-top:1.35em; }
+.widowLabel { display:inline-flex; align-items:center; justify-content:center; padding:.3em .2em; font-size:clamp(6.25px,calc(var(--card-w,65px)*.13125),16.25px); text-align:center; }
+.tableRoot .declareRow { display:flex; align-items:center; justify-content:flex-end; gap:.5rem; min-width:0; }
+.tableRoot .declareBids { flex:1 1 auto; min-width:0; overflow:auto; max-height:calc(var(--play-height,500px)*.24); }
+.tableRoot .declareBids .actionPanel { padding:.25rem .35rem; background:transparent; border:0; }
+.tableRoot .discardReview { flex:0 1 auto; min-width:0; display:flex; flex-direction:column; align-items:flex-end; }
+.tableRoot .discardReviewNote { font-size:clamp(.65rem,1.05cqw,.9rem); max-width:26ch; text-align:right; overflow-wrap:anywhere; }
+.tableRoot .declareRow .discardSlots { flex-wrap:nowrap; }
+
+/* PR39: feedback is part of the central field status, not a top-screen toast. */
+.root .feedbackStack { position:static; transform:none; width:100%; max-width:100%; margin:0; }
+.root .feedbackNotice { font-size:inherit; padding:.35rem .5rem; }
+.root .historyDisclosure { margin-top:1rem; }
+.root .historyDisclosure>button { text-align:left; font-weight:700; }
+
+/* PR40: local hand fits the available grid lane; side cues move downward. */
+.tableRoot [data-position="left"] .playingCard[data-defense-raised="true"]:not([data-pointer-dragging="true"]),
+.tableRoot [data-position="right"] .playingCard[data-defense-raised="true"]:not([data-pointer-dragging="true"]) { transform:translateY(18%)!important; }
+.tableRoot [data-own-hand="true"] .handsPanel { height:auto; flex:0 1 auto; min-height:0; max-height:100%; display:flex; flex-direction:column; gap:.35rem; }
+.tableRoot [data-own-hand="true"] .handsPanel>.declareRow,
+.tableRoot [data-own-hand="true"] .handsPanel>.discardSlots { flex:0 1 auto; min-height:0; max-height:calc(var(--play-height,500px)*.19); overflow:auto; }
+.tableRoot [data-own-hand="true"] .handsPanel>.discardSlots { margin:0; }
+.tableRoot [data-own-hand="true"] .discardSlot { width:min(var(--side-w,50px),calc(var(--play-height,500px)*.075)); flex:none; }
+.tableRoot [data-own-hand="true"] .discardReviewNote { max-height:2.5em; overflow:auto; }
+.tableRoot [data-own-hand="true"] .handRow {
+  --hand-row-ratio:1.5;
+  --hand-card-limit:calc(min(13.5dvh,calc(var(--play-height,500px)*.18),140px)*var(--table-zoom,1));
+  flex:0 1 auto; min-height:0; min-width:0; width:100%; box-sizing:border-box;
+  aspect-ratio:var(--hand-units,7.46)/var(--hand-row-ratio);
+  max-height:calc(var(--hand-card-limit)*var(--hand-row-ratio));
+  container-type:size; align-items:flex-end; justify-content:flex-start; margin:0; padding:0; overflow:visible;
+}
+/* Size the row from its card geometry; shrink it only when the lane is full. */
+.tableRoot [data-own-hand="true"] .handRow:has([data-defense-raised="true"]) { --hand-row-ratio:1.77; }
+.tableRoot [data-own-hand="true"] .cardWithSort {
+  --fitted-card-w:max(1px,min(var(--hand-card-limit),calc(100cqw / var(--hand-units,7.46)),calc(100cqh / var(--hand-row-ratio))));
+  width:var(--fitted-card-w); flex:0 0 var(--fitted-card-w);
+}
+.tableRoot [data-own-hand="true"] .cardWithSort+.cardWithSort { margin-left:calc(var(--fitted-card-w)*-.62); }
+.tableRoot [data-own-hand="true"] .cardWithSort[data-suit-break="true"] { margin-left:calc(var(--fitted-card-w)*.14); }
+@media(max-width:1000px) and (orientation:landscape) {
+  .tableRoot [data-own-hand="true"] .cardWithSort+.cardWithSort { margin-left:calc(var(--fitted-card-w)*-.68); }
+  .tableRoot [data-own-hand="true"] .cardWithSort[data-suit-break="true"] { margin-left:calc(var(--fitted-card-w)*.08); }
+}

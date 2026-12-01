@@ -1,4 +1,5 @@
 import type {Questionnaire} from "./questionnaire";
+import type {SpaceView} from "../activities/space-model";
 export type Privacy = {
   show_online: boolean; show_room: boolean; show_activity: boolean; show_last_seen: boolean;
   allow_friend_invites: boolean; allow_nonfriend_invites: boolean; allow_email_pings: boolean; allow_sms_pings: boolean;
@@ -11,7 +12,7 @@ export type Notice = { id: string; sender: string; nickname: string; slug: strin
 export type Social = Profile & { questionnaire?:Questionnaire; account_name?: string; photo_url?: string|null; description?: string; directory_name?: string; discoverable?: boolean; privacy: Privacy; friends: Friend[]; favourites: string[]; recent: string[]; notices: Notice[] };
 export type Person = { id: string; nickname: string; avatar: string; location: "lounge" | "table"; role: "visit" | "watch"; self: boolean };
 export type Proposal = { id: string; sender: string; location: "lounge" | "table"; role: "visit" | "watch" | "play"; responses: Record<string, "pending" | "accepted" | "declined" | "expired" | "cancelled"> };
-export type Snapshot = { activity_runtime?: {connection_id:string;revision:number;invitation?:string|null}; assistant_name_consent?:boolean; book?: {controller:string;activity:"preferans"|"domino"|"other"|null}|null; type: "room.snapshot"; protocol_version: 1; room_id: string; server_now_ms: number; meeting_id: string; sequence: number; chat_revision: number; room_revision: number; inbox_revision: number; people: Person[]; proposals: Proposal[] };
+export type Snapshot = { activity_runtime?: {connection_id:string;revision:number;invitation?:string|null;spaces?:boolean;space?:SpaceView|null}; assistant_name_consent?:boolean; book?: {controller:string;activity:"preferans"|"domino"|"other"|null}|null; type: "room.snapshot"; protocol_version: 1; room_id: string; server_now_ms: number; meeting_id: string; sequence: number; chat_revision: number; room_revision: number; inbox_revision: number; people: Person[]; proposals: Proposal[] };
 export type ChatMessage = { id: string; sender: string; nickname: string; text: string; created_at_ms: number };
 export type ChatPage = { messages: ChatMessage[]; before: string | null };
 export type Channel = "internal" | "email" | "sms";

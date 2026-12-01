@@ -1,0 +1,137 @@
+"""Meeting-local activity admission, independent of game configuration and seats."""
+
+from time import monotonic
+from typing import Annotated, Literal, Self
+from uuid import uuid4
+
+from pydantic import Field, model_validator
+
+from ..contracts.activity import Contract
+from ..contracts.activity_runtime import ModuleRef, OpaqueId
+from ..rooms.service import require
+from .lobby import NextGameLobby
+
+INVITATION_TTL = 300
+
+
+class SpaceRequest(Contract):
+    connection_id: OpaqueId
+    action: Literal["invite", "answer", "leave", "watch", "close"]
+    space_id: OpaqueId | None = None
+    module: ModuleRef | None = None
+    recipients: Annotated[list[OpaqueId], Field(min_length=1, max_length=10)] | None = None
+    isolate: bool | None = None
+    accept: bool | None = None
+    resume_id: OpaqueId | None = None
+
+    @model_validator(mode="after")
+    def fields(self) -> Self:
+        if self.action == "invite":
+            if (
+                self.space_id is not None
+                or self.module is None
+                or not self.recipients
+                or self.isolate is None
+                or self.accept is not None
+                or len(set(self.recipients)) != len(self.recipients)
+            ):
+                raise ValueError("Invalid space invitation")
+        elif (
+            self.space_id is None
+            or self.module is not None
+            or self.recipients is not None
+            or self.isolate is not None
+            or self.resume_id is not None
+            or ((self.action == "answer") != (self.accept is not None))
+        ):
+            raise ValueError("Invalid space action")
+        return self
+
+
+class ActivitySpace:
+    """Owned by Hub.lock. Lobby's separate lock protects its transaction handoff.
+
+    A space ID is not a session ID. Membership never implies a game seat.
+    A space can prepare a new session or reopen an existing saved session.
+    """
+
+    def __init__(
+        self, meeting_id, module, sender, recipients, isolate, *, clock=monotonic, activity_id=None
+    ):
+        self.id = uuid4().hex
+        self.module = module
+        self.sender = sender
+        self.invited = set(recipients) - {sender}
+        self.joined = {sender}
+        self.declined = set()
+        self.watchers = set()
+        self.isolate = isolate
+        self.activity_id = activity_id
+        self.clock = clock
+        self.deadline = clock() + INVITATION_TTL
+        self.lobby = NextGameLobby(meeting_id, clock=clock)
+        self.busy = False
+
+    def pending(self, person):
+        return person in self.invited and self.clock() < self.deadline
+
+    def answer(self, person, accept):
+        require(not self.busy, 409, "LOBBY_PROMOTING")
+        if (accept and person in self.joined) or (not accept and person in self.declined):
+            return
+        require(self.pending(person), 404, "LOBBY_NOT_FOUND")
+        self.invited.remove(person)
+        (self.joined if accept else self.declined).add(person)
+
+    def leave(self, person):
+        require(not self.busy, 409, "LOBBY_PROMOTING")
+        require(person in self.joined, 404, "LOBBY_NOT_FOUND")
+        self.joined.remove(person)
+        self.watchers.discard(person)
+
+    def reconcile(self, live):
+        if self.busy:
+            return
+        self.joined.intersection_update(live)
+        self.invited.intersection_update(live)
+        self.watchers.intersection_update(self.joined)
+        if self.clock() >= self.deadline:
+            self.invited.clear()
+
+    def project(self, person, sender_name):
+        if person not in self.joined and not self.pending(person):
+            return None
+        return {
+            "id": self.id,
+            "module": self.module.model_dump(mode="json"),
+            "sender": sender_name,
+            "state": "joined" if person in self.joined else "invited",
+            "activity_id": self.activity_id,
+            "isolate": self.isolate,
+            "watching": person in self.watchers,
+            "members": sorted(self.joined) if person in self.joined else [],
+        }
+
+
+def space_members(meeting):
+    space = getattr(meeting, "activity_space", None)
+    return {
+        uid
+        for uid, person in meeting.people.items()
+        if space is not None and person.public_id in space.joined
+    }
+
+
+def channel(meeting, uid):
+    """Stable channel key; legacy table location never grants space membership."""
+    space = getattr(meeting, "activity_space", None)
+    if space is not None:
+        return space.id if meeting.people[uid].public_id in space.joined else "lounge"
+    return meeting.people[uid].location
+
+
+def isolated(meeting):
+    space = getattr(meeting, "activity_space", None)
+    return bool(
+        (space is not None and space.isolate) or getattr(meeting, "activity_isolated", False)
+    )

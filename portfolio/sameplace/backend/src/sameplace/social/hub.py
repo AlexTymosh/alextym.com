@@ -60,6 +60,7 @@ class Meeting:
     activity_isolated: bool = False
     activity_session_active: bool = False
     activity_lobby: object | None = None
+    activity_space: object | None = None
     activity_sync_key: tuple | None = None
     activity_sync_busy: bool = False
     activity_due_ms: int | None = None
@@ -357,6 +358,10 @@ class Hub:
                 "room_id": meeting.room_id,
                 "location": meeting.people[uid].location,
                 "activity": meeting.book.get("activity") if meeting.book else None,
+                "activity_space_member": bool(
+                    meeting.activity_space
+                    and meeting.people[uid].public_id in meeting.activity_space.joined
+                ),
                 "people": tuple(
                     sorted(
                         (key, person.nickname, person.assistant_name_consent)
@@ -440,6 +445,13 @@ class Hub:
             previous = proposal["responses"][person.public_id]
             require(previous in {"pending", answer}, 409, "PROPOSAL_INVALID")
             if previous == "pending":
+                if command.accept:
+                    require(
+                        not meeting.activity_space
+                        or person.public_id not in meeting.activity_space.joined,
+                        409,
+                        "ACTIVITY_SLOT_OCCUPIED",
+                    )
                 proposal["responses"][person.public_id] = answer
                 if command.accept:
                     person.location = proposal["location"]
@@ -467,6 +479,11 @@ class Hub:
         with self.lock:
             meeting = self._meeting(slug, uid)
             person = meeting.people[uid]
+            require(
+                not meeting.activity_space or person.public_id not in meeting.activity_space.joined,
+                409,
+                "ACTIVITY_SLOT_OCCUPIED",
+            )
             if person.location != command.location:
                 person.location, person.role = command.location, "visit"
                 self._touch(meeting)

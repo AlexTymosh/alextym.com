@@ -923,5 +923,15 @@
   "games.domino_description": "Настольная игра с костями и настраиваемыми правилами.",
   "games.chess_description": "Стратегическая настольная игра для двух игроков.",
   "games.generic_description": "Занятие для участников комнаты.",
-  "activity.select_players": "Выбери нужное число согласившихся игроков: {count}."
+  "activity.select_players": "Выбери нужное число согласившихся игроков: {count}.",
+  "space.invitation": "Приглашение в игровую комнату",
+  "space.invite_message": "{name} предлагает уединиться для занятия «{activity}».",
+  "space.join_only": "Вход в комнату не означает согласия играть. Настройки и выбор роли будут внутри.",
+  "space.enter": "Перейти в комнату",
+  "space.stay": "Остаться в гостиной",
+  "space.occupied": "Игровая комната уже открыта.",
+  "space.rules_inside": "Правила и места игроков выбираются после перехода.",
+  "space.participants": "Участников: {count}",
+  "space.game_controls": "Управление партией",
+  "space.close": "Закрыть игровую комнату"
 }

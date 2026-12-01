@@ -18,6 +18,8 @@ import {useChatToasts} from "./ChatToast";
 import { CallFriends } from "./CallFriends";
 import { Locations } from "./Locations";
 import { ActivityPanel } from "../activities/ActivityPanel";
+import {ActivityWorkspace,SpaceInvitation,SpacePicker} from "../activities/ActivitySpaces";
+import spaceStyles from "../activities/activity-space.module.css";
 import { t } from "./helpers";
 import type { Snapshot } from "./types";
 import styles from "./social.module.css";
@@ -40,18 +42,22 @@ export function MeetingPanel({uid,room,profiles,onProfiles,scale,onDenied,onRoom
   useEffect(()=>{const abort=new AbortController();void roomRequest<{people:RoomPerson[]}>(`rooms/${room.slug}/people_profiles`,undefined,abort.signal).then(data=>{if(!abort.signal.aborted)onProfiles(data.people);}).catch(()=>{if(!abort.signal.aborted)onProfiles([]);});return()=>abort.abort();},[room.slug,room.version,presenceKey,onProfiles]);
   const me=snapshot?.people.find(p=>p.self);
   const activityInvitation=snapshot?.activity_runtime?.invitation;
+  const space=snapshot?.activity_runtime?.space;
+  const joined=space?.state==="joined"?space:null;
   const shownInvitation=useRef<string|null>(null);
   useEffect(()=>{if(!activityInvitation||shownInvitation.current===activityInvitation)return;shownInvitation.current=activityInvitation;queueMicrotask(()=>setTool("activity"));},[activityInvitation]);
   const chat=useChatToasts(snapshot?.meeting_id,status==="online");
   const detail=code==="OTHER_MEETING"?t("connection.other_meeting"):code==="TAB_LIMIT"?t("connection.tab_limit"):code==="WAIT_CAPACITY"?t("connection.wait_capacity"):code==="TICKET_TIMEOUT"?t("connection.ticket_timeout"):code==="SNAPSHOT_TIMEOUT"?t("connection.snapshot_timeout"):code;
   function toggle(value:string){setTool(old=>old===value?"":value);}
-  const panel=tool==="activity"?<>{snapshot&&me&&<Locations room={room} snapshot={snapshot}/>}{snapshot?.activity_runtime&&me?<ActivityPanel key={`${snapshot.meeting_id}:${snapshot.activity_runtime.connection_id}`} room={room} snapshot={snapshot} onLounge={()=>setTool("")}/>:<section className={styles.panel}><h3>{t("activity.panel")}</h3><button type="button" disabled>{t("location.title")}</button><p role="status">{t(snapshot?"activity.runtime_missing":"activity.realtime_required")}</p></section>}</>:tool==="friends"?<><RoomAccess room={room} profiles={profiles} snapshot={snapshot} invite={invite} changed={onRoomChange}/>{room.can_invite&&<CallFriends room={room} online={status==="online"} people={snapshot?.people??[]}/>}</>:
+  const panel=tool==="activity"&&snapshot?.activity_runtime?.spaces?<SpacePicker room={room} snapshot={snapshot}/>:tool==="activity"?<>{snapshot&&me&&<Locations room={room} snapshot={snapshot}/>}{snapshot?.activity_runtime&&me?<ActivityPanel key={`${snapshot.meeting_id}:${snapshot.activity_runtime.connection_id}`} room={room} snapshot={snapshot} onLounge={()=>setTool("")}/>:<section className={styles.panel}><h3>{t("activity.panel")}</h3><button type="button" disabled>{t("location.title")}</button><p role="status">{t(snapshot?"activity.runtime_missing":"activity.realtime_required")}</p></section>}</>:tool==="friends"?<><RoomAccess room={room} profiles={profiles} snapshot={snapshot} invite={invite} changed={onRoomChange}/>{room.can_invite&&<CallFriends room={room} online={status==="online"} people={snapshot?.people??[]}/>}</>:
     tool==="audio"?<MediaSettings provider={media.provider} view={media.view} audio={media.audio} updateAudio={media.updateAudio} people={snapshot?.people??[]} canModerate={room.can_moderate} canChannel={room.can_moderate||room.roles.includes("organizer")} diagnostics={showFps} showFps={showFps} onShowFps={changeFps}/>:null;
   return <div className={styles.meetingShell}>
     <MediaEntry provider={media.provider} view={media.view} audio={media.audio}/>
     <RemoteAudio view={media.view} audio={media.audio} retryRef={soundRetry} onBlocked={onSoundBlocked}/>
     {status!=="online"&&<div className={styles.reconnect} role="status"><span>{t(`connection.${status}`)} {detail}</span><button type="button" onClick={()=>setGeneration(v=>v+1)}>{t("connection.retry")}</button></div>}
     <div className={styles.roomMain}>
+      {snapshot&&space?.state==="invited"&&snapshot.activity_runtime&&<SpaceInvitation key={space.id} room={room} space={space} connection={snapshot.activity_runtime.connection_id}/>}
+      <div className={spaceStyles.lounge} hidden={!!joined}>
       <DecorPanel uid={uid} eco={eco} objects={<div className={experienceStyles.objects}>
         <button type="button" className={experienceStyles.bookIcon} onClick={()=>toggle("activity")} aria-label={t("location.title")}><RoomIcon name="games"/> {t("location.title")}</button>
         <button type="button" className={experienceStyles.notebook} onClick={()=>toggle("chat")} aria-label={t("chat.title")}><RoomIcon name="chat"/> {t("experience.notebook")}</button>
@@ -62,6 +68,8 @@ export function MeetingPanel({uid,room,profiles,onProfiles,scale,onDenied,onRoom
       room={room} profiles={profiles} scale={scale} snapshot={snapshot} online={status==="online"} onDenied={onDenied} media={media.view} audio={media.audio} updateAudio={media.updateAudio} tool={tool} onCloseTool={()=>setTool("")}
       drawer={<><div hidden={tool!=="chat"}><ChatPanel room={room} revision={snapshot?`${snapshot.meeting_id}:${snapshot.chat_revision}`:"manual"} online={status==="online"} me={me?.id??""} onLatest={chat.latest}/></div><div hidden={tool!=="assistant"}><AssistantChat key={assistantMeeting} slug={room.slug} online={status==="online"&&!!snapshot} nameConsent={!!snapshot?.assistant_name_consent}/></div>{panel}</>}
       overlay={<>{chat.overlay}{activityInvitation&&tool!=="activity"&&<button type="button" onClick={()=>setTool("activity")}>{t("catalogue.invited")}</button>}</>} selfControls={<><MediaPanel provider={media.provider} view={media.view} audio={media.audio} blocked={soundBlocked} retrySound={()=>{setSoundBlocked(false);soundRetry.current?.();}}/><button type="button" className={styles.deviceGear} title={t("media.settings")} aria-label={t("media.settings")} onClick={()=>toggle("audio")}><RoomIcon name="manage"/></button></>}/>
+      </div>
+      {snapshot&&joined&&<ActivityWorkspace key={joined.id} room={room} snapshot={snapshot} space={joined} profiles={profiles} media={media.view} controls={<MediaPanel provider={media.provider} view={media.view} audio={media.audio} blocked={soundBlocked} retrySound={()=>{setSoundBlocked(false);soundRetry.current?.();}}/>}/>}
     </div>
   </div>;
 }

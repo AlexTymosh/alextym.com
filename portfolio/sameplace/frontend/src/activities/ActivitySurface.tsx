@@ -1,5 +1,7 @@
 "use client";
-import {useEffect,useRef,useState} from "react";
+import {lazy,Suspense,useEffect,useRef,useState} from "react";
+import type {WorkspaceMedia} from "./PreferansSurface.ru";
+const PreferansSurface=lazy(()=>import("./PreferansSurface.ru"));
 import {roomRequest} from "../rooms/client";
 import {t,failure} from "../social/helpers";
 import type {MessageKey} from "../i18n/messages";
@@ -8,11 +10,11 @@ import {PresentationController,type HostNavigation} from "./presentation";
 import {roomLoaders} from "./renderers";
 import styles from "../social/social.module.css";
 
-type SurfaceProps = {slug:string;connection:string;session:SessionSummary;revisionKey:string;authorized:boolean;onRefresh:()=>void;onNavigate:(action:HostNavigation)=>void};
+type SurfaceProps = {slug:string;connection:string;session:SessionSummary;revisionKey:string;authorized:boolean;onRefresh:()=>void;onNavigate:(action:HostNavigation)=>void;workspace?:WorkspaceMedia};
 type Projection = {key:string;view:AuthorizedView};
 
 /** Fetch private projections only for this live connection; stale views are hidden immediately. */
-export function ActivitySurface({slug,connection,session,revisionKey,authorized,onRefresh,onNavigate}:SurfaceProps) {
+export function ActivitySurface({slug,connection,session,revisionKey,authorized,onRefresh,onNavigate,workspace}:SurfaceProps) {
   const id=session.activity_id;
   const identity=`${slug}:${connection}:${id}`;
   const requestKey=`${identity}:${revisionKey}:${session.revision}`;
@@ -37,6 +39,7 @@ export function ActivitySurface({slug,connection,session,revisionKey,authorized,
   const descriptors=options?.identity===identity?options.values:null;
   const fresh=authorized&&projection?.key===requestKey;
   if(!view||!descriptors)return <p role="status">{error||t("activity.loading_view")}</p>;
+  if(workspace&&view.module.module_id==="preferans"&&descriptors.some(d=>d.loader_key==="preferans_classic"))return <Suspense fallback={<p>{t("activity.loading_view")}</p>}><PreferansSurface key={identity} view={view} session={session} fresh={fresh} slug={slug} connection={connection} onRefresh={onRefresh} workspace={workspace}/></Suspense>;
   return <RendererFrame key={identity} view={view} fresh={fresh} descriptors={descriptors} slug={slug} connection={connection} onRefresh={onRefresh} onNavigate={onNavigate}/>;
 }
 

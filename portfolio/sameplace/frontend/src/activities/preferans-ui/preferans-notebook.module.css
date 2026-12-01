@@ -1,0 +1,86 @@
+.wrap { max-width: 551px; margin: auto; min-width: 0; overflow: auto; }
+.paper { width: 100%; min-width: 328px; display: block; filter: drop-shadow(1px 4px 5px #0006); clip-path: polygon(0 1%,3% 0,7% 1%,11% 0,15% 1%,19% 0,23% 1%,27% 0,31% 1%,35% 0,39% 1%,43% 0,47% 1%,51% 0,55% 1%,59% 0,63% 1%,67% 0,71% 1%,75% 0,79% 1%,83% 0,87% 1%,91% 0,95% 1%,100% 0,100% 99%,95% 100%,90% 99%,85% 100%,80% 99%,75% 100%,70% 99%,65% 100%,60% 99%,55% 100%,50% 99%,45% 100%,40% 99%,35% 100%,30% 99%,25% 100%,20% 99%,15% 100%,10% 99%,5% 100%,0 99%); }
+.ink { fill: #20498f; font-family: 'Segoe Print', 'Comic Sans MS', cursive; font-size: 19px; font-style: italic; }
+.notice { font-size: .8rem; }
+
+/* PR20: same ledger projection at miniature scale. */
+.miniature { display:block; width:100%; min-width:0; pointer-events:none; }
+.miniature .paper { width:100%; min-width:0; filter:none; }
+.rotateControls { display:flex; justify-content:center; gap:.35rem; margin:0 0 .5rem; }
+.rotateControls button { min-height:32px; }
+
+/* PR25: fit the drawing to the available space, independently of ledger length. */
+.wrap { box-sizing:border-box; width:min(100%,551px,calc(max(112px,80dvh - 7rem) * var(--paper-ratio,1))); min-width:0; max-height:100%; overflow:visible; padding:.35rem .45rem .5rem; background-color:#fbf9ee; background-image:linear-gradient(#b4ccdb77 1px,transparent 1px),linear-gradient(90deg,#b4ccdb77 1px,transparent 1px); background-size:13px 13px; color:#20498f; box-shadow:1px 5px 15px #0007; border-radius:2px; clip-path:polygon(0 .5%,5% 0,10% .5%,15% 0,20% .5%,25% 0,30% .5%,35% 0,40% .5%,45% 0,50% .5%,55% 0,60% .5%,65% 0,70% .5%,75% 0,80% .5%,85% 0,90% .5%,95% 0,100% .5%,100% 99.5%,95% 100%,90% 99.5%,85% 100%,80% 99.5%,75% 100%,70% 99.5%,65% 100%,60% 99.5%,55% 100%,50% 99.5%,45% 100%,40% 99.5%,35% 100%,30% 99.5%,25% 100%,20% 99.5%,15% 100%,10% 99.5%,5% 100%,0 99.5%); }
+.wrap .paper { display:block; width:100%; max-width:100%; min-width:0; height:auto; max-height:calc(max(112px,80dvh - 7rem)); filter:none; clip-path:none; }
+.wrap button { color:#20498f!important; background:#fbf9ee!important; border:1px solid #20498f88!important; font-size:clamp(.7rem,1.1vw,.85rem); min-height:30px; padding:.2rem .35rem; }
+.paperTitle { margin:.1rem 0 .25rem; text-align:center; font-weight:700; overflow-wrap:anywhere; }
+.paperToolbar { display:grid; grid-template-columns:minmax(0,1fr) auto minmax(24px,1fr); align-items:start; gap:.25rem; margin:0 0 .15rem; }
+.paperExit { min-width:0; justify-self:start; }
+.paperToolbar .rotateControls { margin:0; gap:.18rem; align-items:start; }
+.wrap .paperToolbar button:not(.paperClose) { box-sizing:border-box; font-size:clamp(.42rem,.66vw,.51rem); min-height:18px; min-width:0; padding:.12rem .21rem; line-height:1.15; }
+.wrap .paperExit button { max-width:100%; white-space:normal; overflow-wrap:anywhere; text-align:left; }
+.wrap .paperToolbar .paperClose { box-sizing:border-box; justify-self:end; width:24px; height:24px; min-height:24px; min-width:24px; padding:0; border:0!important; background:transparent!important; color:#b51524!important; font-size:1.4rem; font-weight:700; line-height:1; }
+.wrap .paperClose:hover:not(:disabled) { color:#8c101b!important; }
+.paperBody { display:block; min-width:0; padding:3px; background:
+ repeating-linear-gradient(90deg,#7d8892 0 7px,transparent 7px 10px,#7d8892 10px 11px,transparent 11px 15px) top/100% 1px no-repeat,
+ repeating-linear-gradient(90deg,#7d8892 0 7px,transparent 7px 10px,#7d8892 10px 11px,transparent 11px 15px) bottom/100% 1px no-repeat,
+ repeating-linear-gradient(0deg,#7d8892 0 7px,transparent 7px 10px,#7d8892 10px 11px,transparent 11px 15px) left/1px 100% no-repeat,
+ repeating-linear-gradient(0deg,#7d8892 0 7px,transparent 7px 10px,#7d8892 10px 11px,transparent 11px 15px) right/1px 100% no-repeat; }
+.miniatureBody { display:block; min-width:0; }
+@media(pointer:coarse) { .wrap .paperToolbar button:not(.paperClose) { min-height:24px; font-size:.62rem; } .wrap .paperToolbar .paperClose { font-size:1.4rem; } }
+@media(max-height:650px) and (orientation:landscape) { .wrap { width:min(100%,551px,calc(max(90px,75dvh - 6rem) * var(--paper-ratio,1))); } .wrap .paper { max-height:calc(max(90px,75dvh - 6rem)); } }
+
+/* PR27: 30% larger toolbar targets and a scissors mark on the existing cut line. */
+.wrap .paperToolbar button:not(.paperClose) { font-size:clamp(.546rem,.858vw,.663rem); min-height:23.4px; padding:.156rem .273rem; }
+.wrap .paperToolbar .paperClose { width:31.2px; height:31.2px; min-height:31.2px; min-width:31.2px; font-size:1.82rem; }
+.paperBody { position:relative; }
+.scissors { position:absolute; top:0; left:clamp(12px,8%,48px); transform:translateY(-50%); background:#fbf9ee; padding:0 .2rem; color:#62717d; font-size:1.05rem; line-height:1; z-index:1; pointer-events:none; }
+.reviewAction { text-align:center; margin:.3rem 0 .5rem; }
+.wrap .reviewAction button { font-size:.86rem; font-weight:700; min-height:32px; }
+@media(pointer:coarse) { .wrap .paperToolbar button:not(.paperClose) { min-height:31.2px; font-size:.806rem; } }
+
+/* PR28: read-only step navigation; bounded independently of the drawing. */
+.historyNav { text-align:center; font-size:.72rem; margin:.2rem 0 .4rem; }
+.historyNav>div { display:flex; align-items:center; justify-content:center; gap:.3rem; flex-wrap:wrap; }
+.historyNav p { margin:.2rem 0; font-weight:700; overflow-wrap:anywhere; }
+.historyNav ul { list-style:none; margin:.15rem 0; padding:0; max-height:4.2rem; overflow:auto; }
+.historyNav li { overflow-wrap:anywhere; }
+
+/* PR30: local zoom and repeated accounting; never enlarge the modal itself. */
+.zoomControls { display:flex; justify-content:center; gap:.25rem; margin:.25rem 0; }
+.zoomControls button { min-width:28px; }
+.paperViewport { display:block; width:100%; max-height:calc(max(112px,80dvh - 7rem)); overflow:auto; overscroll-behavior:contain; }
+.paperViewport[data-zoomed="true"] .paper { width:calc(100% * var(--paper-zoom,1)); height:auto; max-width:none; max-height:none; min-width:0; }
+.miniatureCanvas { display:block; width:100%; }
+.accountingActions { font-size:.8rem; margin:.25rem 0; }
+.accountingActions details { border:1px dashed #20498f88; padding:.3rem; }
+.accountingActions details div { grid-template-columns:repeat(auto-fit,minmax(min(100%,135px),1fr)); }
+.accountingActions select,.accountingActions input { color:#20498f; background:#fbf9ee; max-width:100%; }
+.accountingActions summary { cursor:pointer; font-weight:700; }
+@media(max-height:650px) and (orientation:landscape) { .paperViewport { max-height:calc(max(90px,75dvh - 6rem)); } }
+
+/* PR34: one toolbar, compact history, accounting immediately above the drawing. */
+.paperToolbar { grid-template-columns:minmax(0,1fr) auto auto auto; align-items:center; }
+.paperToolbar .rotateControls,.paperToolbar .zoomControls { display:flex; gap:.18rem; align-items:center; margin:0; }
+.paperToolbar .zoomControls button { min-width:0; }
+.wrap .historyNav button { font-size:clamp(.55rem,.8vw,.68rem); min-height:20px; padding:.1rem .28rem; line-height:1.15; }
+.wrap .historyNav>div { gap:.2rem; }
+.wrap .accountingActions { margin:.2rem 0 .45rem; }
+@media(max-width:700px),(max-height:650px) and (orientation:landscape) {
+  .paperToolbar { grid-template-columns:minmax(0,1fr) auto auto; }
+  .paperToolbar .rotateControls { grid-column:1 / 3; grid-row:2; justify-self:center; }
+  .paperToolbar .zoomControls { grid-column:2; grid-row:1; }
+  .paperToolbar .paperClose { grid-column:3; grid-row:1; }
+}
+@media(pointer:coarse) { .wrap .historyNav button { min-height:26px; } }
+
+/* PR36: the viewport is fixed; both scroll axes belong to the paper, not its window. */
+.wrap { width:min(100%,551px); container-type:inline-size; }
+.paperViewport { --paper-viewport-height:min(calc(max(112px,80dvh - 7rem)),var(--paper-fit-limit,100dvh)); height:auto; max-height:min(var(--paper-viewport-height),calc(100cqw / var(--paper-ratio,1))); overflow:auto; }
+.wrap .paperViewport .paper { width:min(calc(100% * var(--paper-zoom,1)),calc(var(--paper-viewport-height) * var(--paper-ratio,1) * var(--paper-zoom,1))); height:auto; max-width:none; max-height:none; min-width:0; margin-inline:auto; }
+@media(max-height:650px) and (orientation:landscape) { .paperViewport { --paper-viewport-height:min(calc(max(90px,75dvh - 6rem)),var(--paper-fit-limit,100dvh)); } }
+
+/* Only the drawing scrolls. Its natural unzoomed height is the maximum viewport height. */
+.paperViewport[data-zoomed="true"] { cursor:grab; }
+.paperViewport[data-panning="true"] { cursor:grabbing; user-select:none; }
+.paperViewport .paper { -webkit-user-drag:none; user-select:none; }
