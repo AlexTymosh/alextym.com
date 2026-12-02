@@ -9,11 +9,13 @@ from dataclasses import replace
 import json
 
 from ...activities.ports import ActivityError, SemanticEvent, Transition
+from ...contracts.activity_runtime import bounded_json
 from ..preferans import controls, discard_gag, punch_choices, table_presentation
 from ..preferans.domain.history import final_result
 from ..preferans.domain.settlement import final_hill_vists, net_results, pairwise_results
 from . import clock, projection
 from .adapter import PreferansActivity
+from .notebook_pages import notebook_page
 from .state import canonical, pack, unpack
 
 BASE = PreferansActivity()
@@ -102,6 +104,32 @@ def final_accounting(session, control):
             "hill_vists": list(final_hill_vists(session.score)),
         }
     }
+
+
+def notebook_projection(view, score, control):
+    notebook = table_presentation.notebook(score, control)
+    try:
+        bounded_json({**view, "notebook": notebook}, max_nodes=4096, max_text=32768)
+        if len(json.dumps({**view, "notebook": notebook}, ensure_ascii=True)) <= 70000:
+            return notebook
+    except ValueError:
+        pass
+    # Do not relabel a truncated history as exact. Preserve recent mark indices.
+    compact = {
+        "exact": False,
+        "hill": [r[-8:] for r in notebook["hill"]],
+        "pool": [r[-8:] for r in notebook["pool"]],
+        "vists": [[cell[-8:] for cell in row] for row in notebook["vists"]],
+        "marks": [],
+        "steps": [],
+    }
+    for mark in notebook["marks"]:
+        field, seat, against = mark["field"], mark["seat"], mark["against"]
+        row = notebook["vists"][seat][against] if field == "vist" else notebook[field][seat]
+        index = mark["index"] - max(0, len(row) - 8)
+        if index >= 0 and mark.get("latest"):
+            compact["marks"].append({**mark, "index": index})
+    return compact
 
 
 def choices(session, control, viewer):
@@ -260,6 +288,8 @@ class PreferansTable(PreferansActivity):
             elif action == "score_adjust":
                 if set(payload) != {"field", "seat", "against", "delta", "reason"}:
                     raise ActivityError("ILLEGAL_ACTION")
+                if payload["field"] == "pool" and session.score.closed:
+                    raise ActivityError("ILLEGAL_ACTION")
                 score, _ = controls.adjust_score(
                     session.score,
                     control,
@@ -388,13 +418,16 @@ class PreferansTable(PreferansActivity):
         if control["sealed"]:
             if seat is None and viewer.spectator_mode not in {"public_summary", "public_board"}:
                 return {}
-            return {
+            view = {
                 "session_phase": "final_review",
                 "round_no": session.round_no,
                 "score": projection.public_score(session.score),
                 "final_settlement": result(session, control),
                 **final_accounting(session, control),
             }
+            if seat is not None:
+                view["notebook"] = notebook_projection(view, session.score, control)
+            return view
         view = BASE.project(core, viewer)
         if not view:
             return view
@@ -421,15 +454,17 @@ class PreferansTable(PreferansActivity):
         if session.phase == "final_review":
             view["final_settlement"] = result(session, control)
             view.update(final_accounting(session, control))
-        # Compact notebook projection (full ledger retained server-side).
-        notebook = table_presentation.notebook(session.score, control)
-        view["notebook"] = {
-            "exact": notebook["exact"],
-            "hill": [row[-8:] for row in notebook["hill"]],
-            "pool": [row[-8:] for row in notebook["pool"]],
-            "vists": [[cell[-8:] for cell in row] for row in notebook["vists"]],
-        }
+        view["notebook"] = notebook_projection(view, session.score, control)
         return view
+
+    def project_notebook_page(self, state, viewer, offset):
+        _, control, session = load(state)
+        if projection.player(session, viewer) is None:
+            raise ActivityError("ACTIVITY_NOT_FOUND")
+        try:
+            return notebook_page(table_presentation.notebook(session.score, control), offset)
+        except ValueError as exc:
+            raise ActivityError("INVALID_REQUEST") from exc
 
     def project_result(self, value):
         # Result created only by the trusted module; strict top-level whitelist.

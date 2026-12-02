@@ -371,7 +371,7 @@
   "retro.workshop": "Создать уют",
   "retro.guest": "Участник",
   "retro.fullscreen": "Полный экран",
-  "retro.places_title": "Локации",
+  "retro.places_title": "Куда сегодня сходим?",
   "retro.places_note": "Выбери место, в котором хочется провести время. Здесь только доступные тебе комнаты.",
   "retro.kicker": "На связи с друзьями",
   "retro.friends_note": "Найди знакомых и добавь их в друзья.",
@@ -916,7 +916,7 @@
   "error.ACTIVITY_RUNTIME_FENCED": "Игровой сервер обновился. Войди в комнату повторно.",
   "error.REALTIME_REVOKED": "Подключение к встрече завершилось. Войди повторно.",
   "assistant.private_chat": "Личный разговор",
-  "room.no_visible_now": "Сейчас никого не видно",
+  "room.no_visible_now": "Нет видимых участников",
   "room.edit_denied": "Редактирование доступно владельцу и оформителю.",
   "games.launch_notice": "Запуск игр с этой страницы пока недоступен. Для игры войди в комнату.",
   "games.preferans_description": "Карточная игра на троих с настраиваемыми правилами и режимом наблюдения.",
@@ -969,5 +969,8 @@
   "space.settings_title": "Настройки видео и звука",
   "space.unknown_guest": "Участник не в сети",
   "space.menu": "Меню",
-  "space.preferans_rules": "Преферанс по-запорожски"
+  "space.preferans_rules": "Преферанс по-запорожски",
+  "retro.favourite_locations": "Избранные",
+  "space.reentry_failed": "Не удалось автоматически вернуться за стол. Открой игровую локацию и войди вручную.",
+  "connection.diagnostics": "Последнее отключение: диагностика"
 }

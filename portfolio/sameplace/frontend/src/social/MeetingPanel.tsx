@@ -3,7 +3,8 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import Link from "next/link";
 import { ROOM_ROOT } from "../room-transport";
 import { roomRequest, type Room, type RoomPerson } from "../rooms/client";
-import { openMeeting, type ConnectionStatus } from "./realtime";
+import { openMeeting, type ConnectionStatus, type DisconnectDiagnostics } from "./realtime";
+import { ActivityReentry } from "./activity-reentry";
 import { RoomAccess } from "./RoomAccess";
 import { DecorPanel } from "../decor/DecorPanel";
 import { useMedia } from "../media/useMedia";
@@ -29,6 +30,8 @@ import styles from "./social.module.css";
 export function MeetingPanel({uid,room,profiles,onProfiles,scale,onDenied,onRoomChange,invite}:{uid:string;room:Room;profiles:RoomPerson[];onProfiles:(people:RoomPerson[])=>void;scale:number;onDenied:()=>void;onRoomChange:()=>Promise<void>;invite:ReactNode}) {
   const [snapshot,setSnapshot]=useState<Snapshot|null>(null),[status,setStatus]=useState<ConnectionStatus>("connecting"),[code,setCode]=useState(""),[generation,setGeneration]=useState(0),[tool,setTool]=useState("");
   const media=useMedia();
+  const reentry=useRef<ActivityReentry|null>(null);
+  const [reentryFailed,setReentryFailed]=useState(false),[disconnect,setDisconnect]=useState<DisconnectDiagnostics|null>(null);
   const [livePacket,setLivePacket]=useState<ActivityUpdate|null>(null);
   const [soundBlocked,setSoundBlocked]=useState(false),[assistantMeeting,setAssistantMeeting]=useState("");
   const soundRetry=useRef<(()=>void)|null>(null);
@@ -40,7 +43,31 @@ export function MeetingPanel({uid,room,profiles,onProfiles,scale,onDenied,onRoom
 
   const mediaCallbacks=useRef(media);useEffect(()=>{mediaCallbacks.current=media;},[media]);
   const callbacks=useRef({onDenied,onRoomChange});useEffect(()=>{callbacks.current={onDenied,onRoomChange};},[onDenied,onRoomChange]);
-  useEffect(()=>{let lastMeeting="",lastRoom=-1;let latest:Snapshot|null=null;return openMeeting(room.slug,room.id,{snapshot:value=>{if(lastRoom!==-1&&(lastMeeting!==value.meeting_id||lastRoom!==value.room_revision))void callbacks.current.onRoomChange();lastMeeting=value.meeting_id;lastRoom=value.room_revision;setAssistantMeeting(value.meeting_id);latest=value;setLivePacket(old=>packetFor(old,value));setSnapshot(value);},activity:value=>setLivePacket(old=>acceptPacket(old,value,latest)),status:(value,reason)=>{setStatus(value);setCode(reason??"");if(value!=="online"){latest=null;setLivePacket(null);setSnapshot(null);}},denied:()=>{latest=null;setLivePacket(null);setSnapshot(null);callbacks.current.onDenied();},media:frame=>mediaCallbacks.current.receive(frame),transport:send=>mediaCallbacks.current.transport(send)});},[room.slug,room.id,generation]);
+  useEffect(()=>{
+    const controller=new ActivityReentry((target,link,signal)=>roomRequest(`rooms/${room.slug}/activity/space`,{action:"join",space_id:target,connection_id:link},signal),()=>{setReentryFailed(true);setTool("activity");});
+    reentry.current=controller;
+    return()=>{controller.dispose();reentry.current=null;};
+  },[uid,room.slug,room.id]);
+  useEffect(()=>{
+    const controller=reentry.current;
+    let lastMeeting="",lastRoom=-1;let latest:Snapshot|null=null;
+    const close=openMeeting(room.slug,room.id,{
+      snapshot:value=>{
+        if(lastRoom!==-1&&(lastMeeting!==value.meeting_id||lastRoom!==value.room_revision))void callbacks.current.onRoomChange();
+        lastMeeting=value.meeting_id;lastRoom=value.room_revision;setAssistantMeeting(value.meeting_id);latest=value;
+        setLivePacket(old=>packetFor(old,value));setSnapshot(value);
+        const runtime=value.activity_runtime;
+        if(runtime?.space?.state==="joined")setReentryFailed(false);
+        controller?.observe({connection:runtime?.connection_id,child:runtime?.space});
+      },
+      activity:value=>setLivePacket(old=>acceptPacket(old,value,latest)),
+      status:(value,reason)=>{setStatus(value);setCode(reason??"");if(value!=="online"){if(value==="disabled")controller?.cancel();else controller?.disconnected();latest=null;setLivePacket(null);setSnapshot(null);}},
+      diagnostics:setDisconnect,
+      denied:()=>{controller?.cancel();latest=null;setLivePacket(null);setSnapshot(null);callbacks.current.onDenied();},
+      media:frame=>mediaCallbacks.current.receive(frame),transport:send=>mediaCallbacks.current.transport(send)
+    });
+    return()=>{controller?.disconnected();close();};
+  },[uid,room.slug,room.id,generation]);
   const presenceKey=snapshot?.people.map(p=>p.id).sort().join(":")??"";
   useEffect(()=>{const abort=new AbortController();void roomRequest<{people:RoomPerson[]}>(`rooms/${room.slug}/people_profiles`,undefined,abort.signal).then(data=>{if(!abort.signal.aborted)onProfiles(data.people);}).catch(()=>{if(!abort.signal.aborted)onProfiles([]);});return()=>abort.abort();},[room.slug,room.version,presenceKey,onProfiles]);
   const me=snapshot?.people.find(p=>p.self);
@@ -58,6 +85,8 @@ export function MeetingPanel({uid,room,profiles,onProfiles,scale,onDenied,onRoom
     <MediaEntry provider={media.provider} view={media.view} audio={media.audio}/>
     <RemoteAudio view={media.view} audio={media.audio} retryRef={soundRetry} onBlocked={onSoundBlocked}/>
     {status!=="online"&&<div className={styles.reconnect} role="status"><span>{t(`connection.${status}`)} {detail}</span><button type="button" onClick={()=>setGeneration(v=>v+1)}>{t("connection.retry")}</button></div>}
+    {reentryFailed&&<div className={styles.reconnect} role="status"><span>{t("space.reentry_failed")}</span><button type="button" onClick={()=>setReentryFailed(false)}>{t("company.close")}</button></div>}
+    {disconnect&&(status!=="online"||showFps)&&<details className={styles.reconnect}><summary>{t("connection.diagnostics")}</summary><span>{disconnect.code} · WS {disconnect.closeCode??"—"} · pong {disconnect.pongAgeMs??"—"} ms · timer {disconnect.timerLagMs} ms · online {disconnect.onlineMs} ms</span></details>}
     <div className={styles.roomMain}>
       {snapshot&&space?.state==="invited"&&snapshot.activity_runtime&&<SpaceInvitation key={space.id} room={room} space={space} connection={snapshot.activity_runtime.connection_id}/>}
       <div className={spaceStyles.lounge} hidden={!!joined}>
@@ -72,7 +101,7 @@ export function MeetingPanel({uid,room,profiles,onProfiles,scale,onDenied,onRoom
       drawer={<><div hidden={tool!=="chat"}><ChatPanel room={room} revision={snapshot?`${snapshot.meeting_id}:${snapshot.chat_revision}`:"manual"} online={status==="online"} me={me?.id??""} onLatest={chat.latest}/></div><div hidden={tool!=="assistant"}><AssistantChat key={assistantMeeting} slug={room.slug} online={status==="online"&&!!snapshot} nameConsent={!!snapshot?.assistant_name_consent}/></div>{panel}</>}
       overlay={<>{chat.overlay}{activityInvitation&&tool!=="activity"&&<button type="button" onClick={()=>setTool("activity")}>{t("catalogue.invited")}</button>}</>} selfControls={<><MediaPanel provider={media.provider} view={media.view} audio={media.audio} blocked={soundBlocked} retrySound={()=>{setSoundBlocked(false);soundRetry.current?.();}}/><button type="button" className={styles.deviceGear} title={t("media.settings")} aria-label={t("media.settings")} onClick={()=>toggle("audio")}><RoomIcon name="manage"/></button></>}/>
       </div>
-      {snapshot&&joined&&<ActivityWorkspace key={joined.id} room={room} snapshot={snapshot} space={joined} livePacket={packetFor(livePacket,snapshot)} profiles={profiles} media={media.view} onLounge={()=>setTool("activity")} controls={<><MediaPanel provider={media.provider} view={media.view} audio={media.audio} blocked={soundBlocked} retrySound={()=>{setSoundBlocked(false);soundRetry.current?.();}}/><button type="button" className={styles.deviceGear} title={t("media.settings")} aria-label={t("media.settings")} onClick={()=>toggle("audio")}><RoomIcon name="manage"/></button></>}/>}
+      {snapshot&&joined&&<ActivityWorkspace key={joined.id} room={room} snapshot={snapshot} space={joined} livePacket={packetFor(livePacket,snapshot)} profiles={profiles} media={media.view} onLounge={()=>{reentry.current?.leaveIntent();setTool("activity");}} onLeaveIntent={()=>reentry.current?.leaveIntent()} controls={<><MediaPanel provider={media.provider} view={media.view} audio={media.audio} blocked={soundBlocked} retrySound={()=>{setSoundBlocked(false);soundRetry.current?.();}}/><button type="button" className={styles.deviceGear} title={t("media.settings")} aria-label={t("media.settings")} onClick={()=>toggle("audio")}><RoomIcon name="manage"/></button></>}/>}
       {joined&&tool==="audio"&&<RoomDialog title={t("space.settings_title")} onDismiss={()=>setTool("")}><MediaSettings provider={media.provider} view={media.view} audio={media.audio} updateAudio={media.updateAudio} people={snapshot?.people??[]} canModerate={room.can_moderate} canChannel={room.can_moderate||room.roles.includes("organizer")} diagnostics={showFps} showFps={showFps} onShowFps={changeFps}/><button type="button" onClick={()=>setTool("")}>{t("company.close")}</button></RoomDialog>}
     </div>
   </div>;

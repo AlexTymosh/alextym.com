@@ -188,3 +188,164 @@ def test_final_confirmation_permission_and_elections():
     assert "punch_choose" in table.choices(session, control, guest)
     control["punches"][0]["replacement"] = 0
     assert table.choices(session, control, owner)["final_confirm"] == [{}]
+
+
+def test_notebook_history_keeps_latest_mark_and_authoritative_totals():
+    state = won_round(start()).state
+    view = TABLE.project(state, Viewer("player", SEATS[0], organizer=True))
+    sheet = view["notebook"]
+    assert sheet["exact"] and sheet["steps"]
+    assert any(mark.get("latest") for mark in sheet["marks"])
+    assert [row[-1] if row else 0 for row in sheet["pool"]] == view["score"]["pool"]
+    assert "notebook" not in TABLE.project(
+        state, Viewer("spectator", spectator_mode="public_summary")
+    )
+
+
+def test_defender_all_mine_awards_defender_not_declarer():
+    state = start()
+    first = load(state)[2].game.first_hand
+    bid = {"bid": {"kind": "regular", "level": 7, "suit": "H"}}
+    state = act(state, first, "bid", bid).state
+    for i in (1, 2):
+        state = act(state, (first + i) % 3, "pass").state
+    state = act(
+        state,
+        first,
+        "discard",
+        {"cards": TABLE.project(state, Viewer("player", SEATS[first]))["discard_options"][:2]},
+    ).state
+    state = act(state, first, "declare", bid).state
+    defender = (first + 1) % 3
+    other = (first + 2) % 3
+    state = act(state, defender, "defense", {"decision": "vist"}).state
+    state = act(state, other, "defense", {"decision": "vist"}).state
+    assert "claim_offer" in TABLE.legal_actions(state, Viewer("player", SEATS[defender]))
+    state = act(state, defender, "claim_offer", {}).state
+    state = act(state, first, "claim_vote", {"approve": True}).state
+    state = act(state, other, "claim_vote", {"approve": True}).state
+    session = load(state)[2]
+    assert session.game.tricks_won[defender] == 10
+    assert session.game.tricks_won[first] == 0
+    assert session.score.pool[first] == 0 and session.score.hill[first] > 0
+
+
+@pytest.mark.parametrize("played", [3, 7])
+@pytest.mark.parametrize("defender_offset", [1, 2])
+def test_claim_after_actual_tricks_preserves_winners(played, defender_offset):
+    state, first = regular_with_two_visters()
+    for _ in range(played):
+        game = load(state)[2].game
+        actor = game.controllers[game.turn]
+        choices = TABLE.project(state, Viewer("player", SEATS[actor]))["command_choices"]
+        state = act(state, actor, "play", choices["play"][0]).state
+    before = load(state)[2].game
+    assert len(before.completed_tricks) == played // 3
+    assert len(before.trick) == played % 3
+    claimant = (first + defender_offset) % 3
+    state = act(state, claimant, "claim_offer", {}).state
+    with pytest.raises(ActivityError):
+        act(state, claimant, "claim_vote", {"approve": True})
+    for voter in (i for i in range(3) if i != claimant):
+        state = act(state, voter, "claim_vote", {"approve": True}).state
+    game = load(state)[2].game
+    expected = list(before.tricks_won)
+    expected[claimant] += 10 - len(before.completed_tricks)
+    assert game.tricks_won == tuple(expected)
+    assert game.completed_tricks == before.completed_tricks
+    assert sum(game.tricks_won) == 10
+    assert not game.claim_pending
+
+
+def regular_with_two_visters():
+    state = start()
+    first = load(state)[2].game.first_hand
+    bid = {"bid": {"kind": "regular", "level": 7, "suit": "H"}}
+    state = act(state, first, "bid", bid).state
+    for i in (1, 2):
+        state = act(state, (first + i) % 3, "pass").state
+    state = act(
+        state,
+        first,
+        "discard",
+        {"cards": TABLE.project(state, Viewer("player", SEATS[first]))["discard_options"][:2]},
+    ).state
+    state = act(state, first, "declare", bid).state
+    for i in (1, 2):
+        state = act(state, (first + i) % 3, "defense", {"decision": "vist"}).state
+    return state, first
+
+
+def test_rejected_claim_keeps_played_cards_and_counts():
+    state, first = regular_with_two_visters()
+    game = load(state)[2].game
+    actor = game.controllers[game.turn]
+    choices = TABLE.project(state, Viewer("player", SEATS[actor]))["command_choices"]
+    state = act(state, actor, "play", choices["play"][0]).state
+    before = load(state)[2].game
+    state = act(state, (first + 1) % 3, "claim_offer", {}).state
+    state = act(state, first, "claim_vote", {"approve": False}).state
+    game = load(state)[2].game
+    assert (game.hands, game.trick, game.tricks_won, game.turn) == (
+        before.hands,
+        before.trick,
+        before.tricks_won,
+        before.turn,
+    )
+    assert not game.claim_pending
+    with pytest.raises(ActivityError):
+        act(state, (first + 1) % 3, "claim_offer", {})
+
+
+@pytest.mark.parametrize("field,against", [("hill", None), ("pool", None), ("vist", 2)])
+def test_all_score_fields_preserve_exact_journal(field, against):
+    state = start()
+    payload = {
+        "field": field,
+        "seat": 1,
+        "against": against,
+        "delta": 3,
+        "reason": "Approved correction",
+    }
+    with pytest.raises(ActivityError):
+        act(state, 0, "score_adjust", payload)
+    state = act(state, 0, "score_adjust", payload, organizer=True).state
+    state = act(state, 0, "score_adjust", {**payload, "delta": -1}, organizer=True).state
+    viewer = Viewer("player", SEATS[0], organizer=True)
+    page = TABLE.project_notebook_page(state, viewer, 0)
+    assert page["exact"] and page["total"] == 2
+    assert [row["balance"] for row in page["rows"]] == [3, 2]
+    assert [row["delta"] for row in page["rows"]] == [3, -1]
+    assert all(row["field"] == field and row["against"] == against for row in page["rows"])
+    assert page["next_offset"] is None
+    before = deepcopy(state)
+    with pytest.raises(ActivityError):
+        act(state, 0, "score_adjust", {**payload, "delta": -3}, organizer=True)
+    assert state == before
+    with pytest.raises(ActivityError):
+        TABLE.project_notebook_page(state, Viewer("spectator", spectator_mode="public_board"), 0)
+
+
+def test_notebook_page_long_correction_trace_and_read_only():
+    state = start()
+    for i in range(45):
+        payload = {
+            "field": "hill",
+            "seat": i % 3,
+            "against": None,
+            "delta": 1,
+            "reason": "Correction",
+        }
+        state = act(state, 0, "score_adjust", payload, organizer=True).state
+    viewer = Viewer("player", SEATS[0])
+    before = deepcopy(state)
+    pages = [TABLE.project_notebook_page(state, viewer, offset) for offset in (0, 20, 40)]
+    assert [len(page["rows"]) for page in pages] == [20, 20, 5]
+    assert [page["next_offset"] for page in pages] == [20, 40, None]
+    assert all(page["exact"] and page["total"] == 45 for page in pages)
+    assert [row["balance"] for row in pages[-1]["rows"]] == [14, 14, 15, 15, 15]
+    for page in pages:
+        bounded_json({"notebook_page": page}, max_nodes=4096, max_text=32768)
+    assert state == before
+    with pytest.raises(ActivityError):
+        TABLE.project_notebook_page(state, viewer, 45)

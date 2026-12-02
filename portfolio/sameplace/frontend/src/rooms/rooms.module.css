@@ -119,3 +119,7 @@
 .shell[data-palette] .topbar nav>*[aria-pressed=true]{font-weight:600}
 .shell[data-palette] .gameCard,.shell[data-palette] .roomActions>a,.shell[data-palette] .roomActions>button{background:var(--surface);border-color:var(--border);color:var(--ink);border-radius:var(--sp-radius)}
 .shell[data-palette] .roomActions>a:hover,.shell[data-palette] .roomActions>button:hover:not(:disabled){background:var(--paper)}
+
+/* Smaller location cards, without transforming text or hit targets. */
+.roomList{gap:15px}.roomList .tileLink{grid-template-columns:minmax(0,28.5%) minmax(0,1fr)}.roomList .tileBody{padding:13px 18px;gap:7px}.roomList .tileBody h2{font-size:1.25rem}.roomList .roomActions{padding:0 12px 9px}.locationFilters{display:flex;flex-wrap:wrap;gap:8px}.locationFilters button[aria-pressed=true]{background:var(--sp-primary);color:var(--sp-primary-text)}
+@media(max-width:650px){.roomList .tileLink{grid-template-columns:minmax(0,1fr)}.roomList .thumbnail{max-height:180px}.roomList .tileBody{padding:12px}}

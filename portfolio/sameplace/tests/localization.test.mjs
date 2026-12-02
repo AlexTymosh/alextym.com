@@ -227,3 +227,5 @@ import "./activity-wire.test.mjs";
 import "./activity-presentation.test.mjs";
 
 import "./activity-integration-transport.test.mjs";
+import "./activity-reentry.test.mjs";
+import "./notebook-page.test.mjs";

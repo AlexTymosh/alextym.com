@@ -37,3 +37,9 @@
 .goodbye{display:block;text-align:center;text-decoration:none;border:1px solid var(--border,#ddd);border-radius:999px;padding:8px 16px;color:inherit}
 @media(max-width:720px){.gameHeader{font-size:10px;padding:5px;gap:4px}.gameHeader .tableMenu summary{padding:5px}}
 dialog.invitation{width:min(768px,calc(100vw - 32px));max-height:calc(100dvh - 32px);padding:20px 16px 16px}dialog.invitation[open]{display:block}dialog.invitation h2{margin:0 0 20px}dialog.invitation p{margin:0 0 24px}
+
+/* SP07.5.2: the measured scene height applies before and after dealing. */
+.lobbyStage [data-table-view][data-lobby="true"]{min-height:var(--available-table-height,600px)}
+.lobbyStage{min-height:0}
+.setupOverlay{z-index:40}
+dialog.setupCard{max-height:calc(100dvh - 32px);width:min(420px,calc(100vw - 32px))}

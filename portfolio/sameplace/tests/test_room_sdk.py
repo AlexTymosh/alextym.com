@@ -174,9 +174,11 @@ class World:
         )
 
     def invite(self):
-        return self.action("owner", "invite", module=MODULE, recipients=[GUEST], isolate=True)[
+        child = self.action("owner", "invite", module=MODULE, recipients=[GUEST], isolate=True)[
             "space"
         ]["id"]
+        self.action("owner", "answer", space_id=child, accept=True)
+        return child
 
 
 def test_consent_leave_rejoin_and_empty_runtime(monkeypatch):
@@ -272,6 +274,9 @@ def test_invitation_status_is_private_to_joined_members(monkeypatch):
     ]["id"]
     pending = space_runtime.projection(w.meeting, "guest")
     assert "invitation_statuses" not in pending
+    assert channel(w.meeting, "owner") == "lounge"
+    assert space_runtime.projection(w.meeting, "owner")["state"] == "invited"
+    w.action("owner", "answer", space_id=child, accept=True)
     w.action("guest", "answer", space_id=child, accept=True)
     w.action("other", "answer", space_id=child, accept=False)
     statuses = {
@@ -346,3 +351,18 @@ def test_reset_completed_rejects_unfinished_binding():
     with pytest.raises(RoomError):
         store.run(lambda u: rooms.reset_completed(u, ROOT, CHILD, GAME, terminal=False))
     assert store.run(lambda u: rooms.find(u, ROOT, CHILD))["activity_id"] == GAME
+
+
+def test_guest_can_enter_before_inviting_organizer(monkeypatch):
+    w = World(monkeypatch)
+    invitation = w.action("owner", "invite", module=MODULE, recipients=[GUEST], isolate=True)[
+        "space"
+    ]
+    assert invitation["state"] == "invited" and invitation["members"] == []
+    assert channel(w.meeting, "owner") == "lounge"
+    w.action("guest", "answer", space_id=invitation["id"], accept=True)
+    guest = space_runtime.projection(w.meeting, "guest")
+    assert guest["members"] == [GUEST] and guest["organizer_id"] == OWNER
+    assert {r["id"]: r["status"] for r in guest["invitation_statuses"]}[OWNER] == "pending"
+    w.action("owner", "answer", space_id=invitation["id"], accept=True)
+    assert set(space_runtime.projection(w.meeting, "guest")["members"]) == {OWNER, GUEST}

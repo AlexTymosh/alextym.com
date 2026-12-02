@@ -13,7 +13,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import Field
 
 from ..contracts.activity import Contract
-from ..contracts.activity_runtime import ActivityCommand, OpaqueId
+from ..contracts.activity_runtime import ActivityCommand, OpaqueId, Revision
 from ..rooms.api import PrivateRoute, SlugPath
 from ..rooms.service import RoomError
 from .ports import ActivityError
@@ -39,6 +39,8 @@ class MoveRequest(ConnectionRequest):
 
 class ViewRequest(ConnectionRequest):
     activity_id: OpaqueId
+    notebook_offset: Annotated[int, Field(ge=0, le=9007199254740991)] | None = None
+    notebook_revision: Revision | None = None
 
 
 class ListRequest(ConnectionRequest):
@@ -197,14 +199,22 @@ def make_activity_router(
         actor=Depends(actor_dependency),
         host=Depends(host_dependency),
     ):
-        return execute(
-            actor,
-            host,
-            slug,
-            body,
-            lambda proof: host.view(actor, slug, body.activity_id, proof),
-            activity_id=body.activity_id,
-        )
+        if (body.notebook_offset is None) != (body.notebook_revision is None):
+            raise RoomError(422, "INVALID_REQUEST")
+
+        def read(proof):
+            if body.notebook_offset is not None:
+                return host.view(
+                    actor,
+                    slug,
+                    body.activity_id,
+                    proof,
+                    notebook_offset=body.notebook_offset,
+                    notebook_revision=body.notebook_revision,
+                )
+            return host.view(actor, slug, body.activity_id, proof)
+
+        return execute(actor, host, slug, body, read, activity_id=body.activity_id)
 
     @router.post("/rooms/{slug}/activity/list")
     def list_sessions(
