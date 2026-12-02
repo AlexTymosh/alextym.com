@@ -65,7 +65,7 @@ def create_app() -> FastAPI:
 
     app = FastAPI(title=settings.app_name, lifespan=lifespan)
     app.state.settings = settings
-    if settings.openai_api_key.strip() and settings.openai_model.strip():
+    if settings.workforce_key and settings.workforce_model:
         app.state.workforce_voice_provider = WorkforceVoiceOpenAI(settings)
     app.add_middleware(
         RequestContextMiddleware,

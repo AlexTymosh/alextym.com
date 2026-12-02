@@ -22,7 +22,7 @@ def provider(monkeypatch):
     parse = Mock()
     client = SimpleNamespace(responses=SimpleNamespace(parse=parse))
     monkeypatch.setattr(workforce_voice, "OpenAI", Mock(return_value=client))
-    settings = replace(get_settings(), openai_api_key="test-key", openai_model="gpt-5-mini")
+    settings = replace(get_settings(), openai_api_key="test-key", openai_model="gpt-6.1-terra")
     return workforce_voice.WorkforceVoiceOpenAI(settings), parse
 
 

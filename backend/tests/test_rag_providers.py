@@ -47,7 +47,7 @@ def test_openai_responses_client_returns_output_text() -> None:
     fake_responses = FakeOpenAIResponses()
     client = OpenAIResponsesClient(
         api_key="",
-        model="gpt-5-mini",
+        model="gpt-6.1-terra",
         max_output_tokens=300,
         reasoning_effort="low",
         client=SimpleNamespace(responses=fake_responses),
@@ -64,7 +64,7 @@ def test_openai_responses_client_returns_output_text() -> None:
     )
 
     assert answer == "Grounded answer."
-    assert fake_responses.last_request["model"] == "gpt-5-mini"
+    assert fake_responses.last_request["model"] == "gpt-6.1-terra"
     assert fake_responses.last_request["max_output_tokens"] == 300
     assert fake_responses.last_request["reasoning"] == {"effort": "low"}
 
@@ -474,7 +474,7 @@ def _settings() -> Settings:
         environment="test",
         frontend_origin="http://localhost:3000",
         openai_api_key="test-key",
-        openai_model="gpt-5-mini",
+        openai_model="gpt-6.1-terra",
         openai_embedding_model="text-embedding-3-small",
         openai_embedding_dimensions=2,
         openai_max_output_tokens=300,

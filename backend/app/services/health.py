@@ -22,7 +22,7 @@ class HealthService:
             app="ready",
             environment=self._settings.environment,
             vector_db=vector_db_status,
-            llm_config=self._configured_status(self._settings.openai_api_key),
+            llm_config=self._configured_status(self._settings.rag_key),
             contact_email=self._configured_status(
                 self._settings.resend_api_key,
                 self._settings.contact_target_email,

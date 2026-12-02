@@ -11,7 +11,7 @@
 <p align="left">
   <!-- Project status -->
   <a href="https://github.com/AlexTymosh/alextym.com/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/AlexTymosh/alextym.com/ci.yml?branch=main&style=for-the-badge&label=CI&logo=githubactions&logoColor=white" /></a>
-  <a href="https://opensource.org/license/mit/"><img src="https://img.shields.io/badge/License-MIT-lightgrey?style=for-the-badge" /></a>
+  <a href="./LICENSE"><img src="https://img.shields.io/badge/License-Proprietary-lightgrey?style=for-the-badge" alt="Proprietary license" /></a>
 </p>
 
 <p align="left">
@@ -728,16 +728,8 @@ docs/                  architecture, API contract, RAG and deployment notes
 
 ## 🧾 License
 
-This project is licensed under the **MIT License** — feel free to use, modify, and share.
+**Proprietary software — All rights reserved.**
 
-Important note: the codebase intentionally includes public developer-profile content, resume content, SEO metadata and RAG knowledge examples. If you fork or reuse this project, treat that content as a template only:
+Copyright (c) 2026 Alex Tymoshenko. See [LICENSE](./LICENSE) for the terms applying to new versions. Public availability does not grant a general right to reuse, redistribute or commercially exploit the original code. Rights previously granted under MIT for earlier distributions, third-party licenses, applicable law, and GitHub's applicable Terms of Service are unaffected.
 
-- remove the original developer’s personal/profile/resume information;
-- replace public knowledge files with your own reviewed content;
-- rebuild RAG chunks and re-index Qdrant;
-- review SEO metadata, OpenGraph tags, JSON-LD, keywords and page descriptions;
-- check that the positioning matches your target roles and does not accidentally advertise the wrong skills;
-- remove or replace personal links, profile images, YouTube video IDs and public CV files;
-- remove or replace unlisted case-study routes and related PDF files.
-
-In short: the software is reusable under MIT, but the personal biography/resume/SEO content should be replaced before reuse.
+For permission or commercial licensing enquiries, contact the copyright holder via [alextym.com](https://alextym.com/).

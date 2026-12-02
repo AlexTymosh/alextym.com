@@ -1,21 +1,25 @@
-MIT License
+Proprietary Software — All Rights Reserved
 
-Copyright (c) 2026 Alex Tymoshenko
+Copyright (c) 2026 Alex Tymoshenko. All rights reserved.
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+Except where expressly stated otherwise, the original software, source code,
+documentation, and other original materials in this repository are proprietary.
+No general license is granted to copy, modify, distribute, sublicense, sell,
+commercially exploit, or create derivative works from those materials without
+the prior written permission of the applicable copyright holder.
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+This notice does not restrict rights granted by applicable law or rights
+necessary to use GitHub's functionality under its applicable Terms of Service.
+Public visibility does not otherwise constitute permission to reuse the code.
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+This notice applies prospectively to versions distributed under it. It does
+not revoke or limit rights already granted under the MIT License for earlier
+versions or portions of the software distributed under that license. Those
+rights remain subject to the terms of the applicable earlier license.
+
+Third-party software, assets, and other materials remain subject to their
+respective licenses and notices. Nothing in this notice overrides those terms
+or asserts ownership of third-party materials.
+
+To request permission or discuss commercial licensing, contact the copyright
+holder through https://alextym.com/.

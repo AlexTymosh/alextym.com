@@ -100,8 +100,8 @@ def test_contextual_assistant_host_adapter_preserves_roles_and_limits(monkeypatc
     from sameplace.assistant.models import AssistantRequest, Turn
 
     settings = SimpleNamespace(
-        openai_api_key="synthetic-key",
-        openai_model="synthetic-model",
+        sameplace_key="synthetic-key",
+        sameplace_openai_model="synthetic-model",
         openai_reasoning_effort="low",
     )
     provider = MagicMock()
@@ -144,6 +144,6 @@ def test_contextual_assistant_host_adapter_disabled_does_not_create_client(monke
     provider = Mock(side_effect=AssertionError("Unexpected provider access"))
     monkeypatch.setattr(sameplace_experience, "OpenAI", provider)
     monkeypatch.setenv("SAMEPLACE_ASSISTANT_ENABLED", "false")
-    settings = SimpleNamespace(openai_api_key="synthetic-key", openai_model="synthetic-model")
+    settings = SimpleNamespace()
     assert sameplace_experience.assistant_adapter(settings) is None
     provider.assert_not_called()

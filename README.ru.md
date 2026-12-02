@@ -8,7 +8,7 @@
 
 <p align="center">
   <a href="https://github.com/AlexTymosh/alextym.com/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/AlexTymosh/alextym.com/ci.yml?branch=main&style=for-the-badge&label=CI&logo=githubactions&logoColor=white" /></a>
-  <a href="https://opensource.org/license/mit/"><img src="https://img.shields.io/badge/License-MIT-lightgrey?style=for-the-badge" /></a>
+  <a href="./LICENSE"><img src="https://img.shields.io/badge/License-Proprietary-lightgrey?style=for-the-badge" alt="Proprietary license" /></a>
 
   <a href="https://nextjs.org/"><img src="https://img.shields.io/badge/Next.js-000000?style=for-the-badge&logo=nextdotjs&logoColor=white" /></a>
   <a href="https://react.dev/"><img src="https://img.shields.io/badge/React-20232A?style=for-the-badge&logo=react&logoColor=61DAFB" /></a>
@@ -654,16 +654,8 @@ docs/                  architecture, API contract, RAG and deployment notes
 
 ## 🧾 License
 
-This project is licensed under the **MIT License** — feel free to use, modify, and share.
+**Проприетарное программное обеспечение — все права защищены.**
 
-Important note: the codebase intentionally includes public developer-profile content, resume content, SEO metadata and RAG knowledge examples. If you fork or reuse this project, treat that content as a template only:
+Copyright (c) 2026 Alex Tymoshenko. Условия для новых версий приведены в [LICENSE](./LICENSE). Публичная доступность исходного кода не даёт общего разрешения на его повторное использование, распространение или коммерческую эксплуатацию. Ранее предоставленные права по MIT, сторонние лицензии, применимое законодательство и действующие условия GitHub сохраняют силу.
 
-- remove the original developer’s personal/profile/resume information;
-- replace public knowledge files with your own reviewed content;
-- rebuild RAG chunks and re-index Qdrant;
-- review SEO metadata, OpenGraph tags, JSON-LD, keywords and page descriptions;
-- check that the positioning matches your target roles and does not accidentally advertise the wrong skills;
-- remove or replace personal links, profile images, YouTube video IDs and public CV files;
-- remove or replace unlisted case-study routes and related PDF files.
-
-In short: the software is reusable under MIT, but the personal biography/resume/SEO content should be replaced before reuse.
+Для получения разрешения или обсуждения коммерческого лицензирования свяжитесь с правообладателем через [alextym.com](https://alextym.com/).
