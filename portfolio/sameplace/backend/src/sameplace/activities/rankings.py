@@ -62,3 +62,33 @@ def apply_rankings(unit, record, module, result):
             require(row["games"] <= MAX_SAFE_INTEGER, 503, "RANKING_LIMIT")
             unit.set(key, row)
     return ranking_family
+
+
+def table_rankings(unit, record, module):
+    """Read the existing room totals for the current roster and rule family.
+
+    This is deliberately not a global leaderboard. Only three bounded document
+    reads for Preferans, and no recomputation, writes or background polling.
+    """
+    require(module.manifest().capabilities.rankings, 404, "ACTIVITY_NOT_FOUND")
+    ranking_family = family(record, module)
+    rows = []
+    for seat in record["seats"]:
+        key = "activity_rank_" + p.digest(
+            record["room_id"] + "\0" + ranking_family + "\0" + seat["uid"]
+        )
+        row = unit.get(key) or {"games": 0, "metrics": {}}
+        require(
+            type(row["games"]) is int and 0 <= row["games"] <= MAX_SAFE_INTEGER,
+            503,
+            "INVALID_RANKING_DELTA",
+        )
+        metrics = {}
+        for metric in ("gold", "silver", "third", "net_vists", "technical_losses"):
+            value = row["metrics"].get(metric, 0)
+            require(
+                type(value) is int and abs(value) <= MAX_SAFE_INTEGER, 503, "INVALID_RANKING_DELTA"
+            )
+            metrics[metric] = value
+        rows.append({"participant_id": p.public_id(seat["uid"]), "games": row["games"], **metrics})
+    return {"scope": "room_current_table", "family": ranking_family, "rows": rows}

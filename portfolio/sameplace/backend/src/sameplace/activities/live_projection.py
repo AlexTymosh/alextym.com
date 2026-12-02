@@ -6,6 +6,7 @@ adapter checks the same scope and room fence immediately before delivery.
 
 from ..rooms.service import RoomError, require
 from .ports import ActivityError
+from . import defense_hints
 
 
 def projection_key(snapshot):
@@ -98,4 +99,12 @@ def project(runtime, host_factory, actor, slug, key):
             }
             else "ACTIVITY_UNAVAILABLE",
         )
-    return envelope(key, packet) if current(runtime, slug, actor, key) else None
+    hub = runtime.hub
+    with hub.lock:
+        if not current(runtime, slug, actor, key) or epoch != hub.version():
+            return None
+        meeting = hub.meetings[slug]
+        cache = defense_hints.store(meeting, epoch)
+        if cache is not None and cache.remember(actor.uid, packet["view"]):
+            defense_hints.notify(hub, meeting)
+        return envelope(key, packet)

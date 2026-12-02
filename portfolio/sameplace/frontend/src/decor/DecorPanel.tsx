@@ -14,7 +14,7 @@ import styles from "./decor.module.css";
 import experienceStyles from "../experience/experience.module.css";
 import {LocalBackdrop,roomBackdrop,templateBackdrop} from "../experience/Backdrop";
 
-export function DecorPanel({uid,eco,objects,quality,room,snapshot,online,onDenied,media,audio,updateAudio,tool,onCloseTool,drawer,selfControls,profiles,scale,exit,overlay}:{uid:string;eco:boolean;objects?:ReactNode;quality?:ReactNode;overlay?:ReactNode;exit?:ReactNode;room:Room;profiles:RoomPerson[];scale:number;snapshot:Snapshot|null;online:boolean;onDenied:()=>void;media:MediaView;audio:AudioPreferences;updateAudio:(change:Partial<AudioPreferences>)=>void;tool:string;onCloseTool:()=>void;drawer?:ReactNode;selfControls?:ReactNode}){
+export function DecorPanel({uid,eco,objects,quality,room,snapshot,online,onDenied,media,audio,updateAudio,tool,onCloseTool,drawer,selfControls,profiles,scale,exit,overlay,onTableColor}:{onTableColor?:(color:string|null)=>void;uid:string;eco:boolean;objects?:ReactNode;quality?:ReactNode;overlay?:ReactNode;exit?:ReactNode;room:Room;profiles:RoomPerson[];scale:number;snapshot:Snapshot|null;online:boolean;onDenied:()=>void;media:MediaView;audio:AudioPreferences;updateAudio:(change:Partial<AudioPreferences>)=>void;tool:string;onCloseTool:()=>void;drawer?:ReactNode;selfControls?:ReactNode}){
   const [view,setView]=useState<DecorView|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(""),[refresh,setRefresh]=useState(0),[hide]=useState(false);
   const revision=snapshot?.room_revision,meeting=snapshot?.meeting_id,location=snapshot?.people.find(p=>p.self)?.location??"lounge";
   const denied=useRef(onDenied);useEffect(()=>{denied.current=onDenied;},[onDenied]);
@@ -25,6 +25,8 @@ export function DecorPanel({uid,eco,objects,quality,room,snapshot,online,onDenie
   async function send(action:string,payload:object){if(busy)return false;setBusy(true);setError("");const token=++serial.current.value;try{const data=await roomRequest<DecorView>(`rooms/${room.slug}/decor/${action}`,{request_id:crypto.randomUUID(),...payload});if(active.current&&data.id===room.id){if(token===serial.current.value)setView(data);else setRefresh(v=>v+1);}return true;}catch(cause){if(active.current){showError(cause);if(cause instanceof RoomRequestError&&cause.status===409)setRefresh(v=>v+1);}return false;}finally{if(active.current)setBusy(false);}}
   function music(scope:Scope,action:MusicAction,extra:object={}){if(view)void send("music",{scope,action,revision:view.music_versions[scope]??0,...extra});}
   const scene=view?.scenes[location].scene;
+  const tableColor=view?.id===room.id&&view.scenes.table.scene.background_color?sceneAppearance(view.scenes.table.scene).color:null;
+  useEffect(()=>{onTableColor?.(tableColor);},[onTableColor,tableColor]);
   const [personal,setPersonal]=useState<Appearance|null>(null);
   const preferenceKey=`sameplace.appearance.${room.id}`;
   useEffect(()=>{let saved:Appearance|null=null;try{const raw=localStorage.getItem(preferenceKey);if(raw)saved=normalizeAppearance(JSON.parse(raw));}catch{/* storage optional */}queueMicrotask(()=>setPersonal(saved));},[preferenceKey]);

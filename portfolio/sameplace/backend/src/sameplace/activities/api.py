@@ -41,6 +41,7 @@ class ViewRequest(ConnectionRequest):
     activity_id: OpaqueId
     notebook_offset: Annotated[int, Field(ge=0, le=9007199254740991)] | None = None
     notebook_revision: Revision | None = None
+    table_rankings: bool = False
 
 
 class ListRequest(ConnectionRequest):
@@ -199,10 +200,14 @@ def make_activity_router(
         actor=Depends(actor_dependency),
         host=Depends(host_dependency),
     ):
-        if (body.notebook_offset is None) != (body.notebook_revision is None):
+        if (body.notebook_offset is None) != (body.notebook_revision is None) or (
+            body.table_rankings and body.notebook_offset is not None
+        ):
             raise RoomError(422, "INVALID_REQUEST")
 
         def read(proof):
+            if body.table_rankings:
+                return host.view(actor, slug, body.activity_id, proof, table_rankings=True)
             if body.notebook_offset is not None:
                 return host.view(
                     actor,

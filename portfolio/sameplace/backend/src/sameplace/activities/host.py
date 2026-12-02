@@ -24,7 +24,7 @@ from ..rooms.service import RoomService, can, member, require
 from . import persistence as p
 from .ports import ActivityError, CommandContext, Transition, Viewer
 from .registry import Access, Registry, module_ref
-from .rankings import apply_rankings
+from .rankings import apply_rankings, table_rankings as read_table_rankings
 from .session_models import (
     CreateSession,
     LobbyConfiguration,
@@ -1146,6 +1146,7 @@ class ActivityHost:
         live_packet=False,
         notebook_offset=None,
         notebook_revision=None,
+        table_rankings=False,
     ):
         proof.require_activity(actor.uid, activity_id)
         now = self.now()
@@ -1179,7 +1180,25 @@ class ActivityHost:
             content, actions = {}, []
             if record["lifecycle"] in p.PLAYING:
                 self._require_continuity(room, record, proof, unit)
-            if notebook_offset is not None:
+            if table_rankings:
+                child = child_rooms.by_session(unit, room["id"], activity_id)
+                require(
+                    not live_packet
+                    and notebook_offset is None
+                    and seat
+                    and proof.scope_members is not None
+                    and child
+                    and child["id"] == proof.scope_id
+                    and all(
+                        member(room, s["uid"]) and p.public_id(s["uid"]) in child["grants"]
+                        for s in record["seats"]
+                    )
+                    and record["module"]["module_id"] == "preferans",
+                    404,
+                    "ACTIVITY_NOT_FOUND",
+                )
+                content = {"table_rankings": read_table_rankings(unit, record, module)}
+            elif notebook_offset is not None:
                 # Optional module read capability, not a game command or a second ACL.
                 child = child_rooms.by_session(unit, room["id"], activity_id)
                 reader = getattr(module, "project_notebook_page", None)
@@ -1259,6 +1278,19 @@ class ActivityHost:
 
         return self.store.run(read)
 
+    def _require_history_grant(self, unit, room, record, uid):
+        child = child_rooms.by_session(unit, room["id"], record["id"])
+        require(
+            self._organizer(room, record, uid)
+            or (
+                p.public_id(uid) in child["grants"]
+                if child is not None
+                else self._controller(record, uid) is not None
+            ),
+            404,
+            "ACTIVITY_NOT_FOUND",
+        )
+
     def result_view(self, actor, slug, activity_id, proof):
         def read(unit):
             room = self.rooms.authorized_room(unit, slug, actor)
@@ -1267,6 +1299,8 @@ class ActivityHost:
             record = p.activity(unit, room["id"], activity_id)
             ref = ModuleRef.model_validate(record["module"])
             self._access(unit, room, actor.uid, ref)
+            if proof.scope_members is not None:
+                self._require_history_grant(unit, room, record, actor.uid)
             saved = unit.get("activity_result_" + activity_id)
             require(record.get("result_available") and saved, 404, "ACTIVITY_NOT_FOUND")
             content = {}
@@ -1288,6 +1322,7 @@ class ActivityHost:
                 "revision": saved["revision"],
                 "completed_ms": saved["completed_ms"],
                 "eligibility": saved["eligibility"],
+                **({"history_scoped": True} if proof.scope_members is not None else {}),
                 "result": content,
             }
 
@@ -1612,13 +1647,22 @@ class ActivityHost:
                     409,
                     "STALE_VERSION",
                 )
-                if "notebook_page" in result.view:
+                if "notebook_page" in result.view or "table_rankings" in result.view:
                     child = child_rooms.by_session(unit, room["id"], result.activity_id)
                     require(
                         seat and child and p.public_id(actor.uid) in child["grants"],
                         404,
                         "ACTIVITY_NOT_FOUND",
                     )
+                    if "table_rankings" in result.view:
+                        require(
+                            all(
+                                member(room, s["uid"]) and p.public_id(s["uid"]) in child["grants"]
+                                for s in record["seats"]
+                            ),
+                            404,
+                            "ACTIVITY_NOT_FOUND",
+                        )
                 if seat or master:
                     require(
                         (seat["seat_id"] if seat else None) == result.viewer_seat_id
@@ -1672,6 +1716,11 @@ class ActivityHost:
                 for row in rows:
                     record = p.activity(unit, room["id"], row["activity_id"])
                     self._access(unit, room, actor.uid, ModuleRef.model_validate(record["module"]))
+                    if "result" in row and (
+                        row.get("history_scoped")
+                        or child_rooms.by_session(unit, room["id"], record["id"]) is not None
+                    ):
+                        self._require_history_grant(unit, room, record, actor.uid)
                     if "lifecycle" in row:
                         require(record["revision"] == row["revision"], 409, "STALE_VERSION")
 

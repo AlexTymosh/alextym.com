@@ -535,3 +535,7 @@ Pinned base `959301c28b635119c478ae2bd267932f0546ef9f` (#340). Owner approved th
 ## SP07.5.3 r02 candidate — 2026-12-02
 
 Pinned base `0fed0f4c1bc994fd1275ede978365a468f7db634` (PR #341 merged). Approved correction reason is optional, maximum 30 characters; undo reason validation is unchanged. Candidate changes: scoped automatic Preferans continuation via existing host activation and locks; technical timer freezing; presence-gated counter; game chrome and card-back selection; local appearance choices; discard area, private discard review and authorized widow review; declaration undo candidate; claim display and score-sheet history toolbar. No change to frozen legacy Preferans, scoring rules, paid dependencies or provider configuration. Full integration and live browser acceptance are pending. See `docs/SP07_5_3_R02_STATUS.md` for remaining work and acceptance gates.
+
+## SP07.5.3 r03 candidate — 2026-12-02
+
+Parent `faa30c2afaad9d7fc55805c484c0e6124d4ec274` (PR #343, previous GitHub CI passed). Introduce pre-deal roster and unanimous swap, ephemeral authorized defensive cues, requested room-local history and current-table ranking read, published room field color, contextual settlement messages. No deck transfer, new provider, billing, polling or changes to frozen legacy Preferans. Dedicated game-wide appearance preset editor, all-member/global ranking and live three-player/browser acceptance remain outstanding. See `docs/SP07_5_3_R03_STATUS.md`.

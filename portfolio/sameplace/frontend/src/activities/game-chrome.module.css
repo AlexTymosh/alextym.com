@@ -24,3 +24,9 @@
 .cycle{display:grid;gap:5px}.cycle>div{display:grid;grid-template-columns:28px 1fr 28px;gap:5px;align-items:center}.cycle>div>span{text-align:center;background:#203f34;padding:7px;border-radius:5px}.cycle button{padding:4px}
 .backChoices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.backChoices button{display:grid;justify-items:center;gap:4px;padding:5px;min-width:0}.backChoices button[aria-pressed=true]{outline:2px solid #d2b477}.backChoices button img,.backChoices button svg{width: min(82px,100%);height:auto}
 .exit{display:inline-flex;align-items:center;gap:4px;color:#f18a82!important;border:1px solid #a94a42;padding:6px 10px;border-radius:.45rem;background:#192b27;text-decoration:none}
+
+.history { min-width:0; display:grid; gap:.5rem; }
+.history > div { display:flex; gap:.4rem; flex-wrap:wrap; }
+.history ul { padding-left:1.2rem; margin:.2rem 0; display:grid; gap:.35rem; }
+.history table { width:100%; border-collapse:collapse; font-size:.78rem; table-layout:auto; }
+.history th,.history td { text-align:left; padding:.2rem; border-bottom:1px solid #826b4766; overflow-wrap:anywhere; }

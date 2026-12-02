@@ -208,7 +208,7 @@ export type SessionSummary = {
 
 export type SpaceRequest = {
   connection_id: string;
-  action: "invite" | "answer" | "leave" | "watch" | "close" | "join" | "setup" | "again" | "restart";
+  action: "invite" | "answer" | "leave" | "watch" | "close" | "join" | "setup" | "again" | "restart" | "seat_roster" | "seat_swap_offer" | "seat_swap_vote";
   space_id?: string | null;
   module?: ModuleRef | null;
   recipients?: Array<string> | null;
@@ -217,6 +217,9 @@ export type SpaceRequest = {
   resume_id?: string | null;
   configuration?: LobbyConfiguration | null;
   expected_activity_id?: string | null;
+  seat_revision?: number | null;
+  seat_roster?: Array<string> | null;
+  seat_target?: string | null;
 };
 
 export type TemplateCreateRequest = {
@@ -258,4 +261,5 @@ export type ViewRequest = {
   activity_id: string;
   notebook_offset?: number | null;
   notebook_revision?: number | null;
+  table_rankings?: boolean;
 };

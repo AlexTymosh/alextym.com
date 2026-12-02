@@ -822,3 +822,5 @@
 .table[data-theme="felt"]{background:radial-gradient(ellipse at 50% 38%,rgb(36 74 59 / var(--surface-opacity,1)),rgb(26 57 46 / var(--surface-opacity,1)) 58%,rgb(19 43 35 / var(--surface-opacity,1)) 100%)}
 .table .claimPanel[data-parity-claim="true"]{background:transparent;border:0;box-shadow:none;padding:0;max-width:calc(100% - 20px);text-shadow:0 1px 3px #000;pointer-events:none}
 .table .claimPanel[data-parity-claim="true"] button{pointer-events:auto}
+
+.table[data-room-color="true"] { background:color-mix(in srgb,var(--room-color) calc(var(--surface-opacity,1)*100%),transparent); }
