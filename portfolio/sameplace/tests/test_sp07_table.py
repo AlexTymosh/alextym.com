@@ -188,3 +188,43 @@ def test_final_confirmation_permission_and_elections():
     assert "punch_choose" in table.choices(session, control, guest)
     control["punches"][0]["replacement"] = 0
     assert table.choices(session, control, owner)["final_confirm"] == [{}]
+
+
+def test_notebook_history_keeps_latest_mark_and_authoritative_totals():
+    state = won_round(start()).state
+    view = TABLE.project(state, Viewer("player", SEATS[0], organizer=True))
+    sheet = view["notebook"]
+    assert sheet["exact"] and sheet["steps"]
+    assert any(mark.get("latest") for mark in sheet["marks"])
+    assert [row[-1] if row else 0 for row in sheet["pool"]] == view["score"]["pool"]
+    assert "notebook" not in TABLE.project(
+        state, Viewer("spectator", spectator_mode="public_summary")
+    )
+
+
+def test_defender_all_mine_awards_defender_not_declarer():
+    state = start()
+    first = load(state)[2].game.first_hand
+    bid = {"bid": {"kind": "regular", "level": 7, "suit": "H"}}
+    state = act(state, first, "bid", bid).state
+    for i in (1, 2):
+        state = act(state, (first + i) % 3, "pass").state
+    state = act(
+        state,
+        first,
+        "discard",
+        {"cards": TABLE.project(state, Viewer("player", SEATS[first]))["discard_options"][:2]},
+    ).state
+    state = act(state, first, "declare", bid).state
+    defender = (first + 1) % 3
+    other = (first + 2) % 3
+    state = act(state, defender, "defense", {"decision": "vist"}).state
+    state = act(state, other, "defense", {"decision": "vist"}).state
+    assert "claim_offer" in TABLE.legal_actions(state, Viewer("player", SEATS[defender]))
+    state = act(state, defender, "claim_offer", {}).state
+    state = act(state, first, "claim_vote", {"approve": True}).state
+    state = act(state, other, "claim_vote", {"approve": True}).state
+    session = load(state)[2]
+    assert session.game.tricks_won[defender] == 10
+    assert session.game.tricks_won[first] == 0
+    assert session.score.pool[first] == 0 and session.score.hill[first] > 0

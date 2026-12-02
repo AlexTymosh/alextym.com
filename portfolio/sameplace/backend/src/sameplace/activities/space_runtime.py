@@ -269,7 +269,10 @@ def space_action(runtime, host, actor, slug, proof, body):
                 sender
                 and member(room, sender)
                 and can(room, sender, "organizer")
-                and not blocked(profile(unit, actor.uid), profile(unit, sender)),
+                and (
+                    sender == actor.uid
+                    or not blocked(profile(unit, actor.uid), profile(unit, sender))
+                ),
                 404,
                 "LOBBY_NOT_FOUND",
             )
@@ -282,6 +285,7 @@ def space_action(runtime, host, actor, slug, proof, body):
             return rooms.grant(unit, parent, child, participant)
         if action == "setup":
             require(organizer and record is None and participant in row["grants"])
+            require(not space.require_sender_confirmation or participant == space.sender)
             return host.validate_lobby_config(unit, room, actor, body.configuration)
         if action in {"again", "restart"}:
             require(
@@ -336,6 +340,7 @@ def space_action(runtime, host, actor, slug, proof, body):
                         clock=hub.clock,
                         activity_id=row["activity_id"],
                         space_id=row["id"],
+                        sender_pending=action == "invite",
                     )
                     space.invitation_names = {
                         person.public_id: person.nickname
@@ -364,6 +369,7 @@ def space_action(runtime, host, actor, slug, proof, body):
                 space.activity_id = None
                 space.setup = None
                 space.setup_generation += 1
+                space.require_sender_confirmation = False
                 space.rematch.clear()
                 space.watchers.clear()
                 space.invitation_ids = set(space.joined)
@@ -442,6 +448,8 @@ def lobby_action(runtime, host, actor, slug, proof, body):
                 body.action in {"configure", "intent", "select", "promote"}, 422, "INVALID_REQUEST"
             )
             require(body.action == "intent" or organizer)
+            if body.action != "intent":
+                require(not space.require_sender_confirmation or participant == space.sender)
             require(
                 runtime.access_for(unit, room, actor.uid, space.module).allows_new(),
                 404,
@@ -633,6 +641,7 @@ def start_space(runtime, host, actor, slug, proof, command):
             422,
             "INVALID_ROSTER",
         )
+        require(not space.require_sender_confirmation or participant == space.sender)
         if space.setup is not None:
             require(
                 command.config == space.setup["config"]

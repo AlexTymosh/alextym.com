@@ -514,3 +514,7 @@ Owner reported successful three-person admission and initial deal, but slow upda
 ## SP07.5.1 — candidate (2026-12-01)
 
 Base `eb9afc7bd5f7c7bcbf319837a1d4a563fd492931` (PR #338, merged). Owner reported successful three-player start, audio/video and improved game synchronization. Remaining presentation and room completion work is packaged in `fix/sameplace-presentation-and-realtime`. See `docs/SP07_5_1_FINALIZATION.md` for exact scope, acceptance and remaining limitations. No production settings or original Preferans files changed. This candidate is not merged or release-accepted; full CI, Emulator, real three-player acceptance and latency/viewport measurements remain required.
+
+## SP07.5.2 — partial reliability candidate (2026-12-02)
+
+Base `b2aa68c37c1e4fefb8b55755850fe3bf7f79ad22` (PR #339 merged). Owner reported successful gameplay and remaining invitation, media layering, claim, undo, reconnect, counter and notebook issues. Candidate addresses confirmed presentation defects and adds explicit organizer admission, bounded history, one same-tab re-entry attempt, and limited directory improvements. See `docs/SP07_5_2_RELIABILITY.md` for unimplemented social features and acceptance gates. No claim of full parity, incident root-cause resolution or full CI. Original Preferans and provider configuration unchanged.

@@ -75,12 +75,16 @@ class ActivitySpace:
         clock=monotonic,
         activity_id=None,
         space_id=None,
+        sender_pending=False,
     ):
         self.id = space_id or uuid4().hex
         self.module = module
         self.sender = sender
         self.invited = set(recipients) - {sender}
-        self.joined = {sender}
+        self.joined = set() if sender_pending else {sender}
+        if sender_pending:
+            self.invited.add(sender)
+        self.require_sender_confirmation = sender_pending
         self.declined = set()
         self.invitation_ids = self.invited | {sender}
         self.invitation_names = {}
@@ -152,6 +156,7 @@ class ActivitySpace:
             "id": self.id,
             "module": self.module.model_dump(mode="json"),
             "sender": sender_name,
+            **({"organizer_id": self.sender} if self.require_sender_confirmation else {}),
             "state": "joined" if person in self.joined else "invited",
             "activity_id": self.activity_id,
             "isolate": self.isolate,

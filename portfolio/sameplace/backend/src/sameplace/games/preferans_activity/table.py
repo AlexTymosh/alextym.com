@@ -9,6 +9,7 @@ from dataclasses import replace
 import json
 
 from ...activities.ports import ActivityError, SemanticEvent, Transition
+from ...contracts.activity_runtime import bounded_json
 from ..preferans import controls, discard_gag, punch_choices, table_presentation
 from ..preferans.domain.history import final_result
 from ..preferans.domain.settlement import final_hill_vists, net_results, pairwise_results
@@ -102,6 +103,32 @@ def final_accounting(session, control):
             "hill_vists": list(final_hill_vists(session.score)),
         }
     }
+
+
+def notebook_projection(view, score, control):
+    notebook = table_presentation.notebook(score, control)
+    try:
+        bounded_json({**view, "notebook": notebook}, max_nodes=4096, max_text=32768)
+        if len(json.dumps({**view, "notebook": notebook}, ensure_ascii=True)) <= 70000:
+            return notebook
+    except ValueError:
+        pass
+    # Do not relabel a truncated history as exact. Preserve recent mark indices.
+    compact = {
+        "exact": False,
+        "hill": [r[-8:] for r in notebook["hill"]],
+        "pool": [r[-8:] for r in notebook["pool"]],
+        "vists": [[cell[-8:] for cell in row] for row in notebook["vists"]],
+        "marks": [],
+        "steps": [],
+    }
+    for mark in notebook["marks"]:
+        field, seat, against = mark["field"], mark["seat"], mark["against"]
+        row = notebook["vists"][seat][against] if field == "vist" else notebook[field][seat]
+        index = mark["index"] - max(0, len(row) - 8)
+        if index >= 0 and mark.get("latest"):
+            compact["marks"].append({**mark, "index": index})
+    return compact
 
 
 def choices(session, control, viewer):
@@ -388,13 +415,16 @@ class PreferansTable(PreferansActivity):
         if control["sealed"]:
             if seat is None and viewer.spectator_mode not in {"public_summary", "public_board"}:
                 return {}
-            return {
+            view = {
                 "session_phase": "final_review",
                 "round_no": session.round_no,
                 "score": projection.public_score(session.score),
                 "final_settlement": result(session, control),
                 **final_accounting(session, control),
             }
+            if seat is not None:
+                view["notebook"] = notebook_projection(view, session.score, control)
+            return view
         view = BASE.project(core, viewer)
         if not view:
             return view
@@ -421,14 +451,7 @@ class PreferansTable(PreferansActivity):
         if session.phase == "final_review":
             view["final_settlement"] = result(session, control)
             view.update(final_accounting(session, control))
-        # Compact notebook projection (full ledger retained server-side).
-        notebook = table_presentation.notebook(session.score, control)
-        view["notebook"] = {
-            "exact": notebook["exact"],
-            "hill": [row[-8:] for row in notebook["hill"]],
-            "pool": [row[-8:] for row in notebook["pool"]],
-            "vists": [[cell[-8:] for cell in row] for row in notebook["vists"]],
-        }
+        view["notebook"] = notebook_projection(view, session.score, control)
         return view
 
     def project_result(self, value):
