@@ -256,4 +256,6 @@ export type TemplateRevision = {
 export type ViewRequest = {
   connection_id: string;
   activity_id: string;
+  notebook_offset?: number | null;
+  notebook_revision?: number | null;
 };

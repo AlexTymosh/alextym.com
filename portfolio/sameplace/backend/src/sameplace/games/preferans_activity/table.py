@@ -15,6 +15,7 @@ from ..preferans.domain.history import final_result
 from ..preferans.domain.settlement import final_hill_vists, net_results, pairwise_results
 from . import clock, projection
 from .adapter import PreferansActivity
+from .notebook_pages import notebook_page
 from .state import canonical, pack, unpack
 
 BASE = PreferansActivity()
@@ -287,6 +288,8 @@ class PreferansTable(PreferansActivity):
             elif action == "score_adjust":
                 if set(payload) != {"field", "seat", "against", "delta", "reason"}:
                     raise ActivityError("ILLEGAL_ACTION")
+                if payload["field"] == "pool" and session.score.closed:
+                    raise ActivityError("ILLEGAL_ACTION")
                 score, _ = controls.adjust_score(
                     session.score,
                     control,
@@ -453,6 +456,15 @@ class PreferansTable(PreferansActivity):
             view.update(final_accounting(session, control))
         view["notebook"] = notebook_projection(view, session.score, control)
         return view
+
+    def project_notebook_page(self, state, viewer, offset):
+        _, control, session = load(state)
+        if projection.player(session, viewer) is None:
+            raise ActivityError("ACTIVITY_NOT_FOUND")
+        try:
+            return notebook_page(table_presentation.notebook(session.score, control), offset)
+        except ValueError as exc:
+            raise ActivityError("INVALID_REQUEST") from exc
 
     def project_result(self, value):
         # Result created only by the trusted module; strict top-level whitelist.

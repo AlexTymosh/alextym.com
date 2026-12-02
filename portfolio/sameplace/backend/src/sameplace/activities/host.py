@@ -1127,7 +1127,17 @@ class ActivityHost:
 
         return self.store.run(execute)
 
-    def view(self, actor, slug, activity_id, proof: MeetingProof, *, live_packet=False):
+    def view(
+        self,
+        actor,
+        slug,
+        activity_id,
+        proof: MeetingProof,
+        *,
+        live_packet=False,
+        notebook_offset=None,
+        notebook_revision=None,
+    ):
         proof.require_activity(actor.uid, activity_id)
         now = self.now()
 
@@ -1160,7 +1170,26 @@ class ActivityHost:
             content, actions = {}, []
             if record["lifecycle"] in p.PLAYING:
                 self._require_continuity(room, record, proof, unit)
-            if record["state_revision"] is not None and (
+            if notebook_offset is not None:
+                # Optional module read capability, not a game command or a second ACL.
+                child = child_rooms.by_session(unit, room["id"], activity_id)
+                reader = getattr(module, "project_notebook_page", None)
+                require(
+                    not live_packet
+                    and seat
+                    and proof.scope_members is not None
+                    and child
+                    and child["id"] == proof.scope_id
+                    and p.public_id(actor.uid) in child["grants"]
+                    and record["state_revision"] is not None
+                    and callable(reader),
+                    404,
+                    "ACTIVITY_NOT_FOUND",
+                )
+                require(record["revision"] == notebook_revision, 409, "STALE_VERSION")
+                state = p.read_state(unit, record, module)
+                content = {"notebook_page": reader(state, viewer, notebook_offset)}
+            elif record["state_revision"] is not None and (
                 seat or privileged_master or mode in {"public_summary", "public_board"}
             ):
                 state = p.read_state(unit, record, module)
@@ -1497,6 +1526,13 @@ class ActivityHost:
                     409,
                     "STALE_VERSION",
                 )
+                if "notebook_page" in result.view:
+                    child = child_rooms.by_session(unit, room["id"], result.activity_id)
+                    require(
+                        seat and child and p.public_id(actor.uid) in child["grants"],
+                        404,
+                        "ACTIVITY_NOT_FOUND",
+                    )
                 if seat or master:
                     require(
                         (seat["seat_id"] if seat else None) == result.viewer_seat_id

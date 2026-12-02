@@ -209,6 +209,6 @@ export function Notebook({view, profiles, miniature=false, title, sheetExit, onC
     </g></svg>
     </span>
     </span>
-    {!miniature&&history?.exact===false && <p className={styles.notice}>Полная история недоступна в текущем представлении. Показаны сохранённые значения.</p>}
+    {!miniature&&history?.exact===false && <p className={styles.notice}>На листике показана сокращённая история или итоговые значения. Полные доступные записи можно открыть в журнале.</p>}
   </Wrapper>;
 }
