@@ -4,6 +4,7 @@ import {validSpace} from "../activities/space-model";
 import {validActivityUpdate,type ActivityUpdate} from "../activities/live-projection";
 import { parseMedia, type MediaFrame, type Send } from "../media/types";
 export type ConnectionStatus = "connecting" | "online" | "waiting" | "degraded" | "disabled";
+export type DisconnectDiagnostics = {code:string;closeCode:number|null;pongAgeMs:number|null;timerLagMs:number;onlineMs:number};
 type Ticket = { ticket: string; ws_url: string; protocol_version: number };
 const tokenPattern = /^[A-Za-z0-9_-]{43}$/;
 function validSnapshot(value: unknown): value is Snapshot {
@@ -14,12 +15,12 @@ function validSnapshot(value: unknown): value is Snapshot {
   if(activity&&(activity.spaces!==undefined&&typeof activity.spaces!=="boolean"||activity.live_views!==undefined&&typeof activity.live_views!=="boolean"||activity.space!=null&&!validSpace(activity.space)))return false;
   return v.type === "room.snapshot" && v.protocol_version === 1 && typeof v.meeting_id === "string" && typeof v.room_id === "string" && Number.isSafeInteger(v.sequence) && Number.isSafeInteger(v.chat_revision) && Number.isSafeInteger(v.room_revision) && Number.isSafeInteger(v.inbox_revision) && Array.isArray(v.people) && v.people.length <= 10 && Array.isArray(v.proposals) && v.proposals.length <= 8;
 }
-export function openMeeting(slug: string, roomId: string, handlers: { snapshot: (value: Snapshot) => void; status: (status: ConnectionStatus, code?: string) => void; denied: () => void; media?: (frame: MediaFrame) => void; activity?: (frame: ActivityUpdate) => void; transport?: (send: Send | null) => void }): () => void {
+export function openMeeting(slug: string, roomId: string, handlers: { snapshot: (value: Snapshot) => void; status: (status: ConnectionStatus, code?: string) => void; denied: () => void; diagnostics?: (value: DisconnectDiagnostics) => void; media?: (frame: MediaFrame) => void; activity?: (frame: ActivityUpdate) => void; transport?: (send: Send | null) => void }): () => void {
   let stopped = false, attempts = 0, socket: WebSocket | undefined;
   let retry: ReturnType<typeof setTimeout> | undefined, heartbeat: ReturnType<typeof setInterval> | undefined;
   let connectDeadline: ReturnType<typeof setTimeout> | undefined;
   let request: AbortController | undefined;
-  let lastPong = 0;
+  let lastPong = 0, onlineSince=0, timerLagMs=0;
   function clearSocket() {
     if (heartbeat) clearInterval(heartbeat);
     if (connectDeadline) clearTimeout(connectDeadline);
@@ -28,8 +29,10 @@ export function openMeeting(slug: string, roomId: string, handlers: { snapshot: 
     handlers.transport?.(null);
     if (old) { old.onopen = null; old.onmessage = null; old.onclose = null; old.onerror = null; old.close(); }
   }
-  function schedule(status: ConnectionStatus, code?: string, minimumSeconds=0) {
+  function diagnostic(code:string,closeCode:number|null=null){handlers.diagnostics?.({code,closeCode,pongAgeMs:lastPong?Math.max(0,Date.now()-lastPong):null,timerLagMs,onlineMs:onlineSince?Math.max(0,Date.now()-onlineSince):0});}
+  function schedule(status: ConnectionStatus, code="REALTIME_UNAVAILABLE", minimumSeconds=0,closeCode:number|null=null) {
     if (stopped) return;
+    diagnostic(code,closeCode);
     handlers.status(status, code);
     clearSocket();
     if (retry) clearTimeout(retry);
@@ -38,6 +41,7 @@ export function openMeeting(slug: string, roomId: string, handlers: { snapshot: 
   }
   async function connect() {
     if (stopped) return;
+    lastPong=0;onlineSince=0;timerLagMs=0;
     handlers.status("connecting"); request = new AbortController();
     const currentRequest=request;let ticketTimedOut=false;
     const ticketDeadline=setTimeout(()=>{ticketTimedOut=true;currentRequest.abort();},15000);
@@ -67,10 +71,11 @@ export function openMeeting(slug: string, roomId: string, handlers: { snapshot: 
                 if (new TextEncoder().encode(message).length > 32768) return false;
                 current.send(message); return true;
               });
-              lastPong = Date.now();
+              lastPong = Date.now();onlineSince=lastPong;let expected=lastPong+25000;
               heartbeat = setInterval(() => {
                 if (socket !== current) return;
-                if (Date.now() - lastPong > 65000) { schedule("degraded"); return; }
+                const now=Date.now();timerLagMs=Math.max(0,now-expected);expected=now+25000;
+                if (now-lastPong>65000) { schedule("degraded","HEARTBEAT_TIMEOUT"); return; }
                 if (current.readyState === WebSocket.OPEN) current.send(JSON.stringify({type: "ping"}));
               }, 25000);
             }
@@ -80,16 +85,17 @@ export function openMeeting(slug: string, roomId: string, handlers: { snapshot: 
           } else if (data && typeof data === "object" && "type" in data) {
             if (lastMeeting) { const media = parseMedia(data,lastMeeting); if (media) handlers.media?.(media); }
             if (data.type === "pong") lastPong = Date.now();
-            if (data.type === "error" && "code" in data && typeof data.code === "string") lastError = data.code;
+            if (data.type === "error" && "code" in data && typeof data.code === "string" && /^[A-Z_]{3,50}$/.test(data.code)) lastError = data.code;
           }
-        } catch { schedule("degraded"); }
+        } catch { schedule("degraded","INVALID_SERVER_FRAME"); }
       };
-      current.onclose = () => {
+      current.onclose = event => {
         if (stopped || socket !== current) return;
-        if (["REALTIME_REVOKED", "ROOM_NOT_FOUND", "ACCESS_DENIED", "AUTH_REQUIRED"].includes(lastError)) { clearSocket(); handlers.denied(); return; }
-        schedule(["WAIT_CAPACITY", "OTHER_MEETING", "TAB_LIMIT"].includes(lastError) ? "waiting" : "degraded", lastError);
+        const reason=lastError||`WS_CLOSED_${event.code}`;
+        if (["REALTIME_REVOKED", "ROOM_NOT_FOUND", "ACCESS_DENIED", "AUTH_REQUIRED"].includes(lastError)) { diagnostic(reason,event.code);clearSocket();handlers.denied();return; }
+        schedule(["WAIT_CAPACITY", "OTHER_MEETING", "TAB_LIMIT"].includes(lastError) ? "waiting" : "degraded",reason,0,event.code);
       };
-      current.onerror = () => { if (socket === current && current.readyState === WebSocket.CLOSED) schedule("degraded"); };
+      current.onerror = () => { if (socket === current && current.readyState === WebSocket.CLOSED) schedule("degraded","WS_TRANSPORT_ERROR"); };
     } catch (cause) {
       if (stopped) return;
       if (cause instanceof RoomRequestError) {

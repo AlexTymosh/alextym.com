@@ -970,5 +970,7 @@
   "space.unknown_guest": "Участник не в сети",
   "space.menu": "Меню",
   "space.preferans_rules": "Преферанс по-запорожски",
-  "retro.favourite_locations": "Избранные"
+  "retro.favourite_locations": "Избранные",
+  "space.reentry_failed": "Не удалось автоматически вернуться за стол. Открой игровую локацию и войди вручную.",
+  "connection.diagnostics": "Последнее отключение: диагностика"
 }

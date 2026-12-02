@@ -1,0 +1,63 @@
+import assert from "node:assert/strict";
+import {execFileSync} from "node:child_process";
+import {mkdtempSync,rmSync} from "node:fs";
+import {tmpdir} from "node:os";
+import {join,resolve} from "node:path";
+import {fileURLToPath} from "node:url";
+import {createRequire} from "node:module";
+import {after,test} from "node:test";
+
+const root=fileURLToPath(new URL("../../../",import.meta.url));
+const requireHost=createRequire(resolve(root,"frontend/package.json"));
+const tsc=process.env.SAMEPLACE_TEST_TSC||requireHost.resolve("typescript/bin/tsc");
+const out=mkdtempSync(join(tmpdir(),"sameplace-reentry-"));
+after(()=>rmSync(out,{recursive:true,force:true}));
+execFileSync(process.execPath,[tsc,"--strict","--target","ES5","--lib","ES2020,DOM","--module","commonjs","--skipLibCheck","--outDir",out,resolve(root,"portfolio/sameplace/frontend/src/social/activity-reentry.ts")],{stdio:"inherit"});
+const {ActivityReentry,reentryDelay}=createRequire(join(out,"entry.cjs"))("./activity-reentry.js");
+const flush=()=>new Promise(resolve=>setImmediate(resolve));
+function fixture(){
+  const pending=[],timers=[];let failed=0;
+  const controller=new ActivityReentry((id,connection,signal)=>new Promise((resolve,reject)=>pending.push({id,connection,signal,resolve,reject})),()=>failed++,(run,delay)=>{const t={run,delay,cancelled:false};timers.push(t);return()=>{t.cancelled=true;};});
+  const joined=()=>controller.observe({connection:"one",child:{id:"table",state:"joined"}});
+  const reconnect=async(connection="two")=>{controller.disconnected();controller.observe({connection,child:null});await flush();};
+  const fire=async delay=>{const timer=timers.find(t=>!t.cancelled&&t.delay===delay);assert.ok(timer,`timer ${delay}`);timer.cancelled=true;timer.run();await flush();};
+  return {controller,pending,joined,reconnect,fire,failed:()=>failed};
+}
+test("temporary admission conflicts retry and stop on authoritative joined snapshot",async()=>{
+  const f=fixture();f.joined();await f.reconnect();assert.equal(f.pending.length,1);
+  f.pending[0].reject({status:409,code:"RETRY_REALTIME"});await flush();await f.fire(1500);
+  assert.equal(f.pending.length,2);f.pending[1].resolve({});await flush();
+  f.controller.observe({connection:"two",child:{id:"table",state:"joined"}});
+  assert.equal(f.failed(),0);f.controller.dispose();
+});
+test("ACL failure and new invitation never trigger automatic admission",async()=>{
+  const f=fixture();f.joined();await f.reconnect();f.pending[0].reject({status:404});await flush();assert.equal(f.failed(),1);
+  f.controller.observe({connection:"two",child:null});await flush();assert.equal(f.pending.length,1);
+  f.joined();f.controller.disconnected();f.controller.observe({connection:"three",child:{id:"other",state:"invited"}});
+  await flush();assert.equal(f.pending.length,1);f.controller.dispose();
+});
+test("explicit leave fences old responses and delayed joined snapshot",async()=>{
+  const f=fixture();f.joined();await f.reconnect();f.controller.leaveIntent();assert.equal(f.pending[0].signal.aborted,true);
+  f.pending[0].reject({status:503});await flush();assert.equal(f.failed(),0);
+  f.joined();await f.reconnect("three");assert.equal(f.pending.length,1);
+  f.joined();await f.reconnect();assert.equal(f.pending.length,2);f.controller.dispose();
+  assert.equal(f.pending[1].signal.aborted,true);f.pending[1].resolve({});await flush();assert.equal(f.failed(),0);
+});
+test("hung requests time out, four attempts maximum, server cooldown respected",async()=>{
+  const f=fixture();f.joined();await f.reconnect();
+  for(const delay of [1500,3000,6000]){await f.fire(10000);await f.fire(delay);}
+  await f.fire(10000);assert.equal(f.pending.length,4);assert.equal(f.failed(),1);
+  assert.equal(reentryDelay({status:429,retryAfterSeconds:12},1),12000);
+  assert.equal(reentryDelay({status:429,retryAfterSeconds:60},1),null);
+  assert.equal(reentryDelay({status:409,code:"ACTIVITY_SLOT_OCCUPIED"},1),null);f.controller.dispose();
+});
+test("new authenticated connection cancels old request without losing target",async()=>{
+  const f=fixture();f.joined();await f.reconnect();await f.reconnect("three");assert.equal(f.pending[0].signal.aborted,true);
+  f.pending[0].reject({status:404});await flush();assert.equal(f.failed(),0);assert.equal(f.pending[1].connection,"three");f.controller.dispose();
+});
+test("final successful HTTP response still waits for authoritative snapshot",async()=>{
+  const f=fixture();f.joined();await f.reconnect();
+  for(const delay of [1500,3000,6000]){f.pending.at(-1).reject({status:503});await flush();await f.fire(delay);}
+  f.pending.at(-1).resolve({});await flush();assert.equal(f.failed(),0);
+  f.controller.observe({connection:"two",child:{id:"table",state:"joined"}});assert.equal(f.failed(),0);f.controller.dispose();
+});
