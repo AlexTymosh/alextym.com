@@ -323,9 +323,10 @@ def _run_command(args: argparse.Namespace) -> dict[str, object]:
         return verify_collection_contract()
     if args.command == "retrieval":
         settings = get_settings()
-        if not settings.openai_api_key or not settings.qdrant_url:
+        if not settings.rag_key or not settings.qdrant_url:
             raise ReleaseVerificationError(
-                "OPENAI_API_KEY and QDRANT_URL are required for retrieval canaries."
+                "An effective RAG API key (RAG_OPENAI_API_KEY) and QDRANT_URL "
+                "are required for retrieval canaries."
             )
         return verify_retrieval_canaries(
             load_release_canaries(args.manifest),

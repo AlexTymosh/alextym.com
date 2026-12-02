@@ -172,7 +172,6 @@ Normal ingestion loads `public-knowledge.generated.chunks.json`, derives a SHA-2
 Current embedding defaults:
 
 ```text
-OPENAI_EMBEDDING_MODEL=text-embedding-3-small
 OPENAI_EMBEDDING_DIMENSIONS=1536
 ```
 

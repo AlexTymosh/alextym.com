@@ -439,9 +439,10 @@ APP_NAME
 ENVIRONMENT
 FRONTEND_ORIGIN
 
-OPENAI_API_KEY
-OPENAI_MODEL
-OPENAI_EMBEDDING_MODEL
+OPENAI_API_KEY (legacy migration only)
+RAG_OPENAI_API_KEY
+WORKFORCE_OPENAI_API_KEY
+SAMEPLACE_OPENAI_API_KEY
 OPENAI_EMBEDDING_DIMENSIONS
 OPENAI_MAX_OUTPUT_TOKENS
 OPENAI_REASONING_EFFORT
@@ -484,8 +485,6 @@ ESCALATION_MESSAGE_DAILY_LIMIT_PER_IP
 Default values in code include:
 
 ```text
-OPENAI_MODEL=gpt-5-mini
-OPENAI_EMBEDDING_MODEL=text-embedding-3-small
 OPENAI_EMBEDDING_DIMENSIONS=1536
 OPENAI_MAX_OUTPUT_TOKENS=600
 OPENAI_REASONING_EFFORT=low
@@ -515,6 +514,18 @@ The committed `.env.example` may intentionally use different starting values for
 Rules:
 
 - never commit real `.env`;
+- Model IDs are defined in `backend/app/core/ai_models.py`: RAG answer,
+  RAG context, Workforce and SamePlace use GPT-6.1 Terra; embeddings use
+  text-embedding-3-small. Model-name environment variables are not read.
+  Confirm the live embedding model and dimension before deploying; changing
+  an embedding model requires a separate reviewed reindexing migration.
+- Store independent OpenAI project credentials only on the backend host.
+  Add all three dedicated keys together, before merging the migration.
+  If every dedicated variable is absent, the legacy key may be used during
+  migration; once any dedicated variable is present, missing/empty keys
+  disable the corresponding integration. No automatic cross-project retry.
+  Preserve the SamePlace assistant opt-in and keep the old key until the
+  rollback window closes. Disable the legacy bridge in ai_models.py later.
 - keep `.env.example` current;
 - store secrets in the backend hosting provider dashboard;
 - do not expose backend secrets through frontend variables;
@@ -952,7 +963,7 @@ Telegram / Upstash:
 OpenAI:
 
 - [ ] Set project budget/alerts in OpenAI dashboard.
-- [ ] Set `OPENAI_API_KEY`.
+- [ ] Set the three dedicated OpenAI project keys on Render.
 - [ ] Keep application rate limits enabled.
 - [ ] Verify chat still works after deployment.
 

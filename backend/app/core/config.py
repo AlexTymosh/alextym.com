@@ -1,7 +1,16 @@
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
+
+from app.core.ai_models import (
+    ALLOW_LEGACY_KEY_FALLBACK,
+    EMBEDDING_MODEL,
+    RAG_CONTEXT_MODEL,
+    RAG_MODEL,
+    SAMEPLACE_MODEL,
+    WORKFORCE_MODEL,
+)
 
 
 @dataclass(frozen=True)
@@ -9,7 +18,7 @@ class Settings:
     app_name: str
     environment: str
     frontend_origin: str
-    openai_api_key: str
+    openai_api_key: str = field(repr=False)
     openai_model: str
     openai_embedding_model: str
     openai_embedding_dimensions: int
@@ -59,6 +68,52 @@ class Settings:
     handoff_availability_end: str = "21:00"
     qdrant_vector_mode: str = "single"
     qdrant_query_vector_name: str = "body_dense"
+    # None means absent; an explicitly empty key is a disabled project.
+    rag_openai_api_key: str | None = field(default=None, repr=False)
+    rag_openai_model: str = RAG_MODEL
+    rag_openai_context_model: str = RAG_CONTEXT_MODEL
+    workforce_openai_api_key: str | None = field(default=None, repr=False)
+    workforce_openai_model: str = WORKFORCE_MODEL
+    sameplace_openai_api_key: str | None = field(default=None, repr=False)
+    sameplace_openai_model: str = SAMEPLACE_MODEL
+    openai_allow_legacy_key_fallback: bool = ALLOW_LEGACY_KEY_FALLBACK
+
+    def _project_key(self, key: str | None) -> str:
+        if key is not None:
+            return key.strip()
+        # Never silently bill another project after dedicated-key cutover begins.
+        dedicated = (
+            self.rag_openai_api_key,
+            self.workforce_openai_api_key,
+            self.sameplace_openai_api_key,
+        )
+        if self.openai_allow_legacy_key_fallback and all(value is None for value in dedicated):
+            return self.openai_api_key.strip()
+        return ""
+
+    @property
+    def rag_key(self) -> str:
+        return self._project_key(self.rag_openai_api_key)
+
+    @property
+    def rag_model(self) -> str:
+        return self.rag_openai_model
+
+    @property
+    def rag_context_model(self) -> str:
+        return self.rag_openai_context_model
+
+    @property
+    def workforce_key(self) -> str:
+        return self._project_key(self.workforce_openai_api_key)
+
+    @property
+    def workforce_model(self) -> str:
+        return self.workforce_openai_model
+
+    @property
+    def sameplace_key(self) -> str:
+        return self._project_key(self.sameplace_openai_api_key)
 
 
 def _load_env_file(env_path: Path) -> None:
@@ -170,11 +225,8 @@ def get_settings() -> Settings:
         environment=os.getenv("ENVIRONMENT", "local"),
         frontend_origin=os.getenv("FRONTEND_ORIGIN", "http://localhost:3000"),
         openai_api_key=os.getenv("OPENAI_API_KEY", ""),
-        openai_model=os.getenv("OPENAI_MODEL", "gpt-5-mini"),
-        openai_embedding_model=os.getenv(
-            "OPENAI_EMBEDDING_MODEL",
-            "text-embedding-3-small",
-        ),
+        openai_model=RAG_MODEL,
+        openai_embedding_model=EMBEDDING_MODEL,
         openai_embedding_dimensions=_get_int("OPENAI_EMBEDDING_DIMENSIONS", 1536),
         openai_max_output_tokens=_get_int("OPENAI_MAX_OUTPUT_TOKENS", 600),
         openai_reasoning_effort=os.getenv("OPENAI_REASONING_EFFORT", "low"),
@@ -242,6 +294,9 @@ def get_settings() -> Settings:
             "HANDOFF_AVAILABILITY_END",
             "21:00",
         ),
+        rag_openai_api_key=os.getenv("RAG_OPENAI_API_KEY"),
+        workforce_openai_api_key=os.getenv("WORKFORCE_OPENAI_API_KEY"),
+        sameplace_openai_api_key=os.getenv("SAMEPLACE_OPENAI_API_KEY"),
         qdrant_vector_mode=_get_vector_mode(),
         qdrant_query_vector_name=os.getenv(
             "QDRANT_QUERY_VECTOR_NAME",

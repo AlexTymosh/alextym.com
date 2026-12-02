@@ -36,7 +36,7 @@ class OpenAIEmbeddingClient:
     @classmethod
     def from_settings(cls, settings: Settings) -> "OpenAIEmbeddingClient":
         return cls(
-            api_key=settings.openai_api_key,
+            api_key=settings.rag_key,
             model=settings.openai_embedding_model,
             dimensions=settings.openai_embedding_dimensions,
         )
@@ -90,8 +90,8 @@ class OpenAIResponsesClient:
     @classmethod
     def from_settings(cls, settings: Settings) -> "OpenAIResponsesClient":
         return cls(
-            api_key=settings.openai_api_key,
-            model=settings.openai_model,
+            api_key=settings.rag_key,
+            model=settings.rag_model,
             max_output_tokens=settings.openai_max_output_tokens,
             reasoning_effort=settings.openai_reasoning_effort,
         )

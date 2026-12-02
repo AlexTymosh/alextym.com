@@ -23,15 +23,17 @@ class _AssistantRequest(Protocol):
 
 def assistant_adapter(settings: Settings):
     # A separate explicit opt-in is mandatory even when the site's key exists.
-    if os.getenv("SAMEPLACE_ASSISTANT_ENABLED") != "true" or not all(
-        (settings.openai_api_key.strip(), settings.openai_model.strip())
-    ):
+    if os.getenv("SAMEPLACE_ASSISTANT_ENABLED") != "true":
+        return None
+
+    model = settings.sameplace_openai_model
+    if not all((settings.sameplace_key, model)):
         return None
 
     def ask(request: _AssistantRequest):
         messages = request.as_messages()
         options = {
-            "model": os.getenv("SAMEPLACE_ASSISTANT_MODEL", settings.openai_model),
+            "model": model,
             "input": messages,
             "max_output_tokens": request.max_output_tokens,
             "store": False,
@@ -39,7 +41,7 @@ def assistant_adapter(settings: Settings):
         effort = settings.openai_reasoning_effort.strip().lower()
         if effort and effort != "disabled":
             options["reasoning"] = {"effort": effort}
-        with OpenAI(api_key=settings.openai_api_key, timeout=15, max_retries=0) as client:
+        with OpenAI(api_key=settings.sameplace_key, timeout=15, max_retries=0) as client:
             result = client.responses.create(**options)
         return result.output_text
 

@@ -77,13 +77,13 @@ class WorkforceVoiceOpenAI:
     name = "OpenAI"
 
     def __init__(self, settings: Settings) -> None:
-        self.model = settings.openai_model
+        self.model = settings.workforce_model
         self._client = OpenAIResponsesClient(
-            api_key=settings.openai_api_key,
+            api_key=settings.workforce_key,
             model=self.model,
             max_output_tokens=4500,
             reasoning_effort=settings.openai_reasoning_effort,
-            client=OpenAI(api_key=settings.openai_api_key, timeout=45, max_retries=0),
+            client=OpenAI(api_key=settings.workforce_key, timeout=45, max_retries=0),
         )
 
     def classify(self, question: str, comments: list[dict[str, str]]) -> ClassifiedReport:
