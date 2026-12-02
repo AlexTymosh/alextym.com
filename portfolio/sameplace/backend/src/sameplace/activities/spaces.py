@@ -10,19 +10,24 @@ from ..contracts.activity import Contract
 from ..contracts.activity_runtime import ModuleRef, OpaqueId
 from ..rooms.service import require
 from .lobby import NextGameLobby
+from .session_models import LobbyConfiguration
 
 INVITATION_TTL = 300
 
 
 class SpaceRequest(Contract):
     connection_id: OpaqueId
-    action: Literal["invite", "answer", "leave", "watch", "close", "join"]
+    action: Literal[
+        "invite", "answer", "leave", "watch", "close", "join", "setup", "again", "restart"
+    ]
     space_id: OpaqueId | None = None
     module: ModuleRef | None = None
     recipients: Annotated[list[OpaqueId], Field(min_length=1, max_length=10)] | None = None
     isolate: bool | None = None
     accept: bool | None = None
     resume_id: OpaqueId | None = None
+    configuration: LobbyConfiguration | None = None
+    expected_activity_id: OpaqueId | None = None
 
     @model_validator(mode="after")
     def fields(self) -> Self:
@@ -33,6 +38,8 @@ class SpaceRequest(Contract):
                 or not self.recipients
                 or self.isolate is None
                 or self.accept is not None
+                or self.configuration is not None
+                or self.expected_activity_id is not None
                 or len(set(self.recipients)) != len(self.recipients)
             ):
                 raise ValueError("Invalid space invitation")
@@ -43,6 +50,8 @@ class SpaceRequest(Contract):
             or self.isolate is not None
             or self.resume_id is not None
             or ((self.action == "answer") != (self.accept is not None))
+            or ((self.action == "setup") != (self.configuration is not None))
+            or ((self.action in {"again", "restart"}) != (self.expected_activity_id is not None))
         ):
             raise ValueError("Invalid space action")
         return self
@@ -73,6 +82,12 @@ class ActivitySpace:
         self.invited = set(recipients) - {sender}
         self.joined = {sender}
         self.declined = set()
+        self.invitation_ids = self.invited | {sender}
+        self.invitation_names = {}
+        self.setup_generation = 0
+        self.expired = set()
+        self.setup = None
+        self.rematch = set()
         self.watchers = set()
         self.isolate = isolate
         self.activity_id = activity_id
@@ -97,6 +112,7 @@ class ActivitySpace:
         require(person in self.joined, 404, "LOBBY_NOT_FOUND")
         self.joined.remove(person)
         self.watchers.discard(person)
+        self.rematch.discard(person)
 
     def reconcile(self, live):
         if self.busy:
@@ -104,8 +120,30 @@ class ActivitySpace:
         self.joined.intersection_update(live)
         self.invited.intersection_update(live)
         self.watchers.intersection_update(self.joined)
+        self.rematch.intersection_update(self.joined)
         if self.clock() >= self.deadline:
+            self.expired.update(self.invited)
             self.invited.clear()
+
+    def invitation_statuses(self):
+        return [
+            {
+                "id": pid,
+                "name": self.invitation_names.get(pid, ""),
+                "status": (
+                    "joined"
+                    if pid in self.joined
+                    else "declined"
+                    if pid in self.declined
+                    else "pending"
+                    if pid in self.invited
+                    else "expired"
+                    if pid in self.expired
+                    else "left"
+                ),
+            }
+            for pid in sorted(self.invitation_ids | self.joined)
+        ]
 
     def project(self, person, sender_name):
         if person not in self.joined and not self.pending(person):
@@ -119,6 +157,16 @@ class ActivitySpace:
             "isolate": self.isolate,
             "watching": person in self.watchers,
             "members": sorted(self.joined) if person in self.joined else [],
+            **(
+                {
+                    "invitation_statuses": self.invitation_statuses(),
+                    "setup": self.setup,
+                    "setup_generation": self.setup_generation,
+                    "rematch": sorted(self.rematch),
+                }
+                if person in self.joined
+                else {}
+            ),
         }
 
 

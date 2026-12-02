@@ -534,6 +534,20 @@ def make_social_router(
             media_window = hub.clock()
             media_count = 0
             moderation_count = 0
+
+            async def maintain_activity():
+                if activity_runtime is not None:
+                    try:
+                        await run_in_threadpool(
+                            activity_runtime.maintain,
+                            activity_host,
+                            current,
+                            ticket.slug,
+                            connection,
+                        )
+                    except Exception as error:
+                        circuit.observe(error)
+
             reader = asyncio.create_task(receive_frame(socket))
             while enabled() and realtime_enabled():
                 wake.clear()
@@ -544,6 +558,12 @@ def make_social_router(
                 if hub.clock() - last_auth >= AUTH_SECONDS:
                     await run_in_threadpool(authorize, ticket)
                     last_auth = hub.clock()
+                initial_snapshot = last is None
+                if initial_snapshot:
+                    # Finish initial generation registration/recovery before publishing
+                    # the first snapshot. Subsequent heartbeats remain memory-only
+                    # unless the normal maintenance change/deadline gate is due.
+                    await maintain_activity()
                 snapshot = (
                     activity_runtime.snapshot(ticket.slug, ticket.uid, connection)
                     if activity_runtime is not None
@@ -587,17 +607,8 @@ def make_social_router(
                     last_media = media_view
                 for signal in signals:
                     await send_frame(socket, signal)
-                if activity_runtime is not None:
-                    try:
-                        await run_in_threadpool(
-                            activity_runtime.maintain,
-                            activity_host,
-                            current,
-                            ticket.slug,
-                            connection,
-                        )
-                    except Exception as error:
-                        circuit.observe(error)
+                if not initial_snapshot:
+                    await maintain_activity()
                 if await wait_for_input(reader, wake):
                     frame = reader.result()
                     if frame == {"type": "ping"}:
@@ -633,6 +644,10 @@ def make_social_router(
                             )
                         if code:
                             await send_frame(socket, {"type": "media.error", "code": code})
+                        else:
+                            # Signaling, track changes and moderation can affect peers
+                            # without advancing the room or activity revision.
+                            hub.wakeups.notify(wake_meeting)
                     else:
                         raise RoomError(403, "INVALID_FRAME")
                     reader = asyncio.create_task(receive_frame(socket))

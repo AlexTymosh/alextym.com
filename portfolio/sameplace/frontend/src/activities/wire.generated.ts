@@ -208,13 +208,15 @@ export type SessionSummary = {
 
 export type SpaceRequest = {
   connection_id: string;
-  action: "invite" | "answer" | "leave" | "watch" | "close" | "join";
+  action: "invite" | "answer" | "leave" | "watch" | "close" | "join" | "setup" | "again" | "restart";
   space_id?: string | null;
   module?: ModuleRef | null;
   recipients?: Array<string> | null;
   isolate?: boolean | null;
   accept?: boolean | null;
   resume_id?: string | null;
+  configuration?: LobbyConfiguration | null;
+  expected_activity_id?: string | null;
 };
 
 export type TemplateCreateRequest = {

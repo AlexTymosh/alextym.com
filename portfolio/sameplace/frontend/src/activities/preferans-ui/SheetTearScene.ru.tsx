@@ -4,7 +4,8 @@ import type { RoomView } from "./game-model.ru";
 import type { SeatProfile } from "./table-model";
 import styles from "./sheet-tear.module.css";
 
-export const SHEET_TEAR_MS=6800;
+import {SHEET_TEAR_MS} from "./sheet-tear-timing";
+export {SHEET_TEAR_MS} from "./sheet-tear-timing";
 const pieces=[
   {clip:"polygon(0 0,48% 0,51% 16%,46% 32%,50% 49%,29% 46%,14% 52%,0 47%)",x:-22,y:-13,angle:-30},
   {clip:"polygon(48% 0,100% 0,100% 51%,77% 46%,65% 53%,50% 49%,46% 32%,51% 16%)",x:25,y:-14,angle:21},

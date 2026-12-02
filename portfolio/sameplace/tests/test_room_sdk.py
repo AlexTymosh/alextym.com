@@ -263,3 +263,86 @@ def test_join_dto_rejects_game_configuration():
     assert SpaceRequest(connection_id=CONNECTION, action="join", space_id=CHILD).action == "join"
     with pytest.raises(ValidationError):
         SpaceRequest(connection_id=CONNECTION, action="join", space_id=CHILD, module=MODULE)
+
+
+def test_invitation_status_is_private_to_joined_members(monkeypatch):
+    w = World(monkeypatch)
+    child = w.action("owner", "invite", module=MODULE, recipients=[GUEST, OUTSIDER], isolate=True)[
+        "space"
+    ]["id"]
+    pending = space_runtime.projection(w.meeting, "guest")
+    assert "invitation_statuses" not in pending
+    w.action("guest", "answer", space_id=child, accept=True)
+    w.action("other", "answer", space_id=child, accept=False)
+    statuses = {
+        row["id"]: row
+        for row in space_runtime.projection(w.meeting, "guest")["invitation_statuses"]
+    }
+    assert statuses[OWNER]["status"] == statuses[GUEST]["status"] == "joined"
+    assert statuses[OUTSIDER]["status"] == "declined" and statuses[OUTSIDER]["name"] == "other"
+    assert space_runtime.projection(w.meeting, "other") is None
+
+
+def test_shared_setup_requires_organizer(monkeypatch):
+    from sameplace.activities.session_models import LobbyConfiguration
+
+    w = World(monkeypatch)
+    w.host.validate_lobby_config = lambda unit, room, actor, cfg: cfg
+    child = w.invite()
+    w.action("guest", "answer", space_id=child, accept=True)
+    cfg = LobbyConfiguration(
+        module=MODULE,
+        config={"dealer": 2, "parameters": {"pool_target": 20}},
+        player_count=3,
+        spectator_mode="public_board",
+    )
+    with pytest.raises(RoomError):
+        w.action("guest", "setup", space_id=child, configuration=cfg)
+    w.action("owner", "setup", space_id=child, configuration=cfg)
+    assert space_runtime.projection(w.meeting, "guest")["setup"] == cfg.model_dump(mode="json")
+
+
+def test_rematch_preserves_result_and_requires_consent(monkeypatch):
+    w = World(monkeypatch)
+    child = w.invite()
+    w.action("guest", "answer", space_id=child, accept=True)
+    record = {
+        "id": GAME,
+        "schema_version": 1,
+        "room_id": ROOT,
+        "module": REF,
+        "organizer": "owner",
+        "seats": [{"uid": "owner"}, {"uid": "guest"}],
+        "game_master": None,
+        "lifecycle": "completed",
+    }
+
+    def seed(unit):
+        rooms.bind(unit, ROOT, child, GAME, REF, [OWNER, GUEST])
+        unit.set("activity_" + GAME, record)
+        unit.set("activity_result_" + GAME, {"result_json": "saved"})
+
+    w.store.run(seed)
+    w.meeting.activity_space.activity_id = GAME
+    with pytest.raises(RoomError):
+        w.action("owner", "restart", space_id=child, expected_activity_id=GAME)
+    with pytest.raises(RoomError):
+        w.action("guest", "again", space_id=child, expected_activity_id="f" * 32)
+    w.action("guest", "again", space_id=child, expected_activity_id=GAME)
+    w.action("owner", "again", space_id=child, expected_activity_id=GAME)
+    with pytest.raises(RoomError):
+        w.action("guest", "restart", space_id=child, expected_activity_id=GAME)
+    w.action("owner", "restart", space_id=child, expected_activity_id=GAME)
+    projection = space_runtime.projection(w.meeting, "guest")
+    assert projection["activity_id"] is None and projection["setup_generation"] == 1
+    assert w.store.run(lambda u: rooms.find(u, ROOT, child))["activity_id"] is None
+    assert w.store.run(lambda u: u.get("activity_result_" + GAME)) == {"result_json": "saved"}
+    assert w.store.run(lambda u: p.activity(u, ROOT, GAME)) == record
+
+
+def test_reset_completed_rejects_unfinished_binding():
+    store = MemoryStore()
+    store.run(lambda u: rooms.create(u, ROOT, CHILD, REF, OWNER, [OWNER], True, GAME))
+    with pytest.raises(RoomError):
+        store.run(lambda u: rooms.reset_completed(u, ROOT, CHILD, GAME, terminal=False))
+    assert store.run(lambda u: rooms.find(u, ROOT, CHILD))["activity_id"] == GAME

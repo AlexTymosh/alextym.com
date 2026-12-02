@@ -807,3 +807,13 @@
 .table .localReplay { background:rgb(20 49 39 / .18); border:0; box-shadow:none; text-shadow:0 1px 4px #000; }
 .table .totusOptions { display:inline-flex; align-items:flex-end; gap:.2rem; }
 .table[data-gag-fake="true"] .widow { visibility:hidden; }
+
+/* Controls are part of the avatar, not another row in the table geometry. */
+.table .avatarControls{position:absolute;z-index:8;left:4px;bottom:4px;display:flex;gap:3px;align-items:flex-end;max-width:calc(100% - 8px);pointer-events:auto}
+.table .avatarControls button{min-height:26px!important;height:26px;width:26px;min-width:26px;padding:3px!important;border-radius:6px!important;background:#192721df!important;color:#fff!important;border:1px solid #d4e0d35c!important}
+.table .avatarControls button svg{width:18px;height:18px;border-radius:0}
+.table .avatarControls button[aria-pressed=false]{background:#673836df!important}
+.table .avatarControls [data-media-switch-track]{display:none!important}
+.table .avatarControls [data-media-compact]{display:flex;gap:3px}
+.table .avatarControls [data-media-track-buttons]{flex-wrap:nowrap;gap:3px}
+.table .avatarControls [data-media-compact] small,.table .avatarControls [data-media-compact] p{position:absolute;bottom:100%;left:0;background:#18251e;color:#fff;padding:2px 4px;width:max-content;max-width:160px}

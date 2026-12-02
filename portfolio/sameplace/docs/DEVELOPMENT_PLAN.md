@@ -53,3 +53,7 @@ Owner-approved correction before SP08. Separate invitation/admission from rule c
 ## SP07.5 integration checkpoint
 
 SP07.4 merged in #337. SP07.5 candidate covers realtime projection, simplified start and initial reusable presentation runtime. Full CI, real three-player and spectator acceptance, original interface parity and platform-wide design migration remain release gates. See SP07_5_PRESENTATION.md. Do not advance to SP08 on syntax checks alone.
+
+## SP07.5.1 — Presentation and realtime finalization
+
+Integration candidate after SP07.5 (#338). Finish invitation status, shared setup, avatar actions, room menu, paper-based settlement, safe rematch, original background and existing tear scene; extend wakeups to notification and media changes. Do not proceed to SP08 or SP09 until the full acceptance gate in `SP07_5_1_FINALIZATION.md` passes. Keep one PR and four logical commits.

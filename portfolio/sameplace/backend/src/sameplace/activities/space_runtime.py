@@ -167,8 +167,18 @@ def space_action(runtime, host, actor, slug, proof, body):
                 404,
                 "LOBBY_NOT_FOUND",
             )
-        if action in {"leave", "close", "watch"}:
+        if action in {"leave", "close", "watch", "setup", "again", "restart"}:
             require(joined, 404, "LOBBY_NOT_FOUND")
+        if action == "setup":
+            require(
+                space.activity_id is None and body.configuration.module == space.module,
+                409,
+                "INVALID_ACTIVITY_PHASE",
+            )
+        if action in {"again", "restart"}:
+            require(space.activity_id == body.expected_activity_id, 409, "STALE_VERSION")
+        if action == "restart":
+            require(space.joined <= space.rematch | {participant}, 409, "PLAYERS_NOT_READY")
         epoch = hub.version()
         revision = meeting.activity_revision
         meeting.activity_space_mutating = True
@@ -270,6 +280,24 @@ def space_action(runtime, host, actor, slug, proof, body):
                 not record or record["lifecycle"] not in p.TERMINAL, 409, "INVALID_ACTIVITY_PHASE"
             )
             return rooms.grant(unit, parent, child, participant)
+        if action == "setup":
+            require(organizer and record is None and participant in row["grants"])
+            return host.validate_lobby_config(unit, room, actor, body.configuration)
+        if action in {"again", "restart"}:
+            require(
+                aid == body.expected_activity_id
+                and record
+                and record["lifecycle"] == "completed"
+                and participant in row["grants"],
+                409,
+                "INVALID_ACTIVITY_PHASE",
+            )
+            ref = ModuleRef.model_validate(rooms.primary(row))
+            runtime.registry.activate(ref, runtime.access_for(unit, room, actor.uid, ref))
+            if action == "restart":
+                require(organizer and idx["active"] is None, 409, "ACTIVITY_SLOT_OCCUPIED")
+                return rooms.reset_completed(unit, parent, child, aid, terminal=True)
+            return row
         if action == "watch":
             require(
                 _can_enter(unit, runtime, room, actor, row, record)
@@ -309,10 +337,16 @@ def space_action(runtime, host, actor, slug, proof, body):
                         activity_id=row["activity_id"],
                         space_id=row["id"],
                     )
+                    space.invitation_names = {
+                        person.public_id: person.nickname
+                        for person in meeting.people.values()
+                        if person.public_id in space.invitation_ids
+                    }
                     meeting.activity_space = space
                 else:
                     space.joined.add(participant)
                     space.invited.discard(participant)
+                    space.declined.discard(participant)
                     space.activity_id = row["activity_id"]
             elif action == "answer":
                 # Consent was checked before the durable grant transaction. A lost
@@ -322,6 +356,26 @@ def space_action(runtime, host, actor, slug, proof, body):
                     space.invited.discard(participant)
                 else:
                     space.answer(participant, False)
+            elif action == "setup":
+                space.setup = row.model_dump(mode="json")
+            elif action == "again":
+                space.rematch.add(participant)
+            elif action == "restart":
+                space.activity_id = None
+                space.setup = None
+                space.setup_generation += 1
+                space.rematch.clear()
+                space.watchers.clear()
+                space.invitation_ids = set(space.joined)
+                space.invitation_names = {
+                    person.public_id: person.nickname
+                    for person in meeting.people.values()
+                    if person.public_id in space.joined
+                }
+                space.invited.clear()
+                space.declined.clear()
+                space.expired.clear()
+                meeting.activity_session_active = False
             elif action == "leave":
                 space.leave(participant)
             elif action == "watch":
@@ -579,6 +633,15 @@ def start_space(runtime, host, actor, slug, proof, command):
             422,
             "INVALID_ROSTER",
         )
+        if space.setup is not None:
+            require(
+                command.config == space.setup["config"]
+                and len(command.participants) == space.setup["player_count"]
+                and command.spectator_mode == space.setup["spectator_mode"]
+                and command.game_master == space.setup["game_master"],
+                409,
+                "STALE_VERSION",
+            )
         space.busy = True
     try:
         result = host.create(actor, slug, command, proof, start=True)

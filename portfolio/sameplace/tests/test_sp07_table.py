@@ -162,3 +162,29 @@ def test_state_limit_trace():
         state = TABLE.on_deadline(
             t.state, ctx(now=6000 + i * 10000, remaining=0, seed=f"{i + 1:064x}")
         ).state
+
+
+def test_technical_finish_exposes_only_public_tear_anchor():
+    transition = act(start(), 1, "sheet_discard", {"confirm": True})
+    for viewer in (Viewer("player", SEATS[0]), Viewer("spectator", spectator_mode="public_board")):
+        projected = TABLE.project(transition.state, viewer)
+        assert projected["sheet_loser"] == 1
+        assert "hand" not in projected and "command_choices" not in projected
+        assert "final_accounting" not in projected
+
+
+def test_final_confirmation_permission_and_elections():
+    from types import SimpleNamespace
+    from sameplace.games.preferans_activity import table
+
+    session = SimpleNamespace(phase="final_review", seats=SEATS)
+    control = {"sealed": False, "punches": []}
+    owner = Viewer("player", SEATS[0], organizer=True)
+    guest = Viewer("player", SEATS[1])
+    assert table.choices(session, control, owner)["final_confirm"] == [{}]
+    assert "final_confirm" not in table.choices(session, control, guest)
+    control["punches"] = [{"to": 1, "replacement": None}]
+    assert "final_confirm" not in table.choices(session, control, owner)
+    assert "punch_choose" in table.choices(session, control, guest)
+    control["punches"][0]["replacement"] = 0
+    assert table.choices(session, control, owner)["final_confirm"] == [{}]
