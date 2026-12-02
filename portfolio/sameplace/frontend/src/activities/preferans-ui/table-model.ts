@@ -2,7 +2,7 @@ import type { Card, RoomView } from "./game-model.ru";
 
 export type SeatPosition = "left" | "right" | "bottom";
 export type Seat = 0 | 1 | 2;
-export type SeatProfile = { name: string | null; avatar: string | null; alias?:string };
+export type SeatProfile = { name: string | null; avatar: string | null; alias?:string; networkBad?:boolean };
 export type RoomSummary = {
   room_id: string; status: RoomView["status"]; occupied: boolean[]; mine: boolean;
   created_at_ms?: number|null; daily_number?: number|null; waiting_names?: string[]; player_names?: (string|null)[];

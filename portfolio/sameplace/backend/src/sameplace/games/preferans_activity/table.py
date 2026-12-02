@@ -13,7 +13,7 @@ from ...contracts.activity_runtime import bounded_json
 from ..preferans import controls, discard_gag, punch_choices, table_presentation
 from ..preferans.domain.history import final_result
 from ..preferans.domain.settlement import final_hill_vists, net_results, pairwise_results
-from . import clock, projection
+from . import clock, projection, shared_overlay
 from .adapter import PreferansActivity
 from .notebook_pages import notebook_page
 from .state import canonical, pack, unpack
@@ -58,6 +58,7 @@ def load(state):
             raise ValueError("Invalid final state")
         policy_for({"policy": control["policy"]})
         clock.active(control)
+        shared_overlay.validate(control.get("shared_overlay"))
         if not isinstance(control.get("adjustments"), list) or not isinstance(
             control.get("punches", []), list
         ):
@@ -195,7 +196,15 @@ def choices(session, control, viewer):
     ):
         allowed["score_adjust"] = []
     allowed["sheet_discard"] = [{"confirm": True}]
-    return allowed
+    return shared_overlay.actions(
+        allowed,
+        control.get("shared_overlay"),
+        may_open=session.phase in {"playing", "settlement", "between"}
+        and session.game is not None
+        and not session.game.claim_pending
+        and session.game.phase.value != "misere_offer",
+        last_trick=bool(session.game and session.game.completed_tricks),
+    )
 
 
 class PreferansTable(PreferansActivity):
@@ -271,7 +280,13 @@ class PreferansTable(PreferansActivity):
         control["sequence"] += 1
         deal_id = f"round-{session.round_no}"
         try:
-            if action == "undo_request":
+            if action == "overlay_open":
+                shared_overlay.start(
+                    control, payload["kind"], seat, clock.remaining_ms(control, now)
+                )
+            elif action == "overlay_close":
+                shared_overlay.close(control, payload["id"])
+            elif action == "undo_request":
                 if set(payload) != {"reason"}:
                     raise ActivityError("ILLEGAL_ACTION")
                 controls.request_undo(control, seat, control["sequence"], now, payload["reason"])
@@ -341,6 +356,9 @@ class PreferansTable(PreferansActivity):
                 transition = BASE.apply_command(core, action, args, context)
                 core = transition.state
                 after = unpack(core)
+                overlay = control.get("shared_overlay")
+                if action == "play" and overlay and overlay["kind"] == "last_trick":
+                    shared_overlay.close(control, overlay["id"])
                 if action == "discard":
                     discard_gag.record_discard(control, deal_id, seat, now, hide)
                 if session.phase == "playing":
@@ -382,6 +400,8 @@ class PreferansTable(PreferansActivity):
 
     def on_deadline(self, state, context):
         core, control, session = load(state)
+        if control.get("shared_overlay") is not None:
+            raise ActivityError("INVALID_PREFERANS_CLOCK")
         clock.rebase(control, context.now_ms, 0)
         name, _ = clock.active(control)
         if name == "next_deal" and session.phase == "between":
@@ -438,12 +458,19 @@ class PreferansTable(PreferansActivity):
             return view
         view["command_choices"] = choices(session, control, viewer)
         public = controls.public_controls(control, 0, seat)
+        overlay = control.get("shared_overlay")
+        if overlay is not None:
+            view["shared_overlay"] = shared_overlay.project(overlay)
+            public["paused"] = True
+            public["pause_reasons"] = sorted(set(public["pause_reasons"]) | {"shared_overlay"})
         # Project bounded recent adjustments only to players; no private candidate.
         public["adjustments"] = public["adjustments"][-5:]
         for key in ("counter", "undo"):
             if public.get(key):
                 public[key].pop("deadline_ms", None)
-                public[key]["remaining_ms"] = viewer.remaining_ms
+                public[key]["remaining_ms"] = (
+                    overlay["remaining_ms"] if overlay is not None else viewer.remaining_ms
+                )
         view["controls"] = public
         view["next_deal_ms"] = viewer.remaining_ms if control.get("next_deal") else None
         view.update(

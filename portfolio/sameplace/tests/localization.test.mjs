@@ -229,3 +229,5 @@ import "./activity-presentation.test.mjs";
 import "./activity-integration-transport.test.mjs";
 import "./activity-reentry.test.mjs";
 import "./notebook-page.test.mjs";
+
+import "./ux-parity.test.mjs";

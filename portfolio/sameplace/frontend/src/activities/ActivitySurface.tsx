@@ -43,7 +43,7 @@ export function ActivitySurface({slug,connection,session,revisionKey,authorized,
   const fresh=authorized&&(streamed?!!view&&view.revision===session.revision:projection?.key===requestKey);
   if(!view||!descriptors)return <p role="status">{error||t("activity.loading_view")}</p>;
   if(workspace&&view.module.module_id==="preferans"&&descriptors.some(d=>d.loader_key==="preferans_classic"))return <Suspense fallback={<p>{t("activity.loading_view")}</p>}><PreferansSurface key={identity} view={view} session={session} fresh={fresh} slug={slug} connection={connection} onRefresh={onRefresh} workspace={workspace} events={events} retainScene={streamed}/></Suspense>;
-  return <RendererFrame key={identity} view={view} fresh={fresh} descriptors={descriptors} slug={slug} connection={connection} onRefresh={onRefresh} onNavigate={onNavigate}/>;
+  return <div style={{zoom:(workspace?.scale??100)/100}}><RendererFrame key={identity} view={view} fresh={fresh} descriptors={descriptors} slug={slug} connection={connection} onRefresh={onRefresh} onNavigate={onNavigate}/></div>;
 }
 
 function RendererFrame({view,fresh,descriptors,slug,connection,onRefresh,onNavigate}:{view:AuthorizedView;fresh:boolean;descriptors:PresentationDescriptor[];slug:string;connection:string;onRefresh:()=>void;onNavigate:(action:HostNavigation)=>void}) {

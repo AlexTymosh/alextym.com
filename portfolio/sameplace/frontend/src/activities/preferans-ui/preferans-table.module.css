@@ -213,7 +213,7 @@
 .table .seatSignals:empty { visibility:hidden; }
 .table .callBubble { font-size:clamp(.65rem,1vw,.9rem); line-height:1.15; }
 .table .callBubble::before { bottom:auto; top:100%; border-bottom-color:transparent; border-top-color:#fff7dc; }
-.table .avatar[data-dealer="true"]::after { content:"D"; position:absolute; top:4px; left:4px; width:22px; height:22px; border-radius:50%; background:#fff2cc; color:#342c21; display:grid; place-items:center; font:bold 12px sans-serif; z-index:3; }
+.table .dealerBadge { position:absolute; top:4px; left:4px; width:22px; height:22px; border-radius:50%; background:#fff2cc; color:#342c21; display:grid; place-items:center; font:bold 12px sans-serif; z-index:7; }
 .table .center { align-self:center; width:100%; }
 .table .trickField { width:min(100%,min(42dvh,540px)); aspect-ratio:1; min-height:0; border-radius:50%; grid-template-columns:1fr 1fr 1fr; grid-template-rows:1fr 1fr; padding:clamp(4px,1.3vw,20px); }
 .table .trickSpot { min-height:0; }

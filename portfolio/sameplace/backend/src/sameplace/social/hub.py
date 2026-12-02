@@ -44,6 +44,11 @@ class Person:
     connections: dict[str, float] = field(default_factory=dict)
     commands: dict[str, tuple[str, dict]] = field(default_factory=dict)
     assistant_name_consent: bool = False
+    quality_reports: dict[str, tuple[float, bool]] = field(default_factory=dict)
+
+    @property
+    def network_bad(self) -> bool:
+        return any(bad for _, bad in self.quality_reports.values())
 
 
 @dataclass
@@ -102,11 +107,15 @@ class Hub:
                 meeting.book = None
                 self._touch(meeting)
             for uid, person in list(meeting.people.items()):
+                previous_quality = person.network_bad
                 for connection, expiry in list(person.connections.items()):
                     if expiry <= now:
                         del person.connections[connection]
+                        person.quality_reports.pop(connection, None)
                 if not person.connections:
                     self._remove(meeting, uid)
+                elif previous_quality != person.network_bad:
+                    self._touch(meeting)
             for proposal in meeting.proposals.values():
                 if proposal["deadline"] <= now:
                     for target, status in proposal["responses"].items():
@@ -258,9 +267,13 @@ class Hub:
             meeting = self.meetings.get(slug)
             person = meeting.people.get(uid) if meeting else None
             if person and connection in person.connections:
+                previous_quality = person.network_bad
                 del person.connections[connection]
+                person.quality_reports.pop(connection, None)
                 if not person.connections:
                     self._remove(meeting, uid)
+                elif previous_quality != person.network_bad:
+                    self._touch(meeting)
 
     def alive(self, slug, uid, connection):
         with self.lock:
@@ -270,11 +283,22 @@ class Hub:
                 meeting and uid in meeting.people and connection in meeting.people[uid].connections
             )
 
-    def ping(self, slug, uid, connection):
+    def ping(self, slug, uid, connection, network_bad=None):
         with self.lock:
             if not self.alive(slug, uid, connection):
                 return False
-            self.meetings[slug].people[uid].connections[connection] = self.clock() + LEASE_SECONDS
+            meeting = self.meetings[slug]
+            person = meeting.people[uid]
+            now = self.clock()
+            person.connections[connection] = now + LEASE_SECONDS
+            previous = person.quality_reports.get(connection)
+            if type(network_bad) is bool and (previous is None or now - previous[0] >= 10):
+                before = person.network_bad
+                person.quality_reports[connection] = (now, network_bad)
+                if before != person.network_bad:
+                    # Presence only: do not advance activity revision or access storage.
+                    meeting.sequence += 1
+                    self.wakeups.notify(meeting.id)
             return True
 
     def in_room(self, slug, uid):
@@ -327,6 +351,7 @@ class Hub:
             return {
                 "protocol_version": 1,
                 "type": "room.snapshot",
+                "quality_reporting": True,
                 "room_id": meeting.room_id,
                 "meeting_id": meeting.id,
                 "sequence": meeting.sequence,
@@ -344,6 +369,7 @@ class Hub:
                         "location": p.location,
                         "role": p.role,
                         "self": key == uid,
+                        **({"network_bad": True} if p.network_bad else {}),
                     }
                     for key, p in meeting.people.items()
                 ],
