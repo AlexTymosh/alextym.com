@@ -87,9 +87,7 @@ class Settings:
             self.workforce_openai_api_key,
             self.sameplace_openai_api_key,
         )
-        if self.openai_allow_legacy_key_fallback and all(
-            value is None for value in dedicated
-        ):
+        if self.openai_allow_legacy_key_fallback and all(value is None for value in dedicated):
             return self.openai_api_key.strip()
         return ""
 

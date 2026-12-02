@@ -2,7 +2,11 @@ from dataclasses import replace
 from unittest.mock import MagicMock, patch
 
 from app.core.ai_models import (
-    EMBEDDING_MODEL, RAG_CONTEXT_MODEL, RAG_MODEL, SAMEPLACE_MODEL, WORKFORCE_MODEL,
+    EMBEDDING_MODEL,
+    RAG_CONTEXT_MODEL,
+    RAG_MODEL,
+    SAMEPLACE_MODEL,
+    WORKFORCE_MODEL,
 )
 from app.core.config import get_settings
 from app.llm.factory import get_configured_llm_clients
@@ -30,10 +34,16 @@ def settings_for_isolation():
 def test_keys_are_isolated_and_missing_keys_do_not_fall_back():
     settings = settings_for_isolation()
     assert (settings.rag_key, settings.workforce_key, settings.sameplace_key) == (
-        "rag-test-key", "workforce-test-key", "sameplace-test-key"
+        "rag-test-key",
+        "workforce-test-key",
+        "sameplace-test-key",
     )
-    missing = replace(settings, rag_openai_api_key=None, workforce_openai_api_key=None,
-                      sameplace_openai_api_key=None)
+    missing = replace(
+        settings,
+        rag_openai_api_key=None,
+        workforce_openai_api_key=None,
+        sameplace_openai_api_key=None,
+    )
     assert (missing.rag_key, missing.workforce_key, missing.sameplace_key) == ("", "", "")
     transitional = replace(missing, openai_allow_legacy_key_fallback=True)
     assert transitional.rag_key == "legacy-test-key"
@@ -51,16 +61,22 @@ def test_rag_clients_and_embeddings_use_rag_key():
         embedding = OpenAIEmbeddingClient.from_settings(settings)
         assert embedding._model == settings.openai_embedding_model
         assert [call.kwargs["api_key"] for call in sdk.call_args_list] == [
-            "rag-test-key", "rag-test-key", "rag-test-key"
+            "rag-test-key",
+            "rag-test-key",
+            "rag-test-key",
         ]
     assert get_configured_llm_clients(replace(settings, rag_openai_api_key=None)) is None
 
 
 def test_model_env_variables_cannot_override_reviewed_defaults(monkeypatch):
     for name in (
-        "OPENAI_MODEL", "OPENAI_EMBEDDING_MODEL", "RAG_OPENAI_MODEL",
-        "RAG_OPENAI_CONTEXT_MODEL", "WORKFORCE_OPENAI_MODEL",
-        "SAMEPLACE_OPENAI_MODEL", "SAMEPLACE_ASSISTANT_MODEL",
+        "OPENAI_MODEL",
+        "OPENAI_EMBEDDING_MODEL",
+        "RAG_OPENAI_MODEL",
+        "RAG_OPENAI_CONTEXT_MODEL",
+        "WORKFORCE_OPENAI_MODEL",
+        "SAMEPLACE_OPENAI_MODEL",
+        "SAMEPLACE_ASSISTANT_MODEL",
     ):
         monkeypatch.setenv(name, "retired-or-invalid-model")
     get_settings.cache_clear()
