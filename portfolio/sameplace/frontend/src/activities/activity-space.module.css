@@ -43,3 +43,7 @@ dialog.invitation{width:min(768px,calc(100vw - 32px));max-height:calc(100dvh - 3
 .lobbyStage{min-height:0}
 .setupOverlay{z-index:40}
 dialog.setupCard{max-height:calc(100dvh - 32px);width:min(420px,calc(100vw - 32px))}
+
+.gameHeader{background:#192b27;color:#f5eddb;border:1px solid #826b47;font-family:inherit;grid-template-columns:minmax(0,1fr) minmax(0,auto) minmax(0,1fr);padding:4px 8px}
+.ownDiscard{font-size:.72rem;color:#f5eddb;align-self:flex-start}.ownDiscard summary{cursor:pointer}
+@media(max-width:900px){.gameHeader{grid-template-columns:1fr auto}.gameHeader>nav{grid-column:1/-1;grid-row:2}.gameHeader>span:last-child{grid-column:2;grid-row:1}}

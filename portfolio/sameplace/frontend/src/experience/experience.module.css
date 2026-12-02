@@ -6,3 +6,9 @@
 .objects .bookIcon,.objects .notebook,.objects .assistantObject{min-height:36px;max-width:30%;bottom:12px;z-index:9;position:absolute;display:flex;align-items:center;gap:4px;justify-content:center}.objects .bookIcon{left:12px;width:29%}.objects .notebook{left:32%;width:18%}.objects .assistantObject{left:52%;width:20%;background:#e5dfd2;color:#304742;border:1px solid #897e69;border-radius:5px;box-shadow:2px 4px 8px #0004}.objects .stereo{right:12px;width:23%}.musicOverlay>button:first-child{display:block}@media(max-width:650px){.objects .bookIcon,.objects .notebook,.objects .assistantObject,.objects .stereo{font-size:.63rem;bottom:5px;padding:4px;min-height:32px}.objects .assistantObject{width:19%}.objects .stereo{width:21%;right:5px}}
 
 .placeCards{display:flex;flex-wrap:wrap;gap:8px}.placeCards button{padding:9px 14px;border-radius:18px}.placeCards button[aria-pressed=true]{background:#dce9df;border-color:#527769;color:#284438}
+
+.quality{position:relative;inset:auto;flex:none;z-index:12;gap:4px;padding:3px 6px;background:var(--surface,#fffdfa);grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));align-items:start}
+.warning{position:relative;width:100%;box-sizing:border-box;padding:6px 30px 6px 10px;font-size:.8rem;line-height:1.3}
+.closeWarning{position:absolute;top:2px;right:3px;background:transparent;color:inherit;border:0;min-width:24px;min-height:24px;cursor:pointer;font-size:18px}
+.networkBadge{position:absolute;z-index:7;top:4px;right:4px;display:grid;place-items:center;width:24px;height:24px;background:#a43d33;color:#fff;border:1px solid #f4d9ca;border-radius:50%;pointer-events:auto}
+.networkBadge svg{width:17px;height:17px}

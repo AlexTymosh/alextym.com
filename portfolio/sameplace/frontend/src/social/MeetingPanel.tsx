@@ -38,6 +38,7 @@ export function MeetingPanel({uid,room,profiles,onProfiles,scale,onDenied,onRoom
   const onSoundBlocked=useCallback(()=>setSoundBlocked(true),[]);
   const [showFps,setShowFps]=useState(false);
   const [eco,setEco]=useState(false);
+  const networkBad=useRef(false);
   useEffect(()=>{try{const value=localStorage.getItem("sameplace.fps")==="1";queueMicrotask(()=>setShowFps(value));}catch{/* storage optional */}},[]);
   function changeFps(value:boolean){setShowFps(value);try{localStorage.setItem("sameplace.fps",value?"1":"0");}catch{/* storage optional */}}
 
@@ -63,6 +64,7 @@ export function MeetingPanel({uid,room,profiles,onProfiles,scale,onDenied,onRoom
       activity:value=>setLivePacket(old=>acceptPacket(old,value,latest)),
       status:(value,reason)=>{setStatus(value);setCode(reason??"");if(value!=="online"){if(value==="disabled")controller?.cancel();else controller?.disconnected();latest=null;setLivePacket(null);setSnapshot(null);}},
       diagnostics:setDisconnect,
+      networkBad:()=>networkBad.current,
       denied:()=>{controller?.cancel();latest=null;setLivePacket(null);setSnapshot(null);callbacks.current.onDenied();},
       media:frame=>mediaCallbacks.current.receive(frame),transport:send=>mediaCallbacks.current.transport(send)
     });
@@ -88,6 +90,7 @@ export function MeetingPanel({uid,room,profiles,onProfiles,scale,onDenied,onRoom
     {reentryFailed&&<div className={styles.reconnect} role="status"><span>{t("space.reentry_failed")}</span><button type="button" onClick={()=>setReentryFailed(false)}>{t("company.close")}</button></div>}
     {disconnect&&(status!=="online"||showFps)&&<details className={styles.reconnect}><summary>{t("connection.diagnostics")}</summary><span>{disconnect.code} · WS {disconnect.closeCode??"—"} · pong {disconnect.pongAgeMs??"—"} ms · timer {disconnect.timerLagMs} ms · online {disconnect.onlineMs} ms</span></details>}
     <div className={styles.roomMain}>
+      <QualityMonitor view={media.view} diagnostics={showFps} onEco={setEco} onNetwork={value=>{networkBad.current=value;}}/>
       {snapshot&&space?.state==="invited"&&snapshot.activity_runtime&&<SpaceInvitation key={space.id} room={room} space={space} connection={snapshot.activity_runtime.connection_id}/>}
       <div className={spaceStyles.lounge} hidden={!!joined}>
       <DecorPanel uid={uid} eco={eco} objects={<div className={experienceStyles.objects}>
@@ -95,13 +98,13 @@ export function MeetingPanel({uid,room,profiles,onProfiles,scale,onDenied,onRoom
         <button type="button" className={experienceStyles.notebook} onClick={()=>toggle("chat")} aria-label={t("chat.title")}><RoomIcon name="chat"/> {t("experience.notebook")}</button>
         <button type="button" className={experienceStyles.assistantObject} onClick={()=>toggle("assistant")}><RoomIcon name="assistant"/> {t("experience.assistant")}</button>
         <button type="button" className={experienceStyles.stereo} onClick={()=>toggle("music")} aria-label={t("retro.music")}><RoomIcon name="music"/> {t("experience.stereo")}</button>
-      </div>} quality={<QualityMonitor view={media.view} diagnostics={showFps} eco={eco} onEco={setEco} onStopCamera={()=>{if(media.view.camera)void media.provider.current?.toggle("video",media.audio.camera);}}/>}
+      </div>}
       exit={<><strong className={styles.stageRoomName}>{room.name}</strong>{snapshot?.activity_runtime?.spaces&&<button type="button" onClick={()=>toggle("activity")} aria-label={t("space.directory")} title={t("space.directory")}><RoomIcon name="locations"/></button>}<button type="button" className={styles.whoHere} onClick={()=>toggle("friends")} aria-label={t("modern.room_access")}><RoomIcon name="friends"/> {snapshot?.people.length??0}</button><Link className={styles.exit} href={`${ROOM_ROOT}/rooms#places`} aria-label={t("ui.exit_room")} title={t("ui.exit_room")}><RoomIcon name="exit"/> EXIT</Link></>}
       room={room} profiles={profiles} scale={scale} snapshot={snapshot} online={status==="online"} onDenied={onDenied} media={media.view} audio={media.audio} updateAudio={media.updateAudio} tool={tool} onCloseTool={()=>setTool("")}
       drawer={<><div hidden={tool!=="chat"}><ChatPanel room={room} revision={snapshot?`${snapshot.meeting_id}:${snapshot.chat_revision}`:"manual"} online={status==="online"} me={me?.id??""} onLatest={chat.latest}/></div><div hidden={tool!=="assistant"}><AssistantChat key={assistantMeeting} slug={room.slug} online={status==="online"&&!!snapshot} nameConsent={!!snapshot?.assistant_name_consent}/></div>{panel}</>}
       overlay={<>{chat.overlay}{activityInvitation&&tool!=="activity"&&<button type="button" onClick={()=>setTool("activity")}>{t("catalogue.invited")}</button>}</>} selfControls={<><MediaPanel provider={media.provider} view={media.view} audio={media.audio} blocked={soundBlocked} retrySound={()=>{setSoundBlocked(false);soundRetry.current?.();}}/><button type="button" className={styles.deviceGear} title={t("media.settings")} aria-label={t("media.settings")} onClick={()=>toggle("audio")}><RoomIcon name="manage"/></button></>}/>
       </div>
-      {snapshot&&joined&&<ActivityWorkspace key={joined.id} room={room} snapshot={snapshot} space={joined} livePacket={packetFor(livePacket,snapshot)} profiles={profiles} media={media.view} onLounge={()=>{reentry.current?.leaveIntent();setTool("activity");}} onLeaveIntent={()=>reentry.current?.leaveIntent()} controls={<><MediaPanel provider={media.provider} view={media.view} audio={media.audio} blocked={soundBlocked} retrySound={()=>{setSoundBlocked(false);soundRetry.current?.();}}/><button type="button" className={styles.deviceGear} title={t("media.settings")} aria-label={t("media.settings")} onClick={()=>toggle("audio")}><RoomIcon name="manage"/></button></>}/>}
+      {snapshot&&joined&&<ActivityWorkspace key={joined.id} scale={scale} room={room} snapshot={snapshot} space={joined} livePacket={packetFor(livePacket,snapshot)} profiles={profiles} media={media.view} onLounge={()=>{reentry.current?.leaveIntent();setTool("activity");}} onLeaveIntent={()=>reentry.current?.leaveIntent()} controls={<><MediaPanel provider={media.provider} view={media.view} audio={media.audio} blocked={soundBlocked} retrySound={()=>{setSoundBlocked(false);soundRetry.current?.();}}/><button type="button" className={styles.deviceGear} title={t("media.settings")} aria-label={t("media.settings")} onClick={()=>toggle("audio")}><RoomIcon name="manage"/></button></>}/>}
       {joined&&tool==="audio"&&<RoomDialog title={t("space.settings_title")} onDismiss={()=>setTool("")}><MediaSettings provider={media.provider} view={media.view} audio={media.audio} updateAudio={media.updateAudio} people={snapshot?.people??[]} canModerate={room.can_moderate} canChannel={room.can_moderate||room.roles.includes("organizer")} diagnostics={showFps} showFps={showFps} onShowFps={changeFps}/><button type="button" onClick={()=>setTool("")}>{t("company.close")}</button></RoomDialog>}
     </div>
   </div>;

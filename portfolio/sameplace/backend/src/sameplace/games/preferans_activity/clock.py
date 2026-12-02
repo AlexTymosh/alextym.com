@@ -21,7 +21,10 @@ def rebase(controls, now, remaining):
     deadline = item.get("deadline_ms")
     if type(deadline) is not int:
         raise ActivityError("INVALID_PREFERANS_CLOCK")
-    if remaining is None:
+    overlay = controls.get("shared_overlay")
+    if overlay is not None:
+        remaining = overlay["remaining_ms"]
+    elif remaining is None:
         remaining = max(0, deadline - now)
     if type(remaining) is not int or not 0 <= remaining <= 600_000:
         raise ActivityError("INVALID_PREFERANS_CLOCK")
@@ -29,6 +32,8 @@ def rebase(controls, now, remaining):
 
 
 def remaining_ms(controls, now):
+    if controls.get("shared_overlay") is not None:
+        return None
     _, item = active(controls)
     return None if item is None else max(0, item["deadline_ms"] - now)
 
@@ -40,5 +45,6 @@ def start_next(controls, now):
 
 
 def clear(controls):
+    controls.pop("shared_overlay", None)
     for key in ("timer", "vote", "candidate", "next_deal"):
         controls[key] = None

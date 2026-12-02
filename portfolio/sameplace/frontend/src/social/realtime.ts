@@ -15,7 +15,7 @@ function validSnapshot(value: unknown): value is Snapshot {
   if(activity&&(activity.spaces!==undefined&&typeof activity.spaces!=="boolean"||activity.live_views!==undefined&&typeof activity.live_views!=="boolean"||activity.space!=null&&!validSpace(activity.space)))return false;
   return v.type === "room.snapshot" && v.protocol_version === 1 && typeof v.meeting_id === "string" && typeof v.room_id === "string" && Number.isSafeInteger(v.sequence) && Number.isSafeInteger(v.chat_revision) && Number.isSafeInteger(v.room_revision) && Number.isSafeInteger(v.inbox_revision) && Array.isArray(v.people) && v.people.length <= 10 && Array.isArray(v.proposals) && v.proposals.length <= 8;
 }
-export function openMeeting(slug: string, roomId: string, handlers: { snapshot: (value: Snapshot) => void; status: (status: ConnectionStatus, code?: string) => void; denied: () => void; diagnostics?: (value: DisconnectDiagnostics) => void; media?: (frame: MediaFrame) => void; activity?: (frame: ActivityUpdate) => void; transport?: (send: Send | null) => void }): () => void {
+export function openMeeting(slug: string, roomId: string, handlers: { snapshot: (value: Snapshot) => void; status: (status: ConnectionStatus, code?: string) => void; denied: () => void; diagnostics?: (value: DisconnectDiagnostics) => void; networkBad?:()=>boolean; media?: (frame: MediaFrame) => void; activity?: (frame: ActivityUpdate) => void; transport?: (send: Send | null) => void }): () => void {
   let stopped = false, attempts = 0, socket: WebSocket | undefined;
   let retry: ReturnType<typeof setTimeout> | undefined, heartbeat: ReturnType<typeof setInterval> | undefined;
   let connectDeadline: ReturnType<typeof setTimeout> | undefined;
@@ -53,6 +53,7 @@ export function openMeeting(slug: string, roomId: string, handlers: { snapshot: 
       if (ticket.protocol_version !== 1 || !tokenPattern.test(ticket.ticket) || url.pathname !== "/api/sameplace/realtime" || url.search || url.hash || url.username || url.password || !["wss:", "ws:"].includes(url.protocol) || (url.protocol === "ws:" && !["localhost", "127.0.0.1"].includes(url.hostname))) throw new Error("Invalid realtime endpoint");
       const current = socket = new WebSocket(url);
       let lastMeeting = "", lastSequence = -1, lastInbox = -1;
+      let qualityReporting=false;
       let lastError = "";
       connectDeadline = setTimeout(() => { if (socket === current) schedule("degraded","SNAPSHOT_TIMEOUT"); }, 20000);
       current.onopen = () => { if (socket === current) current.send(JSON.stringify({ type: "auth", ticket: ticket.ticket })); };
@@ -63,6 +64,7 @@ export function openMeeting(slug: string, roomId: string, handlers: { snapshot: 
           if (validSnapshot(data) && data.room_id === roomId) {
             if (data.meeting_id === lastMeeting && (data.sequence < lastSequence || (data.sequence === lastSequence && data.inbox_revision === lastInbox))) return;
             lastMeeting = data.meeting_id; lastSequence = data.sequence; lastInbox = data.inbox_revision;
+            qualityReporting=data.quality_reporting===true;
             if (connectDeadline) { clearTimeout(connectDeadline); connectDeadline = undefined; }
             if (!heartbeat) {
               handlers.transport?.(frame => {
@@ -76,7 +78,7 @@ export function openMeeting(slug: string, roomId: string, handlers: { snapshot: 
                 if (socket !== current) return;
                 const now=Date.now();timerLagMs=Math.max(0,now-expected);expected=now+25000;
                 if (now-lastPong>65000) { schedule("degraded","HEARTBEAT_TIMEOUT"); return; }
-                if (current.readyState === WebSocket.OPEN) current.send(JSON.stringify({type: "ping"}));
+                if (current.readyState === WebSocket.OPEN) current.send(JSON.stringify(qualityReporting&&handlers.networkBad?{type:"ping",network_bad:handlers.networkBad()===true}:{type:"ping"}));
               }, 25000);
             }
             attempts = 0; handlers.status("online"); handlers.snapshot(data);

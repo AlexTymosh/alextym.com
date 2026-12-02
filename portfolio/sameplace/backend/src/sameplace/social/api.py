@@ -611,8 +611,14 @@ def make_social_router(
                     await maintain_activity()
                 if await wait_for_input(reader, wake):
                     frame = reader.result()
-                    if frame == {"type": "ping"}:
-                        if not hub.ping(ticket.slug, ticket.uid, connection):
+                    if frame == {"type": "ping"} or (
+                        set(frame) == {"type", "network_bad"}
+                        and frame["type"] == "ping"
+                        and type(frame["network_bad"]) is bool
+                    ):
+                        if not hub.ping(
+                            ticket.slug, ticket.uid, connection, frame.get("network_bad")
+                        ):
                             raise RoomError(403, "INVALID_FRAME")
                         await send_frame(socket, {"type": "pong"})
                     elif isinstance(frame.get("type"), str) and frame["type"].startswith("media."):

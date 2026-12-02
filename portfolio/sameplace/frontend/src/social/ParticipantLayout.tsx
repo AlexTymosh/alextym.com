@@ -4,6 +4,7 @@ import type {Appearance} from "../decor/appearance";
 import type {Scene} from "../decor/types";
 import type { MediaView } from "../media/types";
 import { VideoTile } from "../media/MediaPanel";
+import {NetworkBadge} from "../experience/NetworkBadge";
 import type { RoomPerson } from "../rooms/client";
 import type { Person } from "./types";
 import { t, label } from "./helpers";
@@ -21,7 +22,7 @@ export function ParticipantLayout({ people, surface, backdrop, media, selfContro
     const person=profiles.find(x=>x.public_id===p.id), name=person?.display_name||label(p.id,p.nickname);
     return <><div className={styles.mediaVisual}>{stream?<VideoTile stream={stream}/>:<div className={styles.avatarFrame}><span className={styles.avatar} aria-hidden="true">{p.avatar==="star"?"\u2605":p.avatar==="leaf"?"\u2663":p.avatar==="circle"?"\u25cf":name.slice(0,2).toUpperCase()}</span>{person?.photo_url&&
       // eslint-disable-next-line @next/next/no-img-element
-      <img className={styles.avatarPhoto} src={person.photo_url} alt="" referrerPolicy="no-referrer" onError={e=>{e.currentTarget.hidden=true;}}/>}</div>}</div><span className={styles.personName}>{name}</span>{p.self&&selfControls?<div className={styles.selfControls}>{selfControls}</div>:<small>{t(`location.${p.location}`)}</small>}</>;
+      <img className={styles.avatarPhoto} src={person.photo_url} alt="" referrerPolicy="no-referrer" onError={e=>{e.currentTarget.hidden=true;}}/>}</div>}{p.network_bad===true&&<NetworkBadge/>}</div><span className={styles.personName}>{name}</span>{p.self&&selfControls?<div className={styles.selfControls}>{selfControls}</div>:<small>{t(`location.${p.location}`)}</small>}</>;
   };
   if(layout!=="table")return <TemplateStage layout={layout} capacity={capacity} appearance={appearance} backdrop={backdrop} slots={stableOrder(people).map(p=>({id:p.id,video:Boolean(p.self?media?.camera&&media.local:media?.state?.peers.some(peer=>peer.id===p.id&&peer.camera)&&media?.remote[p.id]),content:<div className={`${styles.person} ${styles.templatedPerson}`}>{avatar(p)}</div>}))}/>;
   return <><div className={`${styles.tableLayout} ${backdrop?styles.scenicLayout:""} ${styles.conversationLayout}`} style={{backgroundColor:appearance?.color}} data-seat-count={ordered.length} aria-label={t("meeting.participants")}>{backdrop?<div className={styles.backdrop} style={{opacity:(appearance?.opacity??25)/100}}>{backdrop}</div>:<div className={`${styles.table} ${surface?.startsWith("mat")?styles.mat:surface?.startsWith("boat")?styles.deck:surface==="table_square"?styles.square:surface==="table_round"?styles.wood:""}`}>{t("meeting.surface")}</div>}{ordered.map((p,i)=><div className={styles.person} key={p.id} style={ordered.length>6?{gridArea:positions(ordered.length)[i]}:undefined}>{avatar(p)}</div>)}</div><div className={styles.observers} hidden={!people.some(p=>p.role==="watch")}><strong>{t("meeting.observers")}</strong>{people.filter(p=>p.role==="watch").map(p=><div className={styles.person} key={p.id}>{avatar(p)}</div>)}</div></>;
