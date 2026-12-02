@@ -24,7 +24,7 @@ from ..rooms.service import RoomService, can, member, require
 from . import persistence as p
 from .ports import ActivityError, CommandContext, Transition, Viewer
 from .registry import Access, Registry, module_ref
-from .rankings import apply_rankings
+from .rankings import apply_rankings, table_rankings as read_table_rankings
 from .session_models import (
     CreateSession,
     LobbyConfiguration,
@@ -652,7 +652,10 @@ class ActivityHost:
         require(previous in p.PLAYING, 409, "INVALID_ACTIVITY_PHASE")
         # Technical interruption keeps the last proven snapshot and remaining budget.
         remaining = record["remaining_ms"]
-        if not technical and record["deadline_ms"] is not None:
+        if record["deadline_ms"] is not None and (
+            not technical
+            or (record["module"]["module_id"] == "preferans" and now > 0 and reason != "restart")
+        ):
             remaining = max(0, record["deadline_ms"] - now)
         if not technical:
             require(module.manifest().capabilities.pause, 409, "NOT_SUPPORTED")
@@ -689,6 +692,12 @@ class ActivityHost:
             organizer = self._organizer(room, record, actor.uid)
             seat = self._controller(record, actor.uid)
             action, phase = command.action, record["lifecycle"]
+            if proof.scope_id and record["module"]["module_id"] == "preferans":
+                require(
+                    action not in {"pause_propose", "pause_accept", "pause_decline"},
+                    409,
+                    "NOT_SUPPORTED",
+                )
             player_actions = {
                 "ready",
                 "unready",
@@ -1137,6 +1146,7 @@ class ActivityHost:
         live_packet=False,
         notebook_offset=None,
         notebook_revision=None,
+        table_rankings=False,
     ):
         proof.require_activity(actor.uid, activity_id)
         now = self.now()
@@ -1170,7 +1180,25 @@ class ActivityHost:
             content, actions = {}, []
             if record["lifecycle"] in p.PLAYING:
                 self._require_continuity(room, record, proof, unit)
-            if notebook_offset is not None:
+            if table_rankings:
+                child = child_rooms.by_session(unit, room["id"], activity_id)
+                require(
+                    not live_packet
+                    and notebook_offset is None
+                    and seat
+                    and proof.scope_members is not None
+                    and child
+                    and child["id"] == proof.scope_id
+                    and all(
+                        member(room, s["uid"]) and p.public_id(s["uid"]) in child["grants"]
+                        for s in record["seats"]
+                    )
+                    and record["module"]["module_id"] == "preferans",
+                    404,
+                    "ACTIVITY_NOT_FOUND",
+                )
+                content = {"table_rankings": read_table_rankings(unit, record, module)}
+            elif notebook_offset is not None:
                 # Optional module read capability, not a game command or a second ACL.
                 child = child_rooms.by_session(unit, room["id"], activity_id)
                 reader = getattr(module, "project_notebook_page", None)
@@ -1250,6 +1278,19 @@ class ActivityHost:
 
         return self.store.run(read)
 
+    def _require_history_grant(self, unit, room, record, uid):
+        child = child_rooms.by_session(unit, room["id"], record["id"])
+        require(
+            self._organizer(room, record, uid)
+            or (
+                p.public_id(uid) in child["grants"]
+                if child is not None
+                else self._controller(record, uid) is not None
+            ),
+            404,
+            "ACTIVITY_NOT_FOUND",
+        )
+
     def result_view(self, actor, slug, activity_id, proof):
         def read(unit):
             room = self.rooms.authorized_room(unit, slug, actor)
@@ -1258,6 +1299,8 @@ class ActivityHost:
             record = p.activity(unit, room["id"], activity_id)
             ref = ModuleRef.model_validate(record["module"])
             self._access(unit, room, actor.uid, ref)
+            if proof.scope_members is not None:
+                self._require_history_grant(unit, room, record, actor.uid)
             saved = unit.get("activity_result_" + activity_id)
             require(record.get("result_available") and saved, 404, "ACTIVITY_NOT_FOUND")
             content = {}
@@ -1279,6 +1322,7 @@ class ActivityHost:
                 "revision": saved["revision"],
                 "completed_ms": saved["completed_ms"],
                 "eligibility": saved["eligibility"],
+                **({"history_scoped": True} if proof.scope_members is not None else {}),
                 "result": content,
             }
 
@@ -1443,7 +1487,84 @@ class ActivityHost:
             ):
                 return False
             record["revision"] += 1
-            self._pause(unit, record, None, idx, 0, "", "participant_unavailable", True)
+            self._pause(unit, record, None, idx, self.now(), "", "participant_unavailable", True)
+            p.save_activity(unit, record)
+            return True
+
+        return self.store.run(execute)
+
+    def resume_admitted_preferans(self, actor, slug, proof: MeetingProof):
+        """Server-only, called on existing scoped-presence changes, never polling.
+
+        Admission to a saved child room is consent to continue that game. A
+        unique live connection per controller is required to avoid tab takeover.
+        The activation transaction still checks grants, roles and global locks.
+        """
+        if not proof.scope_activity or not proof.scope_id or proof.scope_members is None:
+            return False
+        if actor.uid not in proof.scope_members:
+            return False
+        now, seed = self.now(), token_hex(32)
+
+        def execute(unit):
+            room = self.rooms.authorized_room(unit, slug, actor)
+            self._epoch(unit)
+            self._present(room, actor, proof)
+            idx = p.index(unit, room["id"])
+            if idx["active"] is not None:
+                return False
+            if proof.scope_activity not in idx["unfinished"]:
+                return False
+            record = p.activity(unit, room["id"], proof.scope_activity)
+            if record["lifecycle"] != "paused" or record["module"]["module_id"] != "preferans":
+                return False
+            if record.get("vote") or record.get("transfer"):
+                return False
+            child = child_rooms.by_session(unit, room["id"], record["id"])
+            if not child or child["id"] != proof.scope_id:
+                return False
+            controllers = p.controllers(record)
+            if len(controllers) != 3:
+                return False
+            organizer = record["organizer"]
+            required = {organizer, *(seat["uid"] for seat in controllers)}
+            ref = ModuleRef.model_validate(record["module"])
+            if not can(room, organizer, "organizer") or any(
+                not member(room, uid)
+                or not proof.live(uid)
+                or p.public_id(uid) not in child["grants"]
+                or not self.access_for(unit, room, uid, ref).permits()
+                for uid in required
+            ):
+                return False
+            if any(len(proof.live(seat["uid"])) != 1 for seat in controllers):
+                return False
+            # Never steal a lock or interrupt a different game on implicit resume.
+            for seat in controllers:
+                lock = unit.get(p.lock_key(seat["uid"]))
+                if lock and lock.get("activity_id") is not None:
+                    return False
+            module = self.registry.resolve_saved(ref)
+            technical = record["pause_reason"] != "voluntary"
+            caps = module.manifest().capabilities
+            if not (caps.resume or (technical and caps.reconnect)):
+                return False
+            state = p.read_state(unit, record, module)
+            for seat in controllers:
+                seat.update(ready=True, connection=proof.live(seat["uid"])[0])
+            self._activate(unit, room, record, proof, idx)
+            remaining = record["remaining_ms"]
+            record["revision"] += 1
+            record.update(
+                lifecycle=record["previous_phase"], previous_phase=None, pause_reason=None
+            )
+            if not technical:
+                ctx = CommandContext(Viewer("spectator", spectator_mode="social_only"), now, seed)
+                self._transition(
+                    unit, record, module, module.resume(state, ctx), idx, now, allow_result=False
+                )
+            record["remaining_ms"] = remaining
+            record["deadline_ms"] = None if remaining is None else now + remaining
             p.save_activity(unit, record)
             return True
 
@@ -1526,13 +1647,22 @@ class ActivityHost:
                     409,
                     "STALE_VERSION",
                 )
-                if "notebook_page" in result.view:
+                if "notebook_page" in result.view or "table_rankings" in result.view:
                     child = child_rooms.by_session(unit, room["id"], result.activity_id)
                     require(
                         seat and child and p.public_id(actor.uid) in child["grants"],
                         404,
                         "ACTIVITY_NOT_FOUND",
                     )
+                    if "table_rankings" in result.view:
+                        require(
+                            all(
+                                member(room, s["uid"]) and p.public_id(s["uid"]) in child["grants"]
+                                for s in record["seats"]
+                            ),
+                            404,
+                            "ACTIVITY_NOT_FOUND",
+                        )
                 if seat or master:
                     require(
                         (seat["seat_id"] if seat else None) == result.viewer_seat_id
@@ -1586,6 +1716,11 @@ class ActivityHost:
                 for row in rows:
                     record = p.activity(unit, room["id"], row["activity_id"])
                     self._access(unit, room, actor.uid, ModuleRef.model_validate(record["module"]))
+                    if "result" in row and (
+                        row.get("history_scoped")
+                        or child_rooms.by_session(unit, room["id"], record["id"]) is not None
+                    ):
+                        self._require_history_grant(unit, room, record, actor.uid)
                     if "lifecycle" in row:
                         require(record["revision"] == row["revision"], 409, "STALE_VERSION")
 

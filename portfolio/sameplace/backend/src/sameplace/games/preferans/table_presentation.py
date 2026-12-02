@@ -71,7 +71,9 @@ def notebook(score, controls: dict) -> dict:
                 item["delta"],
                 ("manual", item["game_version"]),
                 {"kind": "manual"},
-                item.get("reason") or legacy_reasons.get(item["game_version"]) or "manual",
+                item["reason"]
+                if isinstance(item.get("reason"), str)
+                else legacy_reasons.get(item["game_version"]) or "manual",
                 manual=True,
             )
 

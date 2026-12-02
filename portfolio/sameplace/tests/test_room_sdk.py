@@ -366,3 +366,47 @@ def test_guest_can_enter_before_inviting_organizer(monkeypatch):
     assert {r["id"]: r["status"] for r in guest["invitation_statuses"]}[OWNER] == "pending"
     w.action("owner", "answer", space_id=invitation["id"], accept=True)
     assert set(space_runtime.projection(w.meeting, "guest")["members"]) == {OWNER, GUEST}
+
+
+def test_predeal_swap_requires_admitted_roster_and_unanimous_consent(monkeypatch):
+    w = World(monkeypatch)
+    child = w.action("owner", "invite", module=MODULE, recipients=[GUEST, OUTSIDER], isolate=True)[
+        "space"
+    ]["id"]
+    w.action("owner", "answer", space_id=child, accept=True)
+    w.action("guest", "answer", space_id=child, accept=True)
+    w.action("other", "answer", space_id=child, accept=True)
+    s = w.meeting.activity_space
+    before = list(s.predeal.order)
+    w.action(
+        "owner",
+        "seat_swap_offer",
+        space_id=child,
+        seat_revision=s.predeal.revision,
+        seat_target=GUEST,
+    )
+    with pytest.raises(RoomError):
+        w.action(
+            "owner", "seat_swap_vote", space_id=child, seat_revision=s.predeal.revision, accept=True
+        )
+    w.action(
+        "guest", "seat_swap_vote", space_id=child, seat_revision=s.predeal.revision, accept=True
+    )
+    assert s.predeal.order == before
+    w.action(
+        "other", "seat_swap_vote", space_id=child, seat_revision=s.predeal.revision, accept=True
+    )
+    expected = before[:]
+    a, b = expected.index(OWNER), expected.index(GUEST)
+    expected[a], expected[b] = expected[b], expected[a]
+    assert s.predeal.order == expected
+    assert s.predeal.proposal is None
+    w.action(
+        "owner",
+        "seat_swap_offer",
+        space_id=child,
+        seat_revision=s.predeal.revision,
+        seat_target=GUEST,
+    )
+    w.action("guest", "leave", space_id=child)
+    assert s.predeal.proposal is None and s.predeal.order == []

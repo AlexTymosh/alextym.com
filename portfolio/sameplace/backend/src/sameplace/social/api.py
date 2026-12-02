@@ -534,6 +534,7 @@ def make_social_router(
             media_window = hub.clock()
             media_count = 0
             moderation_count = 0
+            hint_window, hint_count = hub.clock(), 0
 
             async def maintain_activity():
                 if activity_runtime is not None:
@@ -621,6 +622,18 @@ def make_social_router(
                         ):
                             raise RoomError(403, "INVALID_FRAME")
                         await send_frame(socket, {"type": "pong"})
+                    elif (
+                        frame.get("type") == "activity.hint"
+                        and activity_runtime is not None
+                        and activity_runtime.spaces
+                    ):
+                        from ..activities import defense_hints
+
+                        if hub.clock() - hint_window >= 60:
+                            hint_window, hint_count = hub.clock(), 0
+                        hint_count += 1
+                        if hint_count <= 60:
+                            defense_hints.receive(hub, ticket.slug, ticket.uid, connection, frame)
                     elif isinstance(frame.get("type"), str) and frame["type"].startswith("media."):
                         # Bounded memory and provider calls even for non-joined tabs.
                         if hub.clock() - media_window >= 60:

@@ -115,7 +115,7 @@ export function ActivityPanel({room,snapshot,onLounge}:{room:Room;snapshot:Snaps
   </section>;
 }
 
-export function SessionCard({session,people,self,module,slotFree,disabled,intent}:{session:SessionSummary;people:Guest[];self:string|undefined;module:ActivityManifest|undefined;slotFree:boolean;disabled:boolean;intent:(session:SessionSummary,action:Intent,extra?:IntentFields)=>void}) {
+export function SessionCard({session,people,self,module,slotFree,disabled,intent,autoContinue=false}:{autoContinue?:boolean;session:SessionSummary;people:Guest[];self:string|undefined;module:ActivityManifest|undefined;slotFree:boolean;disabled:boolean;intent:(session:SessionSummary,action:Intent,extra?:IntentFields)=>void}) {
   const [target,setTarget]=useState(""),[seatId,setSeatId]=useState(""),[transfer,setTransfer]=useState("");
   const controllers=[...session.seats,...(session.game_master?[session.game_master]:[])];
   const mine=controllers.find(s=>s.participant_id===self);
@@ -126,16 +126,16 @@ export function SessionCard({session,people,self,module,slotFree,disabled,intent
   const vote=session.vote_kind;
   const replacements=people.filter(p=>!controllers.some(s=>s.participant_id===p.id));
   return <article className={styles.proposal}>
-    <strong>{module?t(module.display_name_key as MessageKey):session.module.module_id} — {t(`activity.phase_${phase}`)}</strong>
+    <strong>{module?t(module.display_name_key as MessageKey):session.module.module_id}{!(autoContinue&&phase==="paused")&&<> — {t(`activity.phase_${phase}`)}</>}</strong>
     {!compatible&&<p>{t("activity.incompatible")}</p>}
     {!terminal&&<ul>{controllers.map(s=><li key={s.seat_id}>{name(s.participant_id)} {s.seat_id==="game_master"?`(${t("activity.master")})`:""} — {t(s.ready?"activity.ready":"activity.waiting")}</li>)}</ul>}
     {session.config&&session.module.module_id!=="preferans"&&<details><summary>{t("activity.rules")}</summary><pre>{JSON.stringify(session.config,null,2)}</pre></details>}
     {!terminal&&compatible&&<>
-      {mine&&["configuring","ready","paused"].includes(phase)&&<button type="button" disabled={disabled} onClick={()=>send(mine.ready?"unready":"ready")}>{t(mine.ready?"activity.unready":"activity.confirm")}</button>}
+      {mine&&["configuring","ready","paused"].includes(phase)&&!(autoContinue&&phase==="paused")&&<button type="button" disabled={disabled} onClick={()=>send(mine.ready?"unready":"ready")}>{t(mine.ready?"activity.unready":"activity.confirm")}</button>}
       {["configuring","ready"].includes(phase)&&<><button type="button" disabled={disabled||!session.can_organize||phase!=="ready"} onClick={()=>send("start")}>{t("activity.start")}</button>{(!session.can_organize||phase!=="ready")&&<p>{t(!session.can_organize?"activity.organizer_required":"error.PLAYERS_NOT_READY")}</p>}</>}
-      {session.can_organize&&phase==="paused"&&<button type="button" disabled={disabled||!slotFree||controllers.some(s=>!s.ready)||!!vote} onClick={()=>send("resume")}>{t("activity.resume")}</button>}
+      {!autoContinue&&session.can_organize&&phase==="paused"&&<button type="button" disabled={disabled||!slotFree||controllers.some(s=>!s.ready)||!!vote} onClick={()=>send("resume")}>{t("activity.resume")}</button>}
       {mine&&playing&&<button type="button" disabled={disabled} onClick={()=>send("takeover")}>{t("activity.takeover")}</button>}
-      {mine&&playing&&module?.capabilities.pause&&<button type="button" disabled={disabled||!!vote} onClick={()=>send("pause_propose")}>{t("activity.pause")}</button>}
+      {!autoContinue&&mine&&playing&&module?.capabilities.pause&&<button type="button" disabled={disabled||!!vote} onClick={()=>send("pause_propose")}>{t("activity.pause")}</button>}
       {session.can_organize&&session.module.module_id!=="preferans"&&<button type="button" disabled={disabled||!!vote} onClick={()=>send("abandon_propose")}>{t("activity.abandon")}</button>}
       {vote&&<p>{t(`activity.vote_${vote}`)} {session.replacement_target?name(session.replacement_target):""}</p>}
       {vote&&session.can_vote&&<><button type="button" disabled={disabled} onClick={()=>send(`${vote}_accept` as Intent)}>{t("activity.accept")}</button><button type="button" disabled={disabled} onClick={()=>send(`${vote}_decline` as Intent)}>{t("activity.decline")}</button></>}

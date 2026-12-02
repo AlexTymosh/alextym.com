@@ -7,7 +7,8 @@ from uuid import uuid4
 from pydantic import Field, model_validator
 
 from ..contracts.activity import Contract
-from ..contracts.activity_runtime import ModuleRef, OpaqueId
+from ..contracts.activity_runtime import ModuleRef, OpaqueId, Revision
+from .predeal import PredealSeats
 from ..rooms.service import require
 from .lobby import NextGameLobby
 from .session_models import LobbyConfiguration
@@ -18,7 +19,18 @@ INVITATION_TTL = 300
 class SpaceRequest(Contract):
     connection_id: OpaqueId
     action: Literal[
-        "invite", "answer", "leave", "watch", "close", "join", "setup", "again", "restart"
+        "invite",
+        "answer",
+        "leave",
+        "watch",
+        "close",
+        "join",
+        "setup",
+        "again",
+        "restart",
+        "seat_roster",
+        "seat_swap_offer",
+        "seat_swap_vote",
     ]
     space_id: OpaqueId | None = None
     module: ModuleRef | None = None
@@ -28,9 +40,19 @@ class SpaceRequest(Contract):
     resume_id: OpaqueId | None = None
     configuration: LobbyConfiguration | None = None
     expected_activity_id: OpaqueId | None = None
+    seat_revision: Revision | None = None
+    seat_roster: Annotated[list[OpaqueId], Field(min_length=3, max_length=3)] | None = None
+    seat_target: OpaqueId | None = None
 
     @model_validator(mode="after")
     def fields(self) -> Self:
+        seat_action = self.action in {"seat_roster", "seat_swap_offer", "seat_swap_vote"}
+        if (
+            seat_action != (self.seat_revision is not None)
+            or ((self.action == "seat_roster") != (self.seat_roster is not None))
+            or ((self.action == "seat_swap_offer") != (self.seat_target is not None))
+        ):
+            raise ValueError("Invalid seat action")
         if self.action == "invite":
             if (
                 self.space_id is not None
@@ -49,7 +71,7 @@ class SpaceRequest(Contract):
             or self.recipients is not None
             or self.isolate is not None
             or self.resume_id is not None
-            or ((self.action == "answer") != (self.accept is not None))
+            or ((self.action in {"answer", "seat_swap_vote"}) != (self.accept is not None))
             or ((self.action == "setup") != (self.configuration is not None))
             or ((self.action in {"again", "restart"}) != (self.expected_activity_id is not None))
         ):
@@ -99,6 +121,7 @@ class ActivitySpace:
         self.deadline = clock() + INVITATION_TTL
         self.lobby = NextGameLobby(meeting_id, clock=clock)
         self.busy = False
+        self.predeal = PredealSeats(clock)
 
     def pending(self, person):
         return person in self.invited and self.clock() < self.deadline
@@ -125,6 +148,8 @@ class ActivitySpace:
         self.invited.intersection_update(live)
         self.watchers.intersection_update(self.joined)
         self.rematch.intersection_update(self.joined)
+        if self.module.module_id == "preferans" and self.activity_id is None:
+            self.predeal.sync(self.joined)
         if self.clock() >= self.deadline:
             self.expired.update(self.invited)
             self.invited.clear()
@@ -168,6 +193,11 @@ class ActivitySpace:
                     "setup": self.setup,
                     "setup_generation": self.setup_generation,
                     "rematch": sorted(self.rematch),
+                    **(
+                        {"predeal": self.predeal.project()}
+                        if self.module.module_id == "preferans" and self.activity_id is None
+                        else {}
+                    ),
                 }
                 if person in self.joined
                 else {}

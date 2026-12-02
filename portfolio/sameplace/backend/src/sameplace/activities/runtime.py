@@ -19,7 +19,7 @@ from .host import ActivityHost
 from .lobby import Guest, NextGameLobby
 from .invitations import InvitationLobby
 from .invitation_runtime import targeted_action
-from . import space_runtime
+from . import space_runtime, defense_hints
 from .spaces import space_members
 from .registry import Access
 from .ports import ActivityError
@@ -169,6 +169,8 @@ class ActivityRuntime:
                     meeting.activity_isolated = False
                     self.hub._touch(meeting)
             snapshot = self.hub.snapshot(slug, uid, connection)
+            cache = defense_hints.store(meeting, self.hub.version()) if self.spaces else None
+            hints = cache.project(uid) if cache is not None else None
             return {
                 **snapshot,
                 "activity_runtime": {
@@ -180,6 +182,7 @@ class ActivityRuntime:
                             "spaces": True,
                             "live_views": True,
                             "space": space_runtime.projection(meeting, uid),
+                            **({"hints": hints} if hints is not None else {}),
                         }
                         if self.spaces
                         else {}
@@ -227,6 +230,8 @@ class ActivityRuntime:
         try:
             host = host_factory()
             self.recover(host, actor, slug, proof)
+            if self.spaces and host.resume_admitted_preferans(actor, slug, proof):
+                self.changed(slug, proof)
             state = host.runtime_status(actor, slug, proof)
             if state and state[2] == "running" and state[3] is not None and state[3] <= host.now():
                 # Use only the actual organizer's authenticated live socket for timed callbacks.

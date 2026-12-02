@@ -47,3 +47,10 @@ dialog.setupCard{max-height:calc(100dvh - 32px);width:min(420px,calc(100vw - 32p
 .gameHeader{background:#192b27;color:#f5eddb;border:1px solid #826b47;font-family:inherit;grid-template-columns:minmax(0,1fr) minmax(0,auto) minmax(0,1fr);padding:4px 8px}
 .ownDiscard{font-size:.72rem;color:#f5eddb;align-self:flex-start}.ownDiscard summary{cursor:pointer}
 @media(max-width:900px){.gameHeader{grid-template-columns:1fr auto}.gameHeader>nav{grid-column:1/-1;grid-row:2}.gameHeader>span:last-child{grid-column:2;grid-row:1}}
+
+.gameHeader{margin-bottom:10px;gap:8px;flex:none}
+.gameHeader,.gameHeader button,.manageOverlay{background:#192b27;color:#f5eddb;border-color:#826b47}
+.manageOverlay input,.manageOverlay select,.manageOverlay option,.manageOverlay button{background:#203f34;color:#f5eddb;border:1px solid #826b47;border-radius:6px;color-scheme:dark}
+.manageOverlay button{padding:5px 8px}
+.setupNotice{color:#ffaaa3;background:#602c2a;border:1px solid #b65a50;border-radius:6px;padding:5px 10px;text-align:center;font-weight:600}
+.waitingNotice{color:#eadabd;background:#19352a;border:1px solid #826b47;border-radius:6px;padding:5px;text-align:center}

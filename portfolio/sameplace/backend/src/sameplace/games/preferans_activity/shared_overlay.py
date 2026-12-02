@@ -2,7 +2,7 @@
 
 from ...activities.ports import ActivityError
 
-KINDS = ("score_sheet", "last_trick")
+KINDS = ("score_sheet", "last_trick", "discard_replay", "widow")
 
 
 def validate(value):
@@ -24,7 +24,7 @@ def validate(value):
         raise ActivityError("INVALID_PREFERANS_STATE")
 
 
-def actions(allowed, overlay, *, may_open, last_trick):
+def actions(allowed, overlay, *, may_open, last_trick, discard_replay=False, widow=False):
     """Return only existing authorized actions plus bounded presentation commands."""
     if overlay is not None:
         selected = {"overlay_close": [{"id": overlay["id"]}]}
@@ -32,6 +32,8 @@ def actions(allowed, overlay, *, may_open, last_trick):
             ("score_adjust", "sheet_discard")
             if overlay["kind"] == "score_sheet"
             else ("play", "sheet_discard")
+            if overlay["kind"] == "last_trick"
+            else ("sheet_discard",)
         ):
             if action in allowed:
                 selected[action] = allowed[action]
@@ -40,6 +42,10 @@ def actions(allowed, overlay, *, may_open, last_trick):
         allowed["overlay_open"] = [{"kind": "score_sheet"}]
         if last_trick:
             allowed["overlay_open"].append({"kind": "last_trick"})
+        if discard_replay:
+            allowed["overlay_open"].append({"kind": "discard_replay"})
+        if widow:
+            allowed["overlay_open"].append({"kind": "widow"})
     return allowed
 
 

@@ -73,6 +73,7 @@ class Meeting:
     activity_due_ms: int | None = None
     activity_due_owner: str | None = None
     activity_retry_after: float = 0.0
+    activity_hints: object | None = None
 
 
 class Hub:

@@ -92,14 +92,31 @@ def record_candidate(
     eligible_bid = (
         action in {"bid", "here"} and before.phase == Phase.AUCTION and after.phase == Phase.AUCTION
     )
+    eligible_declaration = (
+        action == "declare"
+        and before.phase == Phase.DECLARE
+        and after.phase
+        in (
+            Phase.PLAY,
+            Phase.DEFENSE_FIRST,
+            Phase.DEFENSE_SECOND,
+            Phase.DEFENSE_RECONSIDER,
+            Phase.CHOOSE_MODE,
+            Phase.MISERE_OFFER,
+        )
+    )
     control["candidate"] = (
         {
-            "kind": "card_play" if eligible_card else "auction_bid",
+            "kind": "card_play"
+            if eligible_card
+            else "declaration"
+            if eligible_declaration
+            else "auction_bid",
             "seat": actor,
             "version": version,
             "game": encode(before),
         }
-        if eligible_card or eligible_bid
+        if eligible_card or eligible_bid or eligible_declaration
         else None
     )
 
@@ -281,6 +298,15 @@ def tick_controls(
     return score, events
 
 
+def score_adjustment_reason(value: object) -> str:
+    """Optional correction note; undo reasons retain their own validation."""
+    if not isinstance(value, str) or len(value) > 30:
+        raise ControlError(422, "Correction reason must contain zero to 30 characters")
+    if any(ord(ch) < 32 or ord(ch) == 127 for ch in value):
+        raise ControlError(422, "Control characters in reason")
+    return value.strip()
+
+
 def adjust_score(
     score: ScoreState,
     control: dict,
@@ -304,7 +330,7 @@ def adjust_score(
         raise ControlError(422, "Invalid numeric adjustment")
     if type(seat) is not int or seat not in range(3):
         raise ControlError(422, "Invalid adjustment seat")
-    why = _text(reason)
+    why = score_adjustment_reason(reason)
     pools, hills, vists = list(score.pool), list(score.hill), [list(row) for row in score.vists]
     if field == "pool":
         if against is not None:

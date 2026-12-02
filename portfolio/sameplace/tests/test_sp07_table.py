@@ -349,3 +349,36 @@ def test_notebook_page_long_correction_trace_and_read_only():
     assert state == before
     with pytest.raises(ActivityError):
         TABLE.project_notebook_page(state, viewer, 45)
+
+
+@pytest.mark.parametrize("reason", ["", "x", "x" * 30])
+def test_correction_reason_optional_and_bounded(reason):
+    state = start()
+    payload = {"field": "hill", "seat": 0, "against": None, "delta": 1, "reason": reason}
+    state = act(state, 0, "score_adjust", payload, organizer=True).state
+    assert load(state)[1]["adjustments"][-1]["reason"] == reason
+    with pytest.raises(ActivityError):
+        act(state, 0, "score_adjust", {**payload, "reason": "x" * 31}, organizer=True)
+
+
+def test_declaration_undo_requires_both_opponents():
+    state = start()
+    first = load(state)[2].game.first_hand
+    bid = {"bid": {"kind": "regular", "level": 7, "suit": "H"}}
+    state = act(state, first, "bid", bid).state
+    for i in (1, 2):
+        state = act(state, (first + i) % 3, "pass").state
+    state = act(
+        state,
+        first,
+        "discard",
+        {"cards": TABLE.project(state, Viewer("player", SEATS[first]))["discard_options"][:2]},
+    ).state
+    before = load(state)[2].game
+    state = act(state, first, "declare", bid).state
+    assert "undo_request" in TABLE.legal_actions(state, Viewer("player", SEATS[first]))
+    state = act(state, first, "undo_request", {"reason": "Wrong contract"}).state
+    state = act(state, (first + 1) % 3, "undo_vote", {"approve": True}, remaining=110000).state
+    assert load(state)[2].game != before
+    state = act(state, (first + 2) % 3, "undo_vote", {"approve": True}, remaining=100000).state
+    assert load(state)[2].game == before
