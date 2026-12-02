@@ -817,3 +817,8 @@
 .table .avatarControls [data-media-compact]{display:flex;gap:3px}
 .table .avatarControls [data-media-track-buttons]{flex-wrap:nowrap;gap:3px}
 .table .avatarControls [data-media-compact] small,.table .avatarControls [data-media-compact] p{position:absolute;bottom:100%;left:0;background:#18251e;color:#fff;padding:2px 4px;width:max-content;max-width:160px}
+
+/* Match the original dark felt in the SamePlace scene, without dimming cards or media. */
+.table[data-theme="felt"]{background:radial-gradient(ellipse at 50% 38%,rgb(36 74 59 / var(--surface-opacity,1)),rgb(26 57 46 / var(--surface-opacity,1)) 58%,rgb(19 43 35 / var(--surface-opacity,1)) 100%)}
+.table .claimPanel[data-parity-claim="true"]{background:transparent;border:0;box-shadow:none;padding:0;max-width:calc(100% - 20px);text-shadow:0 1px 3px #000;pointer-events:none}
+.table .claimPanel[data-parity-claim="true"] button{pointer-events:auto}

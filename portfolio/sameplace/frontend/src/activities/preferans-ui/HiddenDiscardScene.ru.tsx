@@ -22,7 +22,8 @@ export function useDiscardScene(view:RoomView|null,serverNow:()=>number) {
     id=setTimeout(tick,0);
     return()=>clearTimeout(id);
   },[hiddenAt,redealAt,serverNow]);
-  return {now:at,phase:gagPhase(view?.redeal_gag,at),hide:Boolean(view?.hidden_discard&&at<view.hidden_discard.at_ms+HIDE_DURATION_MS)};
+  const current=Math.max(at,serverNow());
+  return {now:current,phase:gagPhase(view?.redeal_gag,current),hide:Boolean(view?.hidden_discard&&current<view.hidden_discard.at_ms+HIDE_DURATION_MS)};
 }
 const destination={left:[16,29],right:[84,29],bottom:[57,84]} as const;
 export function HiddenDiscardScene({view,now,hide,phase,name,serverNow}:{serverNow:()=>number;view:RoomView;now:number;hide:boolean;phase:"fake"|"deal"|null;name:(seat:number)=>string}) {

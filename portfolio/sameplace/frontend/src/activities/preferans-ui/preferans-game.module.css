@@ -372,3 +372,10 @@
   .tableRoot [data-own-hand="true"] .cardWithSort+.cardWithSort { margin-left:calc(var(--fitted-card-w)*-.68); }
   .tableRoot [data-own-hand="true"] .cardWithSort[data-suit-break="true"] { margin-left:calc(var(--fitted-card-w)*.08); }
 }
+
+/* The discard area must fit, not scroll. Keep the hand's independent fit budget. */
+.tableRoot [data-own-hand="true"] .handsPanel>.discardSlots,.tableRoot [data-own-hand="true"] .handsPanel>.declareRow{flex:0 0 auto;max-height:none;overflow:visible;flex-wrap:nowrap;gap:4px}
+.tableRoot [data-own-hand="true"] .discardSlot{width:clamp(24px,calc(var(--play-height,500px)*.115),80px);flex:0 0 clamp(24px,calc(var(--play-height,500px)*.115),80px);height:auto;aspect-ratio:100/146;min-height:0;padding:0}
+.tableRoot [data-own-hand="true"] .discardSlot>svg,.tableRoot [data-own-hand="true"] .discardSlot>img{width:100%;height:auto}
+.tableRoot [data-own-hand="true"] .discardActions button{background:#294b3d;color:#f5eddb;border:1px solid #bca579;min-height:26px;min-width:30px;padding:3px}
+.tableRoot [data-own-hand="true"] .discardActions{flex:0 0 auto}

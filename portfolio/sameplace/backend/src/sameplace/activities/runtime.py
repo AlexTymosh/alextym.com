@@ -227,6 +227,8 @@ class ActivityRuntime:
         try:
             host = host_factory()
             self.recover(host, actor, slug, proof)
+            if self.spaces and host.resume_admitted_preferans(actor, slug, proof):
+                self.changed(slug, proof)
             state = host.runtime_status(actor, slug, proof)
             if state and state[2] == "running" and state[3] is not None and state[3] <= host.now():
                 # Use only the actual organizer's authenticated live socket for timed callbacks.

@@ -204,6 +204,26 @@ def choices(session, control, viewer):
         and not session.game.claim_pending
         and session.game.phase.value != "misere_offer",
         last_trick=bool(session.game and session.game.completed_tricks),
+        discard_replay=bool(
+            session.phase == "playing"
+            and session.game
+            and session.game.declarer == seat
+            and len(session.game.discarded) == 2
+        ),
+        widow=bool(
+            session.phase == "playing"
+            and session.game
+            and session.game.widow_revealed == 2
+            and session.game.phase.value
+            in {
+                "discard",
+                "declare",
+                "defense_first",
+                "defense_second",
+                "defense_reconsider",
+                "misere_offer",
+            }
+        ),
     )
 
 

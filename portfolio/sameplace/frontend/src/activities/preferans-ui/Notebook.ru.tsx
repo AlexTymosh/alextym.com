@@ -84,7 +84,7 @@ export function Notebook({view, profiles, miniature=false, title, sheetExit, onC
     const tokens=values.map((n,i):InkToken=>{
       const mark=marks.find(m=>m.index===i);
       const label=cell.kind==="pool"?poolEntryText(values,i,score.target??20):String(n);
-      return {label:mark?.manual?`(${notebookEntryLabel(label)} ручн.коррекция: ${mark.manual_reason??"причина не сохранена"})`:notebookEntryLabel(label),manual:!!mark?.manual,latest:!!mark?.latest,underline:!!distributed&&cell.kind==="hill"&&i===values.length-1};
+      return {label:mark?.manual?`(${notebookEntryLabel(label)} ручн.коррекция: ${mark.manual_reason===""?"без причины":mark.manual_reason??"причина не сохранена"})`:notebookEntryLabel(label),manual:!!mark?.manual,latest:!!mark?.latest,underline:!!distributed&&cell.kind==="hill"&&i===values.length-1};
     });
     const rows=packNotebookRows(tokens,cell.kind==="hill"?232:176);
     if(distributed&&cell.kind==="vist"&&cell.against!==undefined){
@@ -173,9 +173,9 @@ export function Notebook({view, profiles, miniature=false, title, sheetExit, onC
     {!miniature&&steps.length>0&&<div className={styles.historyNav} aria-label="История записей">
       <div><button type="button" aria-label="Предыдущая запись" disabled={cursor===0} onClick={()=>setStepIndex(cursor-1)}>←</button><strong>Запись {cursor} / {steps.length}</strong><button type="button" aria-label="Следующая запись" disabled={cursor===steps.length} onClick={()=>setStepIndex(cursor+1===steps.length?null:cursor+1)}>→</button><button type="button" onClick={()=>setStepIndex(null)} disabled={!past}>Последняя</button></div>
       <p>{step?step.kind==="manual"?"Ручная корректировка":step.kind==="penalty"?"Штраф":step.passout?`Распасы ${step.passout}`:step.contract&&step.declarer!=null?`${name(step.declarer)} · ${bidLabel(step.contract)}`:"Раздача (контракт не сохранён)":"Начало записей"}</p>
-      {step&&<ul>{step.entries.map((e,i)=><li key={i}>{name(e.seat)} · {e.field==="hill"?"Гора":e.field==="pool"?"Пуля":`Висты на ${name(e.against!)}`} {signed(e.delta)}{step.kind==="manual"&&` (ручн.коррекция: ${e.reason==="manual"?"причина не сохранена":e.reason})`}</li>)}</ul>}
+      {step&&<ul>{step.entries.map((e,i)=><li key={i}>{name(e.seat)} · {e.field==="hill"?"Гора":e.field==="pool"?"Пуля":`Висты на ${name(e.against!)}`} {signed(e.delta)}{step.kind==="manual"&&` (ручн.коррекция: ${e.reason==="manual"?"причина не сохранена":e.reason||"без причины"})`}</li>)}</ul>}
     </div>}
-    {!miniature&&!past&&scoreAdjustment&&<div className={styles.accountingActions}>{scoreAdjustment}</div>}
+    {!miniature&&scoreAdjustment&&<div className={styles.accountingActions}>{scoreAdjustment}</div>}
     <span className={miniature?styles.miniatureBody:styles.paperBody}>
     {!miniature&&<span className={styles.scissors} aria-hidden="true">✁</span>}
     <span ref={miniature?undefined:paperViewport}

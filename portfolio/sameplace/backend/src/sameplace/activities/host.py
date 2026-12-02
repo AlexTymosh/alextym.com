@@ -652,7 +652,10 @@ class ActivityHost:
         require(previous in p.PLAYING, 409, "INVALID_ACTIVITY_PHASE")
         # Technical interruption keeps the last proven snapshot and remaining budget.
         remaining = record["remaining_ms"]
-        if not technical and record["deadline_ms"] is not None:
+        if record["deadline_ms"] is not None and (
+            not technical
+            or (record["module"]["module_id"] == "preferans" and now > 0 and reason != "restart")
+        ):
             remaining = max(0, record["deadline_ms"] - now)
         if not technical:
             require(module.manifest().capabilities.pause, 409, "NOT_SUPPORTED")
@@ -689,6 +692,12 @@ class ActivityHost:
             organizer = self._organizer(room, record, actor.uid)
             seat = self._controller(record, actor.uid)
             action, phase = command.action, record["lifecycle"]
+            if proof.scope_id and record["module"]["module_id"] == "preferans":
+                require(
+                    action not in {"pause_propose", "pause_accept", "pause_decline"},
+                    409,
+                    "NOT_SUPPORTED",
+                )
             player_actions = {
                 "ready",
                 "unready",
@@ -1443,7 +1452,84 @@ class ActivityHost:
             ):
                 return False
             record["revision"] += 1
-            self._pause(unit, record, None, idx, 0, "", "participant_unavailable", True)
+            self._pause(unit, record, None, idx, self.now(), "", "participant_unavailable", True)
+            p.save_activity(unit, record)
+            return True
+
+        return self.store.run(execute)
+
+    def resume_admitted_preferans(self, actor, slug, proof: MeetingProof):
+        """Server-only, called on existing scoped-presence changes, never polling.
+
+        Admission to a saved child room is consent to continue that game. A
+        unique live connection per controller is required to avoid tab takeover.
+        The activation transaction still checks grants, roles and global locks.
+        """
+        if not proof.scope_activity or not proof.scope_id or proof.scope_members is None:
+            return False
+        if actor.uid not in proof.scope_members:
+            return False
+        now, seed = self.now(), token_hex(32)
+
+        def execute(unit):
+            room = self.rooms.authorized_room(unit, slug, actor)
+            self._epoch(unit)
+            self._present(room, actor, proof)
+            idx = p.index(unit, room["id"])
+            if idx["active"] is not None:
+                return False
+            if proof.scope_activity not in idx["unfinished"]:
+                return False
+            record = p.activity(unit, room["id"], proof.scope_activity)
+            if record["lifecycle"] != "paused" or record["module"]["module_id"] != "preferans":
+                return False
+            if record.get("vote") or record.get("transfer"):
+                return False
+            child = child_rooms.by_session(unit, room["id"], record["id"])
+            if not child or child["id"] != proof.scope_id:
+                return False
+            controllers = p.controllers(record)
+            if len(controllers) != 3:
+                return False
+            organizer = record["organizer"]
+            required = {organizer, *(seat["uid"] for seat in controllers)}
+            ref = ModuleRef.model_validate(record["module"])
+            if not can(room, organizer, "organizer") or any(
+                not member(room, uid)
+                or not proof.live(uid)
+                or p.public_id(uid) not in child["grants"]
+                or not self.access_for(unit, room, uid, ref).permits()
+                for uid in required
+            ):
+                return False
+            if any(len(proof.live(seat["uid"])) != 1 for seat in controllers):
+                return False
+            # Never steal a lock or interrupt a different game on implicit resume.
+            for seat in controllers:
+                lock = unit.get(p.lock_key(seat["uid"]))
+                if lock and lock.get("activity_id") is not None:
+                    return False
+            module = self.registry.resolve_saved(ref)
+            technical = record["pause_reason"] != "voluntary"
+            caps = module.manifest().capabilities
+            if not (caps.resume or (technical and caps.reconnect)):
+                return False
+            state = p.read_state(unit, record, module)
+            for seat in controllers:
+                seat.update(ready=True, connection=proof.live(seat["uid"])[0])
+            self._activate(unit, room, record, proof, idx)
+            remaining = record["remaining_ms"]
+            record["revision"] += 1
+            record.update(
+                lifecycle=record["previous_phase"], previous_phase=None, pause_reason=None
+            )
+            if not technical:
+                ctx = CommandContext(Viewer("spectator", spectator_mode="social_only"), now, seed)
+                self._transition(
+                    unit, record, module, module.resume(state, ctx), idx, now, allow_result=False
+                )
+            record["remaining_ms"] = remaining
+            record["deadline_ms"] = None if remaining is None else now + remaining
             p.save_activity(unit, record)
             return True
 
