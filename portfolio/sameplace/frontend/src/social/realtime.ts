@@ -4,7 +4,7 @@ import {validSpace} from "../activities/space-model";
 import {validHints} from "../activities/defense-hints";
 import {validActivityUpdate,type ActivityUpdate} from "../activities/live-projection";
 import { parseMedia, type MediaFrame, type Send } from "../media/types";
-export type ConnectionStatus = "connecting" | "online" | "waiting" | "degraded" | "disabled";
+export type ConnectionStatus = "connecting" | "online" | "waiting" | "degraded" | "disabled" | "auth_required";
 export type DisconnectDiagnostics = {code:string;closeCode:number|null;pongAgeMs:number|null;timerLagMs:number;onlineMs:number;atMs:number;lastFrameAgeMs:number|null;visibility:string;browserOnline:boolean};
 type Ticket = { ticket: string; ws_url: string; protocol_version: number };
 const tokenPattern = /^[A-Za-z0-9_-]{43}$/;
@@ -96,14 +96,15 @@ export function openMeeting(slug: string, roomId: string, handlers: { snapshot: 
       current.onclose = event => {
         if (stopped || socket !== current) return;
         const reason=lastError||`WS_CLOSED_${event.code}`;
-        if (["REALTIME_REVOKED", "ROOM_NOT_FOUND", "ACCESS_DENIED", "AUTH_REQUIRED"].includes(lastError)) { diagnostic(reason,event.code);clearSocket();handlers.denied();return; }
+        if (["ROOM_NOT_FOUND", "ACCESS_DENIED"].includes(lastError)) { diagnostic(reason,event.code);clearSocket();handlers.denied();return; }
         schedule(["WAIT_CAPACITY", "OTHER_MEETING", "TAB_LIMIT"].includes(lastError) ? "waiting" : "degraded",reason,0,event.code);
       };
       current.onerror = () => { if (socket === current && current.readyState === WebSocket.CLOSED) schedule("degraded","WS_TRANSPORT_ERROR"); };
     } catch (cause) {
       if (stopped) return;
       if (cause instanceof RoomRequestError) {
-        if ([401,404].includes(cause.status)) { handlers.denied(); return; }
+        if (cause.status === 401) { diagnostic("AUTH_REQUIRED");clearSocket();handlers.status("auth_required","AUTH_REQUIRED");return; }
+        if (cause.status === 404) { handlers.denied(); return; }
         if (cause.code === "REALTIME_DISABLED") { handlers.status("disabled", cause.code); return; }
         if (cause.status === 403) { handlers.denied(); return; }
       }

@@ -15,8 +15,13 @@ function Prompt({close,start}:{close:()=>void;start:(choice:Choice)=>void}){
 }
 export function MediaEntry({provider,view,audio}:{provider:RefObject<MediaProvider|null>;view:MediaView;audio:AudioPreferences}){
   const [dismissed,setDismissed]=useState(false);
+  const wasJoined=useRef(false);
   const pending=useRef<{choice:Choice;provider:MediaProvider;meeting:string}|null>(null);
   const state=view.state;
+  useEffect(()=>{
+    if(state?.joined){wasJoined.current=true;return;}
+    if(!state&&wasJoined.current){wasJoined.current=false;queueMicrotask(()=>setDismissed(false));}
+  },[state]);
   useEffect(()=>{
     const request=pending.current;
     if(!request)return;

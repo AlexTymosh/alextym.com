@@ -35,3 +35,5 @@
 .predealSeats>div button{margin:3px}.finishChoices{margin:6px 0;padding:5px 8px;list-style:none;display:grid;gap:3px;font-size:.85em}
 .backPreview{display:grid;justify-items:center}.backPreview img{width:82px;height:auto;max-width:100%}
 .drawer article{background:transparent;color:inherit;box-shadow:none;border-color:#826b47;min-width:0}
+
+.predealSeats{border:1px solid #826b47;border-radius:9px;padding:9px;background:#142e25;justify-items:center}.predealSeats>button{width:100%;max-width:290px}

@@ -16,6 +16,30 @@ def sameplace_enabled() -> bool:
     return os.getenv("PORTFOLIO_LAB_ENABLED") == "true" and os.getenv("SAMEPLACE_ENABLED") == "true"
 
 
+def credential_failure(error: Exception) -> tuple[int, str]:
+    """Fail closed without treating provider transport failures as invalid membership.
+
+    CertificateFetchError may subclass InvalidIdTokenError: check the concrete
+    SDK exception type, rather than its invalid-token base class.
+    """
+    name = type(error).__name__
+    if name in {
+        "RevokedIdTokenError",
+        "RevokedSessionCookieError",
+        "UserDisabledError",
+        "UserNotFoundError",
+    }:
+        return 403, "ACCESS_DENIED"
+    if name in {
+        "InvalidIdTokenError",
+        "InvalidSessionCookieError",
+        "ExpiredIdTokenError",
+        "ExpiredSessionCookieError",
+    } or isinstance(error, ValueError):
+        return 401, "AUTH_REQUIRED"
+    return 503, "IDENTITY_UNAVAILABLE"
+
+
 def require_sameplace_identity(request: Request) -> dict:
     if not sameplace_enabled():
         raise HTTPException(404, "Not found")
@@ -36,7 +60,10 @@ def require_sameplace_identity(request: Request) -> dict:
             else firebase.verify_session_cookie(token)
         )
     except Exception as exc:
-        raise HTTPException(401, "AUTH_REQUIRED") from exc
+        status, code = credential_failure(exc)
+        raise HTTPException(
+            status, code, headers={"Retry-After": "60"} if status == 503 else None
+        ) from exc
     uid = claims.get("uid")
     provider = sign_in_provider(claims)
     if (

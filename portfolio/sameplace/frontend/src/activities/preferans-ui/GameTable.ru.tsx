@@ -7,7 +7,7 @@ import { actorSeat, opponentCards, seatPosition, tableSeats, type Seat, type Sea
 import styles from "./preferans-table.module.css";
 import { animationBetween, orderHand, passoutWidowFrame, replayWidow, visibleWidow, type SortMode } from "./interaction-model";
 import { dealerFor } from "./table-interaction";
-import { animateDeal, animateArrival, animateCollection, animateGather, DEAL_DURATION_MS, TRICK_DURATION_MS } from "./table-motion";
+import { animateDeal, animateArrival, animateCollection, animateGather, animateWidow, DEAL_DURATION_MS, TRICK_DURATION_MS } from "./table-motion";
 import { latestTrickSeat, trickTrain, opponentWidowCards } from "./table-refinements";
 import { Notebook } from "./Notebook.ru";
 import { WidowDisplay } from "./WidowDisplay.ru";
@@ -120,9 +120,9 @@ function CenterCards({ view, collecting, onField, onTableDrop, award, pendingPla
   const opponentWidow = pendingPlay ? null : opponentWidowCards(view);
   const shown = collecting ? view.last_trick ?? [] : [...(view.trick ?? []), ...(pendingPlay&&!(view.trick??[]).some(p=>p.owner===pendingPlay.owner)?[pendingPlay]:[])];
   const names = tableSeats(view.my_seat);
-  const widowNode=<>{opponentWidow?<WidowDisplay cards={opponentWidow}/>:<div className={styles.widow} data-widow-zone="true" aria-label="Прикуп" data-award={award}>
+  const widowNode=<>{opponentWidow&&!award?<WidowDisplay cards={opponentWidow}/>:<div className={styles.widow} data-widow-zone="true" aria-label="Прикуп" data-award={award}>
       {widow.count > 0 && <><div className={styles.widowCards}>
-        {Array.from({length:widow.count},(_,i)=><span key={i} className={styles.tableCard}><CardArtwork card={widow.cards[i]}/></span>)}
+        {Array.from({length:widow.count},(_,i)=><span key={i} className={styles.tableCard} data-widow-card={widow.cards[i]?cardId(widow.cards[i]):undefined}><CardArtwork card={widow.cards[i]}/></span>)}
       </div></>}
       {view.is_passout&&view.status==="playing"&&widow.count===0&&publicWidow.length>0&&<><div className={styles.widowCards}>{publicWidow.map((card,i)=><span className={styles.widowGhost} key={i}>{showReplay&&<CardArtwork card={card}/>}</span>)}</div><button type="button" className={styles.widowEye} aria-label={showReplay?"Скрыть прикуп":"Показать прикуп"} aria-expanded={showReplay} onClick={()=>setReplay(v=>!v)}><EyeIcon/></button></>}
     </div>}</>;
@@ -216,6 +216,12 @@ export function GameTable({view, tableZoom=100, counterPanel, profiles, presence
     }
     if(collecting&&animationSeat!=null)return animateCollection(table,animationSeat,view.is_passout?()=>setAnimation(null):undefined);
   },[dealing,dealOrder,collecting,animationSeat,currentDealer,view.is_passout,view.game_id,view.played_tricks,discardScene.phase,gagAt,serverNow,view.room_id]);
+  const widowRecipient=active==="widow"?view.declarer:null;
+  useLayoutEffect(()=>{
+    const table=tableRef.current;
+    if(!table||widowRecipient==null)return;
+    return animateWidow(table,widowRecipient);
+  },[widowRecipient,view.game_id]);
   useLayoutEffect(()=>{
     const el=tableRef.current;if(!el)return;
     const fit=()=>{

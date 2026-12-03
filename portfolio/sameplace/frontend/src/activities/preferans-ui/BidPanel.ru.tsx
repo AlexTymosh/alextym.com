@@ -31,7 +31,6 @@ export function BidPanel({view,busy,command,authorizedActions}: {view:RoomView;b
     <div className={styles.bidGroups}>
       {canConcede&&(concedeVersion===view.version?<div role="group" aria-label="Подтверждение без трёх">
         <button type="button" data-bid-tone="dark" data-confirm="true" disabled={busy} onClick={()=>{setConcedeVersion(null);command("without_three");}}>Подтвердить «Без трёх»</button>
-        <button type="button" disabled={busy} onClick={()=>setConcedeVersion(null)}>Отмена</button>
       </div>:<button type="button" data-bid-tone="dark" disabled={busy} onClick={()=>{setConfirmation(null);setGroup(null);setConcedeVersion(view.version);}}>Без трёх</button>)}
       {auction && permits("pass") && <button type="button" disabled={busy} data-bid-tone="dark" onClick={()=>{setConfirmation(null);command("pass");}}>ПАС</button>}
       {BID_GROUPS.filter(key=>key!=="ten_no_widow").map(key=>{
