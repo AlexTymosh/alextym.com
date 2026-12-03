@@ -1,11 +1,11 @@
 "use client";
-import {useEffect,useState} from "react";
+import {useEffect,useState,type ReactNode} from "react";
 import type {AuthorizedView,JsonValue} from "./wire.generated";
 import styles from "./activity-space.module.css";
-import old from "./preferans-ui/preferans-game.module.css";
 import {UndoIcon} from "./preferans-ui/GameIcons";
 import {DialogActions} from "../design-system/RoomDialog";
-import {GameDialog,GameButton} from "./GameChrome.ru";
+import {GameDialog,GameButton,GameIconButton} from "./GameChrome.ru";
+import {noticeRemainingMs} from "./preferans-ui/table-details";
 import {CenterCardPresentation} from "./preferans-ui/CenterCardPresentation.ru";
 import {isCard} from "./preferans-ui/table-model";
 import {claimVoteCopy,validSeat,trickWord} from "./preferans-copy.ru";
@@ -28,7 +28,19 @@ function label(action:string,p:Obj):string|null {
   return names[action]??null;
 }
 
-export function PreferansCommands({view,allowed,blocked,skip,send,profiles,error="",placement="table"}:{view:AuthorizedView;allowed:Choices;blocked:boolean;skip:ReadonlySet<string>;send:(action:string,payload:Obj)=>Promise<boolean>;error?:string;profiles:{name:string|null;avatar:string|null}[];placement?:"table"|"paper"|"offer"}){
+function UndoResultNotice({at,accepted,now}:{at:number;accepted:boolean;now:()=>number}){
+  const [visible,setVisible]=useState(false);
+  useEffect(()=>{
+    const remaining=noticeRemainingMs(at,now());
+    if(remaining<=0)return;
+    const show=setTimeout(()=>setVisible(true),0);
+    const hide=setTimeout(()=>setVisible(false),remaining);
+    return()=>{clearTimeout(show);clearTimeout(hide);};
+  },[at,now]);
+  return visible?<div role="status" className={styles.undoResultNotice}>{accepted?"Тебя простили!":"Тебя не простили"}</div>:null;
+}
+
+export function PreferansCommands({view,allowed,blocked,skip,send,profiles,error="",placement="table",reviewButton,serverNow=Date.now}:{view:AuthorizedView;allowed:Choices;blocked:boolean;skip:ReadonlySet<string>;send:(action:string,payload:Obj)=>Promise<boolean>;error?:string;profiles:{name:string|null;avatar:string|null}[];placement?:"table"|"paper"|"offer";reviewButton?:ReactNode;serverNow?:()=>number}){
   const [dialog,setDialog]=useState<"undo_request"|"score_adjust"|"sheet_discard"|null>(null);
   const [reason,setReason]=useState(""),[field,setField]=useState<"pool"|"hill"|"vist">("pool"),[seat,setSeat]=useState(0),[against,setAgainst]=useState(1),[delta,setDelta]=useState(1);
   const [replacements,setReplacements]=useState<Record<string,number>>({});
@@ -58,7 +70,6 @@ export function PreferansCommands({view,allowed,blocked,skip,send,profiles,error
   const before=typeof rawBefore==="number"?rawBefore:null,after=before===null?null:before+delta;
   const [byOwn,setByOwn]=useState(false);
   const undoResult=record(control.undo_result),resultAt=typeof undoResult.at_ms==="number"?undoResult.at_ms:null;
-  const [dismissed,setDismissed]=useState<number|null>(null);
   const [remaining,setRemaining]=useState(0);
   const budget=typeof undo.remaining_ms==="number"?undo.remaining_ms:0;
   useEffect(()=>{if(currentVote!=="undo_vote"||placement!=="table")return;const start=performance.now();const tick=()=>setRemaining(Math.max(0,Math.ceil((budget-(view.lifecycle==="running"?performance.now()-start:0))/1000)));tick();const timer=setInterval(tick,250);return()=>clearInterval(timer);},[currentVote,budget,view.revision,view.lifecycle,placement]);
@@ -69,10 +80,11 @@ export function PreferansCommands({view,allowed,blocked,skip,send,profiles,error
     const waiting=offer==="claim_vote"?pendingVoters:[0,1,2].filter(i=>i!==declarer&&!list(misere.approved).includes(i));
     return <CenterCardPresentation title={titles[offer]} cards={shown.filter(isCard)} notice={waiting.length>0?<p>Ожидаем: {waiting.map(name).join(", ")}</p>:null}>{(allowed[offer]??[]).map((p,i)=><GameButton key={i} disabled={blocked} onClick={()=>void send(offer,p)}>{voteLabel(offer,p)}</GameButton>)}</CenterCardPresentation>;
   }
-  return <><div className={styles.gameButtons}>{!paper&&byOwnOptions.length>0&&<><GameButton disabled={blocked} aria-expanded={byOwn} onClick={()=>setByOwn(x=>!x)}>Предложить</GameButton>{byOwn&&byOwnOptions.map(p=><GameButton key={String(p.defender_target)} disabled={blocked} onClick={()=>{setByOwn(false);void send("claim_offer",p);}}>Тебе ещё {extraTricks(p)} {trickWord(extraTricks(p))}</GameButton>)}</>}{Object.entries(allowed).filter(([a])=>!skip.has(a)&&!votes.has(a)&&!["counter_start","counter_cancel","undo_request","score_adjust","sheet_discard","punch_choose"].includes(a)&&paperActions.has(a)===paper).flatMap(([a,variants])=>variants.filter(p=>a!=="claim_offer"||typeof p.defender_target!=="number").map((p,i)=>{const title=a==="passout_reward"&&p.route==="help"?passoutHelpLabel(validSeat(mine)?list(list(record(view.view.settlement_options).passout_targets)[mine]).filter(validSeat):[],name):a==="misere_offer"?(mine===view.view.declarer?"Показать карты и предложить что я сыграл":`Согласен, что ${name(Number(view.view.declarer))} сыграл мизер`):label(a,p);return title?<GameButton key={`${a}:${i}`} disabled={blocked} onClick={()=>void send(a,p)}>{title}</GameButton>:null;}))}
-    {!paper&&available("undo_request")&&<button type="button" className={old.undoIconButton} aria-label="Запросить отмену последнего действия" title="Запросить отмену последнего действия" disabled={blocked} onClick={()=>open("undo_request")}><UndoIcon/></button>}</div>
+  return <>{!paper&&resultAt!==null&&<UndoResultNotice key={resultAt} at={resultAt} accepted={undoResult.outcome==="accepted"} now={serverNow}/>}
+    {!paper&&<div className={styles.handActions} data-hand-actions="true">{available("undo_request")&&<GameIconButton label="Запросить отмену последнего действия" disabled={blocked} onClick={()=>open("undo_request")}><UndoIcon/></GameIconButton>}{reviewButton}{!skip.has("claim_offer")&&(allowed.claim_offer??[]).filter(p=>typeof p.defender_target!=="number").map((p,i)=><GameButton key={`claim:${i}`} disabled={blocked} onClick={()=>void send("claim_offer",p)}>Все мои!</GameButton>)}</div>}
+    <div className={styles.gameButtons}>{!paper&&byOwnOptions.length>0&&<><GameButton disabled={blocked} aria-expanded={byOwn} onClick={()=>setByOwn(x=>!x)}>Предложить</GameButton>{byOwn&&byOwnOptions.map(p=><GameButton key={String(p.defender_target)} disabled={blocked} onClick={()=>{setByOwn(false);void send("claim_offer",p);}}>Тебе ещё {extraTricks(p)} {trickWord(extraTricks(p))}</GameButton>)}</>}{Object.entries(allowed).filter(([a])=>!skip.has(a)&&!votes.has(a)&&!["counter_start","counter_cancel","undo_request","score_adjust","sheet_discard","punch_choose","claim_offer"].includes(a)&&paperActions.has(a)===paper).flatMap(([a,variants])=>variants.map((p,i)=>{const title=a==="passout_reward"&&p.route==="help"?passoutHelpLabel(validSeat(mine)?list(list(record(view.view.settlement_options).passout_targets)[mine]).filter(validSeat):[],name):a==="misere_offer"?(mine===view.view.declarer?"Показать карты и предложить что я сыграл":`Согласен, что ${name(Number(view.view.declarer))} сыграл мизер`):label(a,p);return title?<GameButton key={`${a}:${i}`} disabled={blocked} onClick={()=>void send(a,p)}>{title}</GameButton>:null;}))}
+    </div>
     {paper&&<div className={styles.gameButtons}>{available("score_adjust")&&<button type="button" disabled={blocked} onClick={()=>open("score_adjust")}>Исправить запись в пульке</button>}{available("sheet_discard")&&<button type="button" disabled={blocked} onClick={()=>open("sheet_discard")}>Выкинуть листик</button>}</div>}
-    {!paper&&resultAt!==null&&dismissed!==resultAt&&<div role="status" className={styles.waitingNotice}>{undoResult.outcome==="accepted"?"Тебя простили!":"Тебя не простили"} <GameButton onClick={()=>setDismissed(resultAt)}>×</GameButton></div>}
     {currentVote==="undo_vote"&&<GameDialog title={titles[currentVote]}>
       {currentVote==="undo_vote"&&<><p>{validSeat(undo.requester)?name(undo.requester):"Игрок"}: {String(undo.reason??"")}</p><p>Голосов: {Object.keys(record(undo.votes)).length}/2 · Осталось: {remaining} сек.</p></>}
       <DialogActions>{(allowed[currentVote]??[]).map((p,i)=><GameButton key={i} disabled={blocked} onClick={()=>void send(currentVote,p)}>{voteLabel(currentVote,p)}</GameButton>)}</DialogActions>

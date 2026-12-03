@@ -54,6 +54,8 @@ export class MeshProvider implements MediaProvider {
   private tracks = new Map<TrackKind,MediaStreamTrack>();
   private effect:ProcessedVideo|null=null;
   private effectEpoch=0;
+  private audioEpoch=0;
+  private lastMuteRequest:string|null=null;
   private pending = new Set<TrackKind>();
   private generation=0;
   private ended=false;
@@ -76,8 +78,8 @@ export class MeshProvider implements MediaProvider {
   join(){if(!this.view.state||this.view.state.occupied)return;this.clearResume();this.view.status="";if(!this.transmit({type:"media.join"}))this.error("MEDIA_UNAVAILABLE");}
   leave(){this.clearResume();this.transmit({type:"media.leave"});const state=this.view.state;this.reset();if(state){this.view.state={...state,joined:false,peers:[]};this.emit();}}
   mode(mode:MediaState["mode"]){this.transmit({type:"media.mode",mode});}
-  moderate(target:string,muted:boolean){this.transmit({type:"media.mute",target,muted});}
-  private reset(){this.background={mode:"none"};this.devices={};this.clearEffect();this.generation++;this.pending.clear();for(const track of Array.from(this.tracks.values()))track.stop();this.tracks.clear();for(const link of Array.from(this.links.values()))this.close(link);this.links.clear();if(this.timer)clearInterval(this.timer);this.timer=null;this.view=emptyView();this.emit();}
+  moderate(target:string,muted:boolean){if(muted)this.transmit({type:"media.mute",target,muted:true});}
+  private reset(){this.lastMuteRequest=null;this.audioEpoch++;this.background={mode:"none"};this.devices={};this.clearEffect();this.generation++;this.pending.clear();for(const track of Array.from(this.tracks.values()))track.stop();this.tracks.clear();for(const link of Array.from(this.links.values()))this.close(link);this.links.clear();if(this.timer)clearInterval(this.timer);this.timer=null;this.view=emptyView();this.emit();}
   dispose(){this.clearResume();this.ended=true;this.send=null;this.reset();}
   private close(link:Link){link.closed=true;link.pc.ontrack=null;link.pc.onicecandidate=null;link.pc.onconnectionstatechange=null;link.pc.close();for(const track of link.remote.getTracks())track.stop();}
   private stop(kind:TrackKind){if(this.resumePlan){if(kind==="audio")this.resumePlan.audio=false;else this.resumePlan.video=false;}delete this.devices[kind];if(kind==="video"){this.background={mode:"none"};this.clearEffect();}const track=this.tracks.get(kind);if(track){this.tracks.delete(kind);track.stop();}this.refreshLocal();for(const link of Array.from(this.links.values()))this.enqueue(link,()=>this.attach(link));}
@@ -98,12 +100,12 @@ export class MeshProvider implements MediaProvider {
   async toggle(kind:TrackKind,deviceId?:string,restoreBackground?:{mode:EffectMode;file?:File},restoreScope?:string){
     if(!this.view.state?.joined||this.pending.has(kind)||(kind==="audio"&&this.view.state.muted))return;
     if(this.tracks.has(kind)){this.stop(kind);return;}
-    const generation=this.generation;this.pending.add(kind);
+    const generation=this.generation,audioEpoch=this.audioEpoch;this.pending.add(kind);
     try{
       if(!navigator.mediaDevices?.getUserMedia||typeof RTCPeerConnection==="undefined")throw new Error("unsupported");
       const selected=deviceId?{deviceId:{exact:deviceId}}:{};
       const stream=await navigator.mediaDevices.getUserMedia(kind==="audio"?{audio:{...selected,echoCancellation:true,noiseSuppression:true,autoGainControl:true},video:false}:{audio:false,video:{...selected,width:{ideal:640,max:640},height:{ideal:360,max:360},frameRate:{ideal:15,max:15}}});
-      if(this.ended||generation!==this.generation||!this.view.state?.joined||(restoreScope!==undefined&&restoreScope!==this.mediaScope)||(kind==="audio"&&this.view.state.muted)){stream.getTracks().forEach(track=>track.stop());return;}
+      if(this.ended||generation!==this.generation||(kind==="audio"&&audioEpoch!==this.audioEpoch)||!this.view.state?.joined||(restoreScope!==undefined&&restoreScope!==this.mediaScope)||(kind==="audio"&&this.view.state.muted)){stream.getTracks().forEach(track=>track.stop());return;}
       const track=stream.getTracks().find(t=>t.kind===kind);if(!track){stream.getTracks().forEach(t=>t.stop());throw new Error("missing track");}
       stream.getTracks().filter(t=>t!==track).forEach(t=>t.stop());
       this.tracks.set(kind,track);this.devices[kind]=deviceId??"";track.onended=()=>{if(this.tracks.get(kind)===track)this.stop(kind);};this.view.status="";
@@ -119,7 +121,15 @@ export class MeshProvider implements MediaProvider {
       if(this.gossipPeers)frame={...frame,peers:frame.peers.filter(p=>this.gossipPeers?.has(p.id))};
       if(!frame.joined&&this.view.state?.joined){this.clearResume();this.reset();}this.view.state=frame;
       if(this.resumePlan)this.view.restoring=true;
-      if(frame.muted&&this.tracks.has("audio"))this.stop("audio");
+      if(frame.joined&&frame.mute_request){
+        if(this.lastMuteRequest!==frame.mute_request){
+          this.lastMuteRequest=frame.mute_request;
+          // Cancel even a pending device acquisition or automatic restoration.
+          this.audioEpoch++;
+          this.stop("audio");
+        }
+        this.transmit({type:"media.mute_ack",request_id:frame.mute_request});
+      }else if(frame.muted&&this.tracks.has("audio"))this.stop("audio");
       const allowed=new Map(frame.peers.map(p=>[p.id,p]));
       for(const [id,link] of Array.from(this.links.entries())){const spec=allowed.get(id);if(!frame.joined||!spec||spec.pair!==link.spec.pair){this.close(link);this.links.delete(id);delete this.view.remote[id];delete this.view.connections[id];}else link.spec=spec;}
       if(frame.joined){for(const spec of frame.peers)if(!this.links.has(spec.id)){try{this.add(spec,frame.ice_servers);}catch{this.error("MEDIA_UNAVAILABLE");}}if(!this.timer)this.timer=setInterval(()=>void this.sample(),1500);}

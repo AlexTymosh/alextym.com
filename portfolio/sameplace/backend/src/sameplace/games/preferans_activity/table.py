@@ -280,7 +280,16 @@ class PreferansTable(PreferansActivity):
                 len(game.trick),
             ]
             if (control.get("activity_clock") or {}).get("key") != key:
-                control["activity_clock"] = {"key": key, "started_at_ms": context.now_ms}
+                control["activity_clock"] = {
+                    "key": key,
+                    "started_at_ms": clock.thinking_started_at_ms(
+                        control,
+                        context.now_ms,
+                        session.round_no,
+                        game.phase.value,
+                        deal_started=event == "deal_started",
+                    ),
+                }
         return Transition(
             save(core, control),
             (SemanticEvent(event, {"round_no": session.round_no}, "public"),),

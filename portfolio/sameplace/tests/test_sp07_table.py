@@ -121,7 +121,9 @@ def test_next_deal_host_clock_and_replacement_boundary():
     next_deal = TABLE.on_deadline(state, ctx(now=6000, remaining=0, seed="cd" * 32))
     assert load(next_deal.state)[2].round_no == 2
     assert load(next_deal.state)[2].score.version == 1
-    assert "redeal_gag" in TABLE.project(next_deal.state, Viewer("player", SEATS[0]))
+    projected = TABLE.project(next_deal.state, Viewer("player", SEATS[0]))
+    assert "redeal_gag" in projected
+    assert projected["activity_started_at_ms"] == 20000
 
 
 def test_technical_finish_no_cards_and_exact_metrics():
@@ -389,18 +391,18 @@ def test_declaration_undo_requires_both_opponents():
 def test_r07_turn_clock_is_projected_and_does_not_reset_on_counter_start():
     state = start()
     player = Viewer("player", SEATS[0])
-    assert TABLE.project(state, player)["activity_started_at_ms"] == 1000
-    state = act(state, 1, "counter_start", now=2000).state
-    assert TABLE.project(state, player)["activity_started_at_ms"] == 1000
+    assert TABLE.project(state, player)["activity_started_at_ms"] == 4650
+    state = act(state, 1, "counter_start", now=5000).state
+    assert TABLE.project(state, player)["activity_started_at_ms"] == 4650
     state = act(
         state,
         0,
         "bid",
         {"bid": {"kind": "regular", "level": 7, "suit": "H"}},
-        now=3000,
+        now=6000,
         remaining=179000,
     ).state
-    assert TABLE.project(state, player)["activity_started_at_ms"] == 3000
+    assert TABLE.project(state, player)["activity_started_at_ms"] == 6000
 
 
 def test_r07_widow_review_ends_at_declaration():
@@ -474,3 +476,13 @@ def test_r07_offer_additional_tricks_is_bounded_by_contract_and_remaining_tricks
         assert sum(awards) == 10
     with pytest.raises(ValueError):
         claim_awards(game, declarer, 5)
+
+
+def test_r08_thinking_clock_waits_for_real_deal_and_ignores_old_gag():
+    marker = {"redeal_gag": {"game_id": "round-2", "seat": 0, "at_ms": 6000}}
+    assert clock.thinking_started_at_ms({}, 1000, 1, "auction", deal_started=True) == 4650
+    assert clock.thinking_started_at_ms(marker, 6000, 2, "auction", deal_started=True) == 20000
+    assert clock.thinking_started_at_ms(marker, 12000, 2, "auction") == 20000
+    assert clock.thinking_started_at_ms(marker, 21000, 2, "auction") == 21000
+    assert clock.thinking_started_at_ms(marker, 21000, 3, "auction") == 21000
+    assert clock.thinking_started_at_ms(marker, 7000, 2, "declare") == 7000

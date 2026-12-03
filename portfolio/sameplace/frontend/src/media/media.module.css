@@ -45,3 +45,8 @@
 .video[data-unmirrored=true]{transform:none!important}.settings select,.settings option{background:#203f34;color:#f5eddb;color-scheme:dark;border:1px solid #826b47;border-radius:5px}.fpsBar{bottom:38px;left:4px;max-width:calc(100% - 8px);font-size:10px;background:#102a22e8;color:#f5eddb}
 
 .videoWithStats{position:relative;width:100%;height:100%;min-width:0;min-height:0;overflow:hidden}.videoWithStats>.fpsBar{bottom:4px}
+
+.avatarAudio{display:inline-grid;place-items:center;width:28px;height:28px;min-width:28px;min-height:28px;padding:3px;border-radius:5px;border:1px solid #d4e0d35c;background:#192721df;color:#fff;cursor:pointer}
+.avatarAudio[aria-pressed=true]{background:#673836df;color:#fff}
+.avatarAudio:focus-visible{outline:2px solid #e6d497;outline-offset:2px}
+.avatarAudio svg{width:18px;height:18px}
