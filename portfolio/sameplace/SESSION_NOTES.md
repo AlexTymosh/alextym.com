@@ -543,3 +543,7 @@ Parent `faa30c2afaad9d7fc55805c484c0e6124d4ec274` (PR #343, previous GitHub CI p
 ## SP07.5.3 r04 candidate — 2026-12-03
 
 Base `d335d05a1824d57424cd7403e1ca73e2aeb8c89e` (#343 merged). Live acceptance follow-up: compact seat proposal, manual pool input, stream presentation metadata, widow/illegal-play UI, discard presentation timing, unified center offers, correction paper text, terminal choices, appearance and media menu refinements. Add connection termination diagnostics without changing timing or billing. Exact 1006 cause and full CI/live acceptance remain open. See `docs/SP07_5_3_R04_STATUS.md`.
+
+## SP07.5.3 r05 candidate
+
+Pinned #344 merge `2e4a85c8a1fde1da91e65afde6ff16ce8b7ada21`. Independent bounded socket input pump and serialized pong writes; scoped credential error classification; public recovery table, retryable projection shell and distinct authentication status. Presentation and media controls refined. Full camera/effect restoration, dedicated gossip subspace and 60-minute real multi-user acceptance remain outstanding. See `docs/SP07_5_3_R05_STATUS.md`. No billing, infrastructure or legacy Preferans changes.

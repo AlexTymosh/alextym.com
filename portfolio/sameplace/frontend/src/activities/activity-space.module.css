@@ -54,3 +54,5 @@ dialog.setupCard{max-height:calc(100dvh - 32px);width:min(420px,calc(100vw - 32p
 .manageOverlay button{padding:5px 8px}
 .setupNotice{color:#ffaaa3;background:#602c2a;border:1px solid #b65a50;border-radius:6px;padding:5px 10px;text-align:center;font-weight:600}
 .waitingNotice{color:#eadabd;background:#19352a;border:1px solid #826b47;border-radius:6px;padding:5px;text-align:center}
+
+.waitingTable{display:grid;place-items:center;min-height:65dvh;background:#17382e;color:#f5eddb;border-radius:12px}.missingPlayer{background:#fff;color:#b01f25;font-weight:700;border-radius:5px;padding:6px 10px;display:inline-block}

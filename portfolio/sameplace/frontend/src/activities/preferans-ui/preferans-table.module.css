@@ -153,7 +153,7 @@
 .widow[data-award="left"] .widowCards { --award-x:-110px; --award-y:25px; }
 .widow[data-award="right"] .widowCards { --award-x:110px; --award-y:25px; }
 .widow[data-award="bottom"] .widowCards { --award-x:0px; --award-y:95px; }
-.widow[data-award] .widowCards { animation:awardWidow .85s ease-in-out both; }
+.widow[data-award] .widowCards { animation:none; }
 @keyframes awardWidow { 0% { opacity:1; transform:none; } 70% { opacity:.95; transform:translate(var(--award-x),var(--award-y)); } 100% { opacity:.4; transform:none; } }
 @media(max-width:1100px) and (orientation:landscape) { .roomLayout { grid-template-columns:minmax(122px,160px) minmax(0,1fr); } .roomLayout[data-collapsed="true"] { grid-template-columns:42px minmax(0,1fr); } .table { --card-w-base:clamp(36px,12dvh,76px); --card-w:calc(var(--card-w-base) * var(--table-zoom,1)); --side-w-base:clamp(25px,8dvh,48px); --side-w:calc(var(--side-w-base) * var(--table-zoom,1)); --tile-w-base:clamp(66px,19dvh,140px); --tile-w:calc(var(--tile-w-base) * var(--table-zoom,1)); min-height:0; } .projectMenu .menuButton { min-height:32px; font-size:.7rem; } .menuDrawer { max-height:65dvh; } }
 @media(max-width:760px) and (orientation:portrait) { .roomLayout:not(.landscapeOnly),.roomLayout[data-collapsed="true"]:not(.landscapeOnly) { grid-template-columns:1fr; } .roomLayout:not(.landscapeOnly) .projectMenu { flex-direction:column; } }

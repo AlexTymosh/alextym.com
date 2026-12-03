@@ -1,0 +1,17 @@
+import assert from "node:assert/strict";
+import {test} from "node:test";
+import {readFileSync} from "node:fs";
+import {createRequire} from "node:module";
+const require=createRequire(import.meta.url);
+const ts=require(process.env.SAMEPLACE_TEST_TSC||"../../../frontend/node_modules/typescript");
+const source=readFileSync(new URL("../frontend/src/activities/live-projection.ts",import.meta.url),"utf8");
+const compiled=ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2020,module:ts.ModuleKind.ESNext},reportDiagnostics:true});
+assert.equal(compiled.diagnostics?.filter(d=>d.category===ts.DiagnosticCategory.Error).length,0);
+const {packetFor,acceptPacket}=await import("data:text/javascript;base64,"+Buffer.from(compiled.outputText).toString("base64"));
+const id=n=>n.repeat(32);
+const snapshot={room_id:id("a"),meeting_id:id("b"),room_revision:2,activity_runtime:{connection_id:id("c"),revision:4,live_views:true,space:{id:id("d"),activity_id:id("e"),state:"joined"}}};
+const packet={room_id:id("a"),meeting_id:id("b"),connection_id:id("c"),space_id:id("d"),activity_id:id("e"),room_revision:2,runtime_revision:3,view:{revision:3,view:{hand:["private"]},actions:[{action:"play"}]},session:{revision:3},code:null,events:[{}]};
+test("ordinary revision lag retains the currently authorized scene",()=>{assert.equal(packetFor(packet,snapshot),packet);});
+test("connection or room authorization fence drops previous projection",()=>{assert.equal(packetFor(packet,{...snapshot,room_revision:3}),null);assert.equal(packetFor(packet,{...snapshot,activity_runtime:{...snapshot.activity_runtime,connection_id:id("f")}}),null);});
+test("retryable projection error retains a skeletal scene without private content",()=>{const next={...packet,runtime_revision:4,view:null,session:null,code:"RETRY_REALTIME",events:[]};const value=acceptPacket(packet,next,snapshot);assert.equal(value.code,"RETRY_REALTIME");assert.deepEqual(value.view.view,{});assert.deepEqual(value.view.actions,[]);assert.deepEqual(value.events,[]);});
+test("definitive denial never retains a private scene",()=>{const next={...packet,runtime_revision:4,view:null,session:null,code:"ACCESS_DENIED",events:[]};assert.equal(acceptPacket(packet,next,snapshot),next);});

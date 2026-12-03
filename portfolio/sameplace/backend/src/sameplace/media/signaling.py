@@ -204,6 +204,9 @@ class MediaState:
                 self.disconnect(slug, uid, connection)
                 return None
             if kind == "media.mode" and set(frame) == {"type", "mode"}:
+                space = getattr(meeting, "activity_space", None)
+                if space is not None and meeting.people[uid].public_id in space.joined:
+                    return "MEDIA_DENIED"
                 if not permission or not permission.get("channel"):
                     return "MEDIA_DENIED"
                 mode = frame["mode"]

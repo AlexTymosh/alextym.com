@@ -36,5 +36,10 @@ export function acceptPacket(previous:ActivityUpdate|null,next:ActivityUpdate,sn
   const old=packetFor(previous,snapshot);
   if(old&&old.runtime_revision>next.runtime_revision)return old;
   if(old?.view&&next.view&&old.view.revision>next.view.revision)return old;
+  if(old?.view&&old.session&&next.code&&["ACTIVITY_UNAVAILABLE","ACTIVITY_RECOVERY_REQUIRED","RETRY_REALTIME","CONTROLLER_STALE","STALE_VERSION"].includes(next.code)){
+    // Internal display-only envelope. The strict wire validator still rejects
+    // error frames with a view. Retain no private content on projection errors.
+    return {...old,code:next.code,events:[],view:{...old.view,actions:[],view:{}}};
+  }
   return next;
 }

@@ -165,3 +165,24 @@ export function animateGather(table:HTMLElement):()=>void {
   const timer=setTimeout(finish,GATHER_DURATION_MS);
   return ()=>{clearTimeout(timer);finish();};
 }
+
+/** Move the two displayed widow cards to actual hand slots (no guessed px). */
+export function animateWidow(table:HTMLElement,recipient:number):()=>void {
+  if(window.matchMedia("(prefers-reduced-motion: reduce)").matches)return ()=>{};
+  const seat=table.querySelector<HTMLElement>(`[data-seat="${recipient}"]`);
+  const own=seat?.dataset.position==="bottom";
+  const target=own?table.querySelector<HTMLElement>("[data-own-hand]"):seat;
+  if(!target)return ()=>{};
+  const sources=Array.from(table.querySelectorAll<HTMLElement>("[data-widow-zone] [data-widow-card]"));
+  const destinations=Array.from(target.querySelectorAll<HTMLElement>(own?"[data-from-widow=true] [data-card]":"[data-card-back]")).slice(-2);
+  const images=sources.filter((node,i)=>!sources.some((other,j)=>i!==j&&other.contains(node))).slice(0,2);
+  const scale=localTableScale(table),animations:Animation[]=[];
+  for(let i=0;i<images.length;i++){
+    const node=images[i];
+    if(typeof node.animate!=="function")continue;
+    const dest=(own?destinations.find(d=>d.dataset.card===node.dataset.widowCard):destinations[i])??target;
+    const delta=flightDelta(node.getBoundingClientRect(),dest.getBoundingClientRect());
+    animations.push(node.animate([{transform:"none",opacity:1},{transform:`translate3d(${delta.x/scale}px,${delta.y/scale}px,0)`,opacity:1,offset:.85},{transform:`translate3d(${delta.x/scale}px,${delta.y/scale}px,0)`,opacity:0}],{duration:850,easing:"ease-in-out",fill:"forwards"}));
+  }
+  return ()=>animations.forEach(a=>a.cancel());
+}

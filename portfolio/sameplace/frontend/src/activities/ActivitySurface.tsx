@@ -1,6 +1,7 @@
 "use client";
 import {lazy,Suspense,useEffect,useRef,useState} from "react";
 import type {WorkspaceMedia} from "./PreferansSurface.ru";
+import PreferansLobby from "./PreferansLobby.ru";
 const loadPreferans=()=>import("./PreferansSurface.ru");
 const PreferansSurface=lazy(loadPreferans);
 export function preloadPreferansSurface(){void loadPreferans().catch(()=>undefined);}
@@ -45,6 +46,7 @@ export function ActivitySurface({slug,connection,session,revisionKey,authorized,
   const view=streamed?(liveView?.activity_id===id?liveView:null):projection?.key.startsWith(`${identity}:`)?projection.view:null;
   const descriptors=hasStreamDescriptors?livePresentations??null:options?.identity===identity?options.values:null;
   const fresh=authorized&&(streamed?!!view&&view.revision===session.revision:projection?.key===requestKey);
+  if((!view||!descriptors)&&workspace&&session.module.module_id==="preferans")return <PreferansLobby spaceId={id} people={workspace.people} profiles={workspace.profiles} media={workspace.media} seats={session.seats.map(s=>s.participant_id).filter((id):id is string=>typeof id==="string")} controls={null} scale={workspace.scale} waiting statusMessage={error||t("activity.loading_view")}>{null}</PreferansLobby>;
   if(!view||!descriptors)return <p role="status">{error||t("activity.loading_view")}</p>;
   if(workspace&&view.module.module_id==="preferans"&&descriptors.some(d=>d.loader_key==="preferans_classic"))return <Suspense fallback={<p>{t("activity.loading_view")}</p>}><PreferansSurface key={identity} view={view} session={session} fresh={fresh} slug={slug} connection={connection} onRefresh={onRefresh} workspace={workspace} events={events} retainScene={streamed}/></Suspense>;
   return <div style={{zoom:(workspace?.scale??100)/100}}><RendererFrame key={identity} view={view} fresh={fresh} descriptors={descriptors} slug={slug} connection={connection} onRefresh={onRefresh} onNavigate={onNavigate}/></div>;

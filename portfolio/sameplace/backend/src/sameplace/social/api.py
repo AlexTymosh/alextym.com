@@ -14,6 +14,7 @@ from ..rooms.store import FirestoreStore
 from . import models as m
 from .hub import AUTH_SECONDS
 from .wakeup import wait_for_input
+from .input_pump import InputPump, InputOverload
 from ..activities import live_projection
 from ..media.signaling import (
     MAX_MEDIA_FRAME,
@@ -490,6 +491,8 @@ def make_social_router(
         ticket = None
         connection = None
         reader = None
+        pump = None
+        send_lock = asyncio.Lock()
         wake_token = None
         wake_meeting = None
         accepted = False
@@ -498,6 +501,25 @@ def make_social_router(
         stage = "handshake"
         close_reason = "unknown"
         close_code = None
+
+        async def emit(frame):
+            async with send_lock:
+                await send_frame(socket, frame)
+
+        async def heartbeat(frame):
+            nonlocal last_ping
+            if frame == {"type": "ping"} or (
+                set(frame) == {"type", "network_bad"}
+                and frame["type"] == "ping"
+                and type(frame["network_bad"]) is bool
+            ):
+                if not hub.ping(ticket.slug, ticket.uid, connection, frame.get("network_bad")):
+                    raise RoomError(403, "INVALID_FRAME")
+                last_ping = hub.clock()
+                await emit({"type": "pong"})
+                return True
+            return False
+
         try:
             await socket.accept()
             accepted = True
@@ -556,7 +578,8 @@ def make_social_router(
                     except Exception as error:
                         circuit.observe(error)
 
-            reader = asyncio.create_task(receive_frame(socket))
+            pump = InputPump(lambda: receive_frame(socket), heartbeat)
+            reader = asyncio.create_task(pump.next())
             while enabled() and realtime_enabled():
                 stage = "lease"
                 wake.clear()
@@ -582,7 +605,7 @@ def make_social_router(
                 )
                 revision = (snapshot["sequence"], snapshot["inbox_revision"])
                 if revision != last:
-                    await send_frame(socket, snapshot)
+                    await emit(snapshot)
                     last = revision
                 stage = "projection"
                 if activity_runtime is not None:
@@ -610,16 +633,16 @@ def make_social_router(
                         ):
                             if len(json.dumps(frame)) > 95000:
                                 frame = live_projection.envelope(key, code="ACTIVITY_UNAVAILABLE")
-                            await send_frame(socket, frame)
+                            await emit(frame)
                             last_activity = key
                             retry_activity_at = hub.clock() + 5 if frame["code"] else 0.0
                 stage = "media"
                 media_view, signals = media.state(ticket.slug, ticket.uid, connection)
                 if media_view != last_media:
-                    await send_frame(socket, media_view or {"type": "media.disabled"})
+                    await emit(media_view or {"type": "media.disabled"})
                     last_media = media_view
                 for signal in signals:
-                    await send_frame(socket, signal)
+                    await emit(signal)
                 stage = "maintenance"
                 if not initial_snapshot:
                     await maintain_activity()
@@ -627,18 +650,7 @@ def make_social_router(
                 if await wait_for_input(reader, wake):
                     stage = "handle_input"
                     frame = reader.result()
-                    if frame == {"type": "ping"} or (
-                        set(frame) == {"type", "network_bad"}
-                        and frame["type"] == "ping"
-                        and type(frame["network_bad"]) is bool
-                    ):
-                        if not hub.ping(
-                            ticket.slug, ticket.uid, connection, frame.get("network_bad")
-                        ):
-                            raise RoomError(403, "INVALID_FRAME")
-                        last_ping = hub.clock()
-                        await send_frame(socket, {"type": "pong"})
-                    elif (
+                    if (
                         frame.get("type") == "activity.hint"
                         and activity_runtime is not None
                         and activity_runtime.spaces
@@ -662,10 +674,8 @@ def make_social_router(
                         if media_enabled() and frame["type"] in {"media.mode", "media.mute"}:
                             moderation_count += 1
                             if moderation_count > 6:
-                                await send_frame(
-                                    socket, {"type": "media.error", "code": "MEDIA_BUSY"}
-                                )
-                                reader = asyncio.create_task(receive_frame(socket))
+                                await emit({"type": "media.error", "code": "MEDIA_BUSY"})
+                                reader = asyncio.create_task(pump.next())
                                 continue
                             _, _, latest = await run_in_threadpool(authorize, ticket)
                             permission = latest.get("media_permission")
@@ -678,19 +688,23 @@ def make_social_router(
                                 )
                             )
                         if code:
-                            await send_frame(socket, {"type": "media.error", "code": code})
+                            await emit({"type": "media.error", "code": code})
                         else:
                             # Signaling, track changes and moderation can affect peers
                             # without advancing the room or activity revision.
                             hub.wakeups.notify(wake_meeting)
                     else:
                         raise RoomError(403, "INVALID_FRAME")
-                    reader = asyncio.create_task(receive_frame(socket))
+                    reader = asyncio.create_task(pump.next())
             raise RoomError(503, "REALTIME_DISABLED")
         except WebSocketDisconnect as error:
+            if pump:
+                await pump.stop()
             close_reason = "peer_disconnect"
             close_code = error.code
         except (RoomError, HTTPException) as error:
+            if pump:
+                await pump.stop()
             code = error.code if isinstance(error, RoomError) else str(error.detail)
             status = error.status if isinstance(error, RoomError) else error.status_code
             close_reason = code if re.fullmatch(r"[A-Z_]{3,50}", code) else "room_error"
@@ -717,7 +731,9 @@ def make_social_router(
                     )
                 except (RuntimeError, WebSocketDisconnect, TimeoutError):
                     pass
-        except (ValueError, RuntimeError, TimeoutError, TypeError) as error:
+        except (ValueError, RuntimeError, TimeoutError, TypeError, InputOverload) as error:
+            if pump:
+                await pump.stop()
             close_reason = type(error).__name__
             close_code = 4400
             if accepted:
@@ -726,6 +742,8 @@ def make_social_router(
                 except (RuntimeError, WebSocketDisconnect):
                     pass
         except Exception as error:
+            if pump:
+                await pump.stop()
             close_reason = type(error).__name__
             close_code = 1013
             circuit.observe(error)
@@ -753,6 +771,8 @@ def make_social_router(
             if reader:
                 reader.cancel()
                 await asyncio.gather(reader, return_exceptions=True)
+            if pump:
+                await pump.stop()
             if ticket and connection:
                 media.disconnect(ticket.slug, ticket.uid, connection)
                 before = None
