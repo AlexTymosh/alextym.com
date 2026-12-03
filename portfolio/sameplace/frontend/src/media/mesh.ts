@@ -9,6 +9,46 @@ type Link = { spec: Peer; pc: RTCPeerConnection; remote: MediaStream; queue: Pro
  * No media stream, SDP or device metadata is sent to Firestore or analytics. */
 export class MeshProvider implements MediaProvider {
   private send: Send | null = null;
+  private devices:Partial<Record<TrackKind,string>>={};
+  private background:{mode:EffectMode;file?:File}={mode:"none"};
+  private mediaScope="";
+  private resumeTimer:ReturnType<typeof setTimeout>|undefined;
+  private resumePlan:{meeting:string;scope:string;until:number;audio:boolean;video:boolean;devices:Partial<Record<TrackKind,string>>;background:{mode:EffectMode;file?:File}}|null=null;
+  private resumeJoin=false;
+  private resumeRunning=false;
+  private gossipPeers:Set<string>|null=null;
+  /** Applied before media.state when the authoritative room snapshot changes. */
+  restrictGossip(people:{id:string;self:boolean;location:string}[],scope:string){
+    if(this.resumeRunning&&this.resumePlan&&this.resumePlan.scope!==scope){
+      this.generation++;this.pending.clear();this.stop("audio");this.stop("video");this.clearResume();
+    }
+    this.mediaScope=scope;
+    const self=people.find(p=>p.self);
+    this.gossipPeers=new Set(self?people.filter(p=>!p.self&&(p.location==="gossip")===(self.location==="gossip")).map(p=>p.id):[]);
+    for(const [id,link] of Array.from(this.links.entries()))if(!this.gossipPeers.has(id)){this.close(link);this.links.delete(id);delete this.view.remote[id];delete this.view.connections[id];}
+    if(this.view.state)this.view.state={...this.view.state,peers:this.view.state.peers.filter(p=>this.gossipPeers?.has(p.id))};
+    this.maybeResume();this.emit();
+  }
+  private clearResume(){if(this.resumeTimer)clearTimeout(this.resumeTimer);this.resumeTimer=undefined;this.resumePlan=null;this.resumeJoin=false;this.resumeRunning=false;this.view.restoring=false;}
+  private maybeResume(){
+    const plan=this.resumePlan,state=this.view.state;
+    if(!plan||!state)return;
+    if(plan.meeting!==state.meeting_id||Date.now()>plan.until||state.occupied){this.clearResume();return;}
+    this.view.restoring=true;
+    if(plan.scope!==this.mediaScope)return;
+    if(state.joined){void this.restoreMedia();return;}
+    if(!this.resumeJoin){this.resumeJoin=true;if(!this.transmit({type:"media.join"})){this.clearResume();this.error("MEDIA_UNAVAILABLE");}}
+  }
+  private async restoreMedia(){
+    const plan=this.resumePlan;
+    if(!plan||this.resumeRunning||!this.view.state?.joined||plan.scope!==this.mediaScope)return;
+    this.resumeRunning=true;const generation=this.generation;
+    try{
+      if(plan.audio&&!this.view.state.muted&&!this.tracks.has("audio"))await this.toggle("audio",plan.devices.audio,undefined,plan.scope);
+      if(generation!==this.generation||this.resumePlan!==plan||plan.scope!==this.mediaScope)return;
+      if(plan.video&&!this.tracks.has("video"))await this.toggle("video",plan.devices.video,plan.background,plan.scope);
+    }finally{if(generation===this.generation&&this.resumePlan===plan){this.clearResume();this.emit();}}
+  }
   private view = emptyView();
   private links = new Map<string,Link>();
   private tracks = new Map<TrackKind,MediaStreamTrack>();
@@ -22,22 +62,32 @@ export class MeshProvider implements MediaProvider {
   constructor(private publish:(view:MediaView)=>void) {}
   private emit() {if(!this.ended)this.publish({...this.view,remote:{...this.view.remote},connections:{...this.view.connections}});}
   private error(code:string) {this.view.status=code;this.emit();}
-  transport(send:Send|null){if(this.send===send)return;this.reset();this.send=send;if(send)this.emit();}
+  transport(send:Send|null){
+    if(this.send===send)return;
+    const state=this.view.state;
+    if(!send&&state?.joined&&!this.resumePlan){
+      this.resumePlan={meeting:state.meeting_id,scope:this.mediaScope,until:Date.now()+300000,audio:this.tracks.has("audio"),video:this.tracks.has("video"),devices:{...this.devices},background:{...this.background}};
+      this.resumeTimer=setTimeout(()=>{this.clearResume();this.emit();},300000);
+    }
+    this.send=null;this.resumeJoin=false;this.resumeRunning=false;this.gossipPeers=null;this.mediaScope="";
+    this.reset();this.send=send;if(send)this.emit();
+  }
   private transmit(frame:object):boolean {return !!this.send?.(frame);}
-  join(){if(!this.view.state||this.view.state.occupied)return;this.view.status="";if(!this.transmit({type:"media.join"}))this.error("MEDIA_UNAVAILABLE");}
-  leave(){this.transmit({type:"media.leave"});const state=this.view.state;this.reset();if(state){this.view.state={...state,joined:false,peers:[]};this.emit();}}
+  join(){if(!this.view.state||this.view.state.occupied)return;this.clearResume();this.view.status="";if(!this.transmit({type:"media.join"}))this.error("MEDIA_UNAVAILABLE");}
+  leave(){this.clearResume();this.transmit({type:"media.leave"});const state=this.view.state;this.reset();if(state){this.view.state={...state,joined:false,peers:[]};this.emit();}}
   mode(mode:MediaState["mode"]){this.transmit({type:"media.mode",mode});}
   moderate(target:string,muted:boolean){this.transmit({type:"media.mute",target,muted});}
-  private reset(){this.clearEffect();this.generation++;this.pending.clear();for(const track of Array.from(this.tracks.values()))track.stop();this.tracks.clear();for(const link of Array.from(this.links.values()))this.close(link);this.links.clear();if(this.timer)clearInterval(this.timer);this.timer=null;this.view=emptyView();this.emit();}
-  dispose(){this.ended=true;this.send=null;this.reset();}
+  private reset(){this.background={mode:"none"};this.devices={};this.clearEffect();this.generation++;this.pending.clear();for(const track of Array.from(this.tracks.values()))track.stop();this.tracks.clear();for(const link of Array.from(this.links.values()))this.close(link);this.links.clear();if(this.timer)clearInterval(this.timer);this.timer=null;this.view=emptyView();this.emit();}
+  dispose(){this.clearResume();this.ended=true;this.send=null;this.reset();}
   private close(link:Link){link.closed=true;link.pc.ontrack=null;link.pc.onicecandidate=null;link.pc.onconnectionstatechange=null;link.pc.close();for(const track of link.remote.getTracks())track.stop();}
-  private stop(kind:TrackKind){if(kind==="video")this.clearEffect();const track=this.tracks.get(kind);if(track){this.tracks.delete(kind);track.stop();}this.refreshLocal();for(const link of Array.from(this.links.values()))this.enqueue(link,()=>this.attach(link));}
-  private refreshLocal(){this.view.local=this.tracks.size?new MediaStream(Array.from(this.tracks.entries()).map(([kind,track])=>kind==="video"?this.effect?.track??track:track)):null;this.view.microphone=this.tracks.has("audio");this.view.camera=this.tracks.has("video");this.transmit({type:"media.tracks",microphone:this.view.microphone,camera:this.view.camera});this.emit();}
+  private stop(kind:TrackKind){if(this.resumePlan){if(kind==="audio")this.resumePlan.audio=false;else this.resumePlan.video=false;}delete this.devices[kind];if(kind==="video"){this.background={mode:"none"};this.clearEffect();}const track=this.tracks.get(kind);if(track){this.tracks.delete(kind);track.stop();}this.refreshLocal();for(const link of Array.from(this.links.values()))this.enqueue(link,()=>this.attach(link));}
+  private refreshLocal(){const safe=Array.from(this.tracks.entries()).flatMap(([kind,track])=>kind!=="video"?[track]:this.effect?[this.effect.track]:this.view.effectStatus==="loading"?[]:[track]);this.view.local=safe.length?new MediaStream(safe):null;this.view.microphone=this.tracks.has("audio");this.view.camera=safe.some(track=>track.kind==="video");this.transmit({type:"media.tracks",microphone:this.view.microphone,camera:this.view.camera});this.emit();}
   private clearEffect(){this.effectEpoch++;this.effect?.dispose();this.effect=null;this.view.effect="none";this.view.effectStatus=undefined;}
   async setBackground(mode:EffectMode,file?:File){
     const raw=this.tracks.get("video");if(!raw||this.ended||this.view.effectStatus==="loading")return;
+    this.background={mode,file};
     if(mode==="none"){this.clearEffect();this.refreshLocal();for(const link of Array.from(this.links.values()))this.enqueue(link,()=>this.attach(link));return;}
-    const epoch=++this.effectEpoch;this.view.effectStatus="loading";this.emit();for(const link of Array.from(this.links.values()))this.enqueue(link,()=>this.attach(link));
+    const epoch=++this.effectEpoch;this.view.effectStatus="loading";this.refreshLocal();for(const link of Array.from(this.links.values()))this.enqueue(link,()=>this.attach(link));
     let candidate:ProcessedVideo|undefined;const failed=()=>{if((epoch!==this.effectEpoch&&(!candidate||this.effect!==candidate))||this.ended)return;this.stop("video");this.view.effectStatus="error";this.error("MEDIA_EFFECT_FAILED");};
     try{
       const next=await processBackground(raw,mode,file,failed);candidate=next;
@@ -45,7 +95,7 @@ export class MeshProvider implements MediaProvider {
       this.effect?.dispose();this.effect=next;this.view.effect=mode;this.view.effectStatus="active";this.view.status="";this.refreshLocal();for(const link of Array.from(this.links.values()))this.enqueue(link,()=>this.attach(link));
     }catch{failed();}
   }
-  async toggle(kind:TrackKind,deviceId?:string){
+  async toggle(kind:TrackKind,deviceId?:string,restoreBackground?:{mode:EffectMode;file?:File},restoreScope?:string){
     if(!this.view.state?.joined||this.pending.has(kind)||(kind==="audio"&&this.view.state.muted))return;
     if(this.tracks.has(kind)){this.stop(kind);return;}
     const generation=this.generation;this.pending.add(kind);
@@ -53,22 +103,28 @@ export class MeshProvider implements MediaProvider {
       if(!navigator.mediaDevices?.getUserMedia||typeof RTCPeerConnection==="undefined")throw new Error("unsupported");
       const selected=deviceId?{deviceId:{exact:deviceId}}:{};
       const stream=await navigator.mediaDevices.getUserMedia(kind==="audio"?{audio:{...selected,echoCancellation:true,noiseSuppression:true,autoGainControl:true},video:false}:{audio:false,video:{...selected,width:{ideal:640,max:640},height:{ideal:360,max:360},frameRate:{ideal:15,max:15}}});
-      if(this.ended||generation!==this.generation||!this.view.state?.joined||(kind==="audio"&&this.view.state.muted)){stream.getTracks().forEach(track=>track.stop());return;}
+      if(this.ended||generation!==this.generation||!this.view.state?.joined||(restoreScope!==undefined&&restoreScope!==this.mediaScope)||(kind==="audio"&&this.view.state.muted)){stream.getTracks().forEach(track=>track.stop());return;}
       const track=stream.getTracks().find(t=>t.kind===kind);if(!track){stream.getTracks().forEach(t=>t.stop());throw new Error("missing track");}
       stream.getTracks().filter(t=>t!==track).forEach(t=>t.stop());
-      this.tracks.set(kind,track);track.onended=()=>{if(this.tracks.get(kind)===track)this.stop(kind);};this.view.status="";this.refreshLocal();for(const link of Array.from(this.links.values()))this.enqueue(link,()=>this.attach(link));
+      this.tracks.set(kind,track);this.devices[kind]=deviceId??"";track.onended=()=>{if(this.tracks.get(kind)===track)this.stop(kind);};this.view.status="";
+      // No local preview or outbound raw camera frame before the saved effect is ready.
+      if(kind==="video"&&restoreBackground&&restoreBackground.mode!=="none")await this.setBackground(restoreBackground.mode,restoreBackground.file);
+      else{this.refreshLocal();for(const link of Array.from(this.links.values()))this.enqueue(link,()=>this.attach(link));}
     }catch{if(generation===this.generation&&!this.ended)this.error("MEDIA_DEVICE_UNAVAILABLE");}
     finally{if(generation===this.generation)this.pending.delete(kind);}
   }
-  receive(frame:MediaFrame){if(this.ended||!this.send)return;if(frame.type==="media.disabled"){this.reset();return;}if(frame.type==="media.error"){this.error(frame.code);return;}if(frame.type==="media.state"){
-      if(this.view.state&&this.view.state.meeting_id!==frame.meeting_id)this.reset();
-      if(!frame.joined&&this.view.state?.joined)this.reset();this.view.state=frame;
+  receive(frame:MediaFrame){if(this.ended||!this.send)return;if(frame.type==="media.disabled"){this.clearResume();this.reset();return;}if(frame.type==="media.error"){if(this.resumePlan&&!this.view.state?.joined)this.clearResume();this.error(frame.code);return;}if(frame.type==="media.state"){
+      if(this.view.state&&this.view.state.meeting_id!==frame.meeting_id){this.clearResume();this.reset();}
+      if(this.resumePlan&&(this.resumePlan.meeting!==frame.meeting_id||Date.now()>this.resumePlan.until||frame.occupied))this.clearResume();
+      if(this.gossipPeers)frame={...frame,peers:frame.peers.filter(p=>this.gossipPeers?.has(p.id))};
+      if(!frame.joined&&this.view.state?.joined){this.clearResume();this.reset();}this.view.state=frame;
+      if(this.resumePlan)this.view.restoring=true;
       if(frame.muted&&this.tracks.has("audio"))this.stop("audio");
       const allowed=new Map(frame.peers.map(p=>[p.id,p]));
       for(const [id,link] of Array.from(this.links.entries())){const spec=allowed.get(id);if(!frame.joined||!spec||spec.pair!==link.spec.pair){this.close(link);this.links.delete(id);delete this.view.remote[id];delete this.view.connections[id];}else link.spec=spec;}
       if(frame.joined){for(const spec of frame.peers)if(!this.links.has(spec.id)){try{this.add(spec,frame.ice_servers);}catch{this.error("MEDIA_UNAVAILABLE");}}if(!this.timer)this.timer=setInterval(()=>void this.sample(),1500);}
       else if(this.timer){clearInterval(this.timer);this.timer=null;}
-      this.emit();return;
+      this.maybeResume();this.emit();return;
     }
     const link=this.links.get(frame.from);if(!link||link.spec.pair!==frame.pair)return;this.enqueue(link,()=>this.signal(link,frame.signal));
   }

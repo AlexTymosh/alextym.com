@@ -584,7 +584,7 @@ class SocialService:
     def location(self, actor, slug, action, command):
         def read(unit):
             room = self._room(unit, actor, slug)
-            if action == "propose":
+            if action == "propose" and command.location != "gossip":
                 require(can(room, actor.uid, "organizer"))
             return True
 

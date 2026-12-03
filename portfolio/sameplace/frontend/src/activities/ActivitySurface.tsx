@@ -28,13 +28,13 @@ export function ActivitySurface({slug,connection,session,revisionKey,authorized,
   const [error,setError]=useState("");
   const hasStreamDescriptors=streamed&&liveView?.activity_id===id&&livePresentations!==undefined;
   useEffect(()=>{
-    if(hasStreamDescriptors)return;
+    if(hasStreamDescriptors||!connection||workspace?.recovering)return;
     const abort=new AbortController();
     void roomRequest<{activity_id:string;presentations:PresentationDescriptor[]}>(`rooms/${slug}/activity/presentations`,{connection_id:connection,activity_id:id},abort.signal)
       .then(value=>{if(!abort.signal.aborted&&value.activity_id===id)setOptions({identity,values:value.presentations});})
       .catch(cause=>{if(!abort.signal.aborted){setOptions(null);setError(failure(cause));}});
     return()=>abort.abort();
-  },[slug,connection,id,identity,hasStreamDescriptors]);
+  },[slug,connection,id,identity,hasStreamDescriptors,workspace?.recovering]);
   useEffect(()=>{
     if(streamed)return;
     const abort=new AbortController();
@@ -48,7 +48,7 @@ export function ActivitySurface({slug,connection,session,revisionKey,authorized,
   const fresh=authorized&&(streamed?!!view&&view.revision===session.revision:projection?.key===requestKey);
   if((!view||!descriptors)&&workspace&&session.module.module_id==="preferans")return <PreferansLobby spaceId={id} people={workspace.people} profiles={workspace.profiles} media={workspace.media} seats={session.seats.map(s=>s.participant_id).filter((id):id is string=>typeof id==="string")} controls={null} scale={workspace.scale} waiting statusMessage={error||t("activity.loading_view")}>{null}</PreferansLobby>;
   if(!view||!descriptors)return <p role="status">{error||t("activity.loading_view")}</p>;
-  if(workspace&&view.module.module_id==="preferans"&&descriptors.some(d=>d.loader_key==="preferans_classic"))return <Suspense fallback={<p>{t("activity.loading_view")}</p>}><PreferansSurface key={identity} view={view} session={session} fresh={fresh} slug={slug} connection={connection} onRefresh={onRefresh} workspace={workspace} events={events} retainScene={streamed}/></Suspense>;
+  if(workspace&&view.module.module_id==="preferans"&&descriptors.some(d=>d.loader_key==="preferans_classic"))return <Suspense fallback={<PreferansLobby spaceId={id} people={workspace.people} profiles={workspace.profiles} media={workspace.media} seats={session.seats.map(s=>s.participant_id).filter((id):id is string=>typeof id==="string")} controls={null} scale={workspace.scale} waiting statusMessage={t("space.syncing")}>{null}</PreferansLobby>}><PreferansSurface key={`${slug}:${id}`} view={view} session={session} fresh={fresh} slug={slug} connection={connection} onRefresh={onRefresh} workspace={workspace} events={events} retainScene={streamed}/></Suspense>;
   return <div style={{zoom:(workspace?.scale??100)/100}}><RendererFrame key={identity} view={view} fresh={fresh} descriptors={descriptors} slug={slug} connection={connection} onRefresh={onRefresh} onNavigate={onNavigate}/></div>;
 }
 

@@ -377,6 +377,9 @@ class Hub:
                 "proposals": [
                     {k: deepcopy(v) for k, v in p.items() if k not in {"deadline", "request_id"}}
                     for p in meeting.proposals.values()
+                    if p["location"] != "gossip"
+                    or p["sender"] == meeting.people[uid].public_id
+                    or meeting.people[uid].public_id in p["responses"]
                 ],
             }
 
@@ -450,6 +453,10 @@ class Hub:
                         "REQUEST_CONFLICT",
                     )
                     return {"id": proposal["id"]}
+            if command.location == "gossip":
+                from .gossip import check_proposal
+
+                check_proposal(meeting, meeting.people[uid], command)
             known = {p.public_id for key, p in meeting.people.items() if key != uid}
             require(set(command.recipients) <= known, 409, "INVALID_MEMBER")
             for key in list(meeting.proposals):
@@ -487,6 +494,14 @@ class Hub:
                         409,
                         "ACTIVITY_SLOT_OCCUPIED",
                     )
+                if command.accept and proposal["location"] == "gossip":
+                    from .gossip import accept
+
+                    accept(meeting, person, proposal)
+                elif command.accept and person.location == "gossip":
+                    from .gossip import cancel_departing
+
+                    cancel_departing(meeting, person)
                 proposal["responses"][person.public_id] = answer
                 if command.accept:
                     person.location = proposal["location"]
@@ -519,7 +534,11 @@ class Hub:
                 409,
                 "ACTIVITY_SLOT_OCCUPIED",
             )
+            require(command.location != "gossip", 403, "ACCESS_DENIED")
             if person.location != command.location:
+                from .gossip import cancel_departing
+
+                cancel_departing(meeting, person)
                 person.location, person.role = command.location, "visit"
                 self._touch(meeting)
             return {"ok": True}

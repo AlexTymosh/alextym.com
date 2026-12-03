@@ -235,7 +235,9 @@ def channel(meeting, uid):
     """Stable channel key; legacy table location never grants space membership."""
     space = getattr(meeting, "activity_space", None)
     if space is not None:
-        return space.id if meeting.people[uid].public_id in space.joined else "lounge"
+        if meeting.people[uid].public_id in space.joined:
+            return space.id
+        return "gossip" if meeting.people[uid].location == "gossip" else "lounge"
     return meeting.people[uid].location
 
 

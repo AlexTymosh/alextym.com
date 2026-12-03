@@ -142,3 +142,8 @@
 .mediaSettingsDialog button,.mediaSettingsDialog select,.mediaSettingsDialog option,.mediaSettingsDialog input:not([type=range]){background:#203f34;color:#f5eddb;border:1px solid #826b47;border-radius:6px;accent-color:#a9c7b5}
 .mediaSettingsDialog input[type=range]{accent-color:#a9c7b5}.mediaSettingsDialog button svg{vertical-align:middle}
 .mediaSettingsDialog section{min-width:0}.mediaSettingsDialog small{color:#d4c8b0}
+
+.gossipRoom{min-height:280px;flex:1;overflow:auto;background:radial-gradient(ellipse at top,#6c4348,#241d30 72%);color:#f5e6d5;border:1px solid #9e8061;border-radius:12px;padding:14px;}
+.gossipRoom header{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding-bottom:12px}.gossipRoom header button,.gossipRoom>button{background:#382b3c;color:#f5e6d5;border:1px solid #9e8061;border-radius:6px;padding:8px}.gossipRoom .tableLayout{background:transparent}.gossipRoom .table{background:#583b43;color:#f5e6d5;border:2px solid #9e8061}
+
+.gossipDesigner{margin:8px 0;padding:8px;border:1px solid #9e8061;border-radius:6px}.gossipDesigner label{display:flex;align-items:center;gap:8px;margin:6px 0}.gossipDesigner select,.gossipDesigner button{background:#382b3c;color:#f5e6d5;color-scheme:dark;border:1px solid #9e8061;border-radius:5px;padding:5px}

@@ -49,6 +49,9 @@ class DecorService:
         state = deepcopy(saved)
         for location in ("lounge", "table"):
             state["scenes"].setdefault(location, {"revision": 0, "scene": preset(room["interior"])})
+        gossip_scene = preset("apartment")
+        gossip_scene.update(background_color="#482f43", opacity=65, show_stereo=False)
+        state["scenes"].setdefault("gossip", {"revision": 0, "scene": gossip_scene})
         state["music"].setdefault("room", default_music(registry))
         return state
 
@@ -65,6 +68,7 @@ class DecorService:
             "id": room["id"],
             "room_version": room["version"],
             "can_design": designer,
+            "can_design_gossip": actor.platform_owner,
             "can_dj": can(room, actor.uid, "dj"),
             "scenes": state["scenes"],
             "music": state["music"],
@@ -88,7 +92,10 @@ class DecorService:
 
         def execute(unit, now, previous):
             room = self.rooms.authorized_room(unit, slug, actor)
-            require(can(room, actor.uid, "designer"))
+            if command.location == "gossip":
+                require(actor.platform_owner)
+            else:
+                require(can(room, actor.uid, "designer"))
             if previous:
                 return self._view(unit, room, actor, registry, now), False
             state = self._state(unit, room, registry)

@@ -199,3 +199,24 @@ def test_unverified_radio_never_selected(context, monkeypatch):
         "SAMEPLACE_RADIO_DISCO_URL", "https://user:password@radio.example.invalid/live"
     )
     assert not sources()["melodia_disco"]["available"]
+
+
+def test_gossip_scene_requires_platform_owner_even_for_room_owner(context):
+    _, decor, _, owner, guest, _, _ = context
+    ordinary_owner = m.Actor(uid=owner.uid, platform_owner=False)
+    view = decor.get(owner, "friday")
+    assert view["can_design_gossip"] is True
+    assert decor.get(ordinary_owner, "friday")["can_design_gossip"] is False
+    command = cmd(
+        PublishScene,
+        location="gossip",
+        revision=0,
+        room_version=view["room_version"],
+        scene=Scene.model_validate(preset("apartment")),
+    )
+    fails("ACCESS_DENIED", lambda: decor.publish(ordinary_owner, "friday", command))
+    fails("ACCESS_DENIED", lambda: decor.publish(guest, "friday", command))
+    result = decor.publish(owner, "friday", command)
+    assert result["scenes"]["gossip"]["revision"] == 1
+    assert result["scenes"]["lounge"]["revision"] == 0
+    assert decor.get(guest, "friday")["scenes"]["gossip"] == result["scenes"]["gossip"]

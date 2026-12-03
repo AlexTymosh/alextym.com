@@ -1,4 +1,5 @@
 import { roomRequest, RoomRequestError } from "../rooms/client";
+import {heartbeatDecision,WAKE_PROBE_MS} from "./heartbeat-policy";
 import type { Snapshot } from "./types";
 import {validSpace} from "../activities/space-model";
 import {validHints} from "../activities/defense-hints";
@@ -21,9 +22,11 @@ export function openMeeting(slug: string, roomId: string, handlers: { snapshot: 
   let stopped = false, attempts = 0, socket: WebSocket | undefined;
   let retry: ReturnType<typeof setTimeout> | undefined, heartbeat: ReturnType<typeof setInterval> | undefined;
   let connectDeadline: ReturnType<typeof setTimeout> | undefined;
+  let wakeCleanup:(()=>void)|undefined;
   let request: AbortController | undefined;
   let lastPong = 0, onlineSince=0, timerLagMs=0,lastFrame=0;
   function clearSocket() {
+    wakeCleanup?.();wakeCleanup=undefined;
     if (heartbeat) clearInterval(heartbeat);
     if (connectDeadline) clearTimeout(connectDeadline);
     heartbeat = undefined; connectDeadline = undefined;
@@ -56,6 +59,7 @@ export function openMeeting(slug: string, roomId: string, handlers: { snapshot: 
       const current = socket = new WebSocket(url);
       let lastMeeting = "", lastSequence = -1, lastInbox = -1;
       let qualityReporting=false;
+      let probeAt:number|null=null,probeTimer:ReturnType<typeof setTimeout>|undefined;
       let lastError = "";
       connectDeadline = setTimeout(() => { if (socket === current) schedule("degraded","SNAPSHOT_TIMEOUT"); }, 20000);
       current.onopen = () => { if (socket === current) current.send(JSON.stringify({ type: "auth", ticket: ticket.ticket })); };
@@ -76,19 +80,27 @@ export function openMeeting(slug: string, roomId: string, handlers: { snapshot: 
                 current.send(message); return true;
               });
               lastPong = Date.now();onlineSince=lastPong;let expected=lastPong+25000;
-              heartbeat = setInterval(() => {
-                if (socket !== current) return;
-                const now=Date.now();timerLagMs=Math.max(0,now-expected);expected=now+25000;
-                if (now-lastPong>65000) { schedule("degraded","HEARTBEAT_TIMEOUT"); return; }
-                if (current.readyState === WebSocket.OPEN) current.send(JSON.stringify(qualityReporting&&handlers.networkBad?{type:"ping",network_bad:handlers.networkBad()===true}:{type:"ping"}));
-              }, 25000);
+              let lastPing=0;
+              const tick=(wakeup=false)=>{
+                if(socket!==current||stopped)return;
+                const now=Date.now();if(!wakeup){timerLagMs=Math.max(0,now-expected);expected=now+25000;}
+                const decision=heartbeatDecision(now,lastPong,timerLagMs,probeAt,wakeup);
+                if(decision==="close"){schedule("degraded","HEARTBEAT_TIMEOUT");return;}
+                if(decision==="wait"||current.readyState!==WebSocket.OPEN||now-lastPing<1000)return;
+                if(decision==="probe"){probeAt=now;probeTimer=setTimeout(()=>{if(socket===current&&probeAt!==null)schedule("degraded","HEARTBEAT_TIMEOUT");},WAKE_PROBE_MS);}
+                try{lastPing=now;current.send(JSON.stringify(qualityReporting&&handlers.networkBad?{type:"ping",network_bad:handlers.networkBad()===true}:{type:"ping"}));}catch{schedule("degraded","WS_TRANSPORT_ERROR");}
+              };
+              const wake=()=>{if(document.visibilityState==="visible"&&navigator.onLine)tick(true);};
+              document.addEventListener("visibilitychange",wake);window.addEventListener("online",wake);window.addEventListener("focus",wake);
+              wakeCleanup=()=>{document.removeEventListener("visibilitychange",wake);window.removeEventListener("online",wake);window.removeEventListener("focus",wake);if(probeTimer)clearTimeout(probeTimer);};
+              heartbeat=setInterval(()=>tick(),25000);
             }
             attempts = 0; handlers.status("online"); handlers.snapshot(data);
           } else if (validActivityUpdate(data) && data.room_id === roomId && data.meeting_id === lastMeeting) {
             handlers.activity?.(data);
           } else if (data && typeof data === "object" && "type" in data) {
             if (lastMeeting) { const media = parseMedia(data,lastMeeting); if (media) handlers.media?.(media); }
-            if (data.type === "pong") lastPong = Date.now();
+            if (data.type === "pong") {lastPong=Date.now();probeAt=null;if(probeTimer){clearTimeout(probeTimer);probeTimer=undefined;}}
             if (data.type === "error" && "code" in data && typeof data.code === "string" && /^[A-Z_]{3,50}$/.test(data.code)) lastError = data.code;
           }
         } catch { schedule("degraded","INVALID_SERVER_FRAME"); }
