@@ -193,3 +193,34 @@ def test_initial_trial_capacity_is_bounded(monkeypatch, setup):
     media.capacity = lambda: 2
     add("c")
     assert join(media, "a", conn["a"]) == "MEDIA_CAPACITY"
+
+
+def test_gossip_invitation_restricts_media_even_in_room_mode(setup):
+    from sameplace.social.models import Proposal, ProposalAnswer
+
+    hub, media, conn, add = setup
+    media.capacity = lambda: 3
+    add("c")
+    for uid in ("a", "b", "c"):
+        assert join(media, uid, conn[uid]) is None
+    old_pair = next(p["pair"] for p in view(media, "a", conn["a"])["peers"] if p["id"] == "c" * 32)
+    proposal = hub.location_command(
+        "room-one",
+        "a",
+        "propose",
+        Proposal(request_id=uuid4().hex, location="gossip", role="visit", recipients=["b" * 32]),
+    )
+    assert len(view(media, "a", conn["a"])["peers"]) == 2
+    hub.location_command(
+        "room-one",
+        "b",
+        "answer",
+        ProposalAnswer(request_id=uuid4().hex, proposal_id=proposal["id"], accept=True),
+    )
+    assert [p["id"] for p in view(media, "a", conn["a"])["peers"]] == ["b" * 32]
+    assert view(media, "c", conn["c"])["peers"] == []
+    assert (
+        media.command("room-one", "a", conn["a"], offer("c" * 32, old_pair)) == "MEDIA_STALE_PEER"
+    )
+    hub.location_command("room-one", "a", "move", Move(request_id=uuid4().hex, location="lounge"))
+    assert [p["id"] for p in view(media, "a", conn["a"])["peers"]] == ["c" * 32]

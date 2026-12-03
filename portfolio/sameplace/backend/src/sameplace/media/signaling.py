@@ -92,12 +92,14 @@ class MediaState:
         # Keep moderation for the duration of this meeting (including reconnects),
         # but never allow unbounded accumulation of historical UIDs.
         from ..activities.spaces import channel, isolated
+        from ..social.gossip import pair_allowed
 
         allowed = set()
         for left, right in combinations(sorted(session.endpoints), 2):
-            if (session.mode == "room" and not isolated(meeting)) or channel(
-                meeting, left
-            ) == channel(meeting, right):
+            a, b = channel(meeting, left), channel(meeting, right)
+            if pair_allowed(a, b) and (
+                (session.mode == "room" and not isolated(meeting)) or a == b
+            ):
                 allowed.add((left, right))
         session.pairs = {
             key: session.pairs[key] if key in session.pairs else token_hex(16)

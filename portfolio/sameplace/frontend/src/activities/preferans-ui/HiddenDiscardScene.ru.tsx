@@ -6,7 +6,7 @@ import {GAG_FAKE_MS,GAG_TOTAL_MS,GAG_MISSING_MS,GAG_FOUND_MS,GAG_RETURN_MS,HIDE_
 import styles from "./preferans-table.module.css";
 
 // The only clock is a local presentation clock, synchronized to the server offset.
-export function useDiscardScene(view:RoomView|null,serverNow:()=>number,fresh=true) {
+export function useDiscardScene(view:RoomView|null,serverNow:()=>number,fresh=true,suspended=false) {
   const [at,setAt]=useState(()=>serverNow());
   const hiddenAt=view?.hidden_discard?.at_ms;
   const gameId=view?.game_id??null;
@@ -14,6 +14,7 @@ export function useDiscardScene(view:RoomView|null,serverNow:()=>number,fresh=tr
   const observed=useRef<{gameId:string|null;mark:string|null}|null>(null);
   const [flight,setFlight]=useState<string|null>(null);
   useEffect(()=>{
+    if(suspended){observed.current=null;return;}
     if(!fresh)return;
     const previous=observed.current;observed.current={gameId,mark};
     if(!mark||!previous||previous.gameId!==gameId||previous.mark===mark)return;
@@ -21,7 +22,7 @@ export function useDiscardScene(view:RoomView|null,serverNow:()=>number,fresh=tr
     // Initial/reconnected snapshots merely restore the marker; they do not replay it.
     const start=setTimeout(()=>setFlight(mark),0);
     return()=>clearTimeout(start);
-  },[fresh,gameId,mark]);
+  },[fresh,gameId,mark,suspended]);
   useEffect(()=>{
     if(!flight)return;
     const end=setTimeout(()=>setFlight(current=>current===flight?null:current),HIDE_DURATION_MS);
@@ -41,7 +42,7 @@ export function useDiscardScene(view:RoomView|null,serverNow:()=>number,fresh=tr
     return()=>clearTimeout(id);
   },[hiddenAt,redealAt,serverNow]);
   const current=Math.max(at,serverNow());
-  const hide=!!mark&&flight===mark;
+  const hide=!suspended&&!!mark&&flight===mark;
   return {now:hide&&hiddenAt!==undefined?hiddenAt:current,phase:gagPhase(view?.redeal_gag,current),hide};
 }
 const destination={left:[16,29],right:[84,29],bottom:[57,84]} as const;

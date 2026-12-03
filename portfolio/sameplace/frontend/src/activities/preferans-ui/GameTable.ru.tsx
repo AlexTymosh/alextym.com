@@ -142,8 +142,8 @@ function CenterCards({ view, collecting, onField, onTableDrop, award, pendingPla
   </div>;
 }
 
-export function GameTable({view, tableZoom=100, counterPanel, profiles, presence, hand, actions, renderOpenCard, objects, onField, sharedPanel, mediaForSeat, deck, localControls, onSeatDrop, onTableDrop, theme, roomColor, serverNow, statusLine, pendingPlay, sortMode, onReplay, busy, onScore, announcement, sheetExit, surfaceOpacity, localConnected, claimPanel, claimButton, roundTable, tableSurface, tableOpacity, finalReviewAction, scoreAdjustment, handCount, handBreaks, onCounter, onCounterCancel, onSwap, discardScene, sharedOverlay, onOverlayClose}: {
-  view: RoomView; profiles: SeatProfile[] | null; presence: Presence[] | null;
+export function GameTable({view, suspended=false, tableZoom=100, counterPanel, profiles, presence, hand, actions, renderOpenCard, objects, onField, sharedPanel, mediaForSeat, deck, localControls, onSeatDrop, onTableDrop, theme, roomColor, serverNow, statusLine, pendingPlay, sortMode, onReplay, busy, onScore, announcement, sheetExit, surfaceOpacity, localConnected, claimPanel, claimButton, roundTable, tableSurface, tableOpacity, finalReviewAction, scoreAdjustment, handCount, handBreaks, onCounter, onCounterCancel, onSwap, discardScene, sharedOverlay, onOverlayClose}: {
+  suspended?:boolean;view: RoomView; profiles: SeatProfile[] | null; presence: Presence[] | null;
   sharedOverlay?:{id:number;kind:"score_sheet"|"last_trick";seat:number}|null;onOverlayClose?:()=>void;
   tableZoom?:number;counterPanel?:ReactNode;claimPanel?:ReactNode;claimButton?:ReactNode;roundTable:boolean;tableSurface:string;tableOpacity:number;finalReviewAction?:ReactNode;scoreAdjustment?:ReactNode;handCount:number;handBreaks:number;onCounter?:(seat:Seat)=>void;onCounterCancel?:(seat:Seat)=>void;onSwap?:(seat:Seat)=>void;discardScene:{now:number;phase:"fake"|"deal"|null;hide:boolean};
   theme:TableTheme;roomColor?:string|null;localConnected:boolean;surfaceOpacity:number;sheetExit?:ReactNode;serverNow:()=>number;statusLine:ReactNode;sortMode:SortMode;onReplay?:()=>void;onScore?:()=>void;announcement?:ReactNode;busy:boolean;pendingPlay?:{owner:number;card:Card}|null;
@@ -173,6 +173,7 @@ export function GameTable({view, tableZoom=100, counterPanel, profiles, presence
   const timer = useRef<ReturnType<typeof setTimeout>|undefined>(undefined);
   const [animation,setAnimation] = useState<{kind:"deal"|"trick"|"widow"|"dealer"|"tear";game:string|null;count:number;from?:string}|null>(null);
   useLayoutEffect(()=>{
+    if(suspended){previous.current=null;if(timer.current)clearTimeout(timer.current);timer.current=setTimeout(()=>setAnimation(null),0);return;}
     const before=previous.current;
     previous.current=view;
     const kind=before?.room_id===view.room_id&&before.status!=="closed"&&view.status==="closed"&&view.sheet_loser!==undefined?"tear":before?.room_id===view.room_id&&before?.status==="lobby"&&view.status==="lobby"&&before.lobby_setup&&view.lobby_setup&&before.lobby_setup.dealer!==view.lobby_setup.dealer?"dealer":before?.game_id===view.game_id&&before?.phase==="auction"&&view.phase==="discard"?"widow":animationBetween(before,view);
@@ -185,9 +186,9 @@ export function GameTable({view, tableZoom=100, counterPanel, profiles, presence
       const play=view.trick?.at(-1);
       if(play&&!(view.is_passout&&tableRef.current.dataset.holdingTrick==="true")&&view.my_seat!==before.controller&&play.owner!==view.my_seat&&(view.trick?.length??0)>(before.trick?.length??0))animateArrival(tableRef.current,play.owner);
     }
-  },[view]);
+  },[view,suspended]);
   useEffect(()=>()=>{if(timer.current) clearTimeout(timer.current);},[]);
-  const active=animation&&animation.game===view.game_id&&animation.count===(view.played_tricks??0)?animation.kind:null;
+  const active=!suspended&&animation&&animation.game===view.game_id&&animation.count===(view.played_tricks??0)?animation.kind:null;
   const collecting=!between&&active==="trick" && (Boolean(view.is_passout)||(!(view.trick?.length)&&!pendingPlay));
   const dealing=(active==="deal"||discardScene.phase!==null)&&view.phase==="auction";
   const gagAt=view.redeal_gag?.at_ms;

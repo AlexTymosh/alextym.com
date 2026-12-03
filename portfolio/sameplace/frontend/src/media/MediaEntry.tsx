@@ -31,6 +31,6 @@ export function MediaEntry({provider,view,audio}:{provider:RefObject<MediaProvid
     if(request.choice.mic&&!state.muted&&!view.microphone)void request.provider.toggle("audio",audio.microphone);
     if(request.choice.camera&&!view.camera)void request.provider.toggle("video",audio.camera);
   },[state,provider,view.microphone,view.camera,audio.microphone,audio.camera]);
-  if(dismissed||!state||state.occupied||state.joined)return null;
+  if(dismissed||!state||state.occupied||state.joined||view.restoring)return null;
   return <Prompt close={()=>setDismissed(true)} start={choice=>{const current=provider.current;if(!current)return;pending.current={choice,provider:current,meeting:state.meeting_id};setDismissed(true);current.join();}}/>;
 }

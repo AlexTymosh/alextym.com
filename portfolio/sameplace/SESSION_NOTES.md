@@ -547,3 +547,7 @@ Base `d335d05a1824d57424cd7403e1ca73e2aeb8c89e` (#343 merged). Live acceptance f
 ## SP07.5.3 r05 candidate
 
 Pinned #344 merge `2e4a85c8a1fde1da91e65afde6ff16ce8b7ada21`. Independent bounded socket input pump and serialized pong writes; scoped credential error classification; public recovery table, retryable projection shell and distinct authentication status. Presentation and media controls refined. Full camera/effect restoration, dedicated gossip subspace and 60-minute real multi-user acceptance remain outstanding. See `docs/SP07_5_3_R05_STATUS.md`. No billing, infrastructure or legacy Preferans changes.
+
+## SP07.5.3 r06 recovery and gossip candidate
+
+Base `db27c398aa092a7c6b7b5326211c8208720e11eb` (#345 merged). Add consent-scoped same-meeting device recovery, fail-closed processed camera restoration, display-only public recovery scene, browser wakeup heartbeat probe, and invitation-only system gossip location with hard media routing boundary. See `docs/SP07_5_3_R06_STATUS.md`. Live multi-user acceptance, Owner-only system decor acceptance, and exact production disconnect cause remain outstanding. No billing, infrastructure or frozen legacy Preferans changes.

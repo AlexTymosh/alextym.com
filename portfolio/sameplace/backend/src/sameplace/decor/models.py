@@ -65,7 +65,7 @@ class Scene(Model):
 
 
 class PublishScene(Command):
-    location: Location
+    location: Literal["lounge", "table", "gossip"]
     revision: int = Field(ge=0)
     room_version: int = Field(ge=1)
     scene: Scene

@@ -237,3 +237,7 @@ import "./sp0753-r03.test.mjs";
 import "./sp0753-r04.ru.test.mjs";
 
 import "./sp0753-r05.test.mjs";
+
+import "./sp0753-r06.test.mjs";
+
+import "./sp0753-r06-media.test.mjs";

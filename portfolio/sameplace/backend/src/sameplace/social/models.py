@@ -105,7 +105,7 @@ class TicketRequest(Model):
 
 
 class Proposal(Command):
-    location: Location
+    location: Literal["lounge", "table", "gossip"]
     role: Literal["visit", "watch", "play"]
     recipients: list[PublicID] = Field(min_length=1, max_length=9)
 

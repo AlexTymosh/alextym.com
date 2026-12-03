@@ -493,7 +493,9 @@ def space_action(runtime, host, actor, slug, proof, body):
                 if person.public_id in space.joined:
                     person.location = "table"
                     person.role = "watch" if person.public_id in space.watchers else "visit"
-                elif person.public_id == participant or action == "close":
+                elif person.location != "gossip" and (
+                    person.public_id == participant or action == "close"
+                ):
                     person.location, person.role = "lounge", "visit"
             if not space.joined and not space.invited:
                 meeting.activity_space = None
