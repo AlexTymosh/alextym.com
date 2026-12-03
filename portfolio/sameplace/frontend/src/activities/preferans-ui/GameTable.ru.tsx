@@ -1,11 +1,10 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type DragEvent, type CSSProperties } from "react";
 import { CardArtwork } from "./CardArtwork.ru";
-import { EyeIcon } from "./GameIcons";
 import { bidLabel, cardId, cardLabel, type Card, type RoomView, type TableTheme } from "./game-model.ru";
 type Presence = "online" | "reconnecting" | "offline" | "unknown";
 import { actorSeat, opponentCards, seatPosition, tableSeats, type Seat, type SeatProfile } from "./table-model";
 import styles from "./preferans-table.module.css";
-import { animationBetween, orderHand, passoutWidowFrame, replayWidow, visibleWidow, type SortMode } from "./interaction-model";
+import { animationBetween, orderHand, passoutWidowFrame, visibleWidow, type SortMode } from "./interaction-model";
 import { dealerFor } from "./table-interaction";
 import { animateDeal, animateArrival, animateCollection, animateGather, animateWidow, DEAL_DURATION_MS, TRICK_DURATION_MS } from "./table-motion";
 import { latestTrickSeat, trickTrain, opponentWidowCards } from "./table-refinements";
@@ -114,9 +113,6 @@ function SeatAtTable({ view, seat, profiles, presence, renderOpenCard, media, de
 function CenterCards({ view, collecting, onField, onTableDrop, award, pendingPlay, deck, statusLine, announcement }: { statusLine:ReactNode; announcement?:ReactNode; pendingPlay?:{owner:number;card:Card}|null; view: RoomView; collecting: boolean; onField?: () => void; onTableDrop?: (e:DragEvent)=>void; award?: string; deck?:ReactNode }) {
   const frame=passoutWidowFrame(view,collecting);
   const widow = view.phase==="discard"&&!award?{count:0,cards:[]}:visibleWidow(frame.view);
-  const publicWidow = replayWidow(frame.view);
-  const [replay,setReplay] = useState(false);
-  const showReplay = Boolean(view.is_passout && !frame.held && replay && publicWidow.length > 0);
   const opponentWidow = pendingPlay ? null : opponentWidowCards(view);
   const shown = collecting ? view.last_trick ?? [] : [...(view.trick ?? []), ...(pendingPlay&&!(view.trick??[]).some(p=>p.owner===pendingPlay.owner)?[pendingPlay]:[])];
   const names = tableSeats(view.my_seat);
@@ -124,7 +120,6 @@ function CenterCards({ view, collecting, onField, onTableDrop, award, pendingPla
       {widow.count > 0 && <><div className={styles.widowCards}>
         {Array.from({length:widow.count},(_,i)=><span key={i} className={styles.tableCard} data-widow-card={widow.cards[i]?cardId(widow.cards[i]):undefined}><CardArtwork card={widow.cards[i]}/></span>)}
       </div></>}
-      {view.is_passout&&view.status==="playing"&&widow.count===0&&publicWidow.length>0&&<><div className={styles.widowCards}>{publicWidow.map((card,i)=><span className={styles.widowGhost} key={i}>{showReplay&&<CardArtwork card={card}/>}</span>)}</div><button type="button" className={styles.widowEye} aria-label={showReplay?"Скрыть прикуп":"Показать прикуп"} aria-expanded={showReplay} onClick={()=>setReplay(v=>!v)}><EyeIcon/></button></>}
     </div>}</>;
   return <div className={styles.center}>
     {deck&&<div className={styles.nextDeck} aria-label="Колода для новой раздачи">{deck}</div>}

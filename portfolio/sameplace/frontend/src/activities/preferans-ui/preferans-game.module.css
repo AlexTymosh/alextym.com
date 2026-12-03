@@ -379,3 +379,4 @@
 .tableRoot [data-own-hand="true"] .discardSlot>svg,.tableRoot [data-own-hand="true"] .discardSlot>img{width:100%;height:auto}
 .tableRoot [data-own-hand="true"] .discardActions button{background:#294b3d;color:#f5eddb;border:1px solid #bca579;min-height:26px;min-width:30px;padding:3px}
 .tableRoot [data-own-hand="true"] .discardActions{flex:0 0 auto}
+.widowLabel{font-size:clamp(10px,calc(var(--card-w,65px)*.25),30px);padding:.18em .12em}
