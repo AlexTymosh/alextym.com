@@ -27,7 +27,11 @@ def can_claim(game: GameState, seat: int) -> bool:
         and bool(game.hands[seat] or any(p.owner == seat for p in game.trick))
         and len(game.completed_tricks) < 10
         and not game.claim_pending
-        and (game.claim is None or game.claim.at_tricks < len(game.completed_tricks))
+        and (
+            game.claim is None
+            or game.claim.rejected_by is not None
+            or game.claim.at_tricks < len(game.completed_tricks)
+        )
         and bool(claim_voters(game, seat))
     )
 
@@ -63,14 +67,13 @@ def claim_awards(game: GameState, seat: int, target: int | None) -> tuple[int, i
         awards[seat] = remaining
     else:
         defender = sole_vister(game, seat)
-        if (
-            defender is None
-            or type(target) is not int
-            or target not in BY_OWN_TARGETS[game.contract.level]
-        ):
+        if defender is None or type(target) is not int:
             raise RuleViolation("Invalid defender target")
         actual = sum(trick.winner == defender for trick in game.completed_tricks)
         needed = target - actual
+        # Existing by-own totals remain valid; additional offers are bounded.
+        if target not in BY_OWN_TARGETS[game.contract.level] and not 1 <= needed <= 4:
+            raise RuleViolation("Invalid defender target")
         if not 0 <= needed <= remaining:
             raise RuleViolation("Defender target cannot be reached")
         # A settlement called 'by own' must still fulfill the declared contract.
@@ -83,10 +86,13 @@ def claim_awards(game: GameState, seat: int, target: int | None) -> tuple[int, i
 
 
 def by_own_options(game: GameState, seat: int) -> tuple[int, ...]:
-    if not can_claim(game, seat) or sole_vister(game, seat) is None:
+    defender = sole_vister(game, seat)
+    if not can_claim(game, seat) or defender is None:
         return ()
+    actual = sum(trick.winner == defender for trick in game.completed_tricks)
+    targets = set(BY_OWN_TARGETS[game.contract.level]) | {actual + n for n in range(1, 5)}
     options = []
-    for target in BY_OWN_TARGETS[game.contract.level]:
+    for target in sorted(targets):
         try:
             claim_awards(game, seat, target)
         except RuleViolation:

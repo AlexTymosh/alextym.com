@@ -175,6 +175,8 @@ def project(session, viewer):
         return result
     result["hand"] = [card(c) for c in game.hands[seat]]
     exposed = set(game.exposed_hands)
+    if game.mode == DefenseMode.OPEN and game.declarer is not None and seat != game.declarer:
+        exposed.update(i for i in range(3) if i != game.declarer)
     if game.phase == Phase.MISERE_OFFER:
         # Exact temporary disclosure in the frozen seat projection: defenders
         # see the other hands; declarer sees no defender hand during the offer.
@@ -186,14 +188,7 @@ def project(session, viewer):
     result["open_hands"] = [
         {"seat": i, "cards": [card(c) for c in game.hands[i]]} for i in sorted(exposed) if i != seat
     ]
-    if game.is_passout or game.phase in {
-        Phase.DISCARD,
-        Phase.DECLARE,
-        Phase.MISERE_OFFER,
-        Phase.DEFENSE_FIRST,
-        Phase.DEFENSE_SECOND,
-        Phase.DEFENSE_RECONSIDER,
-    }:
+    if game.is_passout or game.phase in {Phase.DISCARD, Phase.DECLARE}:
         result["widow"] = [card(c) for c in game.widow[: game.widow_revealed]]
     if game.declarer == seat:
         result["own_discard"] = [card(c) for c in game.discarded]

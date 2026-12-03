@@ -113,7 +113,7 @@ def test_next_deal_host_clock_and_replacement_boundary():
     state = start()
     assert not TABLE.can_replace(state, SEATS[0], ctx())
     transition = won_round(state)
-    assert transition.round_completed and transition.remaining_ms == 5000
+    assert transition.round_completed and transition.remaining_ms == 2500
     state = transition.state
     assert TABLE.can_replace(state, SEATS[0], ctx())
     assert "hand" not in TABLE.project(state, Viewer("player", SEATS[0]))
@@ -293,8 +293,10 @@ def test_rejected_claim_keeps_played_cards_and_counts():
         before.turn,
     )
     assert not game.claim_pending
+    repeated = act(state, (first + 1) % 3, "claim_offer", {}).state
+    assert load(repeated)[2].game.claim_pending
     with pytest.raises(ActivityError):
-        act(state, (first + 1) % 3, "claim_offer", {})
+        act(repeated, (first + 1) % 3, "claim_offer", {})
 
 
 @pytest.mark.parametrize("field,against", [("hill", None), ("pool", None), ("vist", 2)])
@@ -382,3 +384,93 @@ def test_declaration_undo_requires_both_opponents():
     assert load(state)[2].game != before
     state = act(state, (first + 2) % 3, "undo_vote", {"approve": True}, remaining=100000).state
     assert load(state)[2].game == before
+
+
+def test_r07_turn_clock_is_projected_and_does_not_reset_on_counter_start():
+    state = start()
+    player = Viewer("player", SEATS[0])
+    assert TABLE.project(state, player)["activity_started_at_ms"] == 1000
+    state = act(state, 1, "counter_start", now=2000).state
+    assert TABLE.project(state, player)["activity_started_at_ms"] == 1000
+    state = act(
+        state,
+        0,
+        "bid",
+        {"bid": {"kind": "regular", "level": 7, "suit": "H"}},
+        now=3000,
+        remaining=179000,
+    ).state
+    assert TABLE.project(state, player)["activity_started_at_ms"] == 3000
+
+
+def test_r07_widow_review_ends_at_declaration():
+    state = start()
+    first = load(state)[2].game.first_hand
+    bid = {"bid": {"kind": "regular", "level": 7, "suit": "H"}}
+    state = act(state, first, "bid", bid).state
+    for i in (1, 2):
+        state = act(state, (first + i) % 3, "pass").state
+    player = Viewer("player", SEATS[first])
+    state = act(
+        state, first, "discard", {"cards": TABLE.project(state, player)["discard_options"][:2]}
+    ).state
+    assert {"kind": "widow"} in TABLE.project(state, player)["command_choices"]["overlay_open"]
+    state = act(state, first, "declare", bid).state
+    for i in range(3):
+        projected = TABLE.project(state, Viewer("player", SEATS[i]))
+        assert "widow" not in projected
+        assert {"kind": "widow"} not in projected["command_choices"].get("overlay_open", [])
+
+
+def test_r07_open_defenders_see_each_other_without_disclosing_declarer():
+    from dataclasses import replace
+    from sameplace.games.preferans.domain.game import DefenseDecision, DefenseMode, Phase
+    from sameplace.games.preferans_activity import projection
+
+    state, declarer = regular_with_two_visters()
+    session = load(state)[2]
+    vister, passer = (declarer + 1) % 3, (declarer + 2) % 3
+    defense = [None, None, None]
+    defense[vister], defense[passer] = DefenseDecision.VIST, DefenseDecision.PASS
+    game = replace(
+        session.game,
+        defense=tuple(defense),
+        phase=Phase.PLAY,
+        mode=DefenseMode.OPEN,
+        exposed_hands=frozenset({passer}),
+    )
+    opened = replace(session, game=game)
+    for seat, other in [(vister, passer), (passer, vister)]:
+        hands = projection.project(opened, Viewer("player", SEATS[seat]))["open_hands"]
+        assert [h["seat"] for h in hands] == [other]
+        assert hands[0]["cards"] == [projection.card(c) for c in game.hands[other]]
+    assert "open_hands" not in projection.project(
+        opened, Viewer("spectator", spectator_mode="public_board")
+    )
+    assert [
+        h["seat"]
+        for h in projection.project(opened, Viewer("player", SEATS[declarer]))["open_hands"]
+    ] == [passer]
+    closed = replace(opened, game=replace(game, mode=DefenseMode.CLOSED, exposed_hands=frozenset()))
+    assert projection.project(closed, Viewer("player", SEATS[passer]))["open_hands"] == []
+
+
+def test_r07_offer_additional_tricks_is_bounded_by_contract_and_remaining_tricks():
+    from dataclasses import replace
+    from sameplace.games.preferans.domain.claims import by_own_options, claim_awards
+    from sameplace.games.preferans.domain.game import DefenseDecision
+
+    state, declarer = regular_with_two_visters()
+    game = load(state)[2].game
+    defender = (declarer + 1) % 3
+    defense = list(game.defense)
+    defense[(declarer + 2) % 3] = DefenseDecision.PASS
+    game = replace(game, defense=tuple(defense), contract=replace(game.contract, level=6))
+    assert by_own_options(game, declarer) == (1, 2, 3, 4)
+    for target in range(1, 5):
+        awards = claim_awards(game, declarer, target)
+        assert awards[defender] == target
+        assert awards[declarer] == 10 - target
+        assert sum(awards) == 10
+    with pytest.raises(ValueError):
+        claim_awards(game, declarer, 5)

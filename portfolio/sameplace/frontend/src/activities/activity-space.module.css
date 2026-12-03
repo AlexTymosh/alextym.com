@@ -56,3 +56,5 @@ dialog.setupCard{max-height:calc(100dvh - 32px);width:min(420px,calc(100vw - 32p
 .waitingNotice{color:#eadabd;background:#19352a;border:1px solid #826b47;border-radius:6px;padding:5px;text-align:center}
 
 .waitingTable{display:grid;place-items:center;min-height:65dvh;background:#17382e;color:#f5eddb;border-radius:12px}.missingPlayer{background:#fff;color:#b01f25;font-weight:700;border-radius:5px;padding:6px 10px;display:inline-block}
+.missingPlayer{display:inline;background:#fff;color:#b01f25;text-shadow:none;box-shadow:none;border:0;border-radius:2px;padding:.12em .22em;font:600 clamp(1rem,1.75cqw,1.65rem)/1.4 system-ui,sans-serif;box-decoration-break:clone;-webkit-box-decoration-break:clone}
+.gameButtons{flex-direction:row;flex-wrap:wrap;align-items:center;justify-content:center}

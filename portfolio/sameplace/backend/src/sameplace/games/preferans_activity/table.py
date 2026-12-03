@@ -214,15 +214,7 @@ def choices(session, control, viewer):
             session.phase == "playing"
             and session.game
             and session.game.widow_revealed == 2
-            and session.game.phase.value
-            in {
-                "discard",
-                "declare",
-                "defense_first",
-                "defense_second",
-                "defense_reconsider",
-                "misere_offer",
-            }
+            and session.game.phase.value in {"discard", "declare"}
         ),
     )
 
@@ -271,6 +263,24 @@ class PreferansTable(PreferansActivity):
 
     def _emit(self, core, control, context, event, *, settled=False, final=None, review=False):
         session = unpack(core)
+        # Display-only elapsed thinking time, updated with accepted state changes.
+        # The authoritative penalty counter and its remaining budget are unchanged.
+        game = session.game
+        actor = controls.acting_seat(game) if session.phase == "playing" and game else None
+        if actor is None or control.get("shared_overlay") or control.get("vote"):
+            control.pop("activity_clock", None)
+        else:
+            key = [
+                session.round_no,
+                game.phase.value,
+                game.turn,
+                actor,
+                len(game.auction.history),
+                len(game.completed_tricks),
+                len(game.trick),
+            ]
+            if (control.get("activity_clock") or {}).get("key") != key:
+                control["activity_clock"] = {"key": key, "started_at_ms": context.now_ms}
         return Transition(
             save(core, control),
             (SemanticEvent(event, {"round_no": session.round_no}, "public"),),
@@ -477,6 +487,9 @@ class PreferansTable(PreferansActivity):
                 view.update(final_accounting(session, control))
             return view
         view["command_choices"] = choices(session, control, viewer)
+        started = (control.get("activity_clock") or {}).get("started_at_ms")
+        if type(started) is int and 0 <= started <= 9007199254740991:
+            view["activity_started_at_ms"] = started
         public = controls.public_controls(control, 0, seat)
         overlay = control.get("shared_overlay")
         if overlay is not None:

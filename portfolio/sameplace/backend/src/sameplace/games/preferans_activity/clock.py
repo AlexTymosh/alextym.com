@@ -2,7 +2,7 @@
 
 from ...activities.ports import ActivityError
 
-NEXT_DEAL_MS = 5000
+NEXT_DEAL_MS = 2500
 
 
 def active(controls):

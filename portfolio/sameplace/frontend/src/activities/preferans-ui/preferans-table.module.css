@@ -824,3 +824,12 @@
 .table .claimPanel[data-parity-claim="true"] button{pointer-events:auto}
 
 .table[data-room-color="true"] { background:color-mix(in srgb,var(--room-color) calc(var(--surface-opacity,1)*100%),transparent); }
+/* R07: the original three-minute ring is the activity indication. */
+.table .connectionDot{display:none}
+.table .fieldStatus{font-size:clamp(.92rem,1.65cqw,1.6rem)}
+.table .fieldStatus[data-has-cards="true"]{font-size:clamp(.75rem,1.15cqw,1.12rem)}
+.table[data-playing="true"] .handColumn>.trickStackWrap{flex:0 0 auto;max-height:none;overflow:visible;margin:0;min-width:0;--bottom-bundle:clamp(12px,min(3.2dvh,3.5cqw,calc(var(--play-height)*.045)),28px)}
+.table[data-playing="true"] .handColumn>.trickStackWrap .trickStack{display:flex;flex-wrap:nowrap;justify-content:flex-start;align-items:center;gap:2px;min-width:0;overflow:visible;min-height:calc(var(--bottom-bundle)*1.4)}
+.table[data-playing="true"] .handColumn>.trickStackWrap .trickBundle{width:var(--bottom-bundle);height:calc(var(--bottom-bundle)*1.4);min-width:0;flex:0 1 auto}
+.table[data-playing="true"] .handColumn>.trickStackWrap .trickBundle[data-turned="true"]{width:calc(var(--bottom-bundle)*1.4)}
+.table[data-playing="true"] .handColumn>.trickStackWrap .trickBundle[data-turned="true"]>span{width:var(--bottom-bundle)}

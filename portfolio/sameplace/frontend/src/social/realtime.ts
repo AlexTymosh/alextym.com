@@ -6,7 +6,7 @@ import {validHints} from "../activities/defense-hints";
 import {validActivityUpdate,type ActivityUpdate} from "../activities/live-projection";
 import { parseMedia, type MediaFrame, type Send } from "../media/types";
 export type ConnectionStatus = "connecting" | "online" | "waiting" | "degraded" | "disabled" | "auth_required";
-export type DisconnectDiagnostics = {code:string;closeCode:number|null;pongAgeMs:number|null;timerLagMs:number;onlineMs:number;atMs:number;lastFrameAgeMs:number|null;visibility:string;browserOnline:boolean};
+export type DisconnectDiagnostics = {code:string;closeCode:number|null;pongAgeMs:number|null;timerLagMs:number;onlineMs:number;atMs:number;lastFrameAgeMs:number|null;visibility:string;browserOnline:boolean;traceId?:string;maxTimerLagMs?:number;lastPingAgeMs?:number|null;bufferedBytes?:number};
 type Ticket = { ticket: string; ws_url: string; protocol_version: number };
 const tokenPattern = /^[A-Za-z0-9_-]{43}$/;
 function validSnapshot(value: unknown): value is Snapshot {
@@ -24,29 +24,33 @@ export function openMeeting(slug: string, roomId: string, handlers: { snapshot: 
   let connectDeadline: ReturnType<typeof setTimeout> | undefined;
   let wakeCleanup:(()=>void)|undefined;
   let request: AbortController | undefined;
-  let lastPong = 0, onlineSince=0, timerLagMs=0,lastFrame=0;
-  function clearSocket() {
+  let lastPong = 0, onlineSince=0, timerLagMs=0,lastFrame=0,lastPing=0,maxTimerLagMs=0;
+  let traceId="";
+  function clearSocket(reason?:string) {
     wakeCleanup?.();wakeCleanup=undefined;
     if (heartbeat) clearInterval(heartbeat);
     if (connectDeadline) clearTimeout(connectDeadline);
     heartbeat = undefined; connectDeadline = undefined;
     const old = socket; socket = undefined;
     handlers.transport?.(null);
-    if (old) { old.onopen = null; old.onmessage = null; old.onclose = null; old.onerror = null; old.close(); }
+    if (old) { old.onopen = null; old.onmessage = null; old.onclose = null; old.onerror = null;
+      if(old.readyState===WebSocket.OPEN){const known=["HEARTBEAT_TIMEOUT","INVALID_SERVER_FRAME","WS_TRANSPORT_ERROR","SNAPSHOT_TIMEOUT"].includes(reason??"")?(reason??"CLIENT_RECONNECT"):"CLIENT_RECONNECT";old.close(reason?4000:1000,reason?known:"CLIENT_DISPOSED");}
+      else old.close();
+    }
   }
-  function diagnostic(code:string,closeCode:number|null=null){handlers.diagnostics?.({code,closeCode,pongAgeMs:lastPong?Math.max(0,Date.now()-lastPong):null,timerLagMs,onlineMs:onlineSince?Math.max(0,Date.now()-onlineSince):0,atMs:Date.now(),lastFrameAgeMs:lastFrame?Math.max(0,Date.now()-lastFrame):null,visibility:document.visibilityState,browserOnline:navigator.onLine});}
+  function diagnostic(code:string,closeCode:number|null=null){handlers.diagnostics?.({code,closeCode,pongAgeMs:lastPong?Math.max(0,Date.now()-lastPong):null,timerLagMs,onlineMs:onlineSince?Math.max(0,Date.now()-onlineSince):0,atMs:Date.now(),lastFrameAgeMs:lastFrame?Math.max(0,Date.now()-lastFrame):null,visibility:document.visibilityState,browserOnline:navigator.onLine,traceId:traceId||undefined,maxTimerLagMs,lastPingAgeMs:lastPing?Math.max(0,Date.now()-lastPing):null,bufferedBytes:socket?.bufferedAmount??0});}
   function schedule(status: ConnectionStatus, code="REALTIME_UNAVAILABLE", minimumSeconds=0,closeCode:number|null=null) {
     if (stopped) return;
     diagnostic(code,closeCode);
     handlers.status(status, code);
-    clearSocket();
+    clearSocket(code);
     if (retry) clearTimeout(retry);
     const delay = Math.max(minimumSeconds*1000, document.visibilityState === "hidden" ? 60000 : 15000, Math.min(120000, 15000 * 2 ** Math.min(attempts++, 3)));
     retry = setTimeout(() => void connect(), delay + Math.floor(Math.random() * 2000));
   }
   async function connect() {
     if (stopped) return;
-    lastPong=0;onlineSince=0;timerLagMs=0;lastFrame=0;
+    lastPong=0;onlineSince=0;timerLagMs=0;lastFrame=0;lastPing=0;maxTimerLagMs=0;traceId="";
     handlers.status("connecting"); request = new AbortController();
     const currentRequest=request;let ticketTimedOut=false;
     const ticketDeadline=setTimeout(()=>{ticketTimedOut=true;currentRequest.abort();},15000);
@@ -73,6 +77,8 @@ export function openMeeting(slug: string, roomId: string, handlers: { snapshot: 
             qualityReporting=data.quality_reporting===true;
             if (connectDeadline) { clearTimeout(connectDeadline); connectDeadline = undefined; }
             if (!heartbeat) {
+              const connection=data.activity_runtime?.connection_id;
+              if(connection&&globalThis.crypto?.subtle)void crypto.subtle.digest("SHA-256",new TextEncoder().encode(connection)).then(hash=>{if(socket===current)traceId=Array.from(new Uint8Array(hash)).slice(0,6).map(n=>n.toString(16).padStart(2,"0")).join("");}).catch(()=>undefined);
               handlers.transport?.(frame => {
                 if (stopped || socket !== current || current.readyState !== WebSocket.OPEN || current.bufferedAmount > 262144) return false;
                 const message = JSON.stringify(frame);
@@ -80,10 +86,9 @@ export function openMeeting(slug: string, roomId: string, handlers: { snapshot: 
                 current.send(message); return true;
               });
               lastPong = Date.now();onlineSince=lastPong;let expected=lastPong+25000;
-              let lastPing=0;
               const tick=(wakeup=false)=>{
                 if(socket!==current||stopped)return;
-                const now=Date.now();if(!wakeup){timerLagMs=Math.max(0,now-expected);expected=now+25000;}
+                const now=Date.now();if(!wakeup){timerLagMs=Math.max(0,now-expected);maxTimerLagMs=Math.max(maxTimerLagMs,timerLagMs);expected=now+25000;}
                 const decision=heartbeatDecision(now,lastPong,timerLagMs,probeAt,wakeup);
                 if(decision==="close"){schedule("degraded","HEARTBEAT_TIMEOUT");return;}
                 if(decision==="wait"||current.readyState!==WebSocket.OPEN||now-lastPing<1000)return;

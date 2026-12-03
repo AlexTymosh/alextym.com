@@ -20,7 +20,13 @@ export function orderHand(cards: readonly Card[], manual: readonly string[] = []
   const ascending=mode==="grouped_asc"||mode==="suit_asc";
   const grouped=mode==="grouped"||mode==="grouped_asc";
   const groupList = Array.from(groups.values()).map(group => group.sort((a,b) => b.rank-a.rank));
-  groupList.sort((a,b) => (grouped ? b.length-a.length || b[0].rank-a[0].rank : 0) || suits.indexOf(a[0].suit)-suits.indexOf(b[0].suit));
+  groupList.sort((a,b) => {
+    if(grouped){
+      const length=b.length-a.length;if(length)return length;
+      for(let i=0;i<a.length;i++){const rank=b[i].rank-a[i].rank;if(rank)return rank;}
+    }
+    return suits.indexOf(a[0].suit)-suits.indexOf(b[0].suit);
+  });
   if(ascending)for(const group of groupList)group.reverse();
   const sorted = groupList.flat();
   const byId = new Map(sorted.map(card => [id(card), card]));
@@ -79,4 +85,8 @@ export function mayConcede(view: RoomView): boolean {
     !view.controls?.paused && !view.controls?.undo &&
     !view.is_passout && (view.winning_bid?.kind === "regular" || view.winning_bid?.kind === "ten_no_widow") &&
     !view.defense?.some(Boolean) && (view.played_tricks ?? 0) === 0 && (view.trick?.length ?? 0) === 0;
+}
+/** A manual order is valid only for its own round and complete current hand. */
+export function scopedManualOrder(cards:readonly Card[],manual:{round:string|null;sort:SortMode;keys:string[]}|null,round:string|null,sort:SortMode):readonly string[] {
+  return manual&&manual.round===round&&manual.sort===sort&&cards.every(c=>manual.keys.includes(id(c)))?manual.keys:[];
 }

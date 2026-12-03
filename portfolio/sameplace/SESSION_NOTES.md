@@ -551,3 +551,7 @@ Pinned #344 merge `2e4a85c8a1fde1da91e65afde6ff16ce8b7ada21`. Independent bounde
 ## SP07.5.3 r06 recovery and gossip candidate
 
 Base `db27c398aa092a7c6b7b5326211c8208720e11eb` (#345 merged). Add consent-scoped same-meeting device recovery, fail-closed processed camera restoration, display-only public recovery scene, browser wakeup heartbeat probe, and invitation-only system gossip location with hard media routing boundary. See `docs/SP07_5_3_R06_STATUS.md`. Live multi-user acceptance, Owner-only system decor acceptance, and exact production disconnect cause remain outstanding. No billing, infrastructure or frozen legacy Preferans changes.
+
+## SP07.5.3 r07 live acceptance candidate
+
+Base `58510e53025a449c00f49f2c700029ad24806f5d` (#346 merged). Restore thinking-clock projection, refine table controls, compare complete suit ranks and scope manual ordering, close widow review at declaration, share authorized open-defense cards, unify center card presentations, permit repeated claims after rejection, offer feasible additional tricks in sole-vister contracts, reduce normal next-deal delay, and correlate WebSocket diagnostics. See `docs/SP07_5_3_R07_STATUS.md`. Actual passout split offers require a separate explicit allocation rule. No new provider, billing, periodic storage reads or changes to frozen legacy Preferans.

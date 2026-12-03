@@ -1,6 +1,7 @@
 """HTTP and WebSocket adapters. Core and social share one bounded quota circuit."""
 
 import asyncio
+from hashlib import sha256
 import json
 import logging
 import re
@@ -498,6 +499,8 @@ def make_social_router(
         accepted = False
         connected_at = hub.clock()
         last_ping = None
+        ping_count = 0
+        max_ping_gap_ms = 0
         stage = "handshake"
         close_reason = "unknown"
         close_code = None
@@ -507,7 +510,7 @@ def make_social_router(
                 await send_frame(socket, frame)
 
         async def heartbeat(frame):
-            nonlocal last_ping
+            nonlocal last_ping, ping_count, max_ping_gap_ms
             if frame == {"type": "ping"} or (
                 set(frame) == {"type", "network_bad"}
                 and frame["type"] == "ping"
@@ -515,7 +518,11 @@ def make_social_router(
             ):
                 if not hub.ping(ticket.slug, ticket.uid, connection, frame.get("network_bad")):
                     raise RoomError(403, "INVALID_FRAME")
-                last_ping = hub.clock()
+                received = hub.clock()
+                if last_ping is not None:
+                    max_ping_gap_ms = max(max_ping_gap_ms, round((received - last_ping) * 1000))
+                last_ping = received
+                ping_count += 1
                 await emit({"type": "pong"})
                 return True
             return False
@@ -702,6 +709,14 @@ def make_social_router(
                 await pump.stop()
             close_reason = "peer_disconnect"
             close_code = error.code
+            if close_code == 4000 and getattr(error, "reason", "") in {
+                "HEARTBEAT_TIMEOUT",
+                "INVALID_SERVER_FRAME",
+                "WS_TRANSPORT_ERROR",
+                "SNAPSHOT_TIMEOUT",
+                "CLIENT_RECONNECT",
+            }:
+                close_reason = "client_" + error.reason.lower()
         except (RoomError, HTTPException) as error:
             if pump:
                 await pump.stop()
@@ -757,12 +772,15 @@ def make_social_router(
             if connection is not None:
                 ended = hub.clock()
                 logging.getLogger(__name__).info(
-                    "sameplace.ws.closed reason=%s code=%s stage=%s online_ms=%d ping_age_ms=%d",
+                    "sameplace.ws.closed trace=%s reason=%s code=%s stage=%s online_ms=%d ping_age_ms=%d ping_count=%d max_ping_gap_ms=%d",
+                    sha256(connection.encode()).hexdigest()[:12],
                     close_reason,
                     close_code,
                     stage,
                     max(0, round((ended - connected_at) * 1000)),
                     -1 if last_ping is None else max(0, round((ended - last_ping) * 1000)),
+                    ping_count,
+                    max_ping_gap_ms,
                 )
             if wake_token is not None:
                 hub.wakeups.unsubscribe(wake_meeting, wake_token)

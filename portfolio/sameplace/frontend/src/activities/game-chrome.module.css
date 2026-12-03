@@ -37,3 +37,7 @@
 .drawer article{background:transparent;color:inherit;box-shadow:none;border-color:#826b47;min-width:0}
 
 .predealSeats{border:1px solid #826b47;border-radius:9px;padding:9px;background:#142e25;justify-items:center}.predealSeats>button{width:100%;max-width:290px}
+/* R07: one light green seat-exchange card, matching the portfolio palette. */
+.predealSeats{background:#e0f0e5;color:#214332;border:1px solid #9ebfa7;box-shadow:none}
+.predealSeats .seatingPreview{color:#214332}
+.predealSeats fieldset{min-width:0;max-width:100%;color:inherit}
