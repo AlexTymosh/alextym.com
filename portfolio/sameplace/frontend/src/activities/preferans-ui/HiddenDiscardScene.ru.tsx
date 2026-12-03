@@ -6,9 +6,27 @@ import {GAG_FAKE_MS,GAG_TOTAL_MS,GAG_MISSING_MS,GAG_FOUND_MS,GAG_RETURN_MS,HIDE_
 import styles from "./preferans-table.module.css";
 
 // The only clock is a local presentation clock, synchronized to the server offset.
-export function useDiscardScene(view:RoomView|null,serverNow:()=>number) {
+export function useDiscardScene(view:RoomView|null,serverNow:()=>number,fresh=true) {
   const [at,setAt]=useState(()=>serverNow());
   const hiddenAt=view?.hidden_discard?.at_ms;
+  const gameId=view?.game_id??null;
+  const mark=hiddenAt===undefined||!gameId?null:`${gameId}:${hiddenAt}`;
+  const observed=useRef<{gameId:string|null;mark:string|null}|null>(null);
+  const [flight,setFlight]=useState<string|null>(null);
+  useEffect(()=>{
+    if(!fresh)return;
+    const previous=observed.current;observed.current={gameId,mark};
+    if(!mark||!previous||previous.gameId!==gameId||previous.mark===mark)return;
+    // A fresh transition in an already mounted game gets the full legacy duration.
+    // Initial/reconnected snapshots merely restore the marker; they do not replay it.
+    const start=setTimeout(()=>setFlight(mark),0);
+    return()=>clearTimeout(start);
+  },[fresh,gameId,mark]);
+  useEffect(()=>{
+    if(!flight)return;
+    const end=setTimeout(()=>setFlight(current=>current===flight?null:current),HIDE_DURATION_MS);
+    return()=>clearTimeout(end);
+  },[flight]);
   const redealAt=view?.redeal_gag?.at_ms;
   useEffect(()=>{
     const boundaries=[...(hiddenAt===undefined?[]:[hiddenAt+HIDE_DURATION_MS]),...(redealAt===undefined?[]:[redealAt+GAG_MISSING_MS,redealAt+GAG_FOUND_MS,redealAt+GAG_RETURN_MS,redealAt+GAG_FAKE_MS,redealAt+GAG_TOTAL_MS])].sort((a,b)=>a-b);
@@ -23,12 +41,13 @@ export function useDiscardScene(view:RoomView|null,serverNow:()=>number) {
     return()=>clearTimeout(id);
   },[hiddenAt,redealAt,serverNow]);
   const current=Math.max(at,serverNow());
-  return {now:current,phase:gagPhase(view?.redeal_gag,current),hide:Boolean(view?.hidden_discard&&current<view.hidden_discard.at_ms+HIDE_DURATION_MS)};
+  const hide=!!mark&&flight===mark;
+  return {now:hide&&hiddenAt!==undefined?hiddenAt:current,phase:gagPhase(view?.redeal_gag,current),hide};
 }
 const destination={left:[16,29],right:[84,29],bottom:[57,84]} as const;
-export function HiddenDiscardScene({view,now,hide,phase,name,serverNow}:{serverNow:()=>number;view:RoomView;now:number;hide:boolean;phase:"fake"|"deal"|null;name:(seat:number)=>string}) {
+export function HiddenDiscardScene({view,now,hide,phase,name}:{serverNow:()=>number;view:RoomView;now:number;hide:boolean;phase:"fake"|"deal"|null;name:(seat:number)=>string}) {
   const marker=phase==="fake"?view.redeal_gag:hide?view.hidden_discard:undefined;
-  const [initial]=useState(()=>marker?Math.max(0,serverNow()-marker.at_ms):0);
+  const [initial]=useState(()=>marker?Math.max(0,now-marker.at_ms):0);
   const scene=useRef<HTMLDivElement>(null);
   useLayoutEffect(()=>{
     const node=scene.current,table=node?.closest<HTMLElement>("[data-table-view]");

@@ -84,7 +84,7 @@ export function Notebook({view, profiles, miniature=false, title, sheetExit, onC
     const tokens=values.map((n,i):InkToken=>{
       const mark=marks.find(m=>m.index===i);
       const label=cell.kind==="pool"?poolEntryText(values,i,score.target??20):String(n);
-      return {label:mark?.manual?`(${notebookEntryLabel(label)} ручн.коррекция: ${mark.manual_reason===""?"без причины":mark.manual_reason??"причина не сохранена"})`:notebookEntryLabel(label),manual:!!mark?.manual,latest:!!mark?.latest,underline:!!distributed&&cell.kind==="hill"&&i===values.length-1};
+      return {label:notebookEntryLabel(label),manual:!!mark?.manual,latest:!!mark?.latest,underline:!!distributed&&cell.kind==="hill"&&i===values.length-1};
     });
     const rows=packNotebookRows(tokens,cell.kind==="hill"?232:176);
     if(distributed&&cell.kind==="vist"&&cell.against!==undefined){

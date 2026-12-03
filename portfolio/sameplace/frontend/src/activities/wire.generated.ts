@@ -208,7 +208,7 @@ export type SessionSummary = {
 
 export type SpaceRequest = {
   connection_id: string;
-  action: "invite" | "answer" | "leave" | "watch" | "close" | "join" | "setup" | "again" | "restart" | "seat_roster" | "seat_swap_offer" | "seat_swap_vote";
+  action: "invite" | "answer" | "leave" | "watch" | "close" | "join" | "setup" | "again" | "restart" | "seat_roster" | "seat_swap_offer" | "seat_swap_vote" | "finish_leave" | "finish_exit";
   space_id?: string | null;
   module?: ModuleRef | null;
   recipients?: Array<string> | null;

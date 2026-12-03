@@ -45,6 +45,11 @@ def envelope(key, packet=None, code=None):
         "view": packet["view"] if packet else None,
         "events": packet["events"] if packet else [],
         "code": code,
+        **(
+            {"presentations": packet["presentations"]}
+            if packet and "presentations" in packet
+            else {}
+        ),
     }
 
 

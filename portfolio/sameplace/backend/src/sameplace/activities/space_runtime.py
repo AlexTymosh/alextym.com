@@ -186,6 +186,8 @@ def space_action(runtime, host, actor, slug, proof, body):
             "seat_roster",
             "seat_swap_offer",
             "seat_swap_vote",
+            "finish_leave",
+            "finish_exit",
         }:
             require(joined, 404, "LOBBY_NOT_FOUND")
         if action in {"seat_roster", "seat_swap_offer", "seat_swap_vote"}:
@@ -201,7 +203,7 @@ def space_action(runtime, host, actor, slug, proof, body):
                 409,
                 "INVALID_ACTIVITY_PHASE",
             )
-        if action in {"again", "restart"}:
+        if action in {"again", "restart", "finish_leave", "finish_exit"}:
             require(space.activity_id == body.expected_activity_id, 409, "STALE_VERSION")
         if action == "restart":
             require(space.joined <= space.rematch | {participant}, 409, "PLAYERS_NOT_READY")
@@ -339,6 +341,17 @@ def space_action(runtime, host, actor, slug, proof, body):
             require(organizer and record is None and participant in row["grants"])
             require(not space.require_sender_confirmation or participant == space.sender)
             return host.validate_lobby_config(unit, room, actor, body.configuration)
+        if action in {"finish_leave", "finish_exit"}:
+            require(
+                aid == body.expected_activity_id
+                and record
+                and record["lifecycle"] == "completed"
+                and record["module"]["module_id"] == "preferans"
+                and participant in row["grants"],
+                409,
+                "INVALID_ACTIVITY_PHASE",
+            )
+            return row
         if action in {"again", "restart"}:
             require(
                 aid == body.expected_activity_id
@@ -432,7 +445,15 @@ def space_action(runtime, host, actor, slug, proof, body):
                     space.predeal.configure_dealer(space.setup["config"].get("dealer", 2))
             elif action == "again":
                 space.rematch.add(participant)
+                if space.module.module_id == "preferans":
+                    space.record_finish_choice(
+                        participant, meeting.people[actor.uid].nickname, "again"
+                    )
             elif action == "restart":
+                if space.module.module_id == "preferans":
+                    space.record_finish_choice(
+                        participant, meeting.people[actor.uid].nickname, "again"
+                    )
                 space.activity_id = None
                 space.setup = None
                 space.setup_generation += 1
@@ -450,7 +471,13 @@ def space_action(runtime, host, actor, slug, proof, body):
                 space.declined.clear()
                 space.expired.clear()
                 meeting.activity_session_active = False
-            elif action == "leave":
+            elif action in {"leave", "finish_leave", "finish_exit"}:
+                if action != "leave":
+                    space.record_finish_choice(
+                        participant,
+                        meeting.people[actor.uid].nickname,
+                        "exit" if action == "finish_exit" else "lounge",
+                    )
                 space.leave(participant)
             elif action == "watch":
                 space.watchers.add(participant)
@@ -472,7 +499,7 @@ def space_action(runtime, host, actor, slug, proof, body):
                 meeting.activity_space = None
             _touch(hub, meeting)
             result = {"space": projection(meeting, actor.uid)}
-        if action in {"leave", "close"}:
+        if action in {"leave", "close", "finish_leave", "finish_exit"}:
             runtime.departure(host, slug, proof.room_id, proof.meeting_id)
         return result
     finally:
@@ -743,6 +770,7 @@ def start_space(runtime, host, actor, slug, proof, command):
         with hub.lock:
             if hub.meetings.get(slug) is meeting and meeting.activity_space is space:
                 space.activity_id = result["activity_id"]
+                space.finish_choices.clear()
                 meeting.activity_session_active = True
                 if command.spectator_mode in {"public_summary", "public_board"}:
                     space.watchers = (
