@@ -5,5 +5,5 @@ import styles from "./preferans-table.module.css";
 
 /** The caller supplies only cards authorized for this viewer. */
 export function CenterCardPresentation({title,cards,children,notice}:{title:string;cards:readonly Card[];children?:ReactNode;notice?:ReactNode}){
-  return <section className={styles.claimPanel} data-parity-claim="true" role="region" aria-label={title}><strong>{title}</strong>{cards.length>0&&<div className={styles.claimCards}>{cards.map(c=><span key={cardId(c)}><CardArtwork card={c}/></span>)}</div>}<div className={styles.claimVotes}>{children}</div>{notice}</section>;
+  return <section className={styles.claimPanel} data-parity-claim="true" role="region" aria-label={title}><strong>{title}</strong>{cards.length>0&&<div className={styles.claimCards}>{cards.map(c=><span key={cardId(c)}><CardArtwork card={c}/></span>)}</div>}{children&&<div className={styles.claimVotes}>{children}</div>}{notice}</section>;
 }

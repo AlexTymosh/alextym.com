@@ -17,3 +17,9 @@ export function roomAgeMinutes(created:number|null|undefined,now:number):number|
   if(typeof created!=="number"||!Number.isFinite(created)||created<=0||!Number.isFinite(now))return null;
   return Math.max(0,Math.floor((now-created)/60_000));
 }
+
+/** A persisted result must not replay when a client reconnects later. */
+export const UNDO_NOTICE_MS=3500;
+export function noticeRemainingMs(at:number,now:number):number {
+  return Number.isFinite(at)&&Number.isFinite(now)?Math.max(0,Math.min(UNDO_NOTICE_MS,at+UNDO_NOTICE_MS-now)):0;
+}

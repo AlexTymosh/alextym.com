@@ -47,13 +47,13 @@ class Endpoint:
     count: int = 0
     microphone: bool = False
     camera: bool = False
+    mute_request: str | None = None
 
 
 @dataclass
 class Session:
     mode: str = "room"
     endpoints: dict[str, Endpoint] = field(default_factory=dict)
-    muted: set[str] = field(default_factory=set)
     pairs: dict[tuple[str, str], str] = field(default_factory=dict)
 
 
@@ -89,8 +89,6 @@ class MediaState:
             person = meeting.people.get(uid)
             if not person or endpoint.connection not in person.connections:
                 del session.endpoints[uid]
-        # Keep moderation for the duration of this meeting (including reconnects),
-        # but never allow unbounded accumulation of historical UIDs.
         from ..activities.spaces import channel, isolated
         from ..social.gossip import pair_allowed
 
@@ -143,9 +141,9 @@ class MediaState:
                             "id": session.endpoints[other].public_id,
                             "pair": pair,
                             "offerer": uid == key[0],
-                            "muted": other in session.muted,
+                            "muted": session.endpoints[other].mute_request is not None,
                             "microphone": session.endpoints[other].microphone
-                            and other not in session.muted,
+                            and session.endpoints[other].mute_request is None,
                             "camera": session.endpoints[other].camera,
                         }
                     )
@@ -158,10 +156,12 @@ class MediaState:
                 else session.mode,
                 "joined": joined,
                 "occupied": own is not None and not joined,
-                "muted": uid in session.muted,
+                "muted": bool(joined and own.mute_request),
                 "peers": peers,
                 "ice_servers": self.ice_servers(),
             }
+            if joined and own.mute_request:
+                result["mute_request"] = own.mute_request
             messages = own.inbox[:] if joined else []
             if joined:
                 own.inbox.clear()
@@ -237,21 +237,38 @@ class MediaState:
                     or (other == permission.get("owner_uid") and not permission.get("owner"))
                 ):
                     return "MEDIA_DENIED"
-                if frame["muted"]:
-                    if len(session.muted) >= 100 and other not in session.muted:
-                        return "MEDIA_BUSY"
-                    session.muted.add(other)
-                    if other in session.endpoints:
-                        session.endpoints[other].microphone = False
-                else:
-                    session.muted.discard(other)
+                # A one-shot request, bound to the current media endpoint and
+                # visible peer. No persistent user-level moderation lock.
+                if not frame["muted"]:
+                    return "MEDIA_DENIED"
+                target_endpoint = session.endpoints.get(other)
+                if (
+                    not own
+                    or own.connection != connection
+                    or not target_endpoint
+                    or tuple(sorted((uid, other))) not in session.pairs
+                ):
+                    return "MEDIA_STALE_PEER"
+                if target_endpoint.mute_request is None and target_endpoint.microphone:
+                    target_endpoint.mute_request = token_hex(16)
+                    target_endpoint.microphone = False
+                return None
+            if kind == "media.mute_ack" and set(frame) == {"type", "request_id"}:
+                if not own or own.connection != connection:
+                    return "MEDIA_JOIN_REQUIRED"
+                request = frame["request_id"]
+                if not isinstance(request, str) or not ID.fullmatch(request):
+                    return "MEDIA_INVALID"
+                if own.mute_request == request:
+                    own.microphone = False
+                    own.mute_request = None
                 return None
             if kind == "media.tracks" and set(frame) == {"type", "microphone", "camera"}:
                 if not own or own.connection != connection:
                     return "MEDIA_JOIN_REQUIRED"
                 if type(frame["microphone"]) is not bool or type(frame["camera"]) is not bool:
                     return "MEDIA_INVALID"
-                own.microphone = frame["microphone"] and uid not in session.muted
+                own.microphone = frame["microphone"] and own.mute_request is None
                 own.camera = frame["camera"]
                 return None
             if kind != "media.signal" or set(frame) != {"type", "target", "pair", "signal"}:

@@ -134,13 +134,37 @@ def test_moderation_does_not_remote_unmute(setup):
     assert media.command("room-one", "a", conn["a"], mute) == "MEDIA_DENIED"
     permission = {"moderate": True, "owner": True, "owner_uid": "a"}
     assert media.command("room-one", "a", conn["a"], mute, permission) is None
-    assert view(media, "b", conn["b"])["muted"]
+    pending = view(media, "b", conn["b"])
+    assert pending["muted"]
+    request = pending["mute_request"]
+    ack = {"type": "media.mute_ack", "request_id": request}
     assert not view(media, "a", conn["a"])["peers"][0]["microphone"]
-    media.command("room-one", "b", conn["b"], tracks)
-    media.command("room-one", "a", conn["a"], {**mute, "muted": False}, permission)
+    assert "mute_request" not in view(media, "a", conn["a"])
+    assert media.command("room-one", "a", conn["a"], ack) is None
+    assert view(media, "b", conn["b"])["mute_request"] == request
+    assert media.command("room-one", "b", conn["b"], tracks) is None
+    assert not view(media, "a", conn["a"])["peers"][0]["microphone"]
+    assert media.command("room-one", "b", conn["b"], ack) is None
     assert not view(media, "b", conn["b"])["muted"]
     assert not view(media, "a", conn["a"])["peers"][0]["microphone"]
+    assert (
+        media.command("room-one", "a", conn["a"], {**mute, "muted": False}, permission)
+        == "MEDIA_DENIED"
+    )
+    assert media.command("room-one", "b", conn["b"], tracks) is None
+    assert view(media, "a", conn["a"])["peers"][0]["microphone"]
+    # A repeat request has a new ID; stale acknowledgement cannot cancel it.
+    assert media.command("room-one", "a", conn["a"], mute, permission) is None
+    new_request = view(media, "b", conn["b"])["mute_request"]
+    assert new_request != request
+    assert media.command("room-one", "b", conn["b"], ack) is None
+    assert view(media, "b", conn["b"])["mute_request"] == new_request
     assert view(media, "a", conn["a"])["peers"][0]["camera"]
+    media.disconnect("room-one", "b", conn["b"])
+    assert join(media, "b", conn["b"]) is None
+    assert not view(media, "b", conn["b"])["muted"]
+    assert media.command("room-one", "b", conn["b"], tracks) is None
+    assert view(media, "a", conn["a"])["peers"][0]["microphone"]
 
 
 def test_revocation_and_disabled_feature_close_media(setup):

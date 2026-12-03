@@ -58,3 +58,10 @@ dialog.setupCard{max-height:calc(100dvh - 32px);width:min(420px,calc(100vw - 32p
 .waitingTable{display:grid;place-items:center;min-height:65dvh;background:#17382e;color:#f5eddb;border-radius:12px}.missingPlayer{background:#fff;color:#b01f25;font-weight:700;border-radius:5px;padding:6px 10px;display:inline-block}
 .missingPlayer{display:inline;background:#fff;color:#b01f25;text-shadow:none;box-shadow:none;border:0;border-radius:2px;padding:.12em .22em;font:600 clamp(1rem,1.75cqw,1.65rem)/1.4 system-ui,sans-serif;box-decoration-break:clone;-webkit-box-decoration-break:clone}
 .gameButtons{flex-direction:row;flex-wrap:wrap;align-items:center;justify-content:center}
+
+/* R08: a single left-aligned row, consistent dimensions for text and icon actions. */
+.preferansRoom .handActions{display:flex;align-items:center;justify-content:flex-start;flex-wrap:wrap;gap:5px;width:100%;margin:0;padding:0}
+.preferansRoom .handActions:empty,.preferansRoom .gameButtons:empty{display:none}
+.preferansRoom .handActions>button{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;flex:0 0 auto;width:clamp(68px,8cqw,108px);height:clamp(30px,3.6cqw,40px);min-height:0;padding:3px 5px;font-size:clamp(10px,1.2cqw,15px);white-space:nowrap}
+.preferansRoom .handActions>button svg{width:19px;height:19px}
+.preferansRoom .undoResultNotice{display:table;width:max-content;max-width:100%;margin:0 0 4px;padding:3px 8px;border-radius:5px;background:#edf7ed;color:#234c36;font-weight:600;line-height:1.2;box-shadow:none;text-shadow:none}

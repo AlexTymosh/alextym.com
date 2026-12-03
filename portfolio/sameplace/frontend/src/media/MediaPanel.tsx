@@ -46,7 +46,19 @@ export function MediaPanel({provider,view,audio,blocked=false,retrySound=()=>und
   </section>;
 }
 
-export function MediaSettings({provider,view,audio,updateAudio,people,canModerate,canChannel,diagnostics,showFps=false,onShowFps}:Props & {diagnostics:boolean;showFps?:boolean;onShowFps?:(value:boolean)=>void}){
+export type ModerateMic=(target:string,muted:boolean)=>void;
+export function AvatarSoundControl({audio,updateAudio}:{audio:AudioPreferences;updateAudio:(change:Partial<AudioPreferences>)=>void}){
+  const label=t(audio.masterMute?"media.master_unmute":"media.master_mute");
+  return <button type="button" className={styles.avatarAudio} data-avatar-audio="sound" aria-label={label} title={label} aria-pressed={audio.masterMute} onClick={()=>updateAudio({masterMute:!audio.masterMute})}><RoomIcon name="audio" off={audio.masterMute}/></button>;
+}
+export function AvatarMicControl({person,view,onModerate}:{person?:Person;view?:MediaView;onModerate?:ModerateMic}){
+  const peer=person&&!person.self&&view?.state?.joined?view.state.peers.find(p=>p.id===person.id):undefined;
+  if(!person||!peer||!onModerate)return null;
+  const label=`${t(peer.microphone?"media.moderate_mic":"media.mic_already_off")}: ${person.nickname}`;
+  return <button type="button" className={styles.avatarAudio} data-avatar-audio="moderate" title={label} aria-label={label} aria-pressed={!peer.microphone} disabled={!peer.microphone||peer.muted} onClick={()=>onModerate(peer.id,true)}><RoomIcon name="mic" off={!peer.microphone}/></button>;
+}
+
+export function MediaSettings({provider,view,audio,updateAudio,people,canChannel,diagnostics,showFps=false,onShowFps}:Props & {diagnostics:boolean;showFps?:boolean;onShowFps?:(value:boolean)=>void}){
   const [devices,setDevices]=useState<MediaDeviceInfo[]>([]);
   const state=view.state;
   async function refreshDevices(){try{setDevices(await navigator.mediaDevices.enumerateDevices());}catch{setDevices([]);}}
@@ -55,14 +67,12 @@ export function MediaSettings({provider,view,audio,updateAudio,people,canModerat
     {<section className={styles.settings}><h3><RoomIcon name="camera"/> {t("media.settings")}</h3><BackgroundEffects provider={provider} view={view}/>{state&&canChannel&&<button type="button" className={styles.channelButton} title={t("ui.secret_hint")} aria-label={`${t("media.channel")}: ${t(state.mode==="room"?"media.room":"media.location")}`} onClick={()=>provider.current?.mode(state.mode==="room"?"location":"room")}><RoomIcon name={state.mode==="room"?"room":"locations"}/><span>{t(state.mode==="room"?"media.room":"media.location")}</span></button>}
       <label><RoomIcon name="audio"/> {t("media.voices")} <input type="range" min="0" max="100" value={audio.voices} onChange={e=>updateAudio({voices:Number(e.target.value)})}/></label>
       <label><RoomIcon name="music"/> {t("decor.volume")} <input type="range" min="0" max="100" value={audio.music} onChange={e=>updateAudio({music:Number(e.target.value)})}/></label>
-      <label><input type="checkbox" checked={audio.masterMute} onChange={e=>updateAudio({masterMute:e.target.checked})}/>{t("media.master_mute")}</label>
-      <label><input type="checkbox" checked={audio.musicMute} onChange={e=>updateAudio({musicMute:e.target.checked})}/>{t("media.music_mute")}</label>
       <label><input type="checkbox" checked={audio.duck} onChange={e=>updateAudio({duck:e.target.checked})}/>{t("media.duck")}</label>
       <button type="button" onClick={()=>void refreshDevices()}><RoomIcon name="retry"/> {t("media.devices")}</button>
       {(["microphone","camera"] as const).map(kind=><label key={kind}><RoomIcon name={kind==="microphone"?"mic":"camera"}/> {t(kind==="microphone"?"media.microphone":"media.camera")}<select disabled={kind==="microphone"?view.microphone:view.camera} value={audio[kind]} onChange={e=>updateAudio({[kind]:e.target.value})}><option value="">{t("media.default_device")}</option>{audio[kind]&&!devices.some(d=>d.deviceId===audio[kind])&&<option value={audio[kind]}>{t("media.saved_device")}</option>}{devices.filter(d=>d.kind===(kind==="microphone"?"audioinput":"videoinput")&&d.deviceId).map((d,i)=><option key={d.deviceId} value={d.deviceId}>{d.label||`${t("media.device")} ${i+1}`}</option>)}</select></label>)}
       {devices.some(d=>d.kind==="audiooutput"&&d.deviceId)&&<label>{t("media.output")}<select value={audio.output} onChange={e=>updateAudio({output:e.target.value})}><option value="">{t("media.default_device")}</option>{devices.filter(d=>d.kind==="audiooutput"&&d.deviceId).map((d,i)=><option key={d.deviceId} value={d.deviceId}>{d.label||`${t("media.device")} ${i+1}`}</option>)}</select></label>}
       <small>{t("ui.device_switch_note")}</small><small>{t("media.echo_note")}</small>
     </section>}
-    {<section className={styles.settings}><h3><RoomIcon name="diagnostics"/> {t("media.diagnostics")}</h3>{onShowFps&&<button type="button" role="switch" aria-checked={showFps} className={styles.entrySwitch} onClick={()=>onShowFps(!showFps)}><span>{t("modern.fps")}</span><i className={styles.switchTrack}><i/></i></button>}{!showFps&&<Fps view={view} compact/>}<p>RTT: {view.stats.rttMs??"—"} ms · {t("media.loss")}: {view.stats.loss} · {view.stats.inboundKbps} kbps</p>{state?.peers.map(peer=><div className={styles.controls} key={peer.id}><span>{people.find(p=>p.id===peer.id)?.nickname||t("media.participant")}: {view.connections[peer.id]||"—"}</span>{canModerate&&<button type="button" onClick={()=>provider.current?.moderate(peer.id,!peer.muted)}>{t(peer.muted?"media.restore_mic":"media.moderate_mic")}</button>}</div>)}</section>}
+    {<section className={styles.settings}><h3><RoomIcon name="diagnostics"/> {t("media.diagnostics")}</h3>{onShowFps&&<button type="button" role="switch" aria-checked={showFps} className={styles.entrySwitch} onClick={()=>onShowFps(!showFps)}><span>{t("modern.fps")}</span><i className={styles.switchTrack}><i/></i></button>}{!showFps&&<Fps view={view} compact/>}<p>RTT: {view.stats.rttMs??"—"} ms · {t("media.loss")}: {view.stats.loss} · {view.stats.inboundKbps} kbps</p>{state?.peers.map(peer=><div className={styles.controls} key={peer.id}><span>{people.find(p=>p.id===peer.id)?.nickname||t("media.participant")}: {view.connections[peer.id]||"—"}</span></div>)}</section>}
   </section>;
 }

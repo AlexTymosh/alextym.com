@@ -51,7 +51,7 @@ function Avatar({ seat, profile, active, presence, occupied, own, media, dealer,
       {occupied&&profile?.networkBad===true&&<NetworkBadge/>}
       {counterAction}
       {controls&&<div className={styles.avatarControls}>{controls}</div>}
-      {active&&<ActivityRing since={since} now={now}/>}
+      {active&&since!==undefined&&<ActivityRing since={since} now={now}/>}
       {occupied && <span className={styles.connectionDot} data-presence={link} title={statuses[link]} />}
     </div>
 
@@ -61,8 +61,9 @@ function Avatar({ seat, profile, active, presence, occupied, own, media, dealer,
 function ThinkingClock({since,now}: {since:number|undefined;now:()=>number}) {
   const [at,setAt]=useState(()=>now());
   useEffect(()=>{const tick=()=>setAt(now());tick();const timer=setInterval(tick,250);return()=>clearInterval(timer);},[now,since]);
-  const elapsed=since===undefined?null:Math.max(0,Math.floor((at-since)/1000));
-  return <span className={styles.thinking}>Ждём… {elapsed===null?"":`${Math.floor(elapsed/60)}:${String(elapsed%60).padStart(2,"0")}`}</span>;
+  if(since===undefined||at<since)return null;
+  const elapsed=Math.max(0,Math.floor((at-since)/1000));
+  return <span className={styles.thinking}>Ждём… {`${Math.floor(elapsed/60)}:${String(elapsed%60).padStart(2,"0")}`}</span>;
 }
 function TrickStack({view,seat,onReplay,busy}: {view:RoomView;seat:Seat;onReplay?:()=>void;busy:boolean}) {
   const [open,setOpen]=useState(false);
@@ -78,14 +79,14 @@ function TrickStack({view,seat,onReplay,busy}: {view:RoomView;seat:Seat;onReplay
     {open&&cards&&!onReplay&&<div className={styles.trickPreview}>{cards.map(p=><span key={p.owner}><CardArtwork card={p.card}/></span>)}<button type="button" aria-label="Закрыть взятку" onClick={()=>setOpen(false)}>×</button></div>}
   </div>;
 }
-function SeatAtTable({ view, seat, profiles, presence, renderOpenCard, media, deck, localControls, onSeatDrop, serverNow, sortMode, onReplay, busy, localConnected, onCounter, onCounterCancel, onSwap }: {
-  view: RoomView; seat: Seat; profiles: SeatProfile[] | null; presence: Presence[] | null; serverNow:()=>number; sortMode:SortMode; onReplay?:()=>void; busy:boolean; localConnected:boolean; onCounter?:(seat:Seat)=>void; onCounterCancel?:(seat:Seat)=>void; onSwap?:(seat:Seat)=>void;
+function SeatAtTable({ view, seat, profiles, presence, renderOpenCard, media, deck, localControls, onSeatDrop, serverNow, sortMode, onReplay, busy, localConnected, onCounter, onCounterCancel, onSwap, thinkingPaused=false }: {
+  thinkingPaused?:boolean;view: RoomView; seat: Seat; profiles: SeatProfile[] | null; presence: Presence[] | null; serverNow:()=>number; sortMode:SortMode; onReplay?:()=>void; busy:boolean; localConnected:boolean; onCounter?:(seat:Seat)=>void; onCounterCancel?:(seat:Seat)=>void; onSwap?:(seat:Seat)=>void;
   renderOpenCard: (card: Card, seat: Seat) => ReactNode; media?: ReactNode; deck?: ReactNode; localControls?: ReactNode; onSeatDrop?: (seat:Seat,e:DragEvent)=>void;
 }) {
   const own = view.my_seat === seat;
   const position = seatPosition(view.my_seat, seat)!;
   const cards = opponentCards(view, seat);
-  const active = actorSeat(view) === seat;
+  const active = !thinkingPaused&&actorSeat(view) === seat;
   const call = view.auction_calls?.[seat];
   const winning = view.winning_bid ?? (view.phase!=="auction"?view.high_bid:null);
   const speech = view.phase==="auction"&&call ? (call.kind==="pass"?"Пас":`${call.kind==="here"?"Здесь ":""}${call.bid?bidLabel(call.bid):""}`)
@@ -137,7 +138,7 @@ function CenterCards({ view, collecting, onField, onTableDrop, award, pendingPla
   </div>;
 }
 
-export function GameTable({view, suspended=false, tableZoom=100, counterPanel, profiles, presence, hand, actions, renderOpenCard, objects, onField, sharedPanel, mediaForSeat, deck, localControls, onSeatDrop, onTableDrop, theme, roomColor, serverNow, statusLine, pendingPlay, sortMode, onReplay, busy, onScore, announcement, sheetExit, surfaceOpacity, localConnected, claimPanel, claimButton, roundTable, tableSurface, tableOpacity, finalReviewAction, scoreAdjustment, handCount, handBreaks, onCounter, onCounterCancel, onSwap, discardScene, sharedOverlay, onOverlayClose}: {
+export function GameTable({view, suspended=false, tableZoom=100, counterPanel, profiles, presence, hand, actions, renderOpenCard, objects, onField, sharedPanel, mediaForSeat, deck, localControls, remoteControlsForSeat, onSeatDrop, onTableDrop, theme, roomColor, serverNow, statusLine, pendingPlay, sortMode, onReplay, busy, onScore, announcement, sheetExit, surfaceOpacity, localConnected, claimPanel, claimButton, roundTable, tableSurface, tableOpacity, finalReviewAction, scoreAdjustment, handCount, handBreaks, onCounter, onCounterCancel, onSwap, discardScene, sharedOverlay, onOverlayClose}: {
   suspended?:boolean;view: RoomView; profiles: SeatProfile[] | null; presence: Presence[] | null;
   sharedOverlay?:{id:number;kind:"score_sheet"|"last_trick";seat:number}|null;onOverlayClose?:()=>void;
   tableZoom?:number;counterPanel?:ReactNode;claimPanel?:ReactNode;claimButton?:ReactNode;roundTable:boolean;tableSurface:string;tableOpacity:number;finalReviewAction?:ReactNode;scoreAdjustment?:ReactNode;handCount:number;handBreaks:number;onCounter?:(seat:Seat)=>void;onCounterCancel?:(seat:Seat)=>void;onSwap?:(seat:Seat)=>void;discardScene:{now:number;phase:"fake"|"deal"|null;hide:boolean};
@@ -145,6 +146,7 @@ export function GameTable({view, suspended=false, tableZoom=100, counterPanel, p
   hand: ReactNode; actions: ReactNode; renderOpenCard: (card: Card, seat: Seat) => ReactNode;
   objects?: ReactNode; sharedPanel?: ReactNode; onField?: () => void;
   mediaForSeat?: (seat: Seat) => ReactNode;
+  remoteControlsForSeat?: (seat:Seat)=>ReactNode;
   deck?: ReactNode; localControls?: ReactNode; onSeatDrop?: (seat:Seat,e:DragEvent)=>void; onTableDrop?: (e:DragEvent)=>void;
 }) {
   const seats = tableSeats(view.my_seat);
@@ -245,9 +247,9 @@ export function GameTable({view, suspended=false, tableZoom=100, counterPanel, p
   },[inLobby,tableZoom]);
   return <div className={styles.tableScene} data-table-zoomed={tableZoom!==100?"true":undefined} style={{"--table-zoom":tableZoom/100} as CSSProperties}><section ref={tableRef} data-gag-fake={discardScene.phase==="fake"?"true":undefined} data-gag-active={discardScene.phase?"true":undefined} data-hide-flight={discardScene.hide?"true":undefined} data-furniture={objects?"true":undefined} data-round-table={roundTable?"true":undefined} data-table-surface={tableSurface} data-claim-pending={view.claim?.status==="pending"||view.phase==="misere_offer"?"true":undefined} data-theme={theme==="glass"?"felt":theme} data-room-color={roomColor&&/^#[0-9a-f]{6}$/i.test(roomColor)?"true":undefined} style={{"--surface-opacity":surfaceOpacity,"--table-opacity":tableOpacity,"--room-color":roomColor??undefined} as CSSProperties} data-holding-trick={collecting?"true":undefined} data-playing={inLobby?undefined:"true"} data-between-deals={view.status==="between"?"true":undefined} data-dealing={dealing?"true":undefined} data-deck-from={active==="dealer"?animation?.from:undefined} data-local-dealer={seatPosition(view.my_seat,view.dealer??-1)??undefined} className={styles.table} aria-label="Игровой стол" data-table-view="true" data-lobby={inLobby?"true":undefined} data-paper-open={paperOpen?"true":undefined} data-center-choice={centerChoice?"true":undefined}>
     <div className={styles.tableTop}>
-      <SeatAtTable serverNow={serverNow} sortMode={sortMode} onReplay={replay} busy={busy} view={view} seat={seats.left} onCounter={onCounter} onCounterCancel={onCounterCancel} onSwap={onSwap} localConnected={localConnected} profiles={profiles} presence={presence} renderOpenCard={renderOpenCard} media={mediaForSeat?.(seats.left)} deck={!readyLobby&&!between&&dealerFor(view)===seats.left?deck:undefined} onSeatDrop={onSeatDrop}/>
+      <SeatAtTable thinkingPaused={suspended||dealing} localControls={remoteControlsForSeat?.(seats.left)} serverNow={serverNow} sortMode={sortMode} onReplay={replay} busy={busy} view={view} seat={seats.left} onCounter={onCounter} onCounterCancel={onCounterCancel} onSwap={onSwap} localConnected={localConnected} profiles={profiles} presence={presence} renderOpenCard={renderOpenCard} media={mediaForSeat?.(seats.left)} deck={!readyLobby&&!between&&dealerFor(view)===seats.left?deck:undefined} onSeatDrop={onSeatDrop}/>
       <CenterCards statusLine={centerChoice?<div className={styles.settlementChoice} data-table-actions="true">{statusLine}{actions}</div>:statusLine} announcement={announcement} pendingPlay={pendingPlay} key={`${view.room_id}:${view.game_id}`} deck={between?deck:undefined} view={view} collecting={collecting} onField={onField} onTableDrop={onTableDrop} award={active==="widow"?seatPosition(view.my_seat,view.declarer??-1)??undefined:undefined}/>
-      <SeatAtTable serverNow={serverNow} sortMode={sortMode} onReplay={replay} busy={busy} view={view} seat={seats.right} onCounter={onCounter} onCounterCancel={onCounterCancel} onSwap={onSwap} localConnected={localConnected} profiles={profiles} presence={presence} renderOpenCard={renderOpenCard} media={mediaForSeat?.(seats.right)} deck={!readyLobby&&!between&&dealerFor(view)===seats.right?deck:undefined} onSeatDrop={onSeatDrop}/>
+      <SeatAtTable thinkingPaused={suspended||dealing} localControls={remoteControlsForSeat?.(seats.right)} serverNow={serverNow} sortMode={sortMode} onReplay={replay} busy={busy} view={view} seat={seats.right} onCounter={onCounter} onCounterCancel={onCounterCancel} onSwap={onSwap} localConnected={localConnected} profiles={profiles} presence={presence} renderOpenCard={renderOpenCard} media={mediaForSeat?.(seats.right)} deck={!readyLobby&&!between&&dealerFor(view)===seats.right?deck:undefined} onSeatDrop={onSeatDrop}/>
     </div>
     {view.score&&<button type="button" className={styles.tablePaper} data-paper-miniature="true" data-scene-anchor="score.sheet" data-sheet-discarded={view.status==="closed"&&view.sheet_loser!==undefined?"true":undefined} aria-label="Открыть пульку" title="Пулька" disabled={busy||view.status==="closed"&&view.sheet_loser!==undefined} onClick={()=>onScore?onScore():setScoreOpen(true)}>
       <Notebook view={view} profiles={profiles} miniature/>
@@ -262,7 +264,7 @@ export function GameTable({view, suspended=false, tableZoom=100, counterPanel, p
     {(discardScene.hide||discardScene.phase==="fake")&&<HiddenDiscardScene key={`${view.game_id}:${discardScene.phase??"hide"}`} view={view} {...discardScene} serverNow={serverNow} name={seat=>profiles?.[seat]?.name||fallbackName(seat)}/>}
     {(sharedOverlay?.kind==="last_trick"||!onReplay&&localReplay===replayId)&&view.last_trick?.length===3&&<section className={styles.localReplay} role="dialog" aria-label="Последняя взятка"><strong>{profiles?.[sharedOverlay?.seat??view.my_seat??-1]?.name||fallbackName(sharedOverlay?.seat??view.my_seat??0)} смотрит последнюю взятку</strong><div className={styles.localReplayCards}>{view.last_trick.map(p=><div key={p.owner}><span>{profiles?.[p.owner]?.name||fallbackName(p.owner)}</span><CardArtwork card={p.card}/></div>)}</div><button type="button" disabled={!!sharedOverlay&&!onOverlayClose} onClick={()=>sharedOverlay?onOverlayClose?.():setLocalReplay(null)}>Закрыть</button></section>}
     <div className={styles.bottomArea} style={{"--hand-count":handCount,"--hand-breaks":handBreaks} as CSSProperties}>
-      <SeatAtTable serverNow={serverNow} sortMode={sortMode} onReplay={replay} busy={busy} view={view} seat={seats.bottom} onCounterCancel={onCounterCancel} localConnected={localConnected} profiles={profiles} presence={presence} renderOpenCard={renderOpenCard} media={mediaForSeat?.(seats.bottom)} deck={!readyLobby&&!between&&dealerFor(view)===seats.bottom?deck:undefined} onSeatDrop={onSeatDrop} localControls={localControls}/>
+      <SeatAtTable thinkingPaused={suspended||dealing} serverNow={serverNow} sortMode={sortMode} onReplay={replay} busy={busy} view={view} seat={seats.bottom} onCounterCancel={onCounterCancel} localConnected={localConnected} profiles={profiles} presence={presence} renderOpenCard={renderOpenCard} media={mediaForSeat?.(seats.bottom)} deck={!readyLobby&&!between&&dealerFor(view)===seats.bottom?deck:undefined} onSeatDrop={onSeatDrop} localControls={localControls??remoteControlsForSeat?.(seats.bottom)}/>
       {!inLobby&&<div className={styles.handColumn}>
         {view.my_seat!==null&&showFirstHand(view,view.my_seat)&&<span className={styles.firstHand}>{view.turn===view.my_seat?"Ход за тобой":`Первым ходит ${profiles?.[view.my_seat]?.name||fallbackName(view.my_seat)}`}</span>}
         {view.my_seat!==null&&<TrickStack key={`${view.game_id}:${view.played_tricks??0}:${seats.bottom}`} view={view} seat={seats.bottom} busy={busy} onReplay={replay}/>}
