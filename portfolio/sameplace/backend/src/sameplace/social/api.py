@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import logging
 import re
 from fastapi import APIRouter, Depends, HTTPException, Request, WebSocket, WebSocketDisconnect
 from starlette.concurrency import run_in_threadpool
@@ -492,6 +493,11 @@ def make_social_router(
         wake_token = None
         wake_meeting = None
         accepted = False
+        connected_at = hub.clock()
+        last_ping = None
+        stage = "handshake"
+        close_reason = "unknown"
+        close_code = None
         try:
             await socket.accept()
             accepted = True
@@ -528,7 +534,8 @@ def make_social_router(
             await run_in_threadpool(social.visit, current, ticket.slug)
             hub.end_handshake()
             handshake = False
-            last_auth = hub.clock()
+            connected_at = hub.clock()
+            last_auth = connected_at
             last = None
             last_media = None
             media_window = hub.clock()
@@ -551,14 +558,17 @@ def make_social_router(
 
             reader = asyncio.create_task(receive_frame(socket))
             while enabled() and realtime_enabled():
+                stage = "lease"
                 wake.clear()
                 if not hub.alive(ticket.slug, ticket.uid, connection):
                     raise RoomError(403, "REALTIME_REVOKED")
                 if circuit.remaining():
                     raise RoomError(503, "STORAGE_UNAVAILABLE")
                 if hub.clock() - last_auth >= AUTH_SECONDS:
+                    stage = "reauthorize"
                     await run_in_threadpool(authorize, ticket)
                     last_auth = hub.clock()
+                stage = "snapshot"
                 initial_snapshot = last is None
                 if initial_snapshot:
                     # Finish initial generation registration/recovery before publishing
@@ -574,6 +584,7 @@ def make_social_router(
                 if revision != last:
                     await send_frame(socket, snapshot)
                     last = revision
+                stage = "projection"
                 if activity_runtime is not None:
                     key = live_projection.projection_key(snapshot)
                     if key is None:
@@ -602,15 +613,19 @@ def make_social_router(
                             await send_frame(socket, frame)
                             last_activity = key
                             retry_activity_at = hub.clock() + 5 if frame["code"] else 0.0
+                stage = "media"
                 media_view, signals = media.state(ticket.slug, ticket.uid, connection)
                 if media_view != last_media:
                     await send_frame(socket, media_view or {"type": "media.disabled"})
                     last_media = media_view
                 for signal in signals:
                     await send_frame(socket, signal)
+                stage = "maintenance"
                 if not initial_snapshot:
                     await maintain_activity()
+                stage = "wait_input"
                 if await wait_for_input(reader, wake):
+                    stage = "handle_input"
                     frame = reader.result()
                     if frame == {"type": "ping"} or (
                         set(frame) == {"type", "network_bad"}
@@ -621,6 +636,7 @@ def make_social_router(
                             ticket.slug, ticket.uid, connection, frame.get("network_bad")
                         ):
                             raise RoomError(403, "INVALID_FRAME")
+                        last_ping = hub.clock()
                         await send_frame(socket, {"type": "pong"})
                     elif (
                         frame.get("type") == "activity.hint"
@@ -671,11 +687,16 @@ def make_social_router(
                         raise RoomError(403, "INVALID_FRAME")
                     reader = asyncio.create_task(receive_frame(socket))
             raise RoomError(503, "REALTIME_DISABLED")
-        except WebSocketDisconnect:
-            pass
+        except WebSocketDisconnect as error:
+            close_reason = "peer_disconnect"
+            close_code = error.code
         except (RoomError, HTTPException) as error:
             code = error.code if isinstance(error, RoomError) else str(error.detail)
             status = error.status if isinstance(error, RoomError) else error.status_code
+            close_reason = code if re.fullmatch(r"[A-Z_]{3,50}", code) else "room_error"
+            close_code = (
+                4403 if status in {401, 403, 404} else 4409 if status in {409, 429} else 1013
+            )
             if accepted:
                 try:
                     await send_frame(
@@ -696,13 +717,17 @@ def make_social_router(
                     )
                 except (RuntimeError, WebSocketDisconnect, TimeoutError):
                     pass
-        except (ValueError, RuntimeError, TimeoutError, TypeError):
+        except (ValueError, RuntimeError, TimeoutError, TypeError) as error:
+            close_reason = type(error).__name__
+            close_code = 4400
             if accepted:
                 try:
                     await socket.close(code=4400)
                 except (RuntimeError, WebSocketDisconnect):
                     pass
         except Exception as error:
+            close_reason = type(error).__name__
+            close_code = 1013
             circuit.observe(error)
             if accepted:
                 try:
@@ -711,6 +736,16 @@ def make_social_router(
                 except (RuntimeError, WebSocketDisconnect, TimeoutError):
                     pass
         finally:
+            if connection is not None:
+                ended = hub.clock()
+                logging.getLogger(__name__).info(
+                    "sameplace.ws.closed reason=%s code=%s stage=%s online_ms=%d ping_age_ms=%d",
+                    close_reason,
+                    close_code,
+                    stage,
+                    max(0, round((ended - connected_at) * 1000)),
+                    -1 if last_ping is None else max(0, round((ended - last_ping) * 1000)),
+                )
             if wake_token is not None:
                 hub.wakeups.unsubscribe(wake_meeting, wake_token)
             if handshake:

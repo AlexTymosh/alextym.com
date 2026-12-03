@@ -233,3 +233,5 @@ import "./notebook-page.test.mjs";
 import "./ux-parity.test.mjs";
 
 import "./sp0753-r03.test.mjs";
+
+import "./sp0753-r04.ru.test.mjs";

@@ -132,3 +132,13 @@
 .chatPanel{flex:1 1 0;height:100%;min-height:0;overflow:hidden}.chatPanel>.chat{flex:1 1 0;min-height:0;max-height:none;overflow-y:auto;overscroll-behavior:contain}.chatPanel>form{flex:none;margin-top:auto}.chatPanel textarea{max-height:110px}.keyboardSubmit{position:absolute!important;clip-path:inset(50%);width:1px!important;height:1px!important;min-width:0!important;min-height:0!important;padding:0!important;overflow:hidden;white-space:nowrap}.keyboardSubmit:focus-visible{position:static!important;clip-path:none;width:auto!important;height:auto!important;padding:6px!important}.monthNavRow{align-items:center;gap:10px}.monthNavRow>button{margin-top:0;align-self:center;display:grid;place-items:center;min-width:38px;height:96px;font-size:3rem;line-height:1;padding:0 5px}.monthNavRow .months{grid-template-columns:repeat(2,minmax(0,1fr))}@media(max-width:860px){.monthNavRow .months{grid-template-columns:1fr}.monthNavRow>button{min-width:30px;font-size:2.7rem}}
 
 .mediaVisual{position:relative}
+
+/* Video settings share the game chrome palette, without altering device permissions. */
+.mediaSettingsDialog[role=dialog],dialog.mediaSettingsDialog{background:#16352b;color:#f5eddb;border:1px solid #826b47;border-radius:12px;color-scheme:dark;width:min(420px,calc(100vw - 24px));max-height:85dvh;gap:10px;padding:14px}
+.mediaSettingsDialog h3{display:flex;align-items:center;gap:6px;margin:0;color:#f5eddb;font-size:1rem}
+.mediaSettingsDialog label{color:inherit;gap:6px;align-items:center}
+.mediaSettingsDialog label:has(input[type=range]),.mediaSettingsDialog label:has(select){display:grid;grid-template-columns:auto 1fr;align-items:center}
+.mediaSettingsDialog label>select,.mediaSettingsDialog label>input[type=range]{grid-column:1/-1;width:100%}
+.mediaSettingsDialog button,.mediaSettingsDialog select,.mediaSettingsDialog option,.mediaSettingsDialog input:not([type=range]){background:#203f34;color:#f5eddb;border:1px solid #826b47;border-radius:6px;accent-color:#a9c7b5}
+.mediaSettingsDialog input[type=range]{accent-color:#a9c7b5}.mediaSettingsDialog button svg{vertical-align:middle}
+.mediaSettingsDialog section{min-width:0}.mediaSettingsDialog small{color:#d4c8b0}

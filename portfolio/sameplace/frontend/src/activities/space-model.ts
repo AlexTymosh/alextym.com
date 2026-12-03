@@ -1,12 +1,14 @@
 import type {ModuleRef,LobbyConfiguration} from "./wire.generated";
 import {validPredeal,type PredealView} from "./predeal-model";
 export type InviteStatus={id:string;name?:string;status:"joined"|"declined"|"pending"|"expired"|"left"};
-export type SpaceView={id:string;module:ModuleRef;sender:string;organizer_id?:string;state:"invited"|"joined";activity_id:string|null;isolate:boolean;watching:boolean;members:string[];invitation_statuses?:InviteStatus[];setup?:LobbyConfiguration|null;setup_generation?:number;rematch?:string[];predeal?:PredealView};
+export type FinishChoice={id:string;name:string;action:"again"|"lounge"|"exit"};
+export type SpaceView={id:string;module:ModuleRef;sender:string;organizer_id?:string;state:"invited"|"joined";activity_id:string|null;isolate:boolean;watching:boolean;members:string[];invitation_statuses?:InviteStatus[];setup?:LobbyConfiguration|null;setup_generation?:number;rematch?:string[];finish_choices?:FinishChoice[];predeal?:PredealView};
 const id=(v:unknown)=>typeof v==="string"&&/^[a-f0-9]{32}$/.test(v);
 export function validSpace(v:unknown):v is SpaceView {
   if(!v||typeof v!=="object")return false;
   const s=v as SpaceView;
   if(s.predeal!==undefined&&(!Array.isArray(s.members)||s.state!=="joined"||s.activity_id!==null||s.module?.module_id!=="preferans"||!validPredeal(s.predeal,s.members)))return false;
+  if(s.finish_choices!==undefined&&(s.state!=="joined"||!Array.isArray(s.finish_choices)||s.finish_choices.length>10||!s.finish_choices.every(x=>!!x&&id(x.id)&&typeof x.name==="string"&&x.name.length<=160&&["again","lounge","exit"].includes(x.action))||new Set(s.finish_choices.map(x=>x.id)).size!==s.finish_choices.length))return false;
   if(s.organizer_id!==undefined&&!id(s.organizer_id))return false;
   if(s.invitation_statuses!==undefined&&(!Array.isArray(s.invitation_statuses)||s.invitation_statuses.length>32||!s.invitation_statuses.every(x=>!!x&&id(x.id)&&(x.name===undefined||typeof x.name==="string"&&x.name.length<=160)&&["joined","declined","pending","expired","left"].includes(x.status))))return false;
   if(s.setup_generation!==undefined&&(!Number.isSafeInteger(s.setup_generation)||s.setup_generation<0))return false;

@@ -10,7 +10,6 @@ import {CardArtwork} from "./preferans-ui/CardArtwork.ru";
 import {isCard} from "./preferans-ui/table-model";
 import {claimVoteCopy,validSeat,trickWord} from "./preferans-copy.ru";
 import {passoutHelpLabel} from "./preferans-status.ru";
-import chrome from "./game-chrome.module.css";
 import table from "./preferans-ui/preferans-table.module.css";
 type Obj=Record<string,JsonValue>;
 type Choices=Record<string,Obj[]>;
@@ -30,7 +29,7 @@ function label(action:string,p:Obj):string|null {
   return names[action]??null;
 }
 
-export function PreferansCommands({view,allowed,blocked,skip,send,profiles,error="",placement="table"}:{view:AuthorizedView;allowed:Choices;blocked:boolean;skip:ReadonlySet<string>;send:(action:string,payload:Obj)=>Promise<boolean>;error?:string;profiles:{name:string|null;avatar:string|null}[];placement?:"table"|"paper"}){
+export function PreferansCommands({view,allowed,blocked,skip,send,profiles,error="",placement="table"}:{view:AuthorizedView;allowed:Choices;blocked:boolean;skip:ReadonlySet<string>;send:(action:string,payload:Obj)=>Promise<boolean>;error?:string;profiles:{name:string|null;avatar:string|null}[];placement?:"table"|"paper"|"offer"}){
   const [dialog,setDialog]=useState<"undo_request"|"score_adjust"|"sheet_discard"|null>(null);
   const [reason,setReason]=useState(""),[field,setField]=useState<"pool"|"hill"|"vist">("pool"),[seat,setSeat]=useState(0),[against,setAgainst]=useState(1),[delta,setDelta]=useState(1);
   const [replacements,setReplacements]=useState<Record<string,number>>({});
@@ -61,17 +60,20 @@ export function PreferansCommands({view,allowed,blocked,skip,send,profiles,error
   const [dismissed,setDismissed]=useState<number|null>(null);
   const [remaining,setRemaining]=useState(0);
   const budget=typeof undo.remaining_ms==="number"?undo.remaining_ms:0;
-  useEffect(()=>{if(currentVote!=="undo_vote")return;const start=performance.now();const tick=()=>setRemaining(Math.max(0,Math.ceil((budget-(view.lifecycle==="running"?performance.now()-start:0))/1000)));tick();const timer=setInterval(tick,250);return()=>clearInterval(timer);},[currentVote,budget,view.revision,view.lifecycle]);
+  useEffect(()=>{if(currentVote!=="undo_vote"||placement!=="table")return;const start=performance.now();const tick=()=>setRemaining(Math.max(0,Math.ceil((budget-(view.lifecycle==="running"?performance.now()-start:0))/1000)));tick();const timer=setInterval(tick,250);return()=>clearInterval(timer);},[currentVote,budget,view.revision,view.lifecycle,placement]);
   const byOwnOptions=(allowed.claim_offer??[]).filter(p=>typeof p.defender_target==="number");
+  if(placement==="offer"){
+    if(currentVote!=="claim_vote"&&currentVote!=="misere_vote")return null;
+    const offer=currentVote,shown=offer==="claim_vote"?list(claim.cards):misereCards;
+    const waiting=offer==="claim_vote"?pendingVoters:[0,1,2].filter(i=>i!==declarer&&!list(misere.approved).includes(i));
+    return <section className={table.claimPanel} data-parity-claim="true" role="region" aria-label={titles[offer]}><strong>{titles[offer]}</strong><div className={table.claimCards}>{shown.filter(isCard).map(c=><span key={`${c.suit}${c.rank}`}><CardArtwork card={c}/></span>)}</div><div className={table.claimVotes}>{(allowed[offer]??[]).map((p,i)=><GameButton key={i} disabled={blocked} onClick={()=>void send(offer,p)}>{voteLabel(offer,p)}</GameButton>)}</div>{waiting.length>0&&<p>Ожидаем: {waiting.map(name).join(", ")}</p>}</section>;
+  }
   return <><div className={styles.gameButtons}>{!paper&&byOwnOptions.length>0&&<><GameButton disabled={blocked} aria-expanded={byOwnOptions.length>1?byOwn:undefined} onClick={()=>byOwnOptions.length===1?void send("claim_offer",byOwnOptions[0]):setByOwn(x=>!x)}>По своим</GameButton>{byOwn&&byOwnOptions.length>1&&byOwnOptions.map(p=><GameButton key={String(p.defender_target)} disabled={blocked} onClick={()=>{setByOwn(false);void send("claim_offer",p);}}>Отдать {String(p.defender_target)}</GameButton>)}</>}{Object.entries(allowed).filter(([a])=>!skip.has(a)&&!votes.has(a)&&!["counter_start","counter_cancel","undo_request","score_adjust","sheet_discard","punch_choose"].includes(a)&&paperActions.has(a)===paper).flatMap(([a,variants])=>variants.filter(p=>a!=="claim_offer"||typeof p.defender_target!=="number").map((p,i)=>{const title=a==="passout_reward"&&p.route==="help"?passoutHelpLabel(validSeat(mine)?list(list(record(view.view.settlement_options).passout_targets)[mine]).filter(validSeat):[],name):a==="misere_offer"?(mine===view.view.declarer?"Показать карты и предложить что я сыграл":`Согласен, что ${name(Number(view.view.declarer))} сыграл мизер`):label(a,p);return title?<GameButton key={`${a}:${i}`} disabled={blocked} onClick={()=>void send(a,p)}>{title}</GameButton>:null;}))}</div>
     {!paper&&available("undo_request")&&<button type="button" className={old.undoIconButton} aria-label="Запросить отмену последнего действия" title="Запросить отмену последнего действия" disabled={blocked} onClick={()=>open("undo_request")}><UndoIcon/></button>}
     {paper&&<div className={styles.gameButtons}>{available("score_adjust")&&<button type="button" disabled={blocked} onClick={()=>open("score_adjust")}>Исправить запись в пульке</button>}{available("sheet_discard")&&<button type="button" disabled={blocked} onClick={()=>open("sheet_discard")}>Выкинуть листик</button>}</div>}
     {!paper&&resultAt!==null&&dismissed!==resultAt&&<div role="status" className={styles.waitingNotice}>{undoResult.outcome==="accepted"?"Тебя простили!":"Тебя не простили"} <GameButton onClick={()=>setDismissed(resultAt)}>×</GameButton></div>}
-    {currentVote==="claim_vote"&&<section className={table.claimPanel} data-parity-claim="true" role="region" aria-label={titles.claim_vote}><strong>{titles.claim_vote}</strong><div className={table.claimCards}>{list(claim.cards).filter(isCard).map(c=><span key={`${c.suit}${c.rank}`}><CardArtwork card={c}/></span>)}</div><div className={table.claimVotes}>{(allowed.claim_vote??[]).map((p,i)=><GameButton key={i} disabled={blocked} onClick={()=>void send("claim_vote",p)}>{voteLabel("claim_vote",p)}</GameButton>)}</div>{pendingVoters.length>0&&<p>Ожидаем: {pendingVoters.map(name).join(", ")}</p>}</section>}
-    {currentVote&&currentVote!=="claim_vote"&&<GameDialog title={titles[currentVote]}>
+    {currentVote==="undo_vote"&&<GameDialog title={titles[currentVote]}>
       {currentVote==="undo_vote"&&<><p>{validSeat(undo.requester)?name(undo.requester):"Игрок"}: {String(undo.reason??"")}</p><p>Голосов: {Object.keys(record(undo.votes)).length}/2 · Осталось: {remaining} сек.</p></>}
-      {currentVote==="misere_vote"&&<div className={chrome.cards}>{misereCards.filter(isCard).map(c=><span key={`${c.suit}${c.rank}`}><CardArtwork card={c}/></span>)}</div>}
-      {currentVote==="misere_vote"&&<p>Согласие защитников: {list(misere.approved).length}/2 · Ожидаем: {[0,1,2].filter(i=>i!==declarer&&!list(misere.approved).includes(i)).map(name).join(", ")}</p>}
       <DialogActions>{(allowed[currentVote]??[]).map((p,i)=><GameButton key={i} disabled={blocked} onClick={()=>void send(currentVote,p)}>{voteLabel(currentVote,p)}</GameButton>)}</DialogActions>
     </GameDialog>}
     {paper&&available("punch_choose")&&pairs.map(p=>{const from=Number(p.from),max=Number(p.bare),key=String(from),value=replacements[key]??0;return <div key={key} className={styles.setupCard}><label>Заменить голые удары от {name(from)}<input type="number" min={0} max={max} value={value} disabled={blocked} onChange={e=>setReplacements(old=>({...old,[key]:Number(e.target.value)}))}/></label><button type="button" disabled={blocked||!Number.isInteger(value)||value<0||value>max} onClick={()=>void send("punch_choose",{from,replace:value})}>Подтвердить</button></div>;})}

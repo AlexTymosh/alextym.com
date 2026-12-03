@@ -31,6 +31,8 @@ class SpaceRequest(Contract):
         "seat_roster",
         "seat_swap_offer",
         "seat_swap_vote",
+        "finish_leave",
+        "finish_exit",
     ]
     space_id: OpaqueId | None = None
     module: ModuleRef | None = None
@@ -73,7 +75,10 @@ class SpaceRequest(Contract):
             or self.resume_id is not None
             or ((self.action in {"answer", "seat_swap_vote"}) != (self.accept is not None))
             or ((self.action == "setup") != (self.configuration is not None))
-            or ((self.action in {"again", "restart"}) != (self.expected_activity_id is not None))
+            or (
+                (self.action in {"again", "restart", "finish_leave", "finish_exit"})
+                != (self.expected_activity_id is not None)
+            )
         ):
             raise ValueError("Invalid space action")
         return self
@@ -114,6 +119,7 @@ class ActivitySpace:
         self.expired = set()
         self.setup = None
         self.rematch = set()
+        self.finish_choices = {}
         self.watchers = set()
         self.isolate = isolate
         self.activity_id = activity_id
@@ -122,6 +128,12 @@ class ActivitySpace:
         self.lobby = NextGameLobby(meeting_id, clock=clock)
         self.busy = False
         self.predeal = PredealSeats(clock)
+
+    def record_finish_choice(self, person, name, action):
+        # Bounded, meeting-local acknowledgement of an explicit accepted action.
+        if person not in self.finish_choices and len(self.finish_choices) >= 10:
+            self.finish_choices.pop(next(iter(self.finish_choices)))
+        self.finish_choices[person] = {"id": person, "name": name[:160], "action": action}
 
     def pending(self, person):
         return person in self.invited and self.clock() < self.deadline
@@ -193,6 +205,11 @@ class ActivitySpace:
                     "setup": self.setup,
                     "setup_generation": self.setup_generation,
                     "rematch": sorted(self.rematch),
+                    **(
+                        {"finish_choices": list(self.finish_choices.values())}
+                        if self.finish_choices
+                        else {}
+                    ),
                     **(
                         {"predeal": self.predeal.project()}
                         if self.module.module_id == "preferans" and self.activity_id is None

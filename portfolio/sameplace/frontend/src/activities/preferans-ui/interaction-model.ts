@@ -11,14 +11,17 @@ export function canHold(view: RoomView): boolean {
     view.high_bid.kind !== "misere" && view.high_bid.kind !== "misere_no_widow" &&
     !(view.high_bid.kind === "regular" && view.high_bid.level === 6 && view.high_bid.suit === "S");
 }
-export type SortMode = "grouped" | "suit";
+export type SortMode = "grouped" | "grouped_asc" | "suit" | "suit_asc";
 const id = (card: Card) => `${card.rank}${card.suit}`;
 const suits = "SCDH";
 export function orderHand(cards: readonly Card[], manual: readonly string[] = [], mode: SortMode = "grouped"): Card[] {
   const groups = new Map<string, Card[]>();
   for (const card of cards) groups.set(card.suit, [...(groups.get(card.suit) ?? []), card]);
+  const ascending=mode==="grouped_asc"||mode==="suit_asc";
+  const grouped=mode==="grouped"||mode==="grouped_asc";
   const groupList = Array.from(groups.values()).map(group => group.sort((a,b) => b.rank-a.rank));
-  groupList.sort((a,b) => (mode === "grouped" ? b.length-a.length || b[0].rank-a[0].rank : 0) || suits.indexOf(a[0].suit)-suits.indexOf(b[0].suit));
+  groupList.sort((a,b) => (grouped ? b.length-a.length || b[0].rank-a[0].rank : 0) || suits.indexOf(a[0].suit)-suits.indexOf(b[0].suit));
+  if(ascending)for(const group of groupList)group.reverse();
   const sorted = groupList.flat();
   const byId = new Map(sorted.map(card => [id(card), card]));
   const result: Card[] = [];

@@ -5,7 +5,7 @@ import {validHints} from "../activities/defense-hints";
 import {validActivityUpdate,type ActivityUpdate} from "../activities/live-projection";
 import { parseMedia, type MediaFrame, type Send } from "../media/types";
 export type ConnectionStatus = "connecting" | "online" | "waiting" | "degraded" | "disabled";
-export type DisconnectDiagnostics = {code:string;closeCode:number|null;pongAgeMs:number|null;timerLagMs:number;onlineMs:number};
+export type DisconnectDiagnostics = {code:string;closeCode:number|null;pongAgeMs:number|null;timerLagMs:number;onlineMs:number;atMs:number;lastFrameAgeMs:number|null;visibility:string;browserOnline:boolean};
 type Ticket = { ticket: string; ws_url: string; protocol_version: number };
 const tokenPattern = /^[A-Za-z0-9_-]{43}$/;
 function validSnapshot(value: unknown): value is Snapshot {
@@ -22,7 +22,7 @@ export function openMeeting(slug: string, roomId: string, handlers: { snapshot: 
   let retry: ReturnType<typeof setTimeout> | undefined, heartbeat: ReturnType<typeof setInterval> | undefined;
   let connectDeadline: ReturnType<typeof setTimeout> | undefined;
   let request: AbortController | undefined;
-  let lastPong = 0, onlineSince=0, timerLagMs=0;
+  let lastPong = 0, onlineSince=0, timerLagMs=0,lastFrame=0;
   function clearSocket() {
     if (heartbeat) clearInterval(heartbeat);
     if (connectDeadline) clearTimeout(connectDeadline);
@@ -31,7 +31,7 @@ export function openMeeting(slug: string, roomId: string, handlers: { snapshot: 
     handlers.transport?.(null);
     if (old) { old.onopen = null; old.onmessage = null; old.onclose = null; old.onerror = null; old.close(); }
   }
-  function diagnostic(code:string,closeCode:number|null=null){handlers.diagnostics?.({code,closeCode,pongAgeMs:lastPong?Math.max(0,Date.now()-lastPong):null,timerLagMs,onlineMs:onlineSince?Math.max(0,Date.now()-onlineSince):0});}
+  function diagnostic(code:string,closeCode:number|null=null){handlers.diagnostics?.({code,closeCode,pongAgeMs:lastPong?Math.max(0,Date.now()-lastPong):null,timerLagMs,onlineMs:onlineSince?Math.max(0,Date.now()-onlineSince):0,atMs:Date.now(),lastFrameAgeMs:lastFrame?Math.max(0,Date.now()-lastFrame):null,visibility:document.visibilityState,browserOnline:navigator.onLine});}
   function schedule(status: ConnectionStatus, code="REALTIME_UNAVAILABLE", minimumSeconds=0,closeCode:number|null=null) {
     if (stopped) return;
     diagnostic(code,closeCode);
@@ -43,7 +43,7 @@ export function openMeeting(slug: string, roomId: string, handlers: { snapshot: 
   }
   async function connect() {
     if (stopped) return;
-    lastPong=0;onlineSince=0;timerLagMs=0;
+    lastPong=0;onlineSince=0;timerLagMs=0;lastFrame=0;
     handlers.status("connecting"); request = new AbortController();
     const currentRequest=request;let ticketTimedOut=false;
     const ticketDeadline=setTimeout(()=>{ticketTimedOut=true;currentRequest.abort();},15000);
@@ -62,7 +62,7 @@ export function openMeeting(slug: string, roomId: string, handlers: { snapshot: 
       current.onmessage = event => {
         if (stopped || socket !== current || typeof event.data !== "string" || event.data.length > 100000) return;
         try {
-          const data: unknown = JSON.parse(event.data);
+          const data: unknown = JSON.parse(event.data);lastFrame=Date.now();
           if (validSnapshot(data) && data.room_id === roomId) {
             if (data.meeting_id === lastMeeting && (data.sequence < lastSequence || (data.sequence === lastSequence && data.inbox_revision === lastInbox))) return;
             lastMeeting = data.meeting_id; lastSequence = data.sequence; lastInbox = data.inbox_revision;

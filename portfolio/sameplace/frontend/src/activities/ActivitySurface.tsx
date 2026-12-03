@@ -1,7 +1,9 @@
 "use client";
 import {lazy,Suspense,useEffect,useRef,useState} from "react";
 import type {WorkspaceMedia} from "./PreferansSurface.ru";
-const PreferansSurface=lazy(()=>import("./PreferansSurface.ru"));
+const loadPreferans=()=>import("./PreferansSurface.ru");
+const PreferansSurface=lazy(loadPreferans);
+export function preloadPreferansSurface(){void loadPreferans().catch(()=>undefined);}
 import {roomRequest} from "../rooms/client";
 import {t,failure} from "../social/helpers";
 import type {MessageKey} from "../i18n/messages";
@@ -12,24 +14,26 @@ import styles from "../social/social.module.css";
 
 import type {PresentationEvent} from "./wire.generated";
 
-type SurfaceProps = {slug:string;connection:string;session:SessionSummary;revisionKey:string;authorized:boolean;onRefresh:()=>void;onNavigate:(action:HostNavigation)=>void;workspace?:WorkspaceMedia;streamed?:boolean;liveView?:AuthorizedView|null;events?:PresentationEvent[]};
+type SurfaceProps = {slug:string;connection:string;session:SessionSummary;revisionKey:string;authorized:boolean;onRefresh:()=>void;onNavigate:(action:HostNavigation)=>void;workspace?:WorkspaceMedia;streamed?:boolean;liveView?:AuthorizedView|null;livePresentations?:PresentationDescriptor[];events?:PresentationEvent[]};
 type Projection = {key:string;view:AuthorizedView};
 
 /** Fetch private projections only for this live connection; stale views are hidden immediately. */
-export function ActivitySurface({slug,connection,session,revisionKey,authorized,onRefresh,onNavigate,workspace,streamed=false,liveView=null,events}:SurfaceProps) {
+export function ActivitySurface({slug,connection,session,revisionKey,authorized,onRefresh,onNavigate,workspace,streamed=false,liveView=null,livePresentations,events}:SurfaceProps) {
   const id=session.activity_id;
   const identity=`${slug}:${connection}:${id}`;
   const requestKey=`${identity}:${revisionKey}:${session.revision}`;
   const [projection,setProjection]=useState<Projection|null>(null);
   const [options,setOptions]=useState<{identity:string;values:PresentationDescriptor[]}|null>(null);
   const [error,setError]=useState("");
+  const hasStreamDescriptors=streamed&&liveView?.activity_id===id&&livePresentations!==undefined;
   useEffect(()=>{
+    if(hasStreamDescriptors)return;
     const abort=new AbortController();
     void roomRequest<{activity_id:string;presentations:PresentationDescriptor[]}>(`rooms/${slug}/activity/presentations`,{connection_id:connection,activity_id:id},abort.signal)
       .then(value=>{if(!abort.signal.aborted&&value.activity_id===id)setOptions({identity,values:value.presentations});})
       .catch(cause=>{if(!abort.signal.aborted){setOptions(null);setError(failure(cause));}});
     return()=>abort.abort();
-  },[slug,connection,id,identity]);
+  },[slug,connection,id,identity,hasStreamDescriptors]);
   useEffect(()=>{
     if(streamed)return;
     const abort=new AbortController();
@@ -39,7 +43,7 @@ export function ActivitySurface({slug,connection,session,revisionKey,authorized,
     return()=>abort.abort();
   },[slug,connection,id,requestKey,streamed]);
   const view=streamed?(liveView?.activity_id===id?liveView:null):projection?.key.startsWith(`${identity}:`)?projection.view:null;
-  const descriptors=options?.identity===identity?options.values:null;
+  const descriptors=hasStreamDescriptors?livePresentations??null:options?.identity===identity?options.values:null;
   const fresh=authorized&&(streamed?!!view&&view.revision===session.revision:projection?.key===requestKey);
   if(!view||!descriptors)return <p role="status">{error||t("activity.loading_view")}</p>;
   if(workspace&&view.module.module_id==="preferans"&&descriptors.some(d=>d.loader_key==="preferans_classic"))return <Suspense fallback={<p>{t("activity.loading_view")}</p>}><PreferansSurface key={identity} view={view} session={session} fresh={fresh} slug={slug} connection={connection} onRefresh={onRefresh} workspace={workspace} events={events} retainScene={streamed}/></Suspense>;

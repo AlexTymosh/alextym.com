@@ -1156,7 +1156,9 @@ class ActivityHost:
             self._epoch(unit)
             connection = self._present(room, actor, proof)
             record = p.activity(unit, room["id"], activity_id)
-            module = self._module(unit, room, actor.uid, record)
+            ref = ModuleRef.model_validate(record["module"])
+            access = self._access(unit, room, actor.uid, ref)
+            module = self.registry.resolve_saved(ref)
             seat = self._seat(record, actor.uid)
             master = self._master(record, actor.uid)
             controller = seat or master
@@ -1274,6 +1276,10 @@ class ActivityHost:
                 "session": self._summary(room, actor, record).model_dump(mode="json"),
                 "view": projected.model_dump(mode="json"),
                 "events": [event.model_dump(mode="json") for event in events],
+                "presentations": [
+                    item.model_dump(mode="json")
+                    for item in self.registry.presentations(ref, access)
+                ],
             }
 
         return self.store.run(read)

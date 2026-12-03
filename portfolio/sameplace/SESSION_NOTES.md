@@ -539,3 +539,7 @@ Pinned base `0fed0f4c1bc994fd1275ede978365a468f7db634` (PR #341 merged). Approve
 ## SP07.5.3 r03 candidate — 2026-12-02
 
 Parent `faa30c2afaad9d7fc55805c484c0e6124d4ec274` (PR #343, previous GitHub CI passed). Introduce pre-deal roster and unanimous swap, ephemeral authorized defensive cues, requested room-local history and current-table ranking read, published room field color, contextual settlement messages. No deck transfer, new provider, billing, polling or changes to frozen legacy Preferans. Dedicated game-wide appearance preset editor, all-member/global ranking and live three-player/browser acceptance remain outstanding. See `docs/SP07_5_3_R03_STATUS.md`.
+
+## SP07.5.3 r04 candidate — 2026-12-03
+
+Base `d335d05a1824d57424cd7403e1ca73e2aeb8c89e` (#343 merged). Live acceptance follow-up: compact seat proposal, manual pool input, stream presentation metadata, widow/illegal-play UI, discard presentation timing, unified center offers, correction paper text, terminal choices, appearance and media menu refinements. Add connection termination diagnostics without changing timing or billing. Exact 1006 cause and full CI/live acceptance remain open. See `docs/SP07_5_3_R04_STATUS.md`.
