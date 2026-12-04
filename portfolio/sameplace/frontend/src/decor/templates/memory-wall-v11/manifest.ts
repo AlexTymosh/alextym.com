@@ -254,12 +254,12 @@ export const memoryWall = {
     "ai": "ai.webp"
   },
   "captions": {
-    "photo-1": "2017",
-    "photo-2": "2018",
-    "photo-3": "2008",
-    "photo-4": "",
-    "photo-5": "2009",
-    "photo-6": "2022"
+    "photo-1": "\u0414\u0435\u043d\u044c \u0440\u043e\u0436\u0434\u0435\u043d\u0438\u044f 2017",
+    "photo-2": "\u0430\u043f\u0440\u0435\u043b\u044c 2018",
+    "photo-3": "\u043b\u0435\u0442\u043e 2008",
+    "photo-4": "\u041a\u0430\u043c\u0435\u043d\u043d\u0430\u044f \u043c\u043e\u0433\u0438\u043b\u0430",
+    "photo-5": "\u043c\u0430\u0439 2009",
+    "photo-6": "\u041d\u043e\u0432\u044b\u0439 \u0433\u043e\u0434 2022"
   },
   "desktop_rows": {
     "2": [
