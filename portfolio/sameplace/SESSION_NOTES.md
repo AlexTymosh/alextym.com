@@ -559,3 +559,7 @@ Base `58510e53025a449c00f49f2c700029ad24806f5d` (#346 merged). Restore thinking-
 ## SP07.5.3 r08 live acceptance refinement
 
 Base `056bf3214e3c58459d71c195b4716a1fbb44d8e1`. Consolidate undo, discard review and claim buttons; show private discard review only to its owner; expire the undo result notice after 3.5 seconds; delay the display-only thinking clock until real dealing completes; move output mute and authorized microphone moderation to avatars; default FPS display to off for a room visit; unify dismissible media settings and update rematch copy. See `docs/SP07_5_3_R08_STATUS.md`. No changes to the frozen legacy module, storage polling, provider billing or authoritative penalty timing.
+
+## SP07.5.3 r09 — unified game status and hand controls
+
+Base `d82cdb2e8996599e92ebcab7130b9b9e9b745997` (PR #348 merged). Add shared status priority and hand action UI primitives, remove competing first-hand labels, derive the current actor from the existing server projection, consolidate bidding and hand actions into a single non-wrapping row, and update dealer and trick-offer copy. See `docs/SP07_5_3_R09_STATUS.md`. No media, background files, rules, scoring, provider or frozen legacy Preferans changes. Real browser and multiplayer acceptance remain release gates.
