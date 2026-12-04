@@ -13,16 +13,23 @@
 .participant { position:absolute; inset:0; z-index:3; pointer-events:none; }
 /* ParticipantLayout supplies the real video, name and controls via semantic data markers. */
 .participant > div { position:relative; display:block!important; height:100%; width:100%; padding:0!important; margin:0!important; border:0!important; background:transparent!important; box-shadow:none!important; pointer-events:none; }
-.participant [data-memory-media] { position:absolute!important; left:var(--opening-left); top:0; margin-top:var(--opening-top); width:var(--opening-width)!important; height:auto!important; aspect-ratio:16/9; border-radius:1px; pointer-events:auto; }
-.participant [data-memory-name],.participant [data-memory-controls] { position:absolute; left:0; width:100%; min-width:0; margin:0; pointer-events:auto; }
-.participant [data-memory-name] { top:0; margin-top:var(--frame-height); transform:translateY(-100%); color:#282e2e!important; background:#f2eee4d9; padding:1px 3px; font-size:clamp(9px,1.15cqw,16px); line-height:1.15; text-align:center; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.participant [data-memory-controls] { top:0; margin-top:var(--frame-height); display:flex; justify-content:center; align-items:center; gap:2px; flex-wrap:wrap; color:#263238!important; font-size:clamp(8px,1cqw,13px); }
-.participant [data-memory-controls] button { min-height:24px!important; padding:2px!important; }
+/* Footer is inside the paper frame; names and authorized controls share one row. */
+.slot { container-type:inline-size; }
+.participant [data-memory-media] { position:absolute!important; left:var(--opening-left); top:var(--opening-top); margin:0; width:var(--opening-width)!important; height:var(--opening-height)!important; aspect-ratio:16/9; border-radius:1px; pointer-events:auto; }
+.participant [data-memory-footer] { position:absolute; left:var(--opening-left); top:var(--footer-top); width:var(--opening-width); bottom:2%; display:flex; align-items:center; gap:4px; min-width:0; background:transparent!important; pointer-events:auto; }
+.participant [data-memory-name] { flex:1 1 0; min-width:0; margin:0; color:#282e2e!important; background:transparent!important; padding:0; font-size:clamp(9px,3.5cqw,16px); line-height:1.15; text-align:right; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.participant [data-memory-controls] { display:flex; flex:0 1 auto; align-items:center; min-width:0; max-width:72%; gap:2px; flex-wrap:nowrap; background:transparent!important; color:#263238!important; }
+.participant [data-memory-controls] button { position:static!important; flex:0 0 auto; display:inline-flex; align-items:center; justify-content:center; min-width:0!important; width:clamp(15px,6.5cqw,29px)!important; height:clamp(15px,6.5cqw,29px)!important; min-height:0!important; padding:1px!important; margin:0!important; border-radius:3px; }
+.participant [data-memory-controls] button svg { width:100%; height:100%; max-width:19px; max-height:19px; }
 .participant [data-media-switch-track] { display:none; }
-.participant [data-media-compact] { display:flex; align-items:center; gap:2px; min-width:0; }
-.participant [data-media-compact] button { font-size:clamp(9px,1cqw,12px); }
-.participant [data-media-track-buttons] { gap:2px; }
+.participant [data-media-compact] { display:contents; }
+.participant [data-media-compact] > div,.participant [data-media-track-buttons] { display:flex; flex-wrap:nowrap; align-items:center; gap:2px; }
+/* Keep media errors / join status visible without expanding the paper strip. */
+.participant [data-media-compact] > small,.participant [data-media-compact] > p { position:absolute; left:0; bottom:100%; max-width:100%; margin:0; padding:2px 4px; background:#192721e8; color:#fff; font-size:clamp(9px,3cqw,12px); overflow-wrap:anywhere; }
 .object { pointer-events:auto; z-index:2; min-width:0; min-height:0; border:0; padding:0; background:none; cursor:pointer; transition:transform .22s ease,filter .22s ease; }
+/* Room-wide button skin must not paint the transparent sprite rectangle. */
+.stage:not(.eco) .objects button.object { background:transparent!important; border:0!important; box-shadow:none!important; padding:0!important; }
+.stage:not(.eco) .objects button.object > img { background:transparent!important; border:0!important; }
 .object > img { width:100%; height:100%; object-fit:contain; display:block; pointer-events:none; }
 .object:hover,.object[aria-pressed=true] { transform:translateY(-4%); filter:drop-shadow(0 6px 5px #0005); }
 .object:focus-visible { outline:3px solid #f9cc73; outline-offset:2px; }
@@ -38,11 +45,11 @@
  .container:not(.preview) .wall { height:100%; object-fit:cover; }
  .container:not(.preview) .decorations { display:none; }
  .container:not(.preview) .shelf { height:100px; }
- .container:not(.preview) .slots { position:relative; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+ .container:not(.preview) .slots { position:relative; display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr)); gap:12px; }
  .container:not(.preview) .slot { position:relative; inset:auto!important; width:100%!important; height:auto!important; aspect-ratio:auto; min-width:0; }
  .container:not(.preview) .frame { position:relative; }
  .container:not(.preview) .participant { position:absolute; top:0; bottom:auto; aspect-ratio:416/283; }
- .container:not(.preview) .slot[data-occupied=true] { padding-bottom:64px; }
+ .container:not(.preview) .slot[data-occupied=true] { padding-bottom:0; }
  .container:not(.preview) .objects { position:relative; display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); align-items:end; gap:6px; margin-top:10px; }
  .container:not(.preview) .object { position:relative; inset:auto!important; width:100%!important; height:auto!important; min-height:44px; aspect-ratio:1; }
  .container:not(.preview) .objectLabel { position:relative; display:block; white-space:normal; left:auto; bottom:auto; transform:none; opacity:1; font-size:11px; }
