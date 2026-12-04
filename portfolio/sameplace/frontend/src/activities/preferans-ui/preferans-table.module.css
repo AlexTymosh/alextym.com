@@ -836,3 +836,26 @@
 
 .table .avatarControls button[data-avatar-audio][aria-pressed=false]{background:#192721df!important}
 .table .avatarControls button[data-avatar-audio][aria-pressed=true]{background:#673836df!important}
+
+/* r09: status is a dedicated band, not an overlay whose inset depends on cards. */
+.table[data-playing="true"] .center,.table[data-lobby="true"] .center{justify-content:flex-start;--status-band:clamp(42px,calc(var(--play-height,500px)*.15),100px)}
+.table .center > [data-table-status="true"]{flex:0 0 var(--status-band,75px);height:var(--status-band,75px);font-size:clamp(.8rem,1.45cqw,1.45rem);color:#f8eed9;z-index:7;position:relative}
+.table .center > [data-table-status="true"][data-status-kind="error"]{color:#fff1c9;font-weight:700}
+.table .center > [data-table-status="true"][data-status-kind="counter"]{font-size:clamp(.62rem,1.05cqw,1rem)}
+.table [data-table-status="true"] .counterDisplay{gap:2px;text-shadow:none}
+.table [data-table-status="true"] .counterDigits{font-size:clamp(1.05rem,2cqw,1.8rem);line-height:1}
+.table[data-gag-fake="true"] [data-table-status="true"]:not([data-status-kind="connection"]):not([data-status-kind="error"]){visibility:hidden}
+.table[data-playing="true"] .center > .trickField{width:min(100%,calc(var(--play-height)*.5635),max(1px,calc(100cqh - var(--status-band) - .3rem)),776.25px);flex:none;min-height:0;aspect-ratio:1}
+.table[data-lobby="true"] .center > .trickField{flex:1 1 auto;min-height:clamp(160px,36dvh,350px)}
+/* Native modal dialogs are deliberately excluded from compact hand-control rules. */
+.table[data-playing="true"] .handColumn>.decision{flex:0 0 auto;max-height:none;overflow:visible;width:100%;margin:0}
+.table .decision [data-hand-action-bar="true"]{--action-height:clamp(28px,calc(var(--play-height,500px)*.065),40px);align-items:center;gap:4px}
+.table .decision [data-hand-action-bar="true"] .bidPanel,.table .decision [data-hand-action-bar="true"] .bidGroups,.table .decision [data-hand-action-bar="true"] .bidGroups>div,.table .decision [data-hand-action-bar="true"] .bidSuits,.table .decision [data-hand-action-bar="true"] .totusOptions{display:contents}
+.table .decision [data-hand-action-bar="true"] button:not(dialog *){flex:0 0 auto;box-sizing:border-box;width:auto;min-width:0;max-width:none;height:var(--action-height);min-height:var(--action-height);max-height:var(--action-height);padding:0 7px;white-space:nowrap;line-height:1.15;font-size:clamp(11px,1.25cqw,15px)}
+.table .decision [data-hand-action-bar="true"] button[data-hand-action-icon="true"]:not(dialog *){width:var(--action-height);min-width:var(--action-height);max-width:var(--action-height);padding:0;aspect-ratio:1}
+.table .decision [data-hand-action-bar="true"] .bidSuits button[data-bid-tone="suit"]{height:var(--action-height);min-height:var(--action-height);max-height:var(--action-height);padding:0 7px;font-size:clamp(11px,1.25cqw,15px)}
+.table .decision:has(>[data-hand-action-bar="true"]:not(:has(button:not(dialog *),dialog))){display:none}
+@container(max-width:530px){.table .decision [data-hand-action-bar="true"] button:not(dialog *){font-size:11px;padding-inline:5px}.table .decision [data-hand-action-bar="true"] button[data-hand-action-icon="true"]:not(dialog *){padding:0}}
+/* Claim panels and shared card views are separate interactive regions, not status anchors. */
+
+.table [data-table-status="true"] [data-status-notice="true"]{display:inline-block;margin:0}

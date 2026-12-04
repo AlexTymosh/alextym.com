@@ -13,7 +13,9 @@ import { WidowDisplay } from "./WidowDisplay.ru";
 import { activityProgress } from "./table-details";
 import { actualTrickCount } from "./claim-model";
 import { counterTarget, GAG_FAKE_MS } from "./gag-model";
-import { showFirstHand } from "./control-feedback";
+import { TableStatus } from "../ui/TableStatus";
+import { HandActionBar } from "../ui/HandActionBar";
+import type {TableStatusKind} from "../ui/status-priority";
 import { lobbyReady, maySwapSeat } from "./room-preparation";
 import { usePaperLift } from "./paper-lift";
 import { HiddenDiscardScene } from "./HiddenDiscardScene.ru";
@@ -47,7 +49,7 @@ function Avatar({ seat, profile, active, presence, occupied, own, media, dealer,
         <img src={profile.avatar} alt="" width={64} height={64} draggable={false} />
       ) : <svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="31" fill="#263e39"/><circle cx="32" cy="24" r="11" fill="#d5c5a2"/><path d="M12 55c1-14 10-21 20-21s19 7 20 21" fill="#d5c5a2"/></svg>}
       {media}
-      {dealer&&occupied&&<span className={styles.dealerBadge} title="Раздающий" aria-label="Раздающий">С</span>}
+      {dealer&&occupied&&<span className={styles.dealerBadge} title="Раздающий" aria-label="Раздающий">Р</span>}
       {occupied&&profile?.networkBad===true&&<NetworkBadge/>}
       {counterAction}
       {controls&&<div className={styles.avatarControls}>{controls}</div>}
@@ -107,11 +109,10 @@ function SeatAtTable({ view, seat, profiles, presence, renderOpenCard, media, de
       {opened ? opened.map((card,index) => <div className={styles.rivalCard} data-suit-break={index>0&&opened[index-1].suit!==card.suit?"true":undefined} key={cardId(card)}>{renderOpenCard(card,seat)}</div>)
         : Array.from({length:cards.count},(_,i)=><span className={styles.rivalCard} key={i} data-card-back="true"><CardArtwork decorative /></span>)}
     </div>}
-    {!own&&showFirstHand(view,seat)&&<span className={styles.firstHand}>Первым ходит {profiles?.[seat]?.name||fallbackName(seat)}</span>}
   </section>;
 }
 
-function CenterCards({ view, collecting, onField, onTableDrop, award, pendingPlay, deck, statusLine, announcement }: { statusLine:ReactNode; announcement?:ReactNode; pendingPlay?:{owner:number;card:Card}|null; view: RoomView; collecting: boolean; onField?: () => void; onTableDrop?: (e:DragEvent)=>void; award?: string; deck?:ReactNode }) {
+function CenterCards({ view, collecting, onField, onTableDrop, award, pendingPlay, deck, statusLine, statusKind, centerActions }: { statusLine:ReactNode; statusKind?:TableStatusKind;centerActions?:ReactNode; pendingPlay?:{owner:number;card:Card}|null; view: RoomView; collecting: boolean; onField?: () => void; onTableDrop?: (e:DragEvent)=>void; award?: string; deck?:ReactNode }) {
   const frame=passoutWidowFrame(view,collecting);
   const widow = view.phase==="discard"&&!award?{count:0,cards:[]}:visibleWidow(frame.view);
   const opponentWidow = pendingPlay ? null : opponentWidowCards(view);
@@ -123,6 +124,7 @@ function CenterCards({ view, collecting, onField, onTableDrop, award, pendingPla
       </div></>}
     </div>}</>;
   return <div className={styles.center}>
+    <TableStatus message={statusLine} kind={statusKind}/>
     {deck&&<div className={styles.nextDeck} aria-label="Колода для новой раздачи">{deck}</div>}
     <div className={styles.trickField} data-play-field="true" data-scene-anchor="table.center" aria-label="Текущая взятка" onDragOver={e=>{if(onTableDrop)e.preventDefault();}} onDrop={onTableDrop} data-collecting={collecting ? seatPosition(view.my_seat, view.last_trick_winner ?? -1) ?? undefined : undefined}>
       {widowNode}
@@ -132,17 +134,17 @@ function CenterCards({ view, collecting, onField, onTableDrop, award, pendingPla
           {played && <span className={styles.tableCard}><CardArtwork card={played.card}/></span>}
         </div>;
       })}
-      <div className={styles.fieldStatus} data-has-cards={shown.length?"true":undefined} role="status" aria-live="polite">{announcement??statusLine}</div>
+      {centerActions&&<div className={styles.fieldStatus} data-center-actions="true">{centerActions}</div>}
       {onField && <button type="button" className={styles.closeSharedField} onClick={onField}>Закрыть общий просмотр</button>}
     </div>
   </div>;
 }
 
-export function GameTable({view, suspended=false, tableZoom=100, counterPanel, profiles, presence, hand, actions, renderOpenCard, objects, onField, sharedPanel, mediaForSeat, deck, localControls, remoteControlsForSeat, onSeatDrop, onTableDrop, theme, roomColor, serverNow, statusLine, pendingPlay, sortMode, onReplay, busy, onScore, announcement, sheetExit, surfaceOpacity, localConnected, claimPanel, claimButton, roundTable, tableSurface, tableOpacity, finalReviewAction, scoreAdjustment, handCount, handBreaks, onCounter, onCounterCancel, onSwap, discardScene, sharedOverlay, onOverlayClose}: {
+export function GameTable({view, suspended=false, tableZoom=100, counterPanel, profiles, presence, hand, actions, renderOpenCard, objects, onField, sharedPanel, mediaForSeat, deck, localControls, remoteControlsForSeat, onSeatDrop, onTableDrop, theme, roomColor, serverNow, statusLine, statusKind, pendingPlay, sortMode, onReplay, busy, onScore, sheetExit, surfaceOpacity, localConnected, claimPanel, claimButton, roundTable, tableSurface, tableOpacity, finalReviewAction, scoreAdjustment, handCount, handBreaks, onCounter, onCounterCancel, onSwap, discardScene, sharedOverlay, onOverlayClose}: {
   suspended?:boolean;view: RoomView; profiles: SeatProfile[] | null; presence: Presence[] | null;
   sharedOverlay?:{id:number;kind:"score_sheet"|"last_trick";seat:number}|null;onOverlayClose?:()=>void;
   tableZoom?:number;counterPanel?:ReactNode;claimPanel?:ReactNode;claimButton?:ReactNode;roundTable:boolean;tableSurface:string;tableOpacity:number;finalReviewAction?:ReactNode;scoreAdjustment?:ReactNode;handCount:number;handBreaks:number;onCounter?:(seat:Seat)=>void;onCounterCancel?:(seat:Seat)=>void;onSwap?:(seat:Seat)=>void;discardScene:{now:number;phase:"fake"|"deal"|null;hide:boolean};
-  theme:TableTheme;roomColor?:string|null;localConnected:boolean;surfaceOpacity:number;sheetExit?:ReactNode;serverNow:()=>number;statusLine:ReactNode;sortMode:SortMode;onReplay?:()=>void;onScore?:()=>void;announcement?:ReactNode;busy:boolean;pendingPlay?:{owner:number;card:Card}|null;
+  theme:TableTheme;roomColor?:string|null;localConnected:boolean;surfaceOpacity:number;sheetExit?:ReactNode;serverNow:()=>number;statusLine:ReactNode;statusKind?:TableStatusKind;sortMode:SortMode;onReplay?:()=>void;onScore?:()=>void;busy:boolean;pendingPlay?:{owner:number;card:Card}|null;
   hand: ReactNode; actions: ReactNode; renderOpenCard: (card: Card, seat: Seat) => ReactNode;
   objects?: ReactNode; sharedPanel?: ReactNode; onField?: () => void;
   mediaForSeat?: (seat: Seat) => ReactNode;
@@ -248,7 +250,7 @@ export function GameTable({view, suspended=false, tableZoom=100, counterPanel, p
   return <div className={styles.tableScene} data-table-zoomed={tableZoom!==100?"true":undefined} style={{"--table-zoom":tableZoom/100} as CSSProperties}><section ref={tableRef} data-gag-fake={discardScene.phase==="fake"?"true":undefined} data-gag-active={discardScene.phase?"true":undefined} data-hide-flight={discardScene.hide?"true":undefined} data-furniture={objects?"true":undefined} data-round-table={roundTable?"true":undefined} data-table-surface={tableSurface} data-claim-pending={view.claim?.status==="pending"||view.phase==="misere_offer"?"true":undefined} data-theme={theme==="glass"?"felt":theme} data-room-color={roomColor&&/^#[0-9a-f]{6}$/i.test(roomColor)?"true":undefined} style={{"--surface-opacity":surfaceOpacity,"--table-opacity":tableOpacity,"--room-color":roomColor??undefined} as CSSProperties} data-holding-trick={collecting?"true":undefined} data-playing={inLobby?undefined:"true"} data-between-deals={view.status==="between"?"true":undefined} data-dealing={dealing?"true":undefined} data-deck-from={active==="dealer"?animation?.from:undefined} data-local-dealer={seatPosition(view.my_seat,view.dealer??-1)??undefined} className={styles.table} aria-label="Игровой стол" data-table-view="true" data-lobby={inLobby?"true":undefined} data-paper-open={paperOpen?"true":undefined} data-center-choice={centerChoice?"true":undefined}>
     <div className={styles.tableTop}>
       <SeatAtTable thinkingPaused={suspended||dealing} localControls={remoteControlsForSeat?.(seats.left)} serverNow={serverNow} sortMode={sortMode} onReplay={replay} busy={busy} view={view} seat={seats.left} onCounter={onCounter} onCounterCancel={onCounterCancel} onSwap={onSwap} localConnected={localConnected} profiles={profiles} presence={presence} renderOpenCard={renderOpenCard} media={mediaForSeat?.(seats.left)} deck={!readyLobby&&!between&&dealerFor(view)===seats.left?deck:undefined} onSeatDrop={onSeatDrop}/>
-      <CenterCards statusLine={centerChoice?<div className={styles.settlementChoice} data-table-actions="true">{statusLine}{actions}</div>:statusLine} announcement={announcement} pendingPlay={pendingPlay} key={`${view.room_id}:${view.game_id}`} deck={between?deck:undefined} view={view} collecting={collecting} onField={onField} onTableDrop={onTableDrop} award={active==="widow"?seatPosition(view.my_seat,view.declarer??-1)??undefined:undefined}/>
+      <CenterCards statusLine={statusLine} statusKind={statusKind} centerActions={centerChoice&&actions?<div className={styles.settlementChoice} data-table-actions="true">{actions}</div>:undefined} pendingPlay={pendingPlay} key={`${view.room_id}:${view.game_id}`} deck={between?deck:undefined} view={view} collecting={collecting} onField={onField} onTableDrop={onTableDrop} award={active==="widow"?seatPosition(view.my_seat,view.declarer??-1)??undefined:undefined}/>
       <SeatAtTable thinkingPaused={suspended||dealing} localControls={remoteControlsForSeat?.(seats.right)} serverNow={serverNow} sortMode={sortMode} onReplay={replay} busy={busy} view={view} seat={seats.right} onCounter={onCounter} onCounterCancel={onCounterCancel} onSwap={onSwap} localConnected={localConnected} profiles={profiles} presence={presence} renderOpenCard={renderOpenCard} media={mediaForSeat?.(seats.right)} deck={!readyLobby&&!between&&dealerFor(view)===seats.right?deck:undefined} onSeatDrop={onSeatDrop}/>
     </div>
     {view.score&&<button type="button" className={styles.tablePaper} data-paper-miniature="true" data-scene-anchor="score.sheet" data-sheet-discarded={view.status==="closed"&&view.sheet_loser!==undefined?"true":undefined} aria-label="Открыть пульку" title="Пулька" disabled={busy||view.status==="closed"&&view.sheet_loser!==undefined} onClick={()=>onScore?onScore():setScoreOpen(true)}>
@@ -266,10 +268,8 @@ export function GameTable({view, suspended=false, tableZoom=100, counterPanel, p
     <div className={styles.bottomArea} style={{"--hand-count":handCount,"--hand-breaks":handBreaks} as CSSProperties}>
       <SeatAtTable thinkingPaused={suspended||dealing} serverNow={serverNow} sortMode={sortMode} onReplay={replay} busy={busy} view={view} seat={seats.bottom} onCounterCancel={onCounterCancel} localConnected={localConnected} profiles={profiles} presence={presence} renderOpenCard={renderOpenCard} media={mediaForSeat?.(seats.bottom)} deck={!readyLobby&&!between&&dealerFor(view)===seats.bottom?deck:undefined} onSeatDrop={onSeatDrop} localControls={localControls??remoteControlsForSeat?.(seats.bottom)}/>
       {!inLobby&&<div className={styles.handColumn}>
-        {view.my_seat!==null&&showFirstHand(view,view.my_seat)&&<span className={styles.firstHand}>{view.turn===view.my_seat?"Ход за тобой":`Первым ходит ${profiles?.[view.my_seat]?.name||fallbackName(view.my_seat)}`}</span>}
         {view.my_seat!==null&&<TrickStack key={`${view.game_id}:${view.played_tricks??0}:${seats.bottom}`} view={view} seat={seats.bottom} busy={busy} onReplay={replay}/>}
-        {!centerChoice&&<div className={styles.decision} data-table-actions="true">{actions}</div>}
-        {claimButton&&<div className={styles.claimButton}>{claimButton}</div>}
+        {!centerChoice&&<div className={styles.decision} data-table-actions="true"><HandActionBar label="Игровые действия">{actions}{claimButton}</HandActionBar></div>}
         {view.my_seat!==null&&<div className={styles.ownHand} data-own-hand="true" data-scene-anchor="seat.self.hand" inert={Boolean(discardScene.phase)} data-claim-hidden={(view.claim?.status==="pending"&&view.claim.seat===view.my_seat||view.phase==="misere_offer"&&view.declarer===view.my_seat)?"true":undefined}>{hand}</div>}
       </div>}
       {!inLobby&&objects&&<div className={styles.bottomFurniture} data-radio-dock="true">{objects}</div>}

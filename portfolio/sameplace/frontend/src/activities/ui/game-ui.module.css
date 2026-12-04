@@ -1,0 +1,12 @@
+/* Shared display primitives. Games own their anchor geometry and palette. */
+.status{display:flex;align-items:center;justify-content:center;box-sizing:border-box;text-align:center;min-width:0;width:100%;line-height:1.25;overflow:auto;scrollbar-width:thin;overflow-wrap:anywhere}
+.statusContent{min-width:0;max-width:100%;margin:auto}
+.statusContent:empty{display:none}
+.statusContent p{margin:0}
+.actionBar{--action-height:clamp(28px,3.6cqw,40px);display:flex;align-items:center;justify-content:flex-start;flex-wrap:nowrap;gap:4px;box-sizing:border-box;min-width:0;max-width:100%;width:100%;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin;padding:2px 0 4px;container-type:inline-size}
+.actionBar:empty,.actionBar:not(:has(button:not(dialog *),dialog)){display:none}
+.actionBar [data-hand-action-group="true"]{display:contents}
+.actionBar button:not(dialog *){box-sizing:border-box;flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;min-width:0;width:auto;height:var(--action-height);min-height:var(--action-height);max-height:var(--action-height);padding:0 clamp(5px,1cqw,10px);white-space:nowrap;line-height:1.15;font-size:clamp(11px,1.25cqw,15px)}
+.actionBar button[data-hand-action-icon="true"]:not(dialog *){width:var(--action-height);min-width:var(--action-height);max-width:var(--action-height);padding:0;aspect-ratio:1}
+.actionBar button[data-hand-action-icon="true"] svg{width:19px;height:19px;flex:none}
+@container(max-width:530px){.actionBar button:not(dialog *){font-size:11px;padding-inline:5px}.actionBar button[data-hand-action-icon="true"]:not(dialog *){padding:0}}
