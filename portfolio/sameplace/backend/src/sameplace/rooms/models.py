@@ -20,6 +20,7 @@ Interior = Literal[
     "card_club",
     "window_house",
     "memory_wall",
+    "memory_wall_v11",
     "art_gallery",
     "bar_counter",
     "matrix",

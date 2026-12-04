@@ -120,10 +120,11 @@ def test_skills_friend_visibility(fixture):
 
 
 def test_catalogue_hides_legacy_card_club():
-    assert len(CREATABLE_BACKGROUNDS) == 9
+    assert len(CREATABLE_BACKGROUNDS) == 10
     assert set(CREATABLE_BACKGROUNDS) == {
         "window_house",
         "memory_wall",
+        "memory_wall_v11",
         "art_gallery",
         "bar_counter",
         "matrix",

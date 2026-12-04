@@ -21,3 +21,7 @@ SP05 places media and local audio preferences above the scene. Video tile is pre
 ## SP06 presentation readiness (design)
 
 The existing saved Scene v1, editor, template catalogue, room-level AV/music, asset registry and local backdrop trust boundary remain intact. [SP06 presentation contract](SP06_PRESENTATION_CONTRACT.md) defines stable logical seats, semantic surfaces/anchors, independent local Classic 2D / 3D Table / Immersive 3D modes, input and avatar responsibility, versioning, lazy lifecycle and fallback. A scene/presenter maps authorized logical state to geometry; game engine has no renderer or camera dependency. Spectator/guest never reflows active game seats or gains hidden state. Per-user mode switch leaves session/media intact. Keep two lightweight test-only presenters in SP06; actual 3D, assets and storage future, no new dependency or scene migration. Use [TEMPLATE_AUTHORING](TEMPLATE_AUTHORING.md) for current assets; extend descriptor only when justified. [Acceptance P01–P13](SP06_ACCEPTANCE_MATRIX.md#presentation-contract-a5-a6--supplied-brief-16-all-13-requirements) covers all supplied brief criteria; no actual rendering implementation claim.
+
+## SP07.6.0 Memory Wall V11
+
+`memory_wall_v11` is a separate trusted Classic 2D lounge template. Old `memory_wall` scenes remain unchanged and keep their identifier. V11 uses the supplied fixed layered geometry and real room tools; see SP07_6_0_MEMORY_WALL. Room Engine V2 and full authoring remain future work.

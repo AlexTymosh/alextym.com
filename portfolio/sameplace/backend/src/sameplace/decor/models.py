@@ -40,6 +40,7 @@ class Scene(Model):
         "umbrellas",
         "gaming_club",
         "film_strip",
+        "memory_wall_v11",
     ] = "table"
     show_surface: bool = True
     show_stereo: bool = True

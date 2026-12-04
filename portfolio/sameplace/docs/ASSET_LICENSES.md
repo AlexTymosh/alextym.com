@@ -20,3 +20,7 @@ Source hashes (SHA-256 of supplied source files; use Git history for subsequent 
 - `backend/src/sameplace/decor/catalog.py`: `8c07548526b58a214c980f86c29abebc1c382e12e47e10c81a06c338af599e01`
 
 There is no server relay, stream caching, download service or paid provider. Before enabling a station: confirm operator permission and geographical/usage constraints, obtain the exact HTTPS media URL (not the player HTML), verify it plays in supported browsers and document the terms; do not include credentials or query secrets. Set the specific server env flags only after approval. Do not treat public availability as a licence. No change to production configuration in this candidate.
+
+## SP07.6.0 — Memory Wall V11
+
+Assets supplied by Owner in the V11 kit. Include only the unchanged supplied wall, shelf, frames and object graphics and reduced decorative photo copies, not original photo files, standalone HTML or source previews. Six reduced WebP photos are public static assets by explicit Owner decision, not protected photos. No identifying captions, original filenames, EXIF/XMP/ICC or click-to-enlarge view are shipped. Owner is responsible for permission to publish the depicted people and artwork; this is not an independent rights clearance. See SP07_6_0_MEMORY_WALL.
