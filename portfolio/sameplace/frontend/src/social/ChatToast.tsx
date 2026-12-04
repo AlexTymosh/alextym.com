@@ -17,7 +17,7 @@ export function useChatToasts(meeting:string|undefined,online:boolean){
   if(fresh.length)setQueue(old=>[...old,...fresh.filter(m=>!old.some(x=>x.id===m.id))].slice(0,30));
  },[meeting,online]);
  const remove=useCallback((id:string)=>setQueue(old=>old.filter(m=>m.id!==id)),[]);
- return {latest,overlay:online&&queue.length>0?<div className={styles.chatToasts} aria-label={t("chat.title")} aria-live="polite">{queue.slice(0,4).map(m=><Toast key={m.id} message={m} remove={remove}/>)}</div>:null};
+ return {latest,overlay:online&&queue.length>0?<div className={styles.chatToasts} data-room-chat-toasts="true" aria-label={t("chat.title")} aria-live="polite">{queue.slice(0,4).map(m=><Toast key={m.id} message={m} remove={remove}/>)}</div>:null};
 }
 function Toast({message,remove}:{message:ChatMessage;remove:(id:string)=>void}){
  useEffect(()=>{const timer=setTimeout(()=>remove(message.id),3000);return()=>clearTimeout(timer);},[message.id,remove]);

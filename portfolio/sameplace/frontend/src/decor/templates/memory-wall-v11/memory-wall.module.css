@@ -1,0 +1,54 @@
+.container { container-type:inline-size; width:100%; min-width:0; }
+.stage { position:relative; isolation:isolate; width:100%; aspect-ratio:1672/941; overflow:hidden; background:#adc9d6; }
+.wall,.shelf,.decoration,.frameArt,.object { position:absolute; display:block; }
+.wall { inset:0; width:100%; height:91%; object-fit:fill; pointer-events:none; }
+.shelf { inset:auto 0 0; width:100%; height:9%; pointer-events:none; z-index:1; }
+.decorations { position:absolute; inset:0; pointer-events:none; }
+.decoration { object-fit:contain; }
+.slots,.objects { position:absolute; inset:0; pointer-events:none; }
+.slot { position:absolute; min-width:0; pointer-events:auto; }
+.frame { position:absolute; top:0; left:0; width:100%; aspect-ratio:416/283; }
+.frameArt { inset:0; width:100%; height:100%; z-index:2; pointer-events:none; }
+.placeholder { position:absolute; display:grid; place-items:center; background:#c8d1d2; color:#525e62; font-size:clamp(8px,1.1cqw,15px); overflow:hidden; }
+.participant { position:absolute; inset:0; z-index:3; pointer-events:none; }
+/* ParticipantLayout supplies the real video, name and controls via semantic data markers. */
+.participant > div { position:relative; display:block!important; height:100%; width:100%; padding:0!important; margin:0!important; border:0!important; background:transparent!important; box-shadow:none!important; pointer-events:none; }
+.participant [data-memory-media] { position:absolute!important; left:var(--opening-left); top:0; margin-top:var(--opening-top); width:var(--opening-width)!important; height:auto!important; aspect-ratio:16/9; border-radius:1px; pointer-events:auto; }
+.participant [data-memory-name],.participant [data-memory-controls] { position:absolute; left:0; width:100%; min-width:0; margin:0; pointer-events:auto; }
+.participant [data-memory-name] { top:0; margin-top:var(--frame-height); transform:translateY(-100%); color:#282e2e!important; background:#f2eee4d9; padding:1px 3px; font-size:clamp(9px,1.15cqw,16px); line-height:1.15; text-align:center; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.participant [data-memory-controls] { top:0; margin-top:var(--frame-height); display:flex; justify-content:center; align-items:center; gap:2px; flex-wrap:wrap; color:#263238!important; font-size:clamp(8px,1cqw,13px); }
+.participant [data-memory-controls] button { min-height:24px!important; padding:2px!important; }
+.participant [data-media-switch-track] { display:none; }
+.participant [data-media-compact] { display:flex; align-items:center; gap:2px; min-width:0; }
+.participant [data-media-compact] button { font-size:clamp(9px,1cqw,12px); }
+.participant [data-media-track-buttons] { gap:2px; }
+.object { pointer-events:auto; z-index:2; min-width:0; min-height:0; border:0; padding:0; background:none; cursor:pointer; transition:transform .22s ease,filter .22s ease; }
+.object > img { width:100%; height:100%; object-fit:contain; display:block; pointer-events:none; }
+.object:hover,.object[aria-pressed=true] { transform:translateY(-4%); filter:drop-shadow(0 6px 5px #0005); }
+.object:focus-visible { outline:3px solid #f9cc73; outline-offset:2px; }
+.object:disabled { cursor:default; }
+.objectLabel { position:absolute; left:50%; bottom:0; transform:translateX(-50%); color:#fff; background:#252d31e8; font-size:clamp(9px,1cqw,13px); padding:3px 5px; border-radius:4px; white-space:nowrap; opacity:0; pointer-events:none; }
+.object:hover .objectLabel,.object:focus-visible .objectLabel { opacity:1; }
+.eco .object { background:#3e4c51; color:white; border-radius:5px; }
+@media(prefers-reduced-motion:reduce){.object{transition:none}}
+/* A small room must remain usable; prefer scrolling real controls to tiny
+   scaled controls. The catalogue preview always keeps the reference scene. */
+@container (max-width:1000px){
+ .container:not(.preview) .stage { aspect-ratio:auto; min-height:360px; overflow:visible; padding:52px 10px 12px; }
+ .container:not(.preview) .wall { height:100%; object-fit:cover; }
+ .container:not(.preview) .decorations { display:none; }
+ .container:not(.preview) .shelf { height:100px; }
+ .container:not(.preview) .slots { position:relative; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+ .container:not(.preview) .slot { position:relative; inset:auto!important; width:100%!important; height:auto!important; aspect-ratio:auto; min-width:0; }
+ .container:not(.preview) .frame { position:relative; }
+ .container:not(.preview) .participant { position:absolute; top:0; bottom:auto; aspect-ratio:416/283; }
+ .container:not(.preview) .slot[data-occupied=true] { padding-bottom:64px; }
+ .container:not(.preview) .objects { position:relative; display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); align-items:end; gap:6px; margin-top:10px; }
+ .container:not(.preview) .object { position:relative; inset:auto!important; width:100%!important; height:auto!important; min-height:44px; aspect-ratio:1; }
+ .container:not(.preview) .objectLabel { position:relative; display:block; white-space:normal; left:auto; bottom:auto; transform:none; opacity:1; font-size:11px; }
+ .container:not(.preview) .object > img { height:75px; }
+}
+@container (max-width:420px){
+ .container:not(.preview) .slots { grid-template-columns:minmax(0,1fr); }
+ .container:not(.preview) .objects { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}

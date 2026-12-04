@@ -24,6 +24,7 @@ LEGACY_BACKGROUNDS = ("apartment", "garage", "beach", "kindergarten_boat")
 THEMED_LAYOUTS = {
     "window_house": "windows",
     "memory_wall": "polaroid",
+    "memory_wall_v11": "memory_wall_v11",
     "art_gallery": "gallery",
     "bar_counter": "bar",
     "matrix": "matrix",
@@ -71,7 +72,7 @@ def preset(background):
             "objects": [],
             "layout": THEMED_LAYOUTS[background],
             "ambience": "original",
-            "opacity": 75,
+            "opacity": 100 if background == "memory_wall_v11" else 75,
             "background_color": "#353d40",
             "show_surface": False,
             "show_stereo": False,
