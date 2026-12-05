@@ -1,0 +1,29 @@
+.viewport { position:relative; isolation:isolate; width:100%; height:100%; min-width:0; min-height:320px; overflow:hidden; container-type:inline-size; }
+.viewport[data-preview=true] { height:auto; min-height:0; aspect-ratio:var(--scene-aspect,16/9); }
+.viewport[data-compact=true] { height:auto; min-height:0; overflow:visible; }
+.object { display:block; border:0!important; padding:0!important; background:transparent!important; border-radius:0!important; box-shadow:none!important; min-width:0!important; min-height:0!important; max-width:none!important; cursor:pointer; }
+.object:focus-visible { outline:2px solid #e5efff; outline-offset:3px; }
+.object:disabled { cursor:default; }
+.participant { position:relative; width:100%; height:100%; min-width:0; min-height:0; }
+.visual { position:absolute; z-index:2; inset:0; min-width:0; min-height:0; background:transparent; }
+.footer { position:absolute; z-index:6; left:2px; right:2px; bottom:5px; display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:3px 5px; color:#fff; background:transparent!important; pointer-events:none; }
+.controls { display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:3px; min-width:0; max-width:100%; pointer-events:auto; }
+.controls:empty { display:none; }
+.name { min-width:0; max-width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-size:clamp(10px,1.1cqw,15px); font-weight:600; color:#fff; text-shadow:0 1px 3px #161617,0 0 5px #161617; pointer-events:auto; }
+/* Scoped modern skin: existing buttons keep their semantic actions and ARIA. */
+.participant .controls button,.toolbar>button,.toolbar>a { box-sizing:border-box; display:inline-flex!important; align-items:center; justify-content:center; gap:4px; border:1px solid #ffffff30!important; border-radius:999px!important; background:#25282de8!important; color:#f7f8fa!important; box-shadow:0 2px 5px #0003!important; margin:0!important; text-decoration:none; }
+.participant .controls button { width:clamp(26px,calc(30px * var(--scene-zoom,1)),40px)!important; height:clamp(26px,calc(30px * var(--scene-zoom,1)),40px)!important; min-width:0!important; min-height:0!important; padding:4px!important; flex:0 0 auto; }
+.participant .controls button:hover,.toolbar>button:hover,.toolbar>a:hover { background:#41464ee8!important; }
+.participant .controls button:focus-visible,.toolbar>button:focus-visible,.toolbar>a:focus-visible { outline:2px solid #e5efff; outline-offset:2px; }
+.participant .controls button:disabled,.toolbar>button:disabled { opacity:.5; cursor:not-allowed; }
+.participant .controls button svg,.toolbar>button svg,.toolbar>a svg { width:17px!important; height:17px!important; flex:none; color:inherit; }
+.controls [data-media-switch-track] { display:none; }
+.controls [data-media-compact] { display:contents; }
+.controls [data-media-compact]>div,.controls [data-media-track-buttons] { display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:3px; }
+.participant .controls [data-media-track-buttons] button[aria-pressed=false],.participant .controls [data-avatar-audio=sound][aria-pressed=true] { background:#743840ed!important; }
+.controls [data-media-compact]>small,.controls [data-media-compact]>p { position:absolute; bottom:100%; left:0; right:0; margin:0; padding:3px 5px; border-radius:5px; color:#fff; background:#25282de8; font-size:11px; overflow-wrap:anywhere; }
+/* Text actions (e.g. explicit privacy fallback) must remain readable. */
+.participant .controls button:not(:has(svg)) { width:auto!important; max-width:100%; height:auto!important; min-height:26px!important; white-space:normal; padding:4px 8px!important; font-size:11px; }
+.toolbar>button,.toolbar>a { height:34px!important; min-height:34px!important; max-height:34px!important; padding:0 10px!important; }
+.toolbar>a::before,.toolbar>a::after { content:none!important; display:none!important; }
+@media (pointer:coarse){.participant .controls button{min-width:32px!important;min-height:32px!important}.toolbar>button,.toolbar>a{height:40px!important;min-height:40px!important;max-height:40px!important}}
