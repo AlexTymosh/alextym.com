@@ -571,3 +571,7 @@ Pinned base `19edbeb90ed3abe2176a625cd95b83bb0b1d8fa5`. Register a new `memory_w
 ## SP07.6.0 r02 — Memory Wall live presentation corrections
 
 Base `7381f2f3c56010d56fd2c636b73250c19fa6652d` (#350 merged). Restore neutral original photo captions and SVG doodles, remove button skin from shelf sprites, align the room toolbar and remove EXIT hangers, place authorized avatar controls and name within the paper strip, and size the live composition from the actual roster rather than configured capacity. Catalogue previews retain capacity placeholders. No photo asset, other template, game, storage, or media transport changes. Full CI and live acceptance remain release gates.
+
+## SP07.6.0 — Gazebo V19 candidate
+
+Base `9a582c9534e589e6d6992a1cab4e6f85dbede2da` (#351). Register an independent six-person lounge, existing room tools and activity invitation, sender-side chroma segmentation, explicit fallback consent and private member-scoped camera preferences. No new providers, music storage, clock motion, automatic subject framing or game rule changes. See `docs/SP07_6_0_GAZEBO_V19.md`. Full CI and real six-device media acceptance are pending.

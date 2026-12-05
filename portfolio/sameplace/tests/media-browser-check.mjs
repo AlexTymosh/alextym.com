@@ -44,6 +44,10 @@ try{
       });
     }
 
+    if (["http://localhost:8765/effects", "http://localhost:8765/video-policy"].includes(url)) {
+      return route.fulfill({contentType:"text/javascript",path:join(temp,url.split("/").at(-1)+".js")});
+    }
+
     if (url === "http://localhost:8765/types") {
       return route.fulfill({
         contentType: "text/javascript",

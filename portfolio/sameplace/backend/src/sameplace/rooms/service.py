@@ -107,6 +107,8 @@ def view(room, uid):
     from ..activities.catalogue_models import RoomActivities
 
     result["activities"] = RoomActivities.model_validate(room.get("activities", {})).model_dump()
+    if item and "video_preferences" in item:
+        result["video_preferences"] = item["video_preferences"].copy()
     if own and room.get("place_id"):
         result["place_id"] = room["place_id"]
     if own or can(room, uid, "moderator"):
@@ -339,6 +341,20 @@ class RoomService:
 
         return self.store.run(read)
 
+    def save_video_preferences(self, actor, slug, command):
+        """Private member preference; no room revision, hub fence or polling."""
+        value = command.model_dump()
+
+        def execute(unit):
+            room = self._room(unit, slug, actor)
+            item = room["members"][actor.uid]
+            if item.get("video_preferences") != value:
+                item["video_preferences"] = value
+                unit.set(room_key(room["id"]), room)
+            return value
+
+        return self.store.run(execute)
+
     def _room(self, unit, slug, actor, archived=False):
         mapping = unit.get("slug_" + slug)
         room = unit.get(room_key(mapping["id"])) if mapping else None
@@ -393,6 +409,9 @@ class RoomService:
             require(current["stored"] < current["limits"]["storage_rooms"], 409, "STORAGE_LIMIT")
             require(
                 command.capacity <= current["limits"]["capacity_ceiling"], 409, "CAPACITY_LIMIT"
+            )
+            require(
+                command.interior != "gazebo_v19" or command.capacity <= 6, 409, "CAPACITY_LIMIT"
             )
             require(unit.get("slug_" + command.slug) is None, 409, "SLUG_TAKEN")
             room = {
@@ -464,10 +483,16 @@ class RoomService:
                     409,
                     "CAPACITY_LIMIT",
                 )
+                require(
+                    command.interior != "gazebo_v19" or command.capacity <= 6, 409, "CAPACITY_LIMIT"
+                )
                 room.update(name=command.name, capacity=command.capacity, interior=command.interior)
                 if command.activities is not None:
                     room["activities"] = command.activities.model_dump()
             elif action == "design":
+                require(
+                    command.interior != "gazebo_v19" or room["capacity"] <= 6, 409, "CAPACITY_LIMIT"
+                )
                 room["interior"] = command.interior
             elif action == "archive":
                 index = user(unit, actor.uid)

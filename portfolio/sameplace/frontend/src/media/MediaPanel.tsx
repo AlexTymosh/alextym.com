@@ -6,15 +6,17 @@ import type {AudioPreferences} from "./preferences";
 import type {Person} from "../social/types";
 import styles from "./media.module.css";
 import { BackgroundEffects } from "./BackgroundEffects";
+import {ChromaVideo,useVideoFormat} from "./ChromaVideo";
 import { Fps } from "./Fps";
 import { RoomIcon } from "../social/RoomIcon";
 const t=createTranslator("ru");
 
 export function VideoTile({stream,diagnostics}:{stream:MediaStream;diagnostics?:MediaView}){
   const ref=useRef<HTMLVideoElement>(null);
-  useEffect(()=>{const node=ref.current;if(!node)return;node.srcObject=stream;return()=>{node.srcObject=null;};},[stream]);
+  const format=useVideoFormat(stream);
+  useEffect(()=>{const node=ref.current;if(!node)return;node.srcObject=stream;return()=>{node.srcObject=null;};},[stream,format]);
   const video=<video className={styles.video} data-unmirrored="true" ref={ref} autoPlay playsInline muted aria-label={t("media.video")}/>;
-  return <div className={styles.videoWithStats}>{video}{diagnostics&&<Fps view={diagnostics}/>}</div>;
+  return <div className={styles.videoWithStats}>{format==="chroma"?<ChromaVideo stream={stream}/>:video}{format==="fallback"&&<small className={styles.cutoutWarning}>{t("gazebo.cutout_unavailable")}</small>}{diagnostics&&<Fps view={diagnostics}/>}</div>;
 }
 function Voice({stream,volume,muted,output,onBlocked}:{stream:MediaStream;volume:number;muted:boolean;output:string;onBlocked:()=>void}){
   const ref=useRef<HTMLAudioElement>(null);
@@ -41,7 +43,7 @@ export function MediaPanel({provider,view,audio,blocked=false,retrySound=()=>und
     {state.joined&&<TrackButtons provider={provider} view={view} audio={audio}/>}
     {blocked&&<button type="button" onClick={retrySound} title={t("media.sound_retry")} aria-label={t("media.sound_retry")}><RoomIcon name="audio"/></button>}</div>{state.muted&&<small role="alert">{t("media.muted")}</small>}
 
-    {view.status&&<p role="status">{t("media.problem")} ({view.status})</p>}
+    {view.allowOriginalFallback&&<button type="button" onClick={()=>void provider.current?.useOriginalOnce?.(audio.camera)}>{t("gazebo.reveal_once")}</button>}{view.status&&<p role="status">{t("media.problem")} ({view.status})</p>}
     </>}
   </section>;
 }

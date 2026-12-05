@@ -47,6 +47,7 @@ class Endpoint:
     count: int = 0
     microphone: bool = False
     camera: bool = False
+    video_format: str = "normal"
     mute_request: str | None = None
 
 
@@ -145,6 +146,12 @@ class MediaState:
                             "microphone": session.endpoints[other].microphone
                             and session.endpoints[other].mute_request is None,
                             "camera": session.endpoints[other].camera,
+                            **(
+                                {"video_format": session.endpoints[other].video_format}
+                                if session.endpoints[other].camera
+                                and session.endpoints[other].video_format != "normal"
+                                else {}
+                            ),
                         }
                     )
             result = {
@@ -263,13 +270,26 @@ class MediaState:
                     own.microphone = False
                     own.mute_request = None
                 return None
-            if kind == "media.tracks" and set(frame) == {"type", "microphone", "camera"}:
+            if kind == "media.tracks" and set(frame) in (
+                {"type", "microphone", "camera"},
+                {"type", "microphone", "camera", "video_format"},
+            ):
                 if not own or own.connection != connection:
                     return "MEDIA_JOIN_REQUIRED"
                 if type(frame["microphone"]) is not bool or type(frame["camera"]) is not bool:
                     return "MEDIA_INVALID"
+                video_format = frame.get("video_format", "normal")
+                if not isinstance(video_format, str) or video_format not in {
+                    "normal",
+                    "chroma",
+                    "fallback",
+                }:
+                    return "MEDIA_INVALID"
+                if not frame["camera"] and video_format != "normal":
+                    return "MEDIA_INVALID"
                 own.microphone = frame["microphone"] and own.mute_request is None
                 own.camera = frame["camera"]
+                own.video_format = video_format
                 return None
             if kind != "media.signal" or set(frame) != {"type", "target", "pair", "signal"}:
                 return "MEDIA_INVALID"

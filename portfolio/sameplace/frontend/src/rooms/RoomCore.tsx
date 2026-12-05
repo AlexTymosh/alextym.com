@@ -75,8 +75,8 @@ function RoomForm({ initial, busy, ceiling, onSubmit, onInterior, onCapacity }: 
   return <form className={styles.form} onSubmit={e => { e.preventDefault(); onSubmit({ name, slug, capacity, interior,activities,...(!initial?{...selection,place_id:place||null,new_place_name:newPlaceName.trim()||null}:{}) }); }}>
     <label>{t("room.name")}<input required maxLength={80} value={name} onChange={e => setName(e.target.value)} /></label>
     <label>{t("room.slug")}<input required minLength={3} maxLength={48} pattern="[a-z0-9][a-z0-9-]*[a-z0-9]" disabled={!!initial} value={slug} onChange={e => setSlug(e.target.value)} /></label>
-    <label>{t("room.capacity")}<input required type="number" min={2} max={ceiling} value={capacity} onChange={e => {const value=Number(e.target.value);setCapacity(value);onCapacity?.(value);}} /></label>
-    <label>{t("room.interior")}<select value={interior} onChange={e => {const value=e.target.value as Interior;setInterior(value);onInterior?.(value);}}>{(initial&&!INTERIORS.includes(initial.interior)?[initial.interior,...INTERIORS]:INTERIORS).map(id => <option key={id} value={id}>{t(`interior.${id}`)}</option>)}</select></label>
+    <label>{t("room.capacity")}<input required type="number" min={2} max={interior==="gazebo_v19"?Math.min(6,ceiling):ceiling} value={capacity} onChange={e => {const value=Number(e.target.value);setCapacity(value);onCapacity?.(value);}} /></label>
+    <label>{t("room.interior")}<select value={interior} onChange={e => {const value=e.target.value as Interior;setInterior(value);onInterior?.(value);if(value==="gazebo_v19"&&capacity>6){setCapacity(6);onCapacity?.(6);}}}>{(initial&&!INTERIORS.includes(initial.interior)?[initial.interior,...INTERIORS]:INTERIORS).map(id => <option key={id} value={id}>{t(`interior.${id}`)}</option>)}</select></label>
     {!initial&&<><PlaceChoice place={place} newName={newPlaceName} onPlace={setPlace} onName={setNewPlaceName}/><CirclePicker value={selection} onChange={setSelection}/></>}
     <CatalogueSettings value={activities} onChange={setActivities}/>
     <button type="submit" disabled={busy}>{t(initial ? "room.save" : "room.create")}</button>

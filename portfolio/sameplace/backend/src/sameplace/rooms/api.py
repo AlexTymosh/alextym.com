@@ -169,6 +169,12 @@ def make_room_router(
     def get(slug: SlugPath, current=Depends(actor), rooms=Depends(service)):
         return run(lambda: rooms.get(current, slug))
 
+    @router.post("/rooms/{slug}/video_preferences")
+    def save_video_preferences(
+        slug: SlugPath, command: m.VideoPreferences, current=Depends(actor), rooms=Depends(service)
+    ):
+        return run(lambda: rooms.save_video_preferences(current, slug, command))
+
     @router.post("/redeem")
     def redeem(command: m.Redeem, current=Depends(actor), rooms=Depends(service)):
         result = run(lambda: rooms.redeem(current, command))

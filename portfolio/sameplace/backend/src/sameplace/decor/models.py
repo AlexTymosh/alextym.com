@@ -41,6 +41,7 @@ class Scene(Model):
         "gaming_club",
         "film_strip",
         "memory_wall_v11",
+        "gazebo_v19",
     ] = "table"
     show_surface: bool = True
     show_stereo: bool = True

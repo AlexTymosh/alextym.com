@@ -50,3 +50,5 @@
 .avatarAudio[aria-pressed=true]{background:#673836df;color:#fff}
 .avatarAudio:focus-visible{outline:2px solid #e6d497;outline-offset:2px}
 .avatarAudio svg{width:18px;height:18px}
+
+.cutoutWarning{position:absolute;top:3px;right:3px;max-width:95%;font-size:10px;background:#342b27e8;color:#fff;padding:3px 5px;border-radius:3px;z-index:2;text-align:right}
