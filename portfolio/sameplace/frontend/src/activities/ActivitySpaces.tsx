@@ -47,15 +47,15 @@ export function SpaceInvitation({room,space,connection}:{room:Room;space:SpaceVi
     {error&&<p role="alert">{error}</p>}
   </RoomDialog>;
 }
-export function SpacePicker({room,snapshot}:{room:Room;snapshot:Snapshot}){
+export function SpacePicker({room,snapshot,initialChoice=""}:{room:Room;snapshot:Snapshot;initialChoice?:string}){
   const status=useStatus(room,snapshot),{data,fresh}=status;const {send,busy,error}=useMutation(room.slug,status.connection,status.refresh);
   const [filter,setFilter]=useState<"all"|"games"|"unfinished">("all");
-  const [choice,setChoice]=useState(""),[excluded,setExcluded]=useState<string[]>([]),[isolate,setIsolate]=useState(true);
+  const [choice,setChoice]=useState(initialChoice),[excluded,setExcluded]=useState<string[]>([]),[isolate,setIsolate]=useState(true);
   const self=snapshot.people.find(p=>p.self)?.id;
   const eligible=(data?.lobby.people??[]).filter(p=>p.invitable!==false&&p.id!==self);
   const selected=eligible.filter(p=>!excluded.includes(p.id)).map(p=>p.id);
   const saved=[...(data?.session_page.sessions??[]),...(data?.session_page.active?[data.session_page.active]:[])].filter((s,i,a)=>a.findIndex(x=>x.activity_id===s.activity_id)===i&&s.can_organize&&s.compatible!==false&&["paused","configuring","ready"].includes(s.lifecycle));
-  const resume=saved.find(s=>s.activity_id===choice),manifest=data?.modules.find(m=>m.module_id===choice);const ref=resume?.module??(manifest?moduleReference(manifest):null);
+  const resume=saved.find(s=>s.activity_id===choice),manifest=data?.catalogue.items.some(item=>item.id===choice&&item.can_launch)?data.modules.find(m=>m.module_id===choice):undefined;const ref=resume?.module??(manifest?moduleReference(manifest):null);
   const disabled=busy||!fresh||!data?.can_organize||data.space_open||!!(data.slot_occupied&&(!resume||data.session_page.active?.activity_id!==resume.activity_id));
   const rows=(data?.room_directory??[]).filter(r=>filter!=="unfinished"||!!r.activity_id);
   const loungeCount=snapshot.people.filter(p=>p.location==="lounge").length;

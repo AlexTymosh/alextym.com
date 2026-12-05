@@ -1,0 +1,19 @@
+// Browser layout test using the actual scene geometry and CSS, with synthetic seats.
+import test from "node:test";
+import assert from "node:assert/strict";
+import {execFileSync} from "node:child_process";
+import {readFileSync,mkdtempSync,rmSync} from "node:fs";
+import {tmpdir} from "node:os";
+import {join,resolve} from "node:path";
+import {fileURLToPath} from "node:url";
+import {createRequire} from "node:module";
+const root=fileURLToPath(new URL("../../../",import.meta.url)),requireHost=createRequire(resolve(root,"frontend/package.json"));
+const {chromium}=requireHost("@playwright/test"),source=resolve(root,"portfolio/sameplace/frontend/src/decor/templates/gazebo-v19"),out=mkdtempSync(join(tmpdir(),"gazebo-layout-"));
+let model;
+try{execFileSync(process.execPath,[requireHost.resolve("typescript/bin/tsc"),"--strict","--target","ES5","--module","commonjs","--lib","ES2020,DOM","--outDir",out,join(source,"layout.ts")]);model=createRequire(join(out,"loader.cjs"))("./layout.js");}finally{rmSync(out,{recursive:true,force:true});}
+const css=readFileSync(join(source,"gazebo.module.css"),"utf8").replace(/:global\(([^)]+)\)/g,"$1");
+const images=resolve(root,"frontend/public/sameplace-assets/gazebo-v19");
+const img=(id,cls="",style="")=>`<img class="${cls}" style="${style}" alt="" src="data:image/webp;base64,${readFileSync(join(images,id+".webp")).toString("base64")}">`;
+const rect=r=>Object.entries(model.rectStyle(r)).map(([k,v])=>`${k}:${v}`).join(";");
+function pageFor(n,zoom){const g=model.gazeboLayout(6,n);return `<!doctype html><style>*{box-sizing:border-box}body{margin:0;font:14px system-ui}button{background:white!important;min-height:32px!important;border:1px solid white!important}${css}</style><div style="zoom:${zoom}%"><div class="container"><div class="stage">${img("wall","wall")}<div class="light"></div>${img("clock","clock",rect(g.clock))}${img("lamp","lamp",rect(g.lamp))}<div class="roster">${g.slots.map((r,i)=>`<div class="slot" style="${rect(r)}"><div data-gazebo-person><div data-gazebo-visual><div class="silhouette"><svg viewBox="0 0 160 155"><circle cx="80" cy="39" r="28"/><path d="M15 155V119Q15 76 80 76T145 119V155Z"/></svg><span>Camera off</span></div></div><div data-gazebo-footer>${i===0?"<button>1</button><button>2</button><button>3</button>":""}<span data-gazebo-name>Participant ${i+1}</span></div></div></div>`).join("")}</div>${img("table","table",rect(g.table))}<div class="objects">${Object.entries(g.objects).map(([id,r])=>`<button type="button" data-prop="${id}" class="object" style="${rect(r)}">${img(id)}<span class="label">${id}</span></button>`).join("")}</div></div></div></div>`;}
+test("Gazebo live geometry and transparent controls fit desktop and compact viewports",async()=>{const browser=await chromium.launch({headless:true});try{const page=await browser.newPage();for(const [width,n,zoom] of [[1600,1,100],[1600,2,100],[1600,6,100],[1366,4,80],[1366,6,140],[850,6,100],[390,1,100],[390,6,100]]){await page.setViewportSize({width,height:900});await page.setContent(pageFor(n,zoom));const result=await page.evaluate(()=>{const s=document.querySelector(".stage").getBoundingClientRect();const inside=e=>{const r=e.getBoundingClientRect();return r.x>=s.x-1&&r.right<=s.right+1&&r.y>=s.y-1&&r.bottom<=s.bottom+1;};return {n:document.querySelectorAll(".slot").length,within:[...document.querySelectorAll(".slot,.object")].every(inside),scroll:document.documentElement.scrollWidth,background:getComputedStyle(document.querySelector(".object")).backgroundColor,objects:document.querySelectorAll(".object").length};});assert.equal(result.n,n);assert.equal(result.objects,7);assert.ok(result.within,`${width}/${n}/${zoom}`);assert.ok(result.scroll<=width+1,`${width}/${n}/${zoom} horizontal scroll`);assert.equal(result.background,"rgba(0, 0, 0, 0)");}}finally{await browser.close();}});

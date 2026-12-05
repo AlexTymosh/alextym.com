@@ -1,4 +1,4 @@
-export type EffectMode="none"|"blur"|"image";
+export type EffectMode="none"|"blur"|"image"|"remove";
 export type ProcessedVideo={track:MediaStreamTrack;dispose:()=>void};
 type Runtime={create:(raw:MediaStreamTrack,mode:Exclude<EffectMode,"none">,file:File|undefined,onFailure:()=>void)=>Promise<ProcessedVideo>};
 type Host=Window&{sameplaceEffectsV1?:Runtime};

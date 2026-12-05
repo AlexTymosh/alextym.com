@@ -21,6 +21,7 @@ Interior = Literal[
     "window_house",
     "memory_wall",
     "memory_wall_v11",
+    "gazebo_v19",
     "art_gallery",
     "bar_counter",
     "matrix",
@@ -33,6 +34,11 @@ Interior = Literal[
 
 class Model(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
+
+
+class VideoPreferences(Model):
+    mode: Literal["inherit", "remove", "blur", "original"] = "inherit"
+    fallback: Literal["ask", "original", "off"] = "ask"
 
 
 class Actor(Model):

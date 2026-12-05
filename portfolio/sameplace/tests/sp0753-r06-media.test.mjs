@@ -8,7 +8,7 @@ const url=s=>"data:text/javascript;base64,"+Buffer.from(s).toString("base64");
 function compile(path){const source=readFileSync(new URL(`../frontend/src/media/${path}`,import.meta.url),"utf8");return ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2020,module:ts.ModuleKind.ESNext}}).outputText;}
 const types=url(compile("types.ts"));
 const effects=url('export const processBackground=(...args)=>globalThis.__r06Effect(...args);');
-const source=compile("mesh.ts").replace('"./types"',JSON.stringify(types)).replace('"./effects"',JSON.stringify(effects));
+const source=compile("mesh.ts").replace('"./types"',JSON.stringify(types)).replace('"./effects"',JSON.stringify(effects)).replace('"./video-policy"',JSON.stringify(url(compile("video-policy.ts"))));
 const {MeshProvider}=await import(url(source));
 const settle=()=>new Promise(resolve=>setTimeout(resolve,0));
 const raw=[];
@@ -47,5 +47,22 @@ test("media restore waits for scope and processed camera, and explicit leave can
   navigator.mediaDevices.getUserMedia=capture;
   await provider.toggle("audio","mic");assert.equal(last.microphone,true);
   provider.leave();provider.transport(null);frames=[];provider.transport(f=>{frames.push(f);return true;});provider.restrictGossip(self,"activity:a");provider.receive(state(false));assert.equal(frames.filter(f=>f.type==="media.join").length,0);
+ }finally{provider.dispose();delete globalThis.__r06Effect;if(original.navigator)Object.defineProperty(globalThis,"navigator",original.navigator);else delete globalThis.navigator;globalThis.MediaStream=original.MediaStream;globalThis.RTCPeerConnection=original.RTCPeerConnection;}
+});
+
+
+test("Gazebo sender removes background before publication and requires fallback consent",async()=>{
+ const original={navigator:Object.getOwnPropertyDescriptor(globalThis,"navigator"),MediaStream:globalThis.MediaStream,RTCPeerConnection:globalThis.RTCPeerConnection};
+ const captures=[];Object.defineProperty(globalThis,"navigator",{configurable:true,value:{mediaDevices:{getUserMedia:async()=>{const track=new Track("video");captures.push(track);return new Stream([track]);}}}});
+ globalThis.MediaStream=Stream;globalThis.RTCPeerConnection=class{};
+ const views=[],frames=[];let last;const provider=new MeshProvider(v=>{last=v;views.push(v);});
+ try{
+  provider.configureRoomVideo({mode:"inherit",fallback:"ask",gazebo:true});provider.transport(f=>{frames.push(f);return true;});provider.restrictGossip([{id:"self",self:true,location:"lounge"}],"lounge");provider.receive(state(true));
+  globalThis.__r06Effect=async(_raw,mode)=>{assert.equal(mode,"remove");return {track:new Track("video"),dispose(){this.track.stop();}};};
+  await provider.toggle("video");assert.equal(last.effect,"remove");assert.equal(last.camera,true);assert.ok(views.every(v=>!v.local?.getTracks().includes(captures[0])));assert.ok(frames.some(f=>f.type==="media.tracks"&&f.video_format==="chroma"));
+  await provider.toggle("video");globalThis.__r06Effect=async()=>{throw new Error("unsupported");};await provider.toggle("video");assert.equal(last.camera,false);assert.ok(captures.at(-1).stopped);assert.equal(last.allowOriginalFallback,true);
+  await provider.useOriginalOnce();assert.equal(last.camera,true);assert.ok(frames.some(f=>f.type==="media.tracks"&&f.video_format==="fallback"));
+  await provider.toggle("video");provider.configureRoomVideo({mode:"remove",fallback:"off",gazebo:true});await provider.toggle("video");assert.equal(last.camera,false);assert.equal(last.allowOriginalFallback,false);
+  provider.configureRoomVideo({mode:"remove",fallback:"original",gazebo:true});await provider.toggle("video");assert.equal(last.camera,true);assert.equal(frames.at(-1).video_format,"fallback");
  }finally{provider.dispose();delete globalThis.__r06Effect;if(original.navigator)Object.defineProperty(globalThis,"navigator",original.navigator);else delete globalThis.navigator;globalThis.MediaStream=original.MediaStream;globalThis.RTCPeerConnection=original.RTCPeerConnection;}
 });

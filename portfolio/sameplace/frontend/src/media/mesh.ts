@@ -1,6 +1,8 @@
 import { emptyView, type MediaProvider, type MediaView, type MediaFrame, type MediaState, type Peer, type Send, type Signal, type TrackKind } from "./types";
 
 import { processBackground,type EffectMode,type ProcessedVideo } from "./effects";
+import {captureEffect,defaultVideoPreference,markVideoFormat,type RoomVideoPolicy,type VideoFormat} from "./video-policy";
+type Background={mode:EffectMode;file?:File;fallback?:boolean};
 
 type Link = { spec: Peer; pc: RTCPeerConnection; remote: MediaStream; queue: Promise<void>; candidates: RTCIceCandidateInit[]; negotiated: boolean; closed: boolean; bytes: number; timestamp: number; loss: number };
 
@@ -10,10 +12,13 @@ type Link = { spec: Peer; pc: RTCPeerConnection; remote: MediaStream; queue: Pro
 export class MeshProvider implements MediaProvider {
   private send: Send | null = null;
   private devices:Partial<Record<TrackKind,string>>={};
-  private background:{mode:EffectMode;file?:File}={mode:"none"};
+  private background:Background={mode:"none"};
+  private roomVideoPolicy:RoomVideoPolicy={...defaultVideoPreference,gazebo:false};
+  configureRoomVideo(policy:RoomVideoPolicy,apply=false){this.roomVideoPolicy=policy;if(apply&&this.tracks.has("video")){const mode=captureEffect(policy,this.mediaScope);if(mode!=="none"||policy.mode==="original")void this.setBackground(mode);}}
+  async useOriginalOnce(deviceId?:string){if(!this.view.allowOriginalFallback)return;await this.toggle("video",deviceId,{mode:"none",fallback:true});}
   private mediaScope="";
   private resumeTimer:ReturnType<typeof setTimeout>|undefined;
-  private resumePlan:{meeting:string;scope:string;until:number;audio:boolean;video:boolean;devices:Partial<Record<TrackKind,string>>;background:{mode:EffectMode;file?:File}}|null=null;
+  private resumePlan:{meeting:string;scope:string;until:number;audio:boolean;video:boolean;devices:Partial<Record<TrackKind,string>>;background:Background}|null=null;
   private resumeJoin=false;
   private resumeRunning=false;
   private gossipPeers:Set<string>|null=null;
@@ -22,7 +27,9 @@ export class MeshProvider implements MediaProvider {
     if(this.resumeRunning&&this.resumePlan&&this.resumePlan.scope!==scope){
       this.generation++;this.pending.clear();this.stop("audio");this.stop("video");this.clearResume();
     }
+    const enteringLounge=this.mediaScope!==scope&&scope==="lounge";
     this.mediaScope=scope;
+    if(enteringLounge&&this.tracks.has("video")){const effect=captureEffect(this.roomVideoPolicy,scope);if(effect!=="none"&&this.view.effect!==effect)void this.setBackground(effect);}
     const self=people.find(p=>p.self);
     this.gossipPeers=new Set(self?people.filter(p=>!p.self&&(p.location==="gossip")===(self.location==="gossip")).map(p=>p.id):[]);
     for(const [id,link] of Array.from(this.links.entries()))if(!this.gossipPeers.has(id)){this.close(link);this.links.delete(id);delete this.view.remote[id];delete this.view.connections[id];}
@@ -83,21 +90,21 @@ export class MeshProvider implements MediaProvider {
   dispose(){this.clearResume();this.ended=true;this.send=null;this.reset();}
   private close(link:Link){link.closed=true;link.pc.ontrack=null;link.pc.onicecandidate=null;link.pc.onconnectionstatechange=null;link.pc.close();for(const track of link.remote.getTracks())track.stop();}
   private stop(kind:TrackKind){if(this.resumePlan){if(kind==="audio")this.resumePlan.audio=false;else this.resumePlan.video=false;}delete this.devices[kind];if(kind==="video"){this.background={mode:"none"};this.clearEffect();}const track=this.tracks.get(kind);if(track){this.tracks.delete(kind);track.stop();}this.refreshLocal();for(const link of Array.from(this.links.values()))this.enqueue(link,()=>this.attach(link));}
-  private refreshLocal(){const safe=Array.from(this.tracks.entries()).flatMap(([kind,track])=>kind!=="video"?[track]:this.effect?[this.effect.track]:this.view.effectStatus==="loading"?[]:[track]);this.view.local=safe.length?new MediaStream(safe):null;this.view.microphone=this.tracks.has("audio");this.view.camera=safe.some(track=>track.kind==="video");this.transmit({type:"media.tracks",microphone:this.view.microphone,camera:this.view.camera});this.emit();}
-  private clearEffect(){this.effectEpoch++;this.effect?.dispose();this.effect=null;this.view.effect="none";this.view.effectStatus=undefined;}
+  private refreshLocal(){const safe=Array.from(this.tracks.entries()).flatMap(([kind,track])=>kind!=="video"?[track]:this.effect?[this.effect.track]:this.view.effectStatus==="loading"?[]:[track]);this.view.local=safe.length?new MediaStream(safe):null;this.view.microphone=this.tracks.has("audio");this.view.camera=safe.some(track=>track.kind==="video");const format:VideoFormat=this.view.camera?(this.view.effect==="remove"&&this.effect?"chroma":this.background.fallback?"fallback":"normal"):"normal";if(this.view.local)markVideoFormat(this.view.local,format);this.transmit({type:"media.tracks",microphone:this.view.microphone,camera:this.view.camera,...(format!=="normal"?{video_format:format}:{})});this.emit();}
+  private clearEffect(){this.effectEpoch++;this.effect?.dispose();this.effect=null;this.view.effect="none";this.view.effectStatus=undefined;this.view.allowOriginalFallback=false;}
   async setBackground(mode:EffectMode,file?:File){
     const raw=this.tracks.get("video");if(!raw||this.ended||this.view.effectStatus==="loading")return;
-    this.background={mode,file};
+    this.background={mode,file};this.view.allowOriginalFallback=false;
     if(mode==="none"){this.clearEffect();this.refreshLocal();for(const link of Array.from(this.links.values()))this.enqueue(link,()=>this.attach(link));return;}
     const epoch=++this.effectEpoch;this.view.effectStatus="loading";this.refreshLocal();for(const link of Array.from(this.links.values()))this.enqueue(link,()=>this.attach(link));
-    let candidate:ProcessedVideo|undefined;const failed=()=>{if((epoch!==this.effectEpoch&&(!candidate||this.effect!==candidate))||this.ended)return;this.stop("video");this.view.effectStatus="error";this.error("MEDIA_EFFECT_FAILED");};
+    let candidate:ProcessedVideo|undefined;const failed=()=>{if((epoch!==this.effectEpoch&&(!candidate||this.effect!==candidate))||this.ended)return;if(mode==="remove"&&this.roomVideoPolicy.fallback==="original"&&this.tracks.get("video")===raw){this.clearEffect();this.background={mode:"none",fallback:true};this.refreshLocal();for(const link of Array.from(this.links.values()))this.enqueue(link,()=>this.attach(link));this.error("MEDIA_EFFECT_FAILED");return;}this.stop("video");this.view.effectStatus="error";this.view.allowOriginalFallback=mode==="remove"&&this.roomVideoPolicy.fallback==="ask";this.error("MEDIA_EFFECT_FAILED");};
     try{
       const next=await processBackground(raw,mode,file,failed);candidate=next;
       if(epoch!==this.effectEpoch||this.ended||this.tracks.get("video")!==raw){next.dispose();return;}
       this.effect?.dispose();this.effect=next;this.view.effect=mode;this.view.effectStatus="active";this.view.status="";this.refreshLocal();for(const link of Array.from(this.links.values()))this.enqueue(link,()=>this.attach(link));
     }catch{failed();}
   }
-  async toggle(kind:TrackKind,deviceId?:string,restoreBackground?:{mode:EffectMode;file?:File},restoreScope?:string){
+  async toggle(kind:TrackKind,deviceId?:string,restoreBackground?:Background,restoreScope?:string){
     if(!this.view.state?.joined||this.pending.has(kind)||(kind==="audio"&&this.view.state.muted))return;
     if(this.tracks.has(kind)){this.stop(kind);return;}
     const generation=this.generation,audioEpoch=this.audioEpoch;this.pending.add(kind);
@@ -110,8 +117,9 @@ export class MeshProvider implements MediaProvider {
       stream.getTracks().filter(t=>t!==track).forEach(t=>t.stop());
       this.tracks.set(kind,track);this.devices[kind]=deviceId??"";track.onended=()=>{if(this.tracks.get(kind)===track)this.stop(kind);};this.view.status="";
       // No local preview or outbound raw camera frame before the saved effect is ready.
-      if(kind==="video"&&restoreBackground&&restoreBackground.mode!=="none")await this.setBackground(restoreBackground.mode,restoreBackground.file);
-      else{this.refreshLocal();for(const link of Array.from(this.links.values()))this.enqueue(link,()=>this.attach(link));}
+      const desired:Background=restoreBackground??{mode:captureEffect(this.roomVideoPolicy,this.mediaScope)};
+      if(kind==="video"&&desired.mode!=="none")await this.setBackground(desired.mode,desired.file);
+      else{if(kind==="video"){this.background=desired;this.view.allowOriginalFallback=false;}this.refreshLocal();for(const link of Array.from(this.links.values()))this.enqueue(link,()=>this.attach(link));}
     }catch{if(generation===this.generation&&!this.ended)this.error("MEDIA_DEVICE_UNAVAILABLE");}
     finally{if(generation===this.generation)this.pending.delete(kind);}
   }
@@ -131,7 +139,7 @@ export class MeshProvider implements MediaProvider {
         this.transmit({type:"media.mute_ack",request_id:frame.mute_request});
       }else if(frame.muted&&this.tracks.has("audio"))this.stop("audio");
       const allowed=new Map(frame.peers.map(p=>[p.id,p]));
-      for(const [id,link] of Array.from(this.links.entries())){const spec=allowed.get(id);if(!frame.joined||!spec||spec.pair!==link.spec.pair){this.close(link);this.links.delete(id);delete this.view.remote[id];delete this.view.connections[id];}else link.spec=spec;}
+      for(const [id,link] of Array.from(this.links.entries())){const spec=allowed.get(id);if(!frame.joined||!spec||spec.pair!==link.spec.pair){this.close(link);this.links.delete(id);delete this.view.remote[id];delete this.view.connections[id];}else{link.spec=spec;markVideoFormat(link.remote,spec.video_format??"normal");}}
       if(frame.joined){for(const spec of frame.peers)if(!this.links.has(spec.id)){try{this.add(spec,frame.ice_servers);}catch{this.error("MEDIA_UNAVAILABLE");}}if(!this.timer)this.timer=setInterval(()=>void this.sample(),1500);}
       else if(this.timer){clearInterval(this.timer);this.timer=null;}
       this.maybeResume();this.emit();return;
@@ -143,6 +151,7 @@ export class MeshProvider implements MediaProvider {
   private add(spec:Peer,iceServers:RTCIceServer[]){
     const pc=new RTCPeerConnection({iceServers,iceTransportPolicy:"all"});
     const link:Link={spec,pc,remote:new MediaStream(),queue:Promise.resolve(),candidates:[],negotiated:false,closed:false,bytes:0,timestamp:0,loss:0};
+    markVideoFormat(link.remote,spec.video_format??"normal");
     this.links.set(spec.id,link);this.view.connections[spec.id]="connecting";
     pc.onicecandidate=event=>{const c=event.candidate;if(c?.candidate)this.relay(link,{kind:"ice",candidate:c.candidate,sdpMid:c.sdpMid,sdpMLineIndex:c.sdpMLineIndex});};
     pc.onconnectionstatechange=()=>{if(link.closed)return;this.view.connections[spec.id]=pc.connectionState;if(pc.connectionState==="failed")this.view.status="MEDIA_CONNECTION_FAILED";this.emit();};

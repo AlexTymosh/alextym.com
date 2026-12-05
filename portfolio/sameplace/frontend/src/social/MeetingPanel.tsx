@@ -8,6 +8,8 @@ import { ActivityReentry } from "./activity-reentry";
 import { RoomAccess } from "./RoomAccess";
 import { DecorPanel } from "../decor/DecorPanel";
 import { useMedia } from "../media/useMedia";
+import { RoomVideoSettings } from "../media/RoomVideoSettings";
+import { defaultVideoPreference } from "../media/video-policy";
 import { AvatarSoundControl, MediaPanel, MediaSettings, RemoteAudio,type ModerateMic } from "../media/MediaPanel";
 import {QualityMonitor} from "../experience/QualityMonitor";
 import {AssistantChat} from "../assistant/AssistantChat";
@@ -33,6 +35,9 @@ import styles from "./social.module.css";
 export function MeetingPanel({uid,room,profiles,onProfiles,scale,onDenied,onRoomChange,invite,reauthenticate}:{reauthenticate?:(onSuccess:()=>void)=>ReactNode;uid:string;room:Room;profiles:RoomPerson[];onProfiles:(people:RoomPerson[])=>void;scale:number;onDenied:()=>void;onRoomChange:()=>Promise<void>;invite:ReactNode}) {
   const [snapshot,setSnapshot]=useState<Snapshot|null>(null),[status,setStatus]=useState<ConnectionStatus>("connecting"),[code,setCode]=useState(""),[generation,setGeneration]=useState(0),[tool,setTool]=useState("");
   const media=useMedia();
+  const roomVideoMode=room.video_preferences?.mode??defaultVideoPreference.mode;
+  const roomVideoFallback=room.video_preferences?.fallback??defaultVideoPreference.fallback;
+  useEffect(()=>{media.provider.current?.configureRoomVideo({mode:roomVideoMode,fallback:roomVideoFallback,gazebo:room.interior==="gazebo_v19"});},[media.provider,roomVideoMode,roomVideoFallback,room.interior]);
   const reentry=useRef<ActivityReentry|null>(null);
   const [reentryFailed,setReentryFailed]=useState(false),[disconnect,setDisconnect]=useState<DisconnectDiagnostics|null>(null);
   const [livePacket,setLivePacket]=useState<ActivityUpdate|null>(null);
@@ -107,7 +112,7 @@ export function MeetingPanel({uid,room,profiles,onProfiles,scale,onDenied,onRoom
   function toggle(value:string){setTool(old=>old===value?"":value);}
   const moderateMic:ModerateMic|undefined=status==="online"&&room.can_moderate?(target,muted)=>media.provider.current?.moderate(target,muted):undefined;
   const soundControl=<AvatarSoundControl audio={media.audio} updateAudio={media.updateAudio}/>;
-  const panel=joined?null:tool==="activity"&&snapshot?.activity_runtime?.spaces?<SpacePicker room={room} snapshot={snapshot}/>:tool==="activity"?<>{snapshot&&me&&<Locations room={room} snapshot={snapshot}/>}{snapshot?.activity_runtime&&me?<ActivityPanel key={`${snapshot.meeting_id}:${snapshot.activity_runtime.connection_id}`} room={room} snapshot={snapshot} onLounge={()=>setTool("")}/>:<section className={styles.panel}><h3>{t("activity.panel")}</h3><button type="button" disabled>{t("location.title")}</button><p role="status">{t(snapshot?"activity.runtime_missing":"activity.realtime_required")}</p></section>}</>:tool==="friends"?<><RoomAccess room={room} profiles={profiles} snapshot={snapshot} invite={invite} changed={onRoomChange}/>{room.can_invite&&<CallFriends room={room} online={status==="online"} people={snapshot?.people??[]}/>}</>:
+  const panel=joined?null:(tool==="activity"||tool==="preferans")&&snapshot?.activity_runtime?.spaces?<SpacePicker key={tool} room={room} snapshot={snapshot} initialChoice={tool==="preferans"?"preferans":""}/>:tool==="activity"||tool==="preferans"?<>{snapshot&&me&&<Locations room={room} snapshot={snapshot}/>}{snapshot?.activity_runtime&&me?<ActivityPanel key={`${snapshot.meeting_id}:${snapshot.activity_runtime.connection_id}`} room={room} snapshot={snapshot} onLounge={()=>setTool("")}/>:<section className={styles.panel}><h3>{t("activity.panel")}</h3><button type="button" disabled>{t("location.title")}</button><p role="status">{t(snapshot?"activity.runtime_missing":"activity.realtime_required")}</p></section>}</>:tool==="friends"?<><RoomAccess room={room} profiles={profiles} snapshot={snapshot} invite={invite} changed={onRoomChange}/>{room.can_invite&&<CallFriends room={room} online={status==="online"} people={snapshot?.people??[]}/>}</>:
     null;
   return <div className={styles.meetingShell}>
     <MediaEntry provider={media.provider} view={media.view} audio={media.audio}/>
@@ -134,7 +139,7 @@ export function MeetingPanel({uid,room,profiles,onProfiles,scale,onDenied,onRoom
       {snapshot&&<Gossip selfAvatarControl={soundControl} moderateMic={moderateMic} decor={gossipDecor} onDecor={setGossipDecor} room={room} snapshot={snapshot} profiles={profiles} media={media.view} controls={<><MediaPanel provider={media.provider} view={media.view} audio={media.audio} blocked={soundBlocked} retrySound={()=>{setSoundBlocked(false);soundRetry.current?.();}}/><button type="button" className={styles.deviceGear} onClick={()=>toggle("audio")} aria-label={t("media.settings")}><RoomIcon name="manage"/></button></>} scale={scale} showFps={showFps} inviteOpen={tool==="gossip"} onClose={()=>setTool("")}/>}
       {!sceneSpace&&waitingTable&&<PreferansLobby scale={scale} spaceId={waitingTable.id} people={waitingTable.people} profiles={profiles} media={media.view} seats={waitingTable.seats} controls={null} waiting statusMessage={t(status==="auth_required"?"connection.auth_required":"space.syncing")}>{null}</PreferansLobby>}
       {sceneSnapshot&&sceneSpace&&<ActivityWorkspace moderateMic={sceneRecovering?undefined:moderateMic} recovering={sceneRecovering} showFps={showFps} key={sceneSpace.id} tableColor={tableColor} hintSend={frame=>hintTransport.current?.(frame)??false} scale={scale} room={room} snapshot={sceneSnapshot} space={sceneSpace} livePacket={scenePacket} profiles={profiles} media={media.view} onLounge={()=>{reentry.current?.leaveIntent();setWaitingTable(null);setRecovery(null);setTool("activity");}} onLeaveIntent={()=>{reentry.current?.leaveIntent();setWaitingTable(null);setRecovery(null);}} controls={<>{soundControl}<MediaPanel provider={media.provider} view={media.view} audio={media.audio} blocked={soundBlocked} retrySound={()=>{setSoundBlocked(false);soundRetry.current?.();}}/><button type="button" className={styles.deviceGear} title={t("media.settings")} aria-label={t("media.settings")} onClick={()=>toggle("audio")}><RoomIcon name="manage"/></button></>}/>}
-      {tool==="audio"&&<RoomDialog title={t("space.settings_title")} icon={<RoomIcon name="manage"/>} className={styles.mediaSettingsDialog} dismissOutside onDismiss={()=>setTool("")}><MediaSettings provider={media.provider} view={media.view} audio={media.audio} updateAudio={media.updateAudio} people={snapshot?.people??[]} canModerate={room.can_moderate} canChannel={false} diagnostics={showFps} showFps={showFps} onShowFps={changeFps}/></RoomDialog>}
+      {tool==="audio"&&<RoomDialog title={t("space.settings_title")} icon={<RoomIcon name="manage"/>} className={styles.mediaSettingsDialog} dismissOutside onDismiss={()=>setTool("")}><RoomVideoSettings room={room} onSaved={pref=>{media.provider.current?.configureRoomVideo({...pref,gazebo:room.interior==="gazebo_v19"},true);void onRoomChange();}}/><MediaSettings provider={media.provider} view={media.view} audio={media.audio} updateAudio={media.updateAudio} people={snapshot?.people??[]} canModerate={room.can_moderate} canChannel={false} diagnostics={showFps} showFps={showFps} onShowFps={changeFps}/></RoomDialog>}
     </div>
   </div>;
 }

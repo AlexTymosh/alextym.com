@@ -25,7 +25,7 @@ async function create(raw,mode,file,onFailure){
     const pixels=mc.createImageData(person.width,person.height);
     fillForegroundAlpha(values,pixels.data);mc.putImageData(pixels,0,0);
     fg.globalCompositeOperation="source-over";fg.clearRect(0,0,640,360);fg.drawImage(video,0,0,640,360);fg.globalCompositeOperation="destination-in";fg.drawImage(mask,0,0,640,360);fg.globalCompositeOperation="source-over";
-    if(mode==="blur"){ctx.filter="blur(18px)";ctx.drawImage(video,-24,-24,688,408);ctx.filter="none";}else{const scale=Math.max(640/bitmap.width,360/bitmap.height);ctx.drawImage(bitmap,(640-bitmap.width*scale)/2,(360-bitmap.height*scale)/2,bitmap.width*scale,bitmap.height*scale);}
+    if(mode==="remove"){ctx.fillStyle="#00ff00";ctx.fillRect(0,0,640,360);}else if(mode==="blur"){ctx.filter="blur(18px)";ctx.drawImage(video,-24,-24,688,408);ctx.filter="none";}else{const scale=Math.max(640/bitmap.width,360/bitmap.height);ctx.drawImage(bitmap,(640-bitmap.width*scale)/2,(360-bitmap.height*scale)/2,bitmap.width*scale,bitmap.height*scale);}
     ctx.drawImage(subject,0,0);
    });
   }

@@ -248,3 +248,27 @@ def test_gossip_invitation_restricts_media_even_in_room_mode(setup):
     )
     hub.location_command("room-one", "a", "move", Move(request_id=uuid4().hex, location="lounge"))
     assert [p["id"] for p in view(media, "a", conn["a"])["peers"]] == ["c" * 32]
+
+
+def test_video_format_is_validated_and_private_to_admitted_peers(setup):
+    _, media, conn, add = setup
+    add("c", "room-two")
+    assert join(media, "a", conn["a"]) is None
+    assert join(media, "b", conn["b"]) is None
+    tracks = {"type": "media.tracks", "microphone": False, "camera": True}
+    assert media.command("room-one", "a", conn["a"], {**tracks, "video_format": "chroma"}) is None
+    assert view(media, "b", conn["b"])["peers"][0]["video_format"] == "chroma"
+    assert (
+        media.command("room-one", "a", conn["a"], {**tracks, "video_format": "arbitrary"})
+        == "MEDIA_INVALID"
+    )
+    assert (
+        media.command(
+            "room-one", "a", conn["a"], {**tracks, "camera": False, "video_format": "chroma"}
+        )
+        == "MEDIA_INVALID"
+    )
+    assert media.command("room-one", "a", conn["a"], {**tracks, "video_format": "fallback"}) is None
+    assert view(media, "b", conn["b"])["peers"][0]["video_format"] == "fallback"
+    assert media.command("room-one", "a", conn["a"], {**tracks, "camera": False}) is None
+    assert "video_format" not in view(media, "b", conn["b"])["peers"][0]

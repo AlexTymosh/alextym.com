@@ -105,6 +105,16 @@ class DecorService:
                 409,
                 "SCENE_CONFLICT",
             )
+            require(
+                command.scene.layout != "gazebo_v19"
+                or (
+                    command.location == "lounge"
+                    and room["interior"] == "gazebo_v19"
+                    and room["capacity"] <= 6
+                ),
+                409,
+                "CAPACITY_LIMIT",
+            )
             state["scenes"][command.location] = {
                 "revision": command.revision + 1,
                 "scene": command.scene.model_dump(),

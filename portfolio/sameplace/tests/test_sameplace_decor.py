@@ -41,15 +41,15 @@ def fails(code, callback):
 
 
 def test_catalogue_is_bounded_and_every_scene_valid():
-    assert len(BACKGROUNDS) == 15 and len(SKINS) == 3
-    assert len(set(BACKGROUNDS)) == 15
+    assert len(BACKGROUNDS) == 16 and len(SKINS) == 3
+    assert len(set(BACKGROUNDS)) == 16
     assert THEMED_LAYOUTS["film_strip"] == "film_strip"
     assert THEMED_LAYOUTS["memory_wall"] == "polaroid"
     assert THEMED_LAYOUTS["memory_wall_v11"] == "memory_wall_v11"
     assert preset("memory_wall")["opacity"] == 75
     assert preset("memory_wall_v11")["opacity"] == 100
     scene_ids = [item["id"] for item in catalogue()["scenes"]]
-    assert len(scene_ids) == 15
+    assert len(scene_ids) == 16
     assert set(scene_ids) == set(BACKGROUNDS)
     for background in BACKGROUNDS:
         scene = Scene.model_validate(preset(background))
