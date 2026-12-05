@@ -11,12 +11,12 @@ import { Fps } from "./Fps";
 import { RoomIcon } from "../social/RoomIcon";
 const t=createTranslator("ru");
 
-export function VideoTile({stream,diagnostics}:{stream:MediaStream;diagnostics?:MediaView}){
+export function VideoTile({stream,diagnostics,fit="contain"}:{stream:MediaStream;diagnostics?:MediaView;fit?:"contain"|"cover"}){
   const ref=useRef<HTMLVideoElement>(null);
   const format=useVideoFormat(stream);
   useEffect(()=>{const node=ref.current;if(!node)return;node.srcObject=stream;return()=>{node.srcObject=null;};},[stream,format]);
-  const video=<video className={styles.video} data-unmirrored="true" ref={ref} autoPlay playsInline muted aria-label={t("media.video")}/>;
-  return <div className={styles.videoWithStats}>{format==="chroma"?<ChromaVideo stream={stream}/>:video}{format==="fallback"&&<small className={styles.cutoutWarning}>{t("gazebo.cutout_unavailable")}</small>}{diagnostics&&<Fps view={diagnostics}/>}</div>;
+  const video=<video className={styles.video} style={fit==="cover"?{objectFit:"cover",objectPosition:"center bottom"}:undefined} data-unmirrored="true" ref={ref} autoPlay playsInline muted aria-label={t("media.video")}/>;
+  return <div className={styles.videoWithStats} data-scene-video={fit==="cover"||undefined}>{format==="chroma"?<ChromaVideo stream={stream} fit={fit}/>:video}{format==="fallback"&&<small className={styles.cutoutWarning}>{t("gazebo.cutout_unavailable")}</small>}{diagnostics&&<Fps view={diagnostics}/>}</div>;
 }
 function Voice({stream,volume,muted,output,onBlocked}:{stream:MediaStream;volume:number;muted:boolean;output:string;onBlocked:()=>void}){
   const ref=useRef<HTMLAudioElement>(null);

@@ -250,3 +250,5 @@ import "./sp0753-r09.ru.test.mjs";
 import "./memory-wall-v11.test.mjs";
 
 import "./gazebo-v19.test.mjs";
+
+import "./gazebo-v19-r02.test.mjs";

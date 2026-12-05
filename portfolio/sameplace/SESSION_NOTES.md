@@ -575,3 +575,7 @@ Base `7381f2f3c56010d56fd2c636b73250c19fa6652d` (#350 merged). Restore neutral o
 ## SP07.6.0 — Gazebo V19 candidate
 
 Base `9a582c9534e589e6d6992a1cab4e6f85dbede2da` (#351). Register an independent six-person lounge, existing room tools and activity invitation, sender-side chroma segmentation, explicit fallback consent and private member-scoped camera preferences. No new providers, music storage, clock motion, automatic subject framing or game rule changes. See `docs/SP07_6_0_GAZEBO_V19.md`. Full CI and real six-device media acceptance are pending.
+
+## SP07.6.0 — Gazebo V19 r02 presentation corrections
+
+Base `60b3273e58f6c510b2d841349d5a3b8defab0bca` (#353 merged). Restore source V19 full-height avatar geometry and opt-in cover rendering; independent controls, neutral modern UI, local warm tint and contour shadows, directional wall shadows and soft controller contact shadow. Shared SceneViewport/reference geometry and visual primitives use the existing room zoom, top-center wall cover and adaptive anchors. Preserve the 16:9 catalogue preview and narrow accessible layout. No original asset, game, storage, backend, camera consent or transport changes; existing template defaults remain unchanged. Automatic subject framing and animated clocks remain deferred. Full local CI and real device acceptance are release gates. See SP07_6_0_GAZEBO_V19 and TEMPLATE_AUTHORING.

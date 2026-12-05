@@ -25,3 +25,7 @@ The existing saved Scene v1, editor, template catalogue, room-level AV/music, as
 ## SP07.6.0 Memory Wall V11
 
 `memory_wall_v11` is a separate trusted Classic 2D lounge template. Old `memory_wall` scenes remain unchanged and keep their identifier. V11 uses the supplied fixed layered geometry and real room tools; see SP07_6_0_MEMORY_WALL. Room Engine V2 and full authoring remain future work.
+
+## SP07.6.0 Gazebo r02
+
+Add opt-in `decor/scene` viewport, reference geometry, image/object/participant primitives and modern control skin, first used by the Gazebo lounge. Keep the existing interior catalogue, Scene v1 and media/activities boundaries. Responsive-fill geometry and zoom are presentation-only. See TEMPLATE_AUTHORING and SP07_6_0_GAZEBO_V19. Memory Wall and Preferans retain their existing renderers and defaults; a full manifest-driven Room Engine V2 remains future work.

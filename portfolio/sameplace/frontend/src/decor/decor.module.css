@@ -56,3 +56,11 @@
 .stageToolbar.memoryWallToolbar > button,.stageToolbar.memoryWallToolbar > a { box-sizing:border-box; display:inline-flex; align-items:center; justify-content:center; align-self:center; height:32px!important; min-height:32px!important; max-height:32px!important; padding:0 8px!important; gap:4px; }
 .stageToolbar.memoryWallToolbar > button svg,.stageToolbar.memoryWallToolbar > a svg { width:16px; height:16px; }
 .stageToolbar.memoryWallToolbar > a::before,.stageToolbar.memoryWallToolbar > a::after { content:none!important; display:none!important; }
+
+/* Opt-in responsive-fill host: only the Gazebo lounge uses this viewport. */
+.stage .gazeboViewport { display:block; overflow:auto; min-height:320px; }
+.stage .gazeboViewport>div:last-child { display:block; height:100%; min-height:0; }
+@media(max-width:850px){
+  .stage .gazeboViewport>div:last-child { height:auto; }
+  .stage .gazeboViewport [data-scene-viewport]:not([data-compact=true]) { height:auto; aspect-ratio:16/9; }
+}
