@@ -4,7 +4,7 @@ export type Signal = { kind: "offer" | "answer"; sdp: string } | { kind: "ice"; 
 export type MediaFrame = MediaState | { type: "media.signal"; from: string; pair: string; signal: Signal } | { type: "media.error"; code: string } | { type: "media.disabled" };
 export type Send = (frame: object) => boolean;
 export type TrackKind = "audio" | "video";
-export type MediaView = { allowOriginalFallback?:boolean; restoring?:boolean; effect?:import("./effects").EffectMode; effectStatus?:"loading"|"active"|"error"; state: MediaState | null; local: MediaStream | null; remote: Record<string, MediaStream>; microphone: boolean; camera: boolean; speaking: boolean; status: string; connections: Record<string, string>; stats: { rttMs: number | null; loss: number; inboundKbps: number; txFps?:number|null; rxFps?:number|null; resolution?:string|null } };
+export type MediaView = { allowOriginalFallback?:boolean; restoring?:boolean; effect?:import("./effects").EffectMode; effectStatus?:"loading"|"active"|"error"; state: MediaState | null; local: MediaStream | null; remote: Record<string, MediaStream>; microphone: boolean; camera: boolean; speaking: boolean; status: string; connections: Record<string, string>; stats: { rttMs: number | null; loss: number; inboundKbps: number; txFps?:number|null; rxFps?:number|null; resolution?:string|null; effect?:import("./effects").EffectDiagnostics } };
 export interface MediaProvider {
   transport(send: Send | null): void;
   receive(frame: MediaFrame): void;

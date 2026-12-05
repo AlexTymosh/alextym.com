@@ -99,3 +99,4 @@ test("video probe releases temporary object URLs on metadata success and decoder
 });
 
 import "./foreground.test.mjs";
+import "./video-effects-r03.test.mjs";
