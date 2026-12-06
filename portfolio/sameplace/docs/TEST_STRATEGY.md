@@ -69,3 +69,7 @@ Run locked full repository CI after application (package `ci-no-task.py --format
 ## SP07.1 — Additional gates
 
 Run the new catalogue and invitation regression tests with the full locked backend suite, including the updated production registration test. Run host TypeScript/ESLint, CodeQL and BFF contract checks. In an authorized private room use three separate player identities and a fourth observer. Verify explicit opt-in/out, rule change cancellation, stale revision rejection, blocked/nonfriend skills, paid licence refusal and revocation, media isolation and continuity, start, pause and resume. A successful synthetic test is not real multi-device acceptance. Existing freeze remains mandatory.
+
+## Social Hub SH01
+
+`node --test portfolio/sameplace/tests/social-hub.test.mjs` runs strict ES5 selector/theme tests and source-scope guards; the existing localization suite imports it. Run the standalone package CI runner, which includes current Firestore/reliable-command tests and a separate browser CSS contract, plus existing E2E. The CSS fixture is not an authenticated React integration test. Before merge, verify the actual catalogue on desktop/mobile, header actions/roles, hash navigation and Back/Forward, favourites and recent order, permission-revoked rooms, create/edit/archive/restore, themes and unchanged live room scenes. No live credentials required for unit/static tests. Do not bypass the legacy freeze or the current six-client harness.
