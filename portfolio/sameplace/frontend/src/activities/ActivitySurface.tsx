@@ -1,5 +1,6 @@
 "use client";
-import {lazy,Suspense,useEffect,useRef,useState} from "react";
+import {lazy,Suspense,useEffect,useLayoutEffect,useRef,useState} from "react";
+import {ReliableCommandDispatcher,commandFence} from "./reliable-command";
 import type {WorkspaceMedia} from "./PreferansSurface.ru";
 import PreferansLobby from "./PreferansLobby.ru";
 import {publicPreferansProjection} from "./live-projection";
@@ -67,7 +68,14 @@ export function ActivitySurface({slug,connection,session,revisionKey,authorized,
 function RendererFrame({view,fresh,descriptors,slug,connection,onRefresh,onNavigate}:{view:AuthorizedView;fresh:boolean;descriptors:PresentationDescriptor[];slug:string;connection:string;onRefresh:()=>void;onNavigate:(action:HostNavigation)=>void}) {
   const container=useRef<HTMLDivElement>(null), controller=useRef<PresentationController|null>(null);
   const current=useRef(view), callbacks=useRef({onRefresh,onNavigate}), freshness=useRef(fresh);
-  useEffect(()=>{freshness.current=fresh;},[fresh]);
+  const dispatcher=useRef(new ReliableCommandDispatcher());
+  const deliveryFence=useRef(commandFence(slug,connection,view,fresh));
+  useLayoutEffect(()=>{
+    freshness.current=fresh;
+    const next=commandFence(slug,connection,view,fresh);
+    deliveryFence.current=next;
+    dispatcher.current.observe(next);
+  },[slug,connection,view,fresh]);
   const [modes,setModes]=useState<PresentationDescriptor[]>([]),[mode,setMode]=useState<string|null>(null);
   const signature=JSON.stringify(descriptors);
   useEffect(()=>{callbacks.current={onRefresh,onNavigate};},[onRefresh,onNavigate]);
@@ -79,8 +87,12 @@ function RendererFrame({view,fresh,descriptors,slug,connection,onRefresh,onNavig
     const fallback=entries.find(item=>item.mode_id==="classic_2d");
     if(!fallback)return;
     let alive=true;
+    const deliveryAbort=new AbortController();
     const instance=new PresentationController(entries,roomLoaders(root,t("error.UNAVAILABLE"),name=>t("activity.action",{name}),key=>t(key as MessageKey)),fallback.layout_profiles[0],fallback.scene_surfaces[0],
-      async (command:ActivityCommand)=>{try{return await roomRequest<CommandReceipt>(`rooms/${slug}/activity/command`,{connection_id:connection,command});}finally{callbacks.current.onRefresh();}},
+      async (command:ActivityCommand)=>{try{return await dispatcher.current.dispatch(command,()=>{
+        const next=deliveryFence.current;
+        return alive&&next?{...next,ready:next.ready&&document.visibilityState!=="hidden"}:null;
+      },(exact,signal)=>roomRequest<CommandReceipt>(`rooms/${slug}/activity/command`,{connection_id:connection,command:exact},signal),deliveryAbort.signal);}finally{if(alive)callbacks.current.onRefresh();}},
       action=>callbacks.current.onNavigate(action),()=>crypto.randomUUID(),"ru",value=>queueMicrotask(()=>{if(alive)setMode(value);}));
     controller.current=instance;
     instance.bind(current.current);
@@ -89,7 +101,7 @@ function RendererFrame({view,fresh,descriptors,slug,connection,onRefresh,onNavig
     void instance.select("classic_2d");
     const visibility=()=>{if(document.visibilityState==="hidden"||!freshness.current)instance.suspend();else instance.resume();};
     document.addEventListener("visibilitychange",visibility);
-    return()=>{alive=false;document.removeEventListener("visibilitychange",visibility);instance.dispose();if(controller.current===instance)controller.current=null;};
+    return()=>{alive=false;deliveryAbort.abort();document.removeEventListener("visibilitychange",visibility);instance.dispose();if(controller.current===instance)controller.current=null;};
   },[signature,slug,connection]);
   useEffect(()=>{if(fresh&&document.visibilityState!=="hidden")controller.current?.resume();else controller.current?.suspend();},[fresh]);
   return <section className={styles.panel} aria-label={t("activity.presentation")}>

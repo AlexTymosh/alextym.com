@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import {spawn, execFileSync} from "node:child_process";
 import {createRequire} from "node:module";
-import {mkdtempSync, mkdirSync, rmSync, writeFileSync} from "node:fs";
+import {mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join, resolve} from "node:path";
 import {fileURLToPath} from "node:url";
@@ -37,7 +37,7 @@ const reportDir=resolve(root,".tmp/sameplace-multiplayer");
 mkdirSync(reportDir,{recursive:true});
 const reportPath=join(reportDir,`report-${new Date().toISOString().replace(/[:.]/g,"-")}.json`);
 let commit="unknown";try{commit=execFileSync("git",["rev-parse","HEAD"],{cwd:root,encoding:"utf8"}).trim();}catch{/* report still useful */}
-const report={version:1,commit,started:new Date().toISOString(),mode:"real-asgi-browser-protocol-synthetic-store",clients:6,options:{steps,soakSeconds,delay,headed,restart},scenarios:[],limitations:["No production Firebase, Next.js UI, RTP/audio/video transmission or billing measurement. Real server media signaling only.","Local serializable transaction double, not Firestore emulator.","Rematch follows intentional sheet discard, not natural full-pool completion."]};
+const report={version:2,commit,started:new Date().toISOString(),mode:"real-asgi-browser-protocol-synthetic-store",clients:6,options:{steps,soakSeconds,delay,headed,restart},scenarios:[],limitations:["No production Firebase, Next.js UI, RTP/audio/video transmission or billing measurement. Real server media signaling only.","Local serializable transaction double, not Firestore emulator.","Rematch follows intentional sheet discard, not natural full-pool completion."]};
 let browser, child, childExited, origin, port, clients=[];
 let stage="bootstrap";
 const key=fields=>({request_id:randomUUID().replaceAll("-",""),...fields});
@@ -116,6 +116,14 @@ async function validateOutsider(outsider,aid,spaceId){
 try{
   const requireHost=createRequire(join(root,"frontend/package.json"));
   const {chromium}=requireHost("@playwright/test");
+  const ts=requireHost("typescript");
+  function browserModule(relative){
+    const source=readFileSync(join(root,"portfolio/sameplace/frontend/src",relative),"utf8");
+    const compiled=ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2020,module:ts.ModuleKind.ESNext},reportDiagnostics:true});
+    assert.equal(compiled.diagnostics?.filter(d=>d.category===ts.DiagnosticCategory.Error).length,0);
+    return "data:text/javascript;base64,"+Buffer.from(compiled.outputText).toString("base64");
+  }
+  const dispatcherUrl=browserModule("activities/reliable-command.ts"),reentryUrl=browserModule("social/activity-reentry.ts");
   port=await freePort();origin=`http://127.0.0.1:${port}`;
   await startServer();
   browser=await chromium.launch({headless:!headed,args:["--disable-background-timer-throttling","--disable-renderer-backgrounding"]});
@@ -203,30 +211,56 @@ try{
   await scenario("committed action with lost HTTP response",async()=>{
     const p=await packets(group,aid,0,"running"),m=findMove(group,p);assert.ok(m);
     const cmd=command(m.packet,m.action,m.payload);let committed=null;
-    await m.client.page.route("**/activity/command",async route=>{
-      const r=await route.fetch({timeout:15000});committed={status:r.status(),body:await r.json()};await route.abort("failed");
-    },{times:1});
-    const lost=await m.client.activity("command",{command:cmd},{retryRateLimit:false});assert.equal(lost.status,0);
+    const sent=[];
+    const intercept=async route=>{
+      sent.push(route.request().postDataJSON());
+      if(sent.length===1){const r=await route.fetch({timeout:15000});committed={status:r.status(),body:await r.json()};await route.abort("failed");}
+      else await route.continue();
+    };
+    await m.client.page.route("**/activity/command",intercept);
+    let result;
+    try{result=await m.client.reliableCommand(cmd,dispatcherUrl);}finally{await m.client.page.unroute("**/activity/command",intercept);}
     assert.equal(committed?.status,200,"Server must commit before the response is lost");
-    const after=await packets(group,aid,committed.body.revision,"running");assertProjectionSet(after);
-    const replay=await m.client.activityOk("command",{command:cmd});assert.deepEqual(replay,committed.body);
-    assert.equal(replay.revision,m.packet.view.revision+1);return {committed:1,duplicateWrites:0,revision:replay.revision};
+    assert.equal(result.status,200,"Production dispatcher must recover the receipt");
+    assert.equal(sent.length,2,"Exactly one automatic replay");assert.deepEqual(sent[0],sent[1]);assert.deepEqual(sent[0].command,cmd);
+    assert.deepEqual(result.body,committed.body);assert.equal(result.body.revision,m.packet.view.revision+1);
+    const after=await packets(group,aid,result.body.revision,"running");assertProjectionSet(after);
+    assert.equal(after[0].view.revision,result.body.revision);
+    return {committed:1,duplicateWrites:0,automaticReplay:1,sameRequestId:true,revision:result.body.revision};
+  });
+  await scenario("production dispatcher recovers explicit transient 503 before commit",async()=>{
+    const p=await packets(group,aid,0,"running"),m=findMove(group,p);assert.ok(m);
+    const cmd=command(m.packet,m.action,m.payload),sent=[];
+    const intercept=async route=>{
+      sent.push(route.request().postDataJSON());
+      if(sent.length===1)await route.fulfill({status:503,contentType:"application/json",body:JSON.stringify({detail:"ACTIVITY_UNAVAILABLE"})});
+      else await route.continue();
+    };
+    await m.client.page.route("**/activity/command",intercept);
+    let result;
+    try{result=await m.client.reliableCommand(cmd,dispatcherUrl);}finally{await m.client.page.unroute("**/activity/command",intercept);}
+    assert.equal(result.status,200);assert.equal(sent.length,2);assert.deepEqual(sent[0],sent[1]);
+    assert.equal(result.body.revision,m.packet.view.revision+1);
+    const after=await packets(group,aid,result.body.revision,"running");assertProjectionSet(after);assert.equal(after[0].view.revision,result.body.revision);
+    return {automaticReplay:1,committed:1,revision:result.body.revision};
   });
   async function recoverPlayer(client){
     const before=await packets(group,aid,0,"running");
     const index=group.indexOf(client),original=before[index].view.view.hand;
+    await client.enableAutomaticReentry(reentryUrl);
     await client.closeSocket();await client.context.setOffline(true);
     const remaining=group.filter(x=>x!==client);
     const paused=await packets(remaining,aid,before[0].view.revision+1,"paused");
     assert.ok(paused.every(p=>p.view.actions.length===0));
-    await sleep(delay);await client.context.setOffline(false);await client.connect();await joinSpace(client,spaceId);
+    await sleep(delay);await client.context.setOffline(false);await client.connect();
     const after=await packets(group,aid,paused[0].view.revision+1,"running");assertProjectionSet(after);
     assert.deepEqual(after[index].view.view.hand,original,"Private hand changed during reconnect");assert.deepEqual(after[index].view.view.score,before[index].view.view.score,"Score changed during reconnect");
     assert.notEqual(after[index].view.controller_generation,before[index].view.controller_generation,"Controller generation must change");
     const stale=command(after[index],"pass",{});stale.controller_generation=before[index].view.controller_generation;
     const refused=await client.activity("command",{command:stale});assert.equal(refused.status,409,"Old controller generation must be rejected");
+    const reentry=await client.finishAutomaticReentry();assert.ok(reentry.requests>=1&&reentry.requests<=4&&!reentry.failed,"Production ActivityReentry must recover automatically");
     await mediaGroups([group,[outsider]],"location");
-    return {sameActivity:true,handPreserved:true,revision:after[0].view.revision};
+    return {sameActivity:true,handPreserved:true,automaticReentry:true,reentryRequests:reentry.requests,revision:after[0].view.revision};
   }
   await scenario("player socket loss, technical pause and resume",()=>recoverPlayer(b));
   await scenario("organizer socket loss, technical pause and resume",()=>recoverPlayer(owner));

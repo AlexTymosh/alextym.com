@@ -13,6 +13,8 @@ import uvicorn
 
 # Reuse the repository's existing test SDK adapter, not a second room implementation.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+# Resolve the source under test from this checkout, even when using a reused venv.
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "backend" / "src"))
 from test_sameplace_room_storage import Database  # noqa: E402
 from sameplace.social.composition import make_room_router  # noqa: E402
 
