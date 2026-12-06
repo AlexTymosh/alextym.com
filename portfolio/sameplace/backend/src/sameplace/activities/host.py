@@ -20,7 +20,7 @@ from ..contracts.activity_runtime import (
 )
 from ..contracts.presentation_events import committed_events
 from ..rooms import child_rooms
-from ..rooms.service import RoomService, can, member, require
+from ..rooms.service import RoomError, RoomService, can, member, require
 from . import persistence as p
 from .ports import ActivityError, CommandContext, Transition, Viewer
 from .registry import Access, Registry, module_ref
@@ -1147,7 +1147,19 @@ class ActivityHost:
         notebook_offset=None,
         notebook_revision=None,
         table_rankings=False,
+        _projection_unit=None,
+        _state_reader=None,
     ):
+        if _projection_unit is not None or _state_reader is not None:
+            require(
+                live_packet
+                and notebook_offset is None
+                and not table_rankings
+                and _projection_unit is not None
+                and _state_reader is not None,
+                409,
+                "ACTIVITY_NOT_FOUND",
+            )
         proof.require_activity(actor.uid, activity_id)
         now = self.now()
 
@@ -1222,7 +1234,11 @@ class ActivityHost:
             elif record["state_revision"] is not None and (
                 seat or privileged_master or mode in {"public_summary", "public_board"}
             ):
-                state = p.read_state(unit, record, module)
+                state = (
+                    _state_reader(unit, record, module)
+                    if _state_reader is not None
+                    else p.read_state(unit, record, module)
+                )
                 content = module.project(state, viewer)
                 if (
                     (seat or privileged_master)
@@ -1282,7 +1298,53 @@ class ActivityHost:
                 ],
             }
 
-        return self.store.run(read)
+        return read(_projection_unit) if _projection_unit is not None else self.store.run(read)
+
+    def live_views(self, requests, state_cache):
+        """One fresh transaction for a batch; authorization remains per recipient."""
+        if not requests or len(requests) > 20:
+            raise ValueError("Invalid projection batch")
+
+        def read(unit):
+            session = state_cache.session()
+            results = []
+            for actor, slug, activity_id, proof in requests:
+                try:
+                    result = self.view(
+                        actor,
+                        slug,
+                        activity_id,
+                        proof,
+                        live_packet=True,
+                        _projection_unit=unit,
+                        _state_reader=session.read,
+                    )
+                except RoomError as error:
+                    # Return plain data across the Store boundary (MemoryStore deepcopies).
+                    results.append(("room_error", (error.status, error.code)))
+                except ActivityError as error:
+                    results.append(("activity_error", error.code))
+                else:
+                    results.append(("ok", result))
+            return results, session.staged
+
+        try:
+            results, staged = self.store.run(read)
+        except Exception:
+            state_cache.clear()
+            raise
+        state_cache.publish(staged)
+        for (_, _, activity_id, proof), (kind, value) in zip(requests, results, strict=True):
+            if kind == "ok" and value["view"]["lifecycle"] in p.TERMINAL:
+                state_cache.retire(proof.room_id, activity_id)
+        return [
+            RoomError(*value)
+            if kind == "room_error"
+            else ActivityError(value)
+            if kind == "activity_error"
+            else value
+            for kind, value in results
+        ]
 
     def _require_history_grant(self, unit, room, record, uid):
         child = child_rooms.by_session(unit, room["id"], record["id"])

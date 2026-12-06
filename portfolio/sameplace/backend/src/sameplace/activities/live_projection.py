@@ -82,7 +82,13 @@ def project(runtime, host_factory, actor, slug, key):
         proof = runtime.presence.capture(slug, actor.uid, key[2])
         proof.require_activity(actor.uid, key[4])
         require(proof.scope_id == key[3], 409, "RETRY_REALTIME")
-        packet = host_factory().view(actor, slug, key[4], proof, live_packet=True)
+        # The connection id is excluded only from the batch key, never from proof.
+        batch_key = (slug, epoch, key[0], key[1], *key[3:])
+        packet = runtime.projection_batcher.submit(
+            batch_key,
+            (actor, slug, key[4], proof),
+            lambda requests: host_factory().live_views(requests, runtime.state_cache),
+        )
         latest = runtime.presence.verify(slug, actor.uid, proof)
         if latest != proof or epoch != runtime.hub.version():
             return None

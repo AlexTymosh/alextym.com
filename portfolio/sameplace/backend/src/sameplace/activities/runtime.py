@@ -16,6 +16,8 @@ from ..rooms.service import can, member, require
 from . import persistence as p
 from .bridge import HubPresence
 from .host import ActivityHost
+from .singleflight import ProjectionBatcher
+from .state_cache import ProjectionStateCache
 from .lobby import Guest, NextGameLobby
 from .invitations import InvitationLobby
 from .invitation_runtime import targeted_action
@@ -81,6 +83,8 @@ class ActivityRuntime:
         self.registry = registry
         self.access_for = access_for
         self.process_id = uuid4().hex
+        self.state_cache = ProjectionStateCache(self.process_id)
+        self.projection_batcher = ProjectionBatcher()
         self.presence = HubPresence(hub, self.process_id, spaces=spaces)
         self._epoch_lock = RLock()
         self._registered = False
