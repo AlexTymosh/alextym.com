@@ -214,12 +214,25 @@ class ActivityRuntime:
 
     def maintain(self, host_factory, actor, slug, connection):
         """Called by existing realtime loop; no DB work without a change or due deadline."""
-        proof = self.presence.capture(slug, actor.uid, connection)
         with self.hub.lock:
+            # Capture presence and its revision under the same reentrant lock.
+            proof = self.presence.capture(slug, actor.uid, connection)
             meeting = self.hub.meetings[slug]
+            # A lounge guest cannot resume an admitted game. Do not let that
+            # guest consume the shared maintenance key before a scoped actor.
+            # With no admitted members, keep ordinary restart recovery available.
+            if (
+                self.spaces
+                and proof.scope_activity
+                and proof.scope_members
+                and actor.uid not in proof.scope_members
+            ):
+                return
             key = (
                 proof.connections,
                 proof.scope_members,
+                proof.scope_id,
+                proof.scope_activity,
                 meeting.activity_revision,
                 meeting.room_revision,
             )
