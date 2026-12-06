@@ -443,14 +443,14 @@ def make_social_router(
             raise HTTPException(503, "REALTIME_DISABLED")
         if not allowed_origin(command.origin):
             raise HTTPException(403, "ACCESS_DENIED")
-        run(lambda: social.access(current, slug))
+        run(lambda: social.access(current, slug, admission=False))
         authorization = request.headers.get("authorization", "")
         return {
             "ticket": hub.issue(current.uid, slug, command.origin, authorization),
             "protocol_version": 1,
         }
 
-    def authorize(ticket):
+    def authorize(ticket, admission=True):
         available()
         if not enabled() or not realtime_enabled() or not allowed_origin(ticket.origin):
             raise RoomError(403, "REALTIME_REVOKED")
@@ -468,7 +468,7 @@ def make_social_router(
             current = Actor.model_validate(identify(request))
             require(current.uid == ticket.uid)
             social = service()
-            access = run(lambda: social.access(current, ticket.slug))
+            access = run(lambda: social.access(current, ticket.slug, admission=admission))
             return current, social, access
         except Exception as error:
             circuit.observe(error)
@@ -596,7 +596,7 @@ def make_social_router(
                     raise RoomError(503, "STORAGE_UNAVAILABLE")
                 if hub.clock() - last_auth >= AUTH_SECONDS:
                     stage = "reauthorize"
-                    await run_in_threadpool(authorize, ticket)
+                    await run_in_threadpool(authorize, ticket, False)
                     last_auth = hub.clock()
                 stage = "snapshot"
                 initial_snapshot = last is None
@@ -684,7 +684,7 @@ def make_social_router(
                                 await emit({"type": "media.error", "code": "MEDIA_BUSY"})
                                 reader = asyncio.create_task(pump.next())
                                 continue
-                            _, _, latest = await run_in_threadpool(authorize, ticket)
+                            _, _, latest = await run_in_threadpool(authorize, ticket, False)
                             permission = latest.get("media_permission")
                         with hub.lock:
                             code = (
