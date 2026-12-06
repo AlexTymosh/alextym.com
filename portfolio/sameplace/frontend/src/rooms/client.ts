@@ -1,4 +1,5 @@
 import { ROOM_ROOT } from "../room-transport";
+import { SharedReads } from "./shared-reads";
 import type {RoomActivities} from "../activities/Catalogue";
 export class RoomRequestError extends Error {
   constructor(public readonly status: number, public readonly code: string, public readonly retryAfterSeconds = 0, public readonly requestId = "") { super(code); Object.setPrototypeOf(this, RoomRequestError.prototype); }
@@ -13,6 +14,10 @@ export async function roomRequest<T>(path: string, payload?: object, signal?: Ab
   const requestId = response.headers.get("X-Request-ID") ?? "";
   if (!response.ok || !data) throw new RoomRequestError(response.status, typeof data?.detail === "string" ? data.detail : response.status === 422 ? "INVALID_REQUEST" : "UNAVAILABLE", Number.isFinite(retry) ? Math.max(0, Math.min(600, retry)) : 0, /^[A-Za-z0-9_-]{1,80}$/.test(requestId) ? requestId : "");
   return data as T;
+}
+const sharedReads = new SharedReads();
+export function sharedRoomRead<T>(path: string, scope: readonly (string|number|boolean|null|undefined)[], signal?: AbortSignal): Promise<T> {
+  return sharedReads.get(JSON.stringify([path, ...scope]), inner => roomRequest<T>(path, undefined, inner), signal);
 }
 export type Role = "designer" | "moderator" | "dj" | "organizer" | "inviter";
 export const ROLES: Role[] = ["designer", "moderator", "dj", "organizer", "inviter"];
