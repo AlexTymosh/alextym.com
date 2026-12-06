@@ -1,4 +1,5 @@
 "use client";
+import {useLocalClock} from "../rooms/catalogue/useHubActivity";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { roomRequest, type Room } from "../rooms/client";
@@ -40,13 +41,17 @@ export function RoomInvites({room}:{room:Room}){
   return <section className={styles.panel}><h3>{t("discovery.invite_friends")}</h3><p>{t("discovery.invite_note")}</p><button type="button" onClick={()=>{setSent({});setRevision(v=>v+1);}}>{t("room.refresh")}</button>{error&&<p role="alert">{error}</p>}{friends&&(!friends.length?<p>{t("discovery.no_friends")}</p>:<ul className={styles.list}>{friends.map(friend=><li key={friend.public_id}><span className={styles.avatar} aria-hidden="true">{label(friend.public_id,friend.nickname).slice(0,2).toUpperCase()}</span><strong>{label(friend.public_id,friend.nickname)}</strong><button type="button" disabled={busy||friend.public_id in sent} onClick={()=>void send(friend.public_id)}>{t(friend.public_id in sent?(sent[friend.public_id]?"ui.invite_pending":"company.access_yes"):"discovery.invite")}</button></li>)}</ul>)}</section>;
 }
 
-export function InvitationInbox({revision,compact=false,slug,onAccepted}:{revision:number;compact?:boolean;slug?:string;onAccepted?:()=>void}){
+export function InvitationInbox({revision,compact=false,slug,onAccepted,shared}:{revision:number;compact?:boolean;slug?:string;onAccepted?:()=>void;shared?:import("../rooms/catalogue/activity-model").HubSnapshot<DirectInvitation[]>}){
   const router=useRouter();
-  const [items,setItems]=useState<DirectInvitation[]|null>(null),[error,setError]=useState(""),[busy,setBusy]=useState(false),[refresh,setRefresh]=useState(0);
+  const [localItems,setItems]=useState<DirectInvitation[]|null>(null),[error,setError]=useState(""),[busy,setBusy]=useState(false),[refresh,setRefresh]=useState(0);
+  const external=shared!==undefined,items=external?shared.data:localItems;
+  const loadError=error||shared?.error||"";
+  function reload(){setError("");if(shared)shared.refresh();else setRefresh(v=>v+1);}
   const running=useRef(false);
-  useEffect(()=>{const abort=new AbortController();void roomRequest<{invitations:DirectInvitation[]}>("social/invitations",undefined,abort.signal).then(data=>{if(!abort.signal.aborted){setItems(data.invitations);setError("");}}).catch(cause=>{if(!abort.signal.aborted)setError(failure(cause));});return()=>abort.abort();},[revision,refresh]);
-  async function answer(item:DirectInvitation,accept:boolean){if(running.current)return;running.current=true;setBusy(true);setError("");try{const result=await roomRequest<{slug?:string}>("social/invite_answer",{...command(),invitation_id:item.id,accept});if(accept&&result.slug){setItems(old=>old?.filter(entry=>entry.id!==item.id)??[]);onAccepted?.();router.push(`${ROOM_ROOT}/r/${result.slug}`);return;}setRefresh(v=>v+1);}catch(cause){setError(failure(cause));}finally{running.current=false;setBusy(false);}}
-  const visible=items?.filter(item=>!slug||item.slug===slug)??[];
-  if(compact&&!visible.length&&!error)return null;
-  return <section className={`${styles.panel} ${styles.envelope}`}><h3>{t("discovery.inbox")}</h3><button type="button" onClick={()=>setRefresh(v=>v+1)}>{t("room.refresh")}</button>{error&&<p role="alert">{error}</p>}{items===null&&!error?<p role="status">{t("room.loading")}</p>:!visible.length?<p>{t("social.no_notices")}</p>:<ul className={styles.list}>{visible.map(item=><li key={item.id}><strong>{item.room_name}</strong><span>{label(item.sender.public_id,item.sender.nickname)}</span><button disabled={busy} onClick={()=>void answer(item,true)}>{t("ui.accept_enter")}</button><button disabled={busy} onClick={()=>void answer(item,false)}>{t("friend_action.decline")}</button></li>)}</ul>}</section>;
+  useEffect(()=>{if(external)return;const abort=new AbortController();void roomRequest<{invitations:DirectInvitation[]}>("social/invitations",undefined,abort.signal).then(data=>{if(!abort.signal.aborted){setItems(data.invitations);setError("");}}).catch(cause=>{if(!abort.signal.aborted)setError(failure(cause));});return()=>abort.abort();},[revision,refresh,external]);
+  async function answer(item:DirectInvitation,accept:boolean){if(running.current)return;running.current=true;setBusy(true);setError("");try{const result=await roomRequest<{slug?:string}>("social/invite_answer",{...command(),invitation_id:item.id,accept});if(accept&&result.slug){setItems(old=>old?.filter(entry=>entry.id!==item.id)??[]);if(shared)shared.refresh();onAccepted?.();router.push(`${ROOM_ROOT}/r/${result.slug}`);return;}reload();}catch(cause){setError(failure(cause));}finally{running.current=false;setBusy(false);}}
+  const now=useLocalClock(external);
+  const visible=items?.filter(item=>(!slug||item.slug===slug)&&(!external||item.expires_at_ms>now))??[];
+  if(compact&&!visible.length&&!loadError)return null;
+  return <section className={`${styles.panel} ${styles.envelope}`}><h3>{t("discovery.inbox")}</h3><button type="button" onClick={reload} disabled={shared?.loading}>{t("room.refresh")}</button>{loadError&&<p role="alert">{loadError}</p>}{loadError?null:items===null?<p role="status">{t("room.loading")}</p>:!visible.length?<p>{t("social.no_notices")}</p>:<ul className={styles.list}>{visible.map(item=><li key={item.id}><strong>{item.room_name}</strong><span>{label(item.sender.public_id,item.sender.nickname)}</span><button disabled={busy} onClick={()=>void answer(item,true)}>{t("ui.accept_enter")}</button><button disabled={busy} onClick={()=>void answer(item,false)}>{t("friend_action.decline")}</button></li>)}</ul>}</section>;
 }

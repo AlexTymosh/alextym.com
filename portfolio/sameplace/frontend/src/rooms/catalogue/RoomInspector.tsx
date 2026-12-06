@@ -1,8 +1,7 @@
 "use client";
 import Link from "next/link";
 import {useEffect,useRef,useState} from "react";
-import {TemplatePreview} from "../../decor/TemplateStage";
-import {templateScene} from "../../decor/templates";
+import {RoomCover} from "./RoomCover";
 import {ROOM_ROOT} from "../../room-transport";
 import {t,failure} from "../../social/helpers";
 import {roomRequest,type Room,type RoomSummary} from "../client";
@@ -19,7 +18,7 @@ export function RoomInspector({summary,close,onManage,groups,favourite,favourite
  const link=`${ROOM_ROOT}/r/${summary.slug}`;
  const allowed=!!current&&(current.is_owner||current.roles.includes("designer")||current.can_invite||current.can_moderate||!!current.transfer);
  return <dialog ref={ref} className={styles.inspector} aria-label={t("hub.inspector")} onCancel={e=>{e.preventDefault();close();}}><header className={styles.inspectorHeader}><h2>{t("hub.inspector")}</h2><button ref={closeRef} type="button" onClick={close} aria-label={t("company.close")}>{t("company.close")}</button></header>
- {error?<div className={styles.notice} role="alert">{error}<button type="button" onClick={()=>{setError("");setDetail(null);setRetry(n=>n+1);}}>{t("room.refresh")}</button></div>:!current?<p role="status">{t("room.loading")}</p>:<><div className={styles.preview}><TemplatePreview scene={templateScene(current.interior)} capacity={current.capacity}/></div><h3>{current.name}</h3><p className={styles.meta}>{t(`interior.${current.interior}`)} · {t("hub.capacity",{count:current.capacity})}</p>
+ {error?<div className={styles.notice} role="alert">{error}<button type="button" onClick={()=>{setError("");setDetail(null);setRetry(n=>n+1);}}>{t("room.refresh")}</button></div>:!current?<p role="status">{t("room.loading")}</p>:<><div className={styles.preview}><RoomCover interior={current.interior}/></div><h3>{current.name}</h3><p className={styles.meta}>{t(`interior.${current.interior}`)} · {t("hub.capacity",{count:current.capacity})}</p>
  <p>{summary.people===undefined?t("hub.presence_unknown"):summary.people.length?t("hub.visible_people",{count:summary.people.length}):t("room.no_visible_now")}</p>
  <p className={styles.meta}>{current.is_owner?t("role.owner"):current.roles.length?current.roles.map(role=>t(`role.${role}`)).join(", "):t("role.member")}</p>{!!summary.architects?.length&&<p className={styles.meta}>{t("ui.architect")}: {summary.architects.join(", ")}</p>}
  <Link className={styles.primary} href={link} prefetch={false}><HubIcon name="door"/>{t("retro.enter")}</Link><button type="button" disabled={favouriteDisabled} aria-pressed={favourite} onClick={onFavourite}>{t(favourite?"social.remove_favourite":"social.add_favourite")}</button>
