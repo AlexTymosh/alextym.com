@@ -19,7 +19,7 @@ export function roomOperation(method: string, parts: string[]): string | null {
   if (parts[0] === "social" && parts.length === 2) {
     if (parts[1] === "skills" && (method === "GET" || method === "POST")) return parts.join("/");
     if (method === "GET" && ["me", "catalogue", "invitations"].includes(parts[1])) return parts.join("/");
-    if (method === "POST" && ["profile", "friend", "read_notice", "search", "invite_answer", "contact", "contact_rooms", "creator_request"].includes(parts[1])) return parts.join("/");
+    if (method === "POST" && ["profile", "friend", "read_notice", "search", "invite_answer", "contact", "contact_rooms", "creator_request", "room_groups"].includes(parts[1])) return parts.join("/");
     return null;
   }
   if (parts[0] !== "rooms" || !slug.test(parts[1] ?? "")) return null;
