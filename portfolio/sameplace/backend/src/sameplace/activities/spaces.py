@@ -40,6 +40,7 @@ class SpaceRequest(Contract):
     isolate: bool | None = None
     accept: bool | None = None
     resume_id: OpaqueId | None = None
+    existing_only: bool = False
     configuration: LobbyConfiguration | None = None
     expected_activity_id: OpaqueId | None = None
     seat_revision: Revision | None = None
@@ -48,6 +49,8 @@ class SpaceRequest(Contract):
 
     @model_validator(mode="after")
     def fields(self) -> Self:
+        if self.existing_only and self.action != "join":
+            raise ValueError("Existing-only admission requires join")
         seat_action = self.action in {"seat_roster", "seat_swap_offer", "seat_swap_vote"}
         if (
             seat_action != (self.seat_revision is not None)
@@ -134,6 +137,15 @@ class ActivitySpace:
         if person not in self.finish_choices and len(self.finish_choices) >= 10:
             self.finish_choices.pop(next(iter(self.finish_choices)))
         self.finish_choices[person] = {"id": person, "name": name[:160], "action": action}
+
+    @property
+    def preparing_in_lounge(self):
+        """New addressed Preferans invitation: logical grant before navigation."""
+        return (
+            self.require_sender_confirmation
+            and self.module.module_id == "preferans"
+            and self.activity_id is None
+        )
 
     def pending(self, person):
         return person in self.invited and self.clock() < self.deadline
@@ -222,6 +234,15 @@ class ActivitySpace:
         }
 
 
+def sync_joined_locations(space, people):
+    """Keep presence/media location separate from the consent roster."""
+    location = "lounge" if space.preparing_in_lounge else "table"
+    for person in people:
+        if person.public_id in space.joined:
+            person.location = location
+            person.role = "watch" if person.public_id in space.watchers else "visit"
+
+
 def space_members(meeting):
     space = getattr(meeting, "activity_space", None)
     return {
@@ -235,7 +256,7 @@ def channel(meeting, uid):
     """Stable channel key; legacy table location never grants space membership."""
     space = getattr(meeting, "activity_space", None)
     if space is not None:
-        if meeting.people[uid].public_id in space.joined:
+        if meeting.people[uid].public_id in space.joined and not space.preparing_in_lounge:
             return space.id
         return "gossip" if meeting.people[uid].location == "gossip" else "lounge"
     return meeting.people[uid].location
@@ -244,5 +265,6 @@ def channel(meeting, uid):
 def isolated(meeting):
     space = getattr(meeting, "activity_space", None)
     return bool(
-        (space is not None and space.isolate) or getattr(meeting, "activity_isolated", False)
+        (space is not None and space.isolate and not space.preparing_in_lounge)
+        or getattr(meeting, "activity_isolated", False)
     )

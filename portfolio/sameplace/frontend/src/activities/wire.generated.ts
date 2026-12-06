@@ -215,6 +215,7 @@ export type SpaceRequest = {
   isolate?: boolean | null;
   accept?: boolean | null;
   resume_id?: string | null;
+  existing_only?: boolean;
   configuration?: LobbyConfiguration | null;
   expected_activity_id?: string | null;
   seat_revision?: number | null;

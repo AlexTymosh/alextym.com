@@ -62,3 +62,8 @@ dialog.setupCard{max-height:calc(100dvh - 32px);width:min(420px,calc(100vw - 32p
 /* R08: a single left-aligned row, consistent dimensions for text and icon actions. */
 .preferansRoom .gameButtons:empty{display:none}
 .preferansRoom .undoResultNotice{display:table;width:max-content;max-width:100%;margin:0 0 4px;padding:3px 8px;border-radius:5px;background:#edf7ed;color:#234c36;font-weight:600;line-height:1.2;box-shadow:none;text-shadow:none}
+
+/* Initial invitation and pre-deal remain in the actual lounge scene. */
+.loungePreparation{position:absolute;inset:12px 12px auto auto;z-index:35;width:min(420px,calc(100% - 24px));max-height:calc(100% - 24px);pointer-events:none;overflow:auto}
+.loungePreparation .setupCard{pointer-events:auto;width:100%;max-height:min(72dvh,calc(100dvh - 110px));margin:0;box-sizing:border-box}
+@media(max-width:700px){.loungePreparation{position:relative;inset:auto;align-self:center;width:calc(100% - 24px);max-height:none;margin:8px 0}.loungePreparation .setupCard{max-height:none}}

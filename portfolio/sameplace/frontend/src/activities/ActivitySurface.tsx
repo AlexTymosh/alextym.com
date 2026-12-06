@@ -2,9 +2,13 @@
 import {lazy,Suspense,useEffect,useRef,useState} from "react";
 import type {WorkspaceMedia} from "./PreferansSurface.ru";
 import PreferansLobby from "./PreferansLobby.ru";
-const loadPreferans=()=>import("./PreferansSurface.ru");
+import {publicPreferansProjection} from "./live-projection";
+import {retainAuthorizedPresentation} from "./entry-policy";
+let loadedPreferans:typeof import("./PreferansSurface.ru")|undefined;
+let loadingPreferans:Promise<typeof import("./PreferansSurface.ru")>|undefined;
+const loadPreferans=()=>loadingPreferans??=(import("./PreferansSurface.ru").then(module=>{loadedPreferans=module;return module;},error=>{loadingPreferans=undefined;throw error;}));
 const PreferansSurface=lazy(loadPreferans);
-export function preloadPreferansSurface(){void loadPreferans().catch(()=>undefined);}
+export function preloadPreferansSurface(){return loadPreferans().then(()=>true,()=>false);}
 import {roomRequest} from "../rooms/client";
 import {t,failure} from "../social/helpers";
 import type {MessageKey} from "../i18n/messages";
@@ -20,6 +24,7 @@ type Projection = {key:string;view:AuthorizedView};
 
 /** Fetch private projections only for this live connection; stale views are hidden immediately. */
 export function ActivitySurface({slug,connection,session,revisionKey,authorized,onRefresh,onNavigate,workspace,streamed=false,liveView=null,livePresentations,events}:SurfaceProps) {
+  const [Surface]=useState(()=>loadedPreferans?.default??PreferansSurface);
   const id=session.activity_id;
   const identity=`${slug}:${connection}:${id}`;
   const requestKey=`${identity}:${revisionKey}:${session.revision}`;
@@ -45,10 +50,17 @@ export function ActivitySurface({slug,connection,session,revisionKey,authorized,
   },[slug,connection,id,requestKey,streamed]);
   const view=streamed?(liveView?.activity_id===id?liveView:null):projection?.key.startsWith(`${identity}:`)?projection.view:null;
   const descriptors=hasStreamDescriptors?livePresentations??null:options?.identity===identity?options.values:null;
-  const fresh=authorized&&(streamed?!!view&&view.revision===session.revision:projection?.key===requestKey);
-  if((!view||!descriptors)&&workspace&&session.module.module_id==="preferans")return <PreferansLobby spaceId={id} people={workspace.people} profiles={workspace.profiles} media={workspace.media} seats={session.seats.map(s=>s.participant_id).filter((id):id is string=>typeof id==="string")} controls={null} scale={workspace.scale} waiting statusMessage={error||t("activity.loading_view")}>{null}</PreferansLobby>;
+  const fresh=authorized&&!workspace?.recovering&&(streamed?!!view&&view.revision===session.revision:projection?.key===requestKey);
+  if((!view||!descriptors)&&workspace&&session.module.module_id==="preferans")return <PreferansLobby slug={slug} tableColor={workspace.tableColor} connected={!!connection&&!workspace.recovering} spaceId={id} people={workspace.people} profiles={workspace.profiles} media={workspace.media} seats={session.seats.map(s=>s.participant_id).filter((id):id is string=>typeof id==="string")} controls={workspace.recovering?null:workspace.controls} showFps={workspace.showFps} moderateMic={workspace.recovering?undefined:workspace.moderateMic} scale={workspace.scale} waiting statusMessage={error||t("activity.loading_view")}>{null}</PreferansLobby>;
   if(!view||!descriptors)return <p role="status">{error||t("activity.loading_view")}</p>;
-  if(workspace&&view.module.module_id==="preferans"&&descriptors.some(d=>d.loader_key==="preferans_classic"))return <Suspense fallback={<PreferansLobby spaceId={id} people={workspace.people} profiles={workspace.profiles} media={workspace.media} seats={session.seats.map(s=>s.participant_id).filter((id):id is string=>typeof id==="string")} controls={null} scale={workspace.scale} waiting statusMessage={t("space.syncing")}>{null}</PreferansLobby>}><PreferansSurface key={`${slug}:${id}`} view={view} session={session} fresh={fresh} slug={slug} connection={connection} onRefresh={onRefresh} workspace={workspace} events={events} retainScene={streamed}/></Suspense>;
+  if(workspace&&view.module.module_id==="preferans"&&descriptors.some(d=>d.loader_key==="preferans_classic")){
+    // A lagging revision inside the already-verified connection/room/space fence
+    // may remain visible; mutations still require fresh. Recovery crosses a fence.
+    const retainAuthorized=retainAuthorizedPresentation(fresh,streamed,!!workspace.recovering);
+    const render=retainAuthorized?{view,session}:publicPreferansProjection(view,session);
+    const renderWorkspace=retainAuthorized?workspace:{...workspace,recovering:true,hints:undefined,hintSend:undefined,menu:null,review:undefined,moderateMic:undefined,controls:null,leave:undefined};
+    return <Suspense fallback={<PreferansLobby slug={slug} tableColor={workspace.tableColor} connected={!!connection&&!workspace.recovering} spaceId={id} people={workspace.people} profiles={workspace.profiles} media={workspace.media} seats={session.seats.map(s=>s.participant_id).filter((id):id is string=>typeof id==="string")} controls={workspace.recovering?null:workspace.controls} showFps={workspace.showFps} moderateMic={workspace.recovering?undefined:workspace.moderateMic} scale={workspace.scale} waiting statusMessage={t("space.syncing")}>{null}</PreferansLobby>}><Surface key={`${slug}:${id}`} view={render.view} session={render.session} fresh={fresh} slug={slug} connection={connection} onRefresh={onRefresh} workspace={renderWorkspace} events={fresh?events:[]} retainScene={streamed}/></Suspense>;
+  }
   return <div style={{zoom:(workspace?.scale??100)/100}}><RendererFrame key={identity} view={view} fresh={fresh} descriptors={descriptors} slug={slug} connection={connection} onRefresh={onRefresh} onNavigate={onNavigate}/></div>;
 }
 

@@ -1,7 +1,7 @@
 /** Recover previously confirmed membership in the current mounted parent room.
  * Never resume a game, capture media, or replay a game command. */
-export type ReentrySnapshot = { connection?: string; child?: { id: string; state: string } | null };
-type Request = (id: string, connection: string, signal: AbortSignal) => Promise<unknown>;
+export type ReentrySnapshot = { connection?: string; child?: { id: string; state: string; module?: { module_id: string }; activity_id?: string | null } | null };
+type Request = (id: string, connection: string, signal: AbortSignal, existingOnly: boolean) => Promise<unknown>;
 type Schedule = (callback: () => void, delay: number) => () => void;
 const schedule: Schedule = (callback, delay) => { const timer = setTimeout(callback, delay); return () => clearTimeout(timer); };
 const delays = [1500, 3000, 6000];
@@ -17,6 +17,7 @@ export function reentryDelay(error: unknown, attempt: number): number | null {
 }
 export class ActivityReentry {
   private target: string | null = null;
+  private existingOnly = false;
   private suppressed: string | null = null;
   private connection: string | null = null;
   private returning = false;
@@ -31,7 +32,7 @@ export class ActivityReentry {
     this.cancelDeadline?.(); this.cancelDeadline = null;
     const active = this.active; this.active = null; active?.abort();
   }
-  cancel() { this.clear(); this.target = null; this.suppressed = null; this.connection = null; this.returning = false; this.attempts = 0; }
+  cancel() { this.clear(); this.target = null; this.existingOnly = false; this.suppressed = null; this.connection = null; this.returning = false; this.attempts = 0; }
   leaveIntent() { const target = this.target ?? this.suppressed; this.cancel(); this.suppressed = target; }
   dispose() { this.disposed = true; this.cancel(); }
   disconnected() {
@@ -44,7 +45,8 @@ export class ActivityReentry {
     if (value.child?.state === "joined") {
       // A delayed pre-leave snapshot must not restore reconnect intent.
       if (value.child.id === this.suppressed) return;
-      this.cancel(); this.target = value.child.id; return;
+      this.cancel(); this.target = value.child.id;
+      this.existingOnly = value.child.module?.module_id === "preferans" && value.child.activity_id === null; return;
     }
     if (value.child || !this.returning) { this.cancel(); return; }
     if (!this.target || !value.connection) return;
@@ -55,7 +57,7 @@ export class ActivityReentry {
   private start() {
     if (this.disposed || !this.returning || !this.target || !this.connection || this.active) return;
     if (this.attempts >= 4) { this.fail(); return; }
-    const target = this.target, connection = this.connection, controller = new AbortController();
+    const target = this.target, connection = this.connection, existingOnly = this.existingOnly, controller = new AbortController();
     this.active = controller; this.attempts++;
     const current = () => !this.disposed && this.active === controller && this.target === target && this.connection === connection && this.returning;
     const finish = (delay: number | null) => {
@@ -65,7 +67,7 @@ export class ActivityReentry {
       this.cancelTimer = this.later(() => { this.cancelTimer = null; this.start(); }, delay);
     };
     this.cancelDeadline = this.later(() => finish(reentryDelay({ status: 408 }, this.attempts)), 10000);
-    void Promise.resolve().then(() => current() ? this.request(target, connection, controller.signal) : undefined).then(() => {
+    void Promise.resolve().then(() => current() ? this.request(target, connection, controller.signal, existingOnly) : undefined).then(() => {
       // The authoritative joined snapshot, not the HTTP response, confirms membership.
       finish(5000);
     }, error => finish(reentryDelay(error, this.attempts)));
