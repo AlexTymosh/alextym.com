@@ -18,6 +18,8 @@ from .wakeup import wait_for_input
 from .input_pump import InputPump, InputOverload
 from ..activities import live_projection
 from ..activities.singleflight import InflightReads
+from ..activities.projection_retry import ProjectionRetry
+from ..rooms.storage_metrics import storage_metrics
 from ..media.signaling import (
     MAX_MEDIA_FRAME,
     MediaState,
@@ -324,6 +326,9 @@ def make_social_router(
 
     @router.post("/social/search")
     def search(command: d.Search, current=Depends(actor), directory=Depends(directory_service)):
+        if storage_metrics.optional_deferred():
+            storage_metrics.add("social", "optional_deferred")
+            raise HTTPException(429, "RATE_LIMIT", headers={"Retry-After": "60"})
         if not roster_limiter.allow(current.uid):
             raise HTTPException(429, "RATE_LIMIT", headers={"Retry-After": "60"})
         return run(lambda: directory.search(current, command.query, command.offset))
@@ -565,7 +570,7 @@ def make_social_router(
             wake_token = hub.wakeups.subscribe(wake_meeting)
             wake = wake_token[1]
             last_activity = None
-            retry_activity_at = 0.0
+            projection_retry = ProjectionRetry()
             await run_in_threadpool(social.visit, current, ticket.slug)
             hub.end_handshake()
             handshake = False
@@ -625,10 +630,8 @@ def make_social_router(
                     key = live_projection.projection_key(snapshot)
                     if key is None:
                         last_activity = None
-                        retry_activity_at = 0.0
-                    elif key != last_activity or (
-                        retry_activity_at and hub.clock() >= retry_activity_at
-                    ):
+                        projection_retry.ready(None, last_activity, hub.clock())
+                    elif projection_retry.ready(key, last_activity, hub.clock()):
                         try:
                             frame = await run_in_threadpool(
                                 live_projection.project,
@@ -648,7 +651,13 @@ def make_social_router(
                                 frame = live_projection.envelope(key, code="ACTIVITY_UNAVAILABLE")
                             await emit(frame)
                             last_activity = key
-                            retry_activity_at = hub.clock() + 5 if frame["code"] else 0.0
+                            if not frame["code"]:
+                                projection_retry.succeeded()
+                            else:
+                                projection_retry.failed(hub.clock())
+                        else:
+                            # Obsolete proof or an in-flight revision change: do not spin at 1 Hz.
+                            projection_retry.failed(hub.clock())
                 stage = "media"
                 media_view, signals = media.state(ticket.slug, ticket.uid, connection)
                 if media_view != last_media:

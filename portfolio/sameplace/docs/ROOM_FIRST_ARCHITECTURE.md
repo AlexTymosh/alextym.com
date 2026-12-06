@@ -1,5 +1,7 @@
 # Room-first architecture (normative, SP07.4)
 
+> See [Firestore efficiency standard](FIRESTORE_EFFICIENCY_STANDARD.md). The storage optimization must retain the existing durable authorization, generation and revision fences.
+
 Status: approved architectural direction; SP07.4 integration candidate. The implementation and acceptance status are recorded separately in `SP07_4_ACCEPTANCE.md` and `SESSION_NOTES.md`. This document supersedes older descriptions that treated a game, the `table` marker or an activity drawer as the room itself.
 
 ## 1. Product model
