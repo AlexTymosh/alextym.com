@@ -83,12 +83,22 @@ async function mediaGroups(groups,mode){
 }
 async function waitSpace(c,predicate,label){return until(label,async()=>{const s=await spaceOf(c);return predicate(s)?s:false;});}
 async function packets(group,aid,min=0,lifecycle){
-  return until(`common authorized revision (${lifecycle??"any"}, >=${min})`,async()=>{
-    const p=await Promise.all(group.map(c=>c.fresh()));
-    if(p.some(x=>!x||x.activity_id!==aid||x.view.revision<min||(lifecycle&&x.view.lifecycle!==lifecycle)))return false;
-    if(p.some(x=>x.view.revision!==p[0].view.revision||x.view.lifecycle!==p[0].view.lifecycle))return false;
-    return p;
-  });
+  try{
+    return await until(`common authorized revision (${lifecycle??"any"}, >=${min})`,async()=>{
+      const p=await Promise.all(group.map(c=>c.fresh()));
+      if(p.some(x=>!x||x.activity_id!==aid||x.view.revision<min||(lifecycle&&x.view.lifecycle!==lifecycle)))return false;
+      if(p.some(x=>x.view.revision!==p[0].view.revision||x.view.lifecycle!==p[0].view.lifecycle))return false;
+      return p;
+    });
+  }catch(error){
+    report.projectionTimeout={expectedLifecycle:lifecycle??null,minimumRevision:min,clients:await Promise.all(group.map(async c=>{
+      try{
+        const s=await c.state(),runtime=s.snapshot?.activity_runtime,space=runtime?.space,p=s.packet;
+        return {client:c.number,socketState:s.socketState,admission:space?.state??null,scopeMatches:space?.activity_id===aid,runtimeRevision:runtime?.revision??null,packetRuntimeRevision:p?.runtime_revision??null,packetMatches:p?.activity_id===aid,packetCode:p?.code??null,lifecycle:p?.view?.lifecycle??null,viewRevision:p?.view?.revision??null,memberCount:space?.members?.length??null,updates:s.updates,errors:s.errors.filter(x=>typeof x==="string"&&/^[A-Z_]{3,64}$/.test(x))};
+      }catch{return {client:c.number,unavailable:true};}
+    }))};
+    throw error;
+  }
 }
 function command(packet,action,payload){return key({activity_id:packet.activity_id,module:packet.view.module,expected_revision:packet.view.revision,controller_generation:packet.view.controller_generation,action,payload});}
 function findMove(group,views,strategy="passout"){
