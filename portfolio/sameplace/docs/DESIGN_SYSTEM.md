@@ -39,3 +39,7 @@ SP07.4: token foundation, palette picker, themed common header/rail, new invitat
 ## Social Hub catalogue appearance (SH01)
 
 The preceding palette contract remains authoritative inside rooms and on non-catalogue entrypoints. On authorized catalogue routes only, `hub.module.css` defines scoped semantic tokens and aliases; `useHubAppearance` uses the independent `sameplace:hub-appearance:v1` preference. Schemes: Social (violet) and VOR Green (colors from Fleet Hub, with an accessibility-adjusted action green). Modes: light, dark, system (default, CSS media query). The dark VOR variant is a new proposed adaptation, not an existing Fleet Hub theme. Legacy room palette choices remain available in the same header picker without overwriting catalogue appearance. Preserve the two header brand links, platform owner action, zoom, fullscreen, account and logout handlers. Never import Fleet Hub runtime or styles. Catalogue icons reuse RoomIcon where available; no external icon dependency. See SOCIAL_HUB_SH01.md.
+
+## SH02 catalogue controls
+
+Extend scoped Social Hub styles with personal group navigation, editor and right-aligned native modal inspector. Mobile uses the full-width inspector. Preserve existing header and room presentation. Existing permission-specific editor/forms remain the source of management behavior; no duplicated management commands.

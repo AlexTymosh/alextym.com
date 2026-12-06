@@ -73,3 +73,7 @@ Run the new catalogue and invitation regression tests with the full locked backe
 ## Social Hub SH01
 
 `node --test portfolio/sameplace/tests/social-hub.test.mjs` runs strict ES5 selector/theme tests and source-scope guards; the existing localization suite imports it. Run the standalone package CI runner, which includes current Firestore/reliable-command tests and a separate browser CSS contract, plus existing E2E. The CSS fixture is not an authenticated React integration test. Before merge, verify the actual catalogue on desktop/mobile, header actions/roles, hash navigation and Back/Forward, favourites and recent order, permission-revoked rooms, create/edit/archive/restore, themes and unchanged live room scenes. No live credentials required for unit/static tests. Do not bypass the legacy freeze or the current six-client harness.
+
+## SH02
+
+Run `node --test portfolio/sameplace/tests/room-groups.test.mjs` and backend `uv run --locked pytest ../portfolio/sameplace/tests/test_room_groups.py`. Include transport allowlist, multi-group, duplicate/limit, replay/revision, revocation, archive and actor scope cases. Full CI and authenticated two-device group/inspector role acceptance remain required. No claim of live Firebase or visual parity from isolated tests.

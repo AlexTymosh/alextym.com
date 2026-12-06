@@ -63,3 +63,7 @@ Integration candidate after SP07.5 (#338). Finish invitation status, shared setu
 ## Social Hub — additional approved catalogue track
 
 After #359, insert SH01 (scoped shell/themes/library), SH02 (private personal groups/inspector), and SH03 (friends/calendar/static previews) as three reviewable PRs, each with up to three logical commits. See SOCIAL_HUB_TECHNICAL_SPECIFICATION.ru.md v1.1 and SOCIAL_HUB_SH01.md. This does not supersede SP08 bots, SP09 Domino, SP10 release, or the independent Room Engine V2. Preserve the existing Firestore efficiency and reliable-command contracts. Require complete CI and manual catalogue/room regression at each merge.
+
+## SH02 checkpoint
+
+SH01 merged in #360. SH02 candidate implements personal groups and contextual room management. Do not begin SH03 until the full SH02 acceptance gate in SOCIAL_HUB_SH02 passes.
