@@ -60,3 +60,7 @@ No backend, billing, provider, durable schema, room transport, polling or new su
 ## SH02 bounded storage
 
 One additional document read per catalogue transaction; existing room and place reads are reused for projection and labels. No separate group GET, per-card reads, listeners or polling. A user mutation reads at most 100 distinct linked room documents (plus existing actor/receipt/audit reads), writes one group document plus existing command receipt/audit; no automatic retries beyond existing transaction policy. An explicit inspector selection reads one existing room detail; management loads its existing authorized data only on action. Measure actual reads and writes before release.
+
+## SH03 catalogue reads
+
+One actor/revision-scoped account snapshot, one direct-invitation snapshot and one lazy calendar snapshot shared by consumers. Existing API calls may entail multiple Firestore reads. No added network timer, per-card presence request, media track or paid service. Local clock is not a polling loop. Measure actual cold/warm bytes, JS gzip delta, idle requests and Firestore reads before release.

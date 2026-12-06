@@ -1064,5 +1064,18 @@
   "hub.group_duplicate": "Группа с таким названием уже существует.",
   "hub.group_missing": "Группа больше недоступна. Обнови каталог.",
   "hub.inspector": "О комнате",
-  "hub.open_management": "Открыть управление комнатой"
+  "hub.open_management": "Открыть управление комнатой",
+  "hub.social_activity": "Друзья и встречи",
+  "hub.friends_in_room": "В комнате",
+  "hub.friends_online": "Встреча без доступной локации",
+  "hub.friends_unknown": "Нет данных о присутствии",
+  "hub.no_friends": "Нет принятых друзей",
+  "hub.open_friends": "Открыть список друзей",
+  "hub.upcoming": "Ближайшие встречи",
+  "hub.no_upcoming": "Нет предстоящих встреч",
+  "hub.meeting_now": "Сейчас",
+  "hub.open_calendar": "Открыть календарь",
+  "hub.snapshot_time": "Снимок обновлён в {time}",
+  "hub.notifications_unknown": "Уведомления: количество недоступно",
+  "hub.notifications_count": "Уведомления и приглашения: {count}"
 }

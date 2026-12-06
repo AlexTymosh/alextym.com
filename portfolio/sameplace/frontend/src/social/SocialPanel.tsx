@@ -33,26 +33,29 @@ function ProfileCard({data,submit,busy}:{data:Social;submit:(path:string,body:ob
     // eslint-disable-next-line @next/next/no-img-element
     <img src={data.photo_url} alt="" referrerPolicy="no-referrer"/>:(data.directory_name||data.account_name||data.nickname||"?").slice(0,2).toUpperCase()}</span><div><h2>{data.directory_name||data.account_name||data.nickname}</h2><p>{data.nickname}</p><p>{data.description}</p></div><button type="button" aria-expanded={editing} aria-label={t("profile.edit")} title={t("profile.edit")} onClick={()=>setEditing(v=>!v)}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M12 20H4v-8L16 2l6 6-10 12ZM14 4l6 6"/></svg></button></div>{editing&&<ProfileForm data={data} busy={busy} submit={submit}/>}<Skills/></>;
 }
-export function SocialPanel({ rooms, inboxRevision, expanded=false, onProfile, mode="company" }: { rooms?: RoomSummary[]; inboxRevision?: number; expanded?:boolean; onProfile?:(value:Social)=>void; mode?:"company"|"profile"|"notifications" }) {
-  const [open,setOpen] = useState(expanded), [data,setData] = useState<Social|null>(null), [error,setError] = useState(""), [busy,setBusy] = useState(false), [revision,setRevision] = useState(0);
+export function SocialPanel({ rooms, inboxRevision, expanded=false, onProfile, mode="company", sharedAccount,sharedInvitations,onInvitationAccepted }: { sharedAccount?:import("../rooms/catalogue/SocialActivity").AccountSource;sharedInvitations?:import("../rooms/catalogue/activity-model").HubSnapshot<import("./types").DirectInvitation[]>;onInvitationAccepted?:()=>void;rooms?: RoomSummary[]; inboxRevision?: number; expanded?:boolean; onProfile?:(value:Social)=>void; mode?:"company"|"profile"|"notifications" }) {
+  const [open,setOpen] = useState(expanded), [localData,setData] = useState<Social|null>(null), [error,setError] = useState(""), [busy,setBusy] = useState(false), [revision,setRevision] = useState(0);
   const running = useRef(false);
+  const external=sharedAccount!==undefined,data=external?sharedAccount.data:localData;
+  const loadError=error||sharedAccount?.error||"";
+  function refresh(){setError("");setRevision(n=>n+1);sharedAccount?.refresh();}
   useEffect(()=>{
-    if (!open) return;
+    if (!open||external) return;
     const controller = new AbortController();
     void roomRequest<Social>("social/me", undefined, controller.signal).then(value=>{if(!controller.signal.aborted){setData(value);setError("");onProfile?.(value);}}).catch(cause=>{if(!controller.signal.aborted){setData(null);setError(failure(cause));}});
     return ()=>controller.abort();
-  },[open,revision,inboxRevision,onProfile]);
+  },[open,revision,inboxRevision,onProfile,external]);
   async function submit(path:string, body:object) {
     if(running.current) return; running.current=true;setBusy(true);setError("");
-    try { await roomRequest(path,{...command(),...body});setRevision(n=>n+1); }
+    try { await roomRequest(path,{...command(),...body});refresh(); }
     catch(cause){setError(failure(cause));} finally{running.current=false;setBusy(false);}
   }
   return <section className={styles.panel}>{!expanded&&<button type="button" aria-expanded={open} onClick={()=>setOpen(v=>!v)}>{t("social.menu")}</button>}
-    {open&&<><div className={styles.profileRefresh}><button onClick={()=>setRevision(n=>n+1)}>{t("room.refresh")}</button></div>{error&&<p role="alert">{error}</p>}
-    {mode==="company"&&<Company refresh={()=>setRevision(n=>n+1)} revision={revision+(inboxRevision??0)}/>}
+    {open&&<><div className={styles.profileRefresh}><button onClick={refresh} disabled={sharedAccount?.loading}>{t("room.refresh")}</button></div>{loadError&&<p role="alert">{loadError}</p>}{external&&!data&&!loadError&&<p role="status">{t("room.loading")}</p>}
+    {mode==="company"&&<Company refresh={refresh} revision={revision+(inboxRevision??0)}/>}
     {data&&mode==="profile"&&<><p className={styles.profileScope}>{t("profile.scope_notice")}</p><ProfileCard key={JSON.stringify([data.nickname,data.avatar,data.privacy,data.directory_name,data.description,data.questionnaire])} data={data} busy={busy} submit={submit}/></>}
     {data&&mode==="company"&&data.friends.some(f=>f.status==="blocked")&&<details><summary>{t("company.blocked")}</summary><ul className={styles.list}>{data.friends.filter(f=>f.status==="blocked").map(f=><li key={f.public_id}>{label(f.public_id,f.nickname)}<button disabled={busy} onClick={()=>void submit("social/friend",{target:f.public_id,action:"unblock"})}>{t("friend_action.unblock")}</button></li>)}</ul></details>}
-    {mode==="notifications"&&<><p>{t("company.in_development")}</p><InvitationInbox revision={revision+(inboxRevision??0)}/>{data&&<ul className={`${styles.list} ${styles.noticeEnvelope}`}>{data.notices.map(n=><li key={n.id}><strong>{label(n.sender,n.nickname)}</strong> — {n.text} <Link prefetch={false} href={`${ROOM_ROOT}/r/${n.slug}`}>{t("social.join")}</Link> {!n.read&&<button disabled={busy} onClick={()=>void submit("social/read_notice",{notice_id:n.id})}>{t("social.read")}</button>}</li>)}</ul>}</>}
+    {mode==="notifications"&&<>{!external&&<p>{t("company.in_development")}</p>}<InvitationInbox revision={revision+(inboxRevision??0)} shared={sharedInvitations} onAccepted={onInvitationAccepted}/>{external&&data?.notices.length===0&&<p>{t("social.no_notices")}</p>}{data&&<ul className={`${styles.list} ${styles.noticeEnvelope}`}>{data.notices.map(n=><li key={n.id}><strong>{label(n.sender,n.nickname)}</strong> — {n.text} <Link prefetch={false} href={`${ROOM_ROOT}/r/${n.slug}`}>{t("social.join")}</Link> {!n.read&&<button disabled={busy} onClick={()=>void submit("social/read_notice",{notice_id:n.id})}>{t("social.read")}</button>}</li>)}</ul>}</>}
     {data&&rooms&&mode==="profile"&&(["favourites","recent"] as const).map(kind=><div key={kind}><h3>{t(`social.${kind}`)}</h3><ul>{data[kind].map(id=>rooms.find(r=>r.id===id)).filter((r):r is RoomSummary=>Boolean(r)).map(room=><li key={room.id}><Link prefetch={false} href={`${ROOM_ROOT}/r/${room.slug}`}>{room.name}</Link></li>)}</ul></div>)}
     </>}
   </section>;

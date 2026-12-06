@@ -256,3 +256,5 @@ import "./gazebo-v19-r02.test.mjs";
 import "./social-hub.test.mjs";
 
 import "./room-groups.test.mjs";
+
+import "./social-activity.test.mjs";

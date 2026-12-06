@@ -71,3 +71,7 @@ Only platform Owner changes publication/licences; only room Owner changes room s
 ## SH02 private group projection
 
 A group is a private organization preference, never a grant. All writes use authenticated actor scope and transactionally verified revision/active membership. Both add/remove require current authorized room; group deletion is independent of hidden references. Catalogue projection intersects current authorized active IDs, with no private room details exposed. Mutations return a fresh filtered projection. Inspector loads one authorized detail on explicit selection and existing management revalidates actions. No role inference from platform ownership or group membership.
+
+## SH03 social projections
+
+Only accepted friends and explicit authorized Friend.room may reveal room location; require an active catalogue match for a join link. Never infer hidden presence from participant rosters or events. Unknown and stale snapshot errors do not display a live status. Calendar and invitation authorization remain on existing backend endpoints; no local persistence of private projections.

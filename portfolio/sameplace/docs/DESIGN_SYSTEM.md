@@ -43,3 +43,7 @@ The preceding palette contract remains authoritative inside rooms and on non-cat
 ## SH02 catalogue controls
 
 Extend scoped Social Hub styles with personal group navigation, editor and right-aligned native modal inspector. Mobile uses the full-width inspector. Preserve existing header and room presentation. Existing permission-specific editor/forms remain the source of management behavior; no duplicated management commands.
+
+## SH03 activity rail and covers
+
+Catalogue-only semantic tokens, optional third column, narrow inline reflow and central notification bell. Static template covers are deliberately neutral; actual room rendering and existing native modal inspector remain unchanged.
