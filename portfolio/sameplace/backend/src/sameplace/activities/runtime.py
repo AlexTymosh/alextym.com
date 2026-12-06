@@ -233,19 +233,9 @@ class ActivityRuntime:
             meeting.activity_sync_busy = True
         try:
             host = host_factory()
-            self.recover(host, actor, slug, proof)
-            if self.spaces and host.resume_admitted_preferans(actor, slug, proof):
+            changed, state = host.maintain_activity(actor, slug, proof, spaces=self.spaces)
+            if changed:
                 self.changed(slug, proof)
-            state = host.runtime_status(actor, slug, proof)
-            if state and state[2] == "running" and state[3] is not None and state[3] <= host.now():
-                # Use only the actual organizer's authenticated live socket for timed callbacks.
-                if state[4] == actor.uid:
-                    if host.finalize_deadline(actor, slug, proof, state[0], state[1]):
-                        self.changed(slug, proof)
-                    state = host.runtime_status(actor, slug, proof)
-                else:
-                    # Cache the organizer; only that authenticated socket handles the due timer.
-                    pass
             with self.hub.lock:
                 if self.hub.meetings.get(slug) is meeting:
                     meeting.activity_sync_key = key
