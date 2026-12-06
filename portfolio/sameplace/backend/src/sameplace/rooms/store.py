@@ -3,7 +3,10 @@
 from collections.abc import Callable
 from copy import deepcopy
 from threading import RLock
+from time import perf_counter
 from typing import Any, Protocol, TypeVar
+
+from .storage_metrics import operation_for, storage_metrics
 
 T = TypeVar("T")
 Record = dict[str, Any]
@@ -46,19 +49,44 @@ class FirestoreStore:
 
     def run(self, operation: Callable[[UnitOfWork], T]) -> T:
         collection = self.database.collection("sameplace_room_core_v1")
+        category = operation_for(operation)
+        attempts = 0
+        committed_writes = 0
+        started = perf_counter()
 
         def execute(transaction):
+            nonlocal attempts, committed_writes
+            attempts += 1
+            committed_writes = 0
+            storage_metrics.add(category, "transaction_attempts")
+            if attempts > 1:
+                storage_metrics.add(category, "transaction_retries")
+
             def read(key):
+                storage_metrics.add(category, "document_reads")
                 snap = collection.document(key).get(transaction=transaction, timeout=5.0)
+                if snap.exists:
+                    storage_metrics.add(category, "documents_returned")
                 return snap.to_dict() if snap.exists else None
 
             unit = BufferedUnit(read)
             result = operation(unit)
             for key, record in unit.writes.items():
+                storage_metrics.add(category, "document_write_attempts")
                 transaction.set(collection.document(key), record)
+            committed_writes = len(unit.writes)
             return result
 
-        return self.transactional(execute)(self.database.transaction(max_attempts=3))
+        try:
+            result = self.transactional(execute)(self.database.transaction(max_attempts=3))
+        except Exception:
+            storage_metrics.add(category, "transaction_failures")
+            raise
+        else:
+            storage_metrics.add(category, "document_writes", committed_writes)
+            return result
+        finally:
+            storage_metrics.duration(category, perf_counter() - started)
 
 
 class MemoryStore:

@@ -12,6 +12,21 @@ from app.security.lab_admission import (
 )
 
 
+_storage_recorder = None
+
+
+def configure_sameplace_storage_metrics(recorder):
+    """Bind the host-owned identity adapter to a public telemetry callback."""
+    global _storage_recorder
+    _storage_recorder = recorder
+
+
+def _record_storage(operation, metric, amount=1):
+    recorder = _storage_recorder
+    if recorder is not None:
+        recorder(operation, metric, amount)
+
+
 def sameplace_enabled() -> bool:
     return os.getenv("PORTFOLIO_LAB_ENABLED") == "true" and os.getenv("SAMEPLACE_ENABLED") == "true"
 
@@ -85,6 +100,7 @@ def require_sameplace_identity(request: Request) -> dict:
         subject = oauth_subject(claims, provider)
         if uid == owner and provider == "password":
             return {"uid": uid, "verified_email": verified_email, "platform_owner": True}
+        _record_storage("authorization", "document_reads")
         record = firebase.load_lab_identity(uid)
         if record is None and uid != owner:
             # A new, verified Firebase account may only prove identity here.
@@ -119,6 +135,7 @@ def sameplace_directory_access(uid: str) -> bool | None:
 
     if uid == os.getenv("PORTFOLIO_LAB_OWNER_UID", "").strip():
         return True
+    _record_storage("authorization", "document_reads")
     record = firebase.load_lab_identity(uid)
     if record is not None and (
         record.get("uid") != uid
@@ -126,6 +143,7 @@ def sameplace_directory_access(uid: str) -> bool | None:
         or record.get("schema_version") != 1
     ):
         return None
+    _record_storage("authorization", "document_reads")
     grant = load_project_grant("sameplace", uid)
     return project_grant_role(uid, "sameplace", grant, int(time.time() * 1000)) is not None
 
@@ -148,6 +166,8 @@ def sameplace_directory_roster(only_uid=None):
             .limit(201)
             .stream(timeout=5.0)
         )
+        _record_storage("profiles", "document_reads", max(1, len(rows)))
+        _record_storage("profiles", "documents_returned", len(rows))
         if len(rows) > 200:
             raise HTTPException(503, "DIRECTORY_LIMIT")
         uids = [
@@ -161,6 +181,7 @@ def sameplace_directory_roster(only_uid=None):
         if len(requested) > 200:
             raise HTTPException(503, "DIRECTORY_LIMIT")
         refs = [grant_document(db, "sameplace", uid) for uid in requested if uid != owner]
+        _record_storage("profiles", "document_reads", len(refs))
         grants = {row.id: row.to_dict() for row in db.get_all(refs, timeout=5.0)} if refs else {}
         uids = [
             uid
@@ -171,12 +192,14 @@ def sameplace_directory_roster(only_uid=None):
     elif only_uid == owner and owner:
         uids = [owner]
     else:
+        _record_storage("profiles", "document_reads")
         snapshot = grant_document(db, "sameplace", only_uid).get(timeout=5.0)
         uids = (
             [only_uid] if project_grant_role(only_uid, "sameplace", snapshot.to_dict(), now) else []
         )
     if not uids:
         return []
+    _record_storage("profiles", "document_reads", len(uids))
     identities = {
         row.id: row.to_dict()
         for row in db.get_all(
@@ -197,6 +220,7 @@ def sameplace_directory_roster(only_uid=None):
     ]
     if not uids:
         return []
+    _record_storage("profiles", "document_reads", len(uids))
     profiles = {
         row.id: row.to_dict()
         for row in db.get_all(

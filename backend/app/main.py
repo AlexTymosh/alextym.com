@@ -7,7 +7,7 @@ from fleet_hub.bootstrap import prepare_demo_database
 from fleet_hub.router import configure_host_access, router as fleet_router
 from workforce_intelligence.router import router as workforce_router
 from preferans.router import make_realtime_router, router as preferans_router
-from sameplace.router import make_room_router, router as sameplace_router
+from sameplace.router import make_room_router, router as sameplace_router, storage_metrics
 from starlette.concurrency import run_in_threadpool
 from starlette.middleware.cors import CORSMiddleware
 
@@ -36,6 +36,7 @@ from app.security.sameplace_identity import (
     sameplace_enabled,
     sameplace_directory_access,
     sameplace_directory_roster,
+    configure_sameplace_storage_metrics,
 )
 
 
@@ -106,6 +107,8 @@ def create_app() -> FastAPI:
     app.include_router(room_router, prefix="/api")
     app.include_router(analytics_router, prefix="/api")
     app.include_router(redis_probe_router)
+    app.state.sameplace_metrics_payload = storage_metrics.payload
+    configure_sameplace_storage_metrics(storage_metrics.add)
     configure_metrics(app, settings)
     return app
 

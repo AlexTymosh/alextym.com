@@ -3,6 +3,7 @@
 from fastapi import APIRouter
 from pydantic import BaseModel, ConfigDict
 from .social.composition import make_room_router as make_room_router
+from .telemetry import storage_metrics as storage_metrics
 
 router = APIRouter(prefix="/sameplace", tags=["sameplace"])
 
