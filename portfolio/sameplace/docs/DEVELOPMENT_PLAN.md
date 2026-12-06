@@ -67,3 +67,7 @@ After #359, insert SH01 (scoped shell/themes/library), SH02 (private personal gr
 ## SH02 checkpoint
 
 SH01 merged in #360. SH02 candidate implements personal groups and contextual room management. Do not begin SH03 until the full SH02 acceptance gate in SOCIAL_HUB_SH02 passes.
+
+## SH03 candidate
+
+SH01 (#360) and SH02 (#361) are merged. SH03 implements the final Social Hub feature set, pending CI and acceptance. Room Engine V2, virtual players and Domino remain separate planned work. Do not mark Social Hub released until the acceptance gates in SOCIAL_HUB_SH03.md pass.

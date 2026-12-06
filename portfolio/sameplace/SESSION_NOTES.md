@@ -601,3 +601,7 @@ Base `fe8c00379d3cd613890bea89d520c2740fdc65a6` (#359 merged). Rebase the approv
 ## SH02 — Personal room groups and inspector
 
 Base `4b77cff9afb14ac29107e37e6d54c02715cf8bd7` (#360). Candidate: private bounded personal groups, revision-fenced commands and authorized catalogue projection, search by authorized place/group names, explicit room inspector with existing role-aware management. No background reads, room artwork, media, game or infrastructure changes. SH03 remains planned. Full CI and authenticated cross-device/revocation/role acceptance are release gates. See SOCIAL_HUB_SH02.
+
+## SH03 — Social Hub activity and static covers
+
+Base `4f192c0d61101e64151abffe6428938c3ac3b5d0` (#361). Candidate adds shared catalogue calendar/invitation/account snapshots, optional social rail, privacy-safe presence, notification bell and neutral static covers. No backend or room lifecycle changes. See SOCIAL_HUB_SH03.md. Full CI, authenticated acceptance, performance budget and two/six-person regression remain release gates.

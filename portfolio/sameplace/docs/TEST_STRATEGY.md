@@ -77,3 +77,7 @@ Run the new catalogue and invitation regression tests with the full locked backe
 ## SH02
 
 Run `node --test portfolio/sameplace/tests/room-groups.test.mjs` and backend `uv run --locked pytest ../portfolio/sameplace/tests/test_room_groups.py`. Include transport allowlist, multi-group, duplicate/limit, replay/revision, revocation, archive and actor scope cases. Full CI and authenticated two-device group/inspector role acceptance remain required. No claim of live Firebase or visual parity from isolated tests.
+
+## SH03 activity acceptance
+
+Pure activity selectors, invitation expiry, notification deduplication, static cover inventory and no-renderer contract are registered in localization tests. Full CI, authenticated React browser, 5-minute request counts, role/privacy and six-person regression checks remain release gates; see SOCIAL_HUB_SH03.md.
