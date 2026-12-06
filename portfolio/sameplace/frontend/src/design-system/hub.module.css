@@ -106,3 +106,26 @@
 .hub[data-social-hub] header a[href$="#platform"]{color:var(--hub-ink)!important;border-color:var(--hub-border);}
 .hub[data-social-hub] header a[href$="#platform"]:hover{background:var(--hub-selected);color:var(--hub-accent)!important;}
 .hub[data-social-hub] header a[href$="#places"] small svg{fill:var(--hub-muted);}
+
+/* SH02 personal groups and contextual management. All styles remain catalogue-scoped. */
+.groupForm,.groupEditor{display:grid;gap:10px;min-width:0;padding:12px;border:1px solid var(--hub-border);border-radius:10px;background:var(--hub-surface);}
+.groupForm label,.groupEditor label,.inspector label{display:grid;gap:5px;min-width:0;overflow-wrap:anywhere;font-size:13px;}
+.groupForm input,.groupEditor input,.inspector input{min-width:0;max-width:100%;box-sizing:border-box;}
+.groupEditor form{display:flex;align-items:flex-end;gap:8px;flex-wrap:wrap;}
+.groupEditor form label{flex:1 1 160px;}
+.groupActions{display:flex;gap:8px;flex-wrap:wrap;}
+.groupError{font-size:12px;color:var(--hub-danger);overflow-wrap:anywhere;margin:4px;}
+.groupEditor .groupMembership{display:flex;align-items:center;gap:10px;min-height:34px;}
+.groupMembership input[type=checkbox]{flex:none;width:18px;height:18px;accent-color:var(--hub-accent);}
+.hub[data-social-hub] .roomName{display:block;text-align:left;min-height:30px;padding:0;border:0;background:transparent;color:var(--hub-ink);font:inherit;overflow-wrap:anywhere;}
+.hub[data-social-hub] .roomName:hover{color:var(--hub-accent);text-decoration:underline;}
+.hub[data-social-hub] .inspector{box-sizing:border-box;position:fixed;inset:0 0 0 auto;margin:0;width:min(420px,100%);height:100dvh;max-height:100dvh;max-width:100%;overflow:auto;padding:18px;gap:12px;border:0;border-left:1px solid var(--hub-border);background:var(--hub-surface);color:var(--hub-ink);border-radius:0;box-shadow:-12px 0 40px #0003;}
+.inspector[open]{display:flex;flex-direction:column;}
+.inspector::backdrop{background:#0005;}
+.inspectorHeader{display:flex;align-items:center;justify-content:space-between;gap:10px;}
+.inspectorHeader h2,.inspector h3,.inspector p{margin:0;overflow-wrap:anywhere;}
+.inspector .preview{flex:none;border-radius:10px;}
+.inspector button,.inspector a{flex:none;}
+.workspace[data-collapsed=true] .groupForm{position:relative;padding:4px;}
+.workspace[data-collapsed=true] .groupForm label{font-size:10px;}
+@media(max-width:767px){.hub[data-social-hub] .inspector{width:100%;padding:14px 14px calc(14px + env(safe-area-inset-bottom,0px));}}

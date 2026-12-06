@@ -56,3 +56,7 @@ One bounded catalogue document, optional room fields and one owner licence docum
 ## Social Hub SH01 resource contract
 
 No backend, billing, provider, durable schema, room transport, polling or new subscriptions. The catalogue library reuses the existing account social/me request rather than making the old RoomTiles duplicate request. Refresh and explicit retry are user initiated; favourite mutation uses the existing endpoint and updates the account snapshot. Shared location panel loads on explicit selection. Sort, filters, search, theme and view have no HTTP/Firestore operation. No new media transport in the catalogue. SH03 replaces existing template previews with safe static artwork; current preview rendering cost is not claimed improved. Measure actual requests and provider reads before release; retain the normative FIRESTORE_EFFICIENCY_STANDARD.md.
+
+## SH02 bounded storage
+
+One additional document read per catalogue transaction; existing room and place reads are reused for projection and labels. No separate group GET, per-card reads, listeners or polling. A user mutation reads at most 100 distinct linked room documents (plus existing actor/receipt/audit reads), writes one group document plus existing command receipt/audit; no automatic retries beyond existing transaction policy. An explicit inspector selection reads one existing room detail; management loads its existing authorized data only on action. Measure actual reads and writes before release.

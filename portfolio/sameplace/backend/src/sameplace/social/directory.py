@@ -16,6 +16,7 @@ from .directory_policy import directory, eligible, email_digest, normal
 from .service import blocked, profile, public, save
 from .company import card, matches, visible, contact_for
 from .room_people import architect_names, architect_uids, room_people
+from .room_groups import project_groups, read_groups
 
 DAY = 86400000
 MAX_DIRECT = 30
@@ -453,6 +454,7 @@ class DirectoryService:
                     place = unit.get("place_" + room["place_id"])
                     if place and actor.uid in place["members"]:
                         item["place_id"] = place["id"]
+                        item["place_name"] = place["name"]
                 item["architects"] = architect_names(unit, room, accounts)
                 item["people"] = []
                 if room["status"] == "active":
@@ -470,6 +472,10 @@ class DirectoryService:
                         ):
                             item["people"].append(public(other))
                 visible_rooms.append(item)
-            return {**catalogue, "rooms": visible_rooms}
+            groups = project_groups(
+                read_groups(unit, actor.uid),
+                {room["id"] for room in visible_rooms if room["status"] == "active"},
+            )
+            return {**catalogue, "rooms": visible_rooms, "room_groups": groups}
 
         return self.store.run(read)

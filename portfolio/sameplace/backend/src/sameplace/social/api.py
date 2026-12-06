@@ -28,6 +28,7 @@ from ..media.signaling import (
     configured_media_capacity,
 )
 from .service import SocialService
+from .room_groups import GroupCommand, change_groups
 from .company import RosterLimiter
 from .directory import DirectoryService
 from . import directory_models as d
@@ -367,6 +368,10 @@ def make_social_router(
     @router.get("/social/me")
     def me(current=Depends(actor), social=Depends(service)):
         return run(lambda: social.me(current))
+
+    @router.post("/social/room_groups")
+    def room_groups(command: GroupCommand, current=Depends(actor), social=Depends(service)):
+        return run(lambda: change_groups(social, current, command))
 
     @router.post("/social/profile")
     def profile(command: m.Profile, current=Depends(actor), social=Depends(service)):

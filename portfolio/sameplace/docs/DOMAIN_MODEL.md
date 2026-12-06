@@ -66,3 +66,7 @@ Optional separate `game_master` controller, bounded accepted `occupancy` replace
 ## SP07.1 — Catalogue policy
 
 `activity_catalogue_v1` holds a revision and bounded policy keyed by reviewed activity ID; missing record uses code-owned defaults. `Room.activities` is optional selection metadata; `Room.activity_licences` holds explicit grants; `activity_user_licence_<hash(uid)>` holds grants scoped to the current owner's rooms. Missing fields require no migration. `InvitationLobby` extends the existing `NextGameLobby` with recipients, explicit watch intent, sender and media-isolation preference; it owns no durable session or seat. Promotion uses the existing host and receipt. A temporary meeting isolation bit narrows existing media pair selection without overwriting the room's configured mode.
+
+## Personal room groups (SH02)
+
+Private ordered collections are not Place nodes or admission grants. One bounded document per actor (`personal_groups_` + existing UID hash), schema version 1, monotonic revision, up to 20 groups and 100 total room references. Names casefold-unique, 1–60 characters. Room references use durable room IDs; authorized active room projection removes unavailable references without deleting the underlying group. No migration or background cleanup.
