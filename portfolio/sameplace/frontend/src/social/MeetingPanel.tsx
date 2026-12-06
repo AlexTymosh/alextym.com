@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { ROOM_ROOT } from "../room-transport";
-import { roomRequest, type Room, type RoomPerson } from "../rooms/client";
+import { roomRequest, sharedRoomRead, type Room, type RoomPerson } from "../rooms/client";
 import { openMeeting, type ConnectionStatus, type DisconnectDiagnostics } from "./realtime";
 import { ActivityReentry } from "./activity-reentry";
 import { RoomAccess } from "./RoomAccess";
@@ -93,7 +93,7 @@ export function MeetingPanel({uid,room,profiles,onProfiles,scale,onDenied,onRoom
     return()=>{controller?.disconnected();close();};
   },[uid,room.slug,room.id,generation]);
   const presenceKey=snapshot?.people.map(p=>p.id).sort().join(":")??"";
-  useEffect(()=>{if(!presenceKey)return;const abort=new AbortController();void roomRequest<{people:RoomPerson[]}>(`rooms/${room.slug}/people_profiles`,undefined,abort.signal).then(data=>{if(!abort.signal.aborted)onProfiles(data.people);}).catch(()=>{/* A transient profile fetch must not erase seated names. */});return()=>abort.abort();},[room.slug,room.version,presenceKey,onProfiles]);
+  useEffect(()=>{if(!presenceKey)return;const abort=new AbortController();void sharedRoomRead<{people:RoomPerson[]}>(`rooms/${room.slug}/people_profiles`,[uid,room.id,room.version,presenceKey,snapshot?.meeting_id,generation],abort.signal).then(data=>{if(!abort.signal.aborted)onProfiles(data.people);}).catch(()=>{/* A transient profile fetch must not erase seated names. */});return()=>abort.abort();},[uid,room.id,room.slug,room.version,presenceKey,snapshot?.meeting_id,generation,onProfiles]);
   const me=snapshot?.people.find(p=>p.self);
   const activityInvitation=snapshot?.activity_runtime?.invitation;
   const space=snapshot?.activity_runtime?.space;

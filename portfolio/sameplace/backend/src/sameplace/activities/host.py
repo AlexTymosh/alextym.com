@@ -20,7 +20,7 @@ from ..contracts.activity_runtime import (
 )
 from ..contracts.presentation_events import committed_events
 from ..rooms import child_rooms
-from ..rooms.service import RoomService, can, member, require
+from ..rooms.service import RoomError, RoomService, can, member, require
 from . import persistence as p
 from .ports import ActivityError, CommandContext, Transition, Viewer
 from .registry import Access, Registry, module_ref
@@ -1093,9 +1093,9 @@ class ActivityHost:
 
         return self.store.run(execute)
 
-    def reconcile(self, actor, slug, proof: MeetingProof):
+    def reconcile(self, actor, slug, proof: MeetingProof, *, _unit=None, _timing=None):
         """Lazy technical recovery on a fresh server presence snapshot; never client-controlled."""
-        now, seed = self.now(), token_hex(32)
+        now, seed = _timing if _timing is not None else (self.now(), token_hex(32))
 
         def execute(unit):
             room = self.rooms.authorized_room(unit, slug, actor)
@@ -1134,7 +1134,7 @@ class ActivityHost:
             p.save_activity(unit, record)
             return record["id"]
 
-        return self.store.run(execute)
+        return execute(_unit) if _unit is not None else self.store.run(execute)
 
     def view(
         self,
@@ -1147,7 +1147,19 @@ class ActivityHost:
         notebook_offset=None,
         notebook_revision=None,
         table_rankings=False,
+        _projection_unit=None,
+        _state_reader=None,
     ):
+        if _projection_unit is not None or _state_reader is not None:
+            require(
+                live_packet
+                and notebook_offset is None
+                and not table_rankings
+                and _projection_unit is not None
+                and _state_reader is not None,
+                409,
+                "ACTIVITY_NOT_FOUND",
+            )
         proof.require_activity(actor.uid, activity_id)
         now = self.now()
 
@@ -1222,7 +1234,11 @@ class ActivityHost:
             elif record["state_revision"] is not None and (
                 seat or privileged_master or mode in {"public_summary", "public_board"}
             ):
-                state = p.read_state(unit, record, module)
+                state = (
+                    _state_reader(unit, record, module)
+                    if _state_reader is not None
+                    else p.read_state(unit, record, module)
+                )
                 content = module.project(state, viewer)
                 if (
                     (seat or privileged_master)
@@ -1282,7 +1298,53 @@ class ActivityHost:
                 ],
             }
 
-        return self.store.run(read)
+        return read(_projection_unit) if _projection_unit is not None else self.store.run(read)
+
+    def live_views(self, requests, state_cache):
+        """One fresh transaction for a batch; authorization remains per recipient."""
+        if not requests or len(requests) > 20:
+            raise ValueError("Invalid projection batch")
+
+        def read(unit):
+            session = state_cache.session()
+            results = []
+            for actor, slug, activity_id, proof in requests:
+                try:
+                    result = self.view(
+                        actor,
+                        slug,
+                        activity_id,
+                        proof,
+                        live_packet=True,
+                        _projection_unit=unit,
+                        _state_reader=session.read,
+                    )
+                except RoomError as error:
+                    # Return plain data across the Store boundary (MemoryStore deepcopies).
+                    results.append(("room_error", (error.status, error.code)))
+                except ActivityError as error:
+                    results.append(("activity_error", error.code))
+                else:
+                    results.append(("ok", result))
+            return results, session.staged
+
+        try:
+            results, staged = self.store.run(read)
+        except Exception:
+            state_cache.clear()
+            raise
+        state_cache.publish(staged)
+        for (_, _, activity_id, proof), (kind, value) in zip(requests, results, strict=True):
+            if kind == "ok" and value["view"]["lifecycle"] in p.TERMINAL:
+                state_cache.retire(proof.room_id, activity_id)
+        return [
+            RoomError(*value)
+            if kind == "room_error"
+            else ActivityError(value)
+            if kind == "activity_error"
+            else value
+            for kind, value in results
+        ]
 
     def _require_history_grant(self, unit, room, record, uid):
         child = child_rooms.by_session(unit, room["id"], record["id"])
@@ -1499,7 +1561,9 @@ class ActivityHost:
 
         return self.store.run(execute)
 
-    def resume_admitted_preferans(self, actor, slug, proof: MeetingProof):
+    def resume_admitted_preferans(
+        self, actor, slug, proof: MeetingProof, *, _unit=None, _timing=None
+    ):
         """Server-only, called on existing scoped-presence changes, never polling.
 
         Admission to a saved child room is consent to continue that game. A
@@ -1510,7 +1574,7 @@ class ActivityHost:
             return False
         if actor.uid not in proof.scope_members:
             return False
-        now, seed = self.now(), token_hex(32)
+        now, seed = _timing if _timing is not None else (self.now(), token_hex(32))
 
         def execute(unit):
             room = self.rooms.authorized_room(unit, slug, actor)
@@ -1574,9 +1638,9 @@ class ActivityHost:
             p.save_activity(unit, record)
             return True
 
-        return self.store.run(execute)
+        return execute(_unit) if _unit is not None else self.store.run(execute)
 
-    def runtime_status(self, actor, slug, proof: MeetingProof):
+    def runtime_status(self, actor, slug, proof: MeetingProof, *, _unit=None):
         """Server-only metadata for bounded deadline scheduling, not a projection."""
 
         def read(unit):
@@ -1595,15 +1659,25 @@ class ActivityHost:
                 record["organizer"],
             )
 
-        return self.store.run(read)
+        return read(_unit) if _unit is not None else self.store.run(read)
 
-    def finalize_deadline(self, actor, slug, proof: MeetingProof, activity_id, expected_revision):
+    def finalize_deadline(
+        self,
+        actor,
+        slug,
+        proof: MeetingProof,
+        activity_id,
+        expected_revision,
+        *,
+        _unit=None,
+        _timing=None,
+    ):
         """Server-triggered deadline; no client command can set a deadline or clock.
 
         Composition must schedule this only on the actual active session. If a
         module has no deadline handler, recovery pauses conservatively instead.
         """
-        now, seed = self.now(), token_hex(32)
+        now, seed = _timing if _timing is not None else (self.now(), token_hex(32))
 
         def execute(unit):
             room = self.rooms.authorized_room(unit, slug, actor)
@@ -1633,6 +1707,36 @@ class ActivityHost:
                 self._pause(unit, record, None, idx, now, seed, "deadline_recovery", True)
             p.save_activity(unit, record)
             return True
+
+        return execute(_unit) if _unit is not None else self.store.run(execute)
+
+    def maintain_activity(self, actor, slug, proof, *, spaces):
+        """Atomic maintenance on one buffered UoW; publish only after commit."""
+        now = self.now()
+        recover_timing, resume_timing, deadline_timing = ((now, token_hex(32)) for _ in range(3))
+
+        def execute(unit):
+            changed = (
+                self.reconcile(actor, slug, proof, _unit=unit, _timing=recover_timing) is not None
+            )
+            if spaces and self.resume_admitted_preferans(
+                actor, slug, proof, _unit=unit, _timing=resume_timing
+            ):
+                changed = True
+            state = self.runtime_status(actor, slug, proof, _unit=unit)
+            if (
+                state
+                and state[2] == "running"
+                and state[3] is not None
+                and state[3] <= now
+                and state[4] == actor.uid
+            ):
+                if self.finalize_deadline(
+                    actor, slug, proof, state[0], state[1], _unit=unit, _timing=deadline_timing
+                ):
+                    changed = True
+                state = self.runtime_status(actor, slug, proof, _unit=unit)
+            return changed, state
 
         return self.store.run(execute)
 

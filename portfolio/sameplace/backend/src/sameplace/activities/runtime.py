@@ -16,6 +16,8 @@ from ..rooms.service import can, member, require
 from . import persistence as p
 from .bridge import HubPresence
 from .host import ActivityHost
+from .singleflight import ProjectionBatcher
+from .state_cache import ProjectionStateCache
 from .lobby import Guest, NextGameLobby
 from .invitations import InvitationLobby
 from .invitation_runtime import targeted_action
@@ -81,6 +83,8 @@ class ActivityRuntime:
         self.registry = registry
         self.access_for = access_for
         self.process_id = uuid4().hex
+        self.state_cache = ProjectionStateCache(self.process_id)
+        self.projection_batcher = ProjectionBatcher()
         self.presence = HubPresence(hub, self.process_id, spaces=spaces)
         self._epoch_lock = RLock()
         self._registered = False
@@ -229,19 +233,9 @@ class ActivityRuntime:
             meeting.activity_sync_busy = True
         try:
             host = host_factory()
-            self.recover(host, actor, slug, proof)
-            if self.spaces and host.resume_admitted_preferans(actor, slug, proof):
+            changed, state = host.maintain_activity(actor, slug, proof, spaces=self.spaces)
+            if changed:
                 self.changed(slug, proof)
-            state = host.runtime_status(actor, slug, proof)
-            if state and state[2] == "running" and state[3] is not None and state[3] <= host.now():
-                # Use only the actual organizer's authenticated live socket for timed callbacks.
-                if state[4] == actor.uid:
-                    if host.finalize_deadline(actor, slug, proof, state[0], state[1]):
-                        self.changed(slug, proof)
-                    state = host.runtime_status(actor, slug, proof)
-                else:
-                    # Cache the organizer; only that authenticated socket handles the due timer.
-                    pass
             with self.hub.lock:
                 if self.hub.meetings.get(slug) is meeting:
                     meeting.activity_sync_key = key

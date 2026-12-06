@@ -108,10 +108,10 @@ class SocialService:
     def _command(self, actor, action, subject, command, execute):
         return self.rooms.execute_command(actor, "social." + action, subject, command, execute)
 
-    def access(self, actor, slug):
+    def access(self, actor, slug, *, admission=True):
         def read(unit):
             room = self._room(unit, actor, slug)
-            return {
+            result = {
                 "room": {k: room[k] for k in ("id", "slug", "status", "capacity")},
                 "media_permission": {
                     "channel": can(room, actor.uid, "organizer")
@@ -120,9 +120,11 @@ class SocialService:
                     "owner": room["owner_uid"] == actor.uid,
                     "owner_uid": room["owner_uid"],
                 },
-                "limits": policy(unit)["limits"],
-                "profile": public_profile(unit, actor.uid),
             }
+            if admission:
+                result["limits"] = policy(unit)["limits"]
+                result["profile"] = public_profile(unit, actor.uid)
+            return result
 
         return self.store.run(read)
 

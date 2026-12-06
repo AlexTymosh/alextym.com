@@ -62,9 +62,11 @@ async def _metrics_endpoint(request: Request) -> Response:
 
 def _metrics_payload(request: Request) -> bytes:
     registry = getattr(request.app.state, "metrics_registry", None)
+    project_payload = getattr(request.app.state, "sameplace_metrics_payload", None)
+    extra = project_payload() if project_payload is not None else b""
     if registry is None:
-        return domain_metrics_payload()
-    return generate_latest(registry) + domain_metrics_payload()
+        return domain_metrics_payload() + extra
+    return generate_latest(registry) + domain_metrics_payload() + extra
 
 
 def _verify_metrics_token(request: Request, settings: Settings) -> None:

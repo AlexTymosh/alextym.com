@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { roomRequest, type Room } from "../rooms/client";
+import { roomRequest, sharedRoomRead, type Room } from "../rooms/client";
 import { t, command, failure, label } from "./helpers";
 import type { ChatPage, ChatMessage } from "./types";
 import styles from "./social.module.css";
@@ -18,9 +18,9 @@ export function ChatPanel({ room, revision, online, me, onLatest }: { room: Room
   useEffect(()=>{
     const controller=new AbortController();
     const generation=pageEpoch.current;generation.value++;
-    void roomRequest<ChatPage>(`rooms/${room.slug}/chat`,undefined,controller.signal).then(value=>{if(!controller.signal.aborted){setPage(value);setOlder([]);setCursor(value.before);setError("");onLatest?.(value.messages);}}).catch(cause=>{if(!controller.signal.aborted){setPage({messages:[],before:null});setOlder([]);setCursor(null);setError(failure(cause));}});
+    void (me&&online?sharedRoomRead<ChatPage>(`rooms/${room.slug}/chat`,[me,room.id,revision,reload],controller.signal):roomRequest<ChatPage>(`rooms/${room.slug}/chat`,undefined,controller.signal)).then(value=>{if(!controller.signal.aborted){setPage(value);setOlder([]);setCursor(value.before);setError("");onLatest?.(value.messages);}}).catch(cause=>{if(!controller.signal.aborted){setPage({messages:[],before:null});setOlder([]);setCursor(null);setError(failure(cause));}});
     return ()=>{controller.abort();generation.value++;};
-  },[room.slug,revision,online,reload,onLatest]);
+  },[room.id,room.slug,revision,online,me,reload,onLatest]);
   async function action(path:string,body:object) {
     if(running.current) return;running.current=true;setBusy(true);setError("");
     try{await roomRequest(`rooms/${room.slug}/chat/${path}`,{...command(),...body});if(path==="send")setText("");}catch(cause){setError(failure(cause));}finally{running.current=false;setBusy(false);}

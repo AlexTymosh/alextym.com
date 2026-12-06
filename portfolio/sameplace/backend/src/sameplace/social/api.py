@@ -17,6 +17,9 @@ from .hub import AUTH_SECONDS
 from .wakeup import wait_for_input
 from .input_pump import InputPump, InputOverload
 from ..activities import live_projection
+from ..activities.singleflight import InflightReads
+from ..activities.projection_retry import ProjectionRetry
+from ..rooms.storage_metrics import storage_metrics
 from ..media.signaling import (
     MAX_MEDIA_FRAME,
     MediaState,
@@ -87,6 +90,7 @@ def make_social_router(
         assistant_limits = AssistantLimits()
         assistant = None  # Invalid assistant-only configuration must not break the host.
     media = MediaState(hub, media_enabled, ice_servers, media_capacity)
+    presentation_reads = InflightReads()
 
     def available():
         remaining = circuit.remaining()
@@ -131,7 +135,11 @@ def make_social_router(
         def build():
             db, transactional = database_provider()
             return DirectoryService(
-                FirestoreStore(db, transactional), hub, directory_access, roster=directory_roster
+                FirestoreStore(db, transactional),
+                hub,
+                directory_access,
+                roster=directory_roster,
+                presentation_reads=presentation_reads,
             )
 
         return run(build)
@@ -318,6 +326,9 @@ def make_social_router(
 
     @router.post("/social/search")
     def search(command: d.Search, current=Depends(actor), directory=Depends(directory_service)):
+        if storage_metrics.optional_deferred():
+            storage_metrics.add("social", "optional_deferred")
+            raise HTTPException(429, "RATE_LIMIT", headers={"Retry-After": "60"})
         if not roster_limiter.allow(current.uid):
             raise HTTPException(429, "RATE_LIMIT", headers={"Retry-After": "60"})
         return run(lambda: directory.search(current, command.query, command.offset))
@@ -443,14 +454,14 @@ def make_social_router(
             raise HTTPException(503, "REALTIME_DISABLED")
         if not allowed_origin(command.origin):
             raise HTTPException(403, "ACCESS_DENIED")
-        run(lambda: social.access(current, slug))
+        run(lambda: social.access(current, slug, admission=False))
         authorization = request.headers.get("authorization", "")
         return {
             "ticket": hub.issue(current.uid, slug, command.origin, authorization),
             "protocol_version": 1,
         }
 
-    def authorize(ticket):
+    def authorize(ticket, admission=True):
         available()
         if not enabled() or not realtime_enabled() or not allowed_origin(ticket.origin):
             raise RoomError(403, "REALTIME_REVOKED")
@@ -468,7 +479,7 @@ def make_social_router(
             current = Actor.model_validate(identify(request))
             require(current.uid == ticket.uid)
             social = service()
-            access = run(lambda: social.access(current, ticket.slug))
+            access = run(lambda: social.access(current, ticket.slug, admission=admission))
             return current, social, access
         except Exception as error:
             circuit.observe(error)
@@ -559,7 +570,7 @@ def make_social_router(
             wake_token = hub.wakeups.subscribe(wake_meeting)
             wake = wake_token[1]
             last_activity = None
-            retry_activity_at = 0.0
+            projection_retry = ProjectionRetry()
             await run_in_threadpool(social.visit, current, ticket.slug)
             hub.end_handshake()
             handshake = False
@@ -596,7 +607,7 @@ def make_social_router(
                     raise RoomError(503, "STORAGE_UNAVAILABLE")
                 if hub.clock() - last_auth >= AUTH_SECONDS:
                     stage = "reauthorize"
-                    await run_in_threadpool(authorize, ticket)
+                    await run_in_threadpool(authorize, ticket, False)
                     last_auth = hub.clock()
                 stage = "snapshot"
                 initial_snapshot = last is None
@@ -619,10 +630,8 @@ def make_social_router(
                     key = live_projection.projection_key(snapshot)
                     if key is None:
                         last_activity = None
-                        retry_activity_at = 0.0
-                    elif key != last_activity or (
-                        retry_activity_at and hub.clock() >= retry_activity_at
-                    ):
+                        projection_retry.ready(None, last_activity, hub.clock())
+                    elif projection_retry.ready(key, last_activity, hub.clock()):
                         try:
                             frame = await run_in_threadpool(
                                 live_projection.project,
@@ -642,7 +651,13 @@ def make_social_router(
                                 frame = live_projection.envelope(key, code="ACTIVITY_UNAVAILABLE")
                             await emit(frame)
                             last_activity = key
-                            retry_activity_at = hub.clock() + 5 if frame["code"] else 0.0
+                            if not frame["code"]:
+                                projection_retry.succeeded()
+                            else:
+                                projection_retry.failed(hub.clock())
+                        else:
+                            # Obsolete proof or an in-flight revision change: do not spin at 1 Hz.
+                            projection_retry.failed(hub.clock())
                 stage = "media"
                 media_view, signals = media.state(ticket.slug, ticket.uid, connection)
                 if media_view != last_media:
@@ -684,7 +699,7 @@ def make_social_router(
                                 await emit({"type": "media.error", "code": "MEDIA_BUSY"})
                                 reader = asyncio.create_task(pump.next())
                                 continue
-                            _, _, latest = await run_in_threadpool(authorize, ticket)
+                            _, _, latest = await run_in_threadpool(authorize, ticket, False)
                             permission = latest.get("media_permission")
                         with hub.lock:
                             code = (

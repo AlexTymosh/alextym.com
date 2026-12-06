@@ -121,8 +121,12 @@ def read_state(unit, record, module):
     require(
         saved and saved["revision"] == record["state_revision"], 409, "ACTIVITY_STATE_UNAVAILABLE"
     )
+    return decode_state_json(saved["state_json"], record, module)
+
+
+def decode_state_json(encoded, record, module):
     return module.decode(
-        JSON_OBJECT.validate_json(saved["state_json"], strict=True),
+        JSON_OBJECT.validate_json(encoded, strict=True),
         record["module"]["state_schema_version"],
     )
 
