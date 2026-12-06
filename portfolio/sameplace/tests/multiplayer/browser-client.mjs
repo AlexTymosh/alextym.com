@@ -73,14 +73,17 @@ export class BrowserClient {
       ws.onmessage=e=>{
         if(h.socket!==ws)return;
         const f=JSON.parse(e.data);
-        if(f.type==="room.snapshot") h.snapshot=f;
+        if(f.type==="room.snapshot") {
+          h.snapshot=f;
+          h.reentry?.observe({connection:f.activity_runtime?.connection_id,child:f.activity_runtime?.space});
+        }
         if(f.type==="activity.update") { h.packet=f; h.updates++; }
         if(f.type==="media.state")h.media=f;
         if(f.type==="error"||f.type==="media.error") { h.errors.push(f.code); if(h.errors.length>20)h.errors.shift(); }
         const panel=document.querySelector("pre");
         if(panel){const snap=h.snapshot,view=h.packet?.view;panel.textContent=JSON.stringify({connected:ws.readyState===WebSocket.OPEN,people:snap?.people.length,location:snap?.people.find(p=>p.self)?.location,admission:snap?.activity_runtime?.space?.state??null,role:view?.role,phase:view?.lifecycle,revision:view?.revision,round:view?.view?.round_no,handCount:view?.view?.hand?.length,mediaPeers:h.media?.peers.length,updates:h.updates,errors:h.errors},null,2);}
       };
-      ws.onclose=()=>{if(h.socket===ws){clearInterval(h.timer);const panel=document.querySelector("pre");if(panel)panel.textContent="Disconnected";}};
+      ws.onclose=()=>{if(h.socket===ws){h.reentry?.disconnected();clearInterval(h.timer);const panel=document.querySelector("pre");if(panel)panel.textContent="Disconnected";}};
     }, ticket.ticket);
     await until(`client ${this.number} initial snapshot`, async()=> (await this.state()).snapshot);
     await this.page.evaluate(()=>window.harness.socket.send(JSON.stringify({type:"media.join"})));
@@ -93,6 +96,55 @@ export class BrowserClient {
   async closeSocket() {
     await this.page.evaluate(()=>{const h=window.harness;clearInterval(h.timer);if(h.socket?.readyState<2)h.socket.close(4000,"CLIENT_RECONNECT");});
     await until(`client ${this.number} socket closed`,async()=>(await this.state()).socketState===3,10000);
+  }
+  /** Execute the compiled production dispatcher in this isolated browser, not a Node retry imitation. */
+  async reliableCommand(command, moduleUrl) {
+    return this.page.evaluate(async ({command,moduleUrl})=>{
+      const h=window.harness;
+      const {ReliableCommandDispatcher,commandFence}=await import(moduleUrl);
+      const dispatcher=h.dispatcher??=new ReliableCommandDispatcher();
+      const initial=h.snapshot?.activity_runtime?.connection_id;
+      const fence=()=>{
+        const s=h.snapshot,p=h.packet,rt=s?.activity_runtime,space=rt?.space;
+        if(h.socket?.readyState!==WebSocket.OPEN||!p||p.code||!p.view||!p.session||!rt?.live_views||space?.state!=="joined"||
+          rt.connection_id!==initial||p.connection_id!==initial||p.room_id!==s.room_id||p.meeting_id!==s.meeting_id||
+          p.space_id!==space.id||p.activity_id!==space.activity_id||p.room_revision!==s.room_revision||p.runtime_revision>rt.revision||
+          p.view.activity_id!==p.activity_id||p.session.activity_id!==p.activity_id||p.session.revision!==p.view.revision||p.session.lifecycle!==p.view.lifecycle)return null;
+        return commandFence("harness-room",initial,p.view,p.runtime_revision===rt.revision);
+      };
+      const transport=async (exact,signal)=>{
+        const response=await fetch("/api/sameplace/rooms/harness-room/activity/command",{
+          method:"POST",cache:"no-store",headers:{authorization:h.authorization,"content-type":"application/json"},
+          body:JSON.stringify({connection_id:initial,command:exact}),signal,
+        });
+        const body=await response.json().catch(()=>null);
+        if(!response.ok||!body)throw Object.assign(new Error("HTTP"),{status:response.status,code:body?.detail,retryAfterSeconds:Number(response.headers.get("Retry-After"))||0});
+        return body;
+      };
+      try{return {status:200,body:await dispatcher.dispatch(command,fence,transport,new AbortController().signal)};}
+      catch(error){return {status:error.status??0,body:{detail:error.name==="CommandOutcomeUnknown"?"COMMAND_OUTCOME_UNKNOWN":typeof error.code==="string"?error.code:"DELIVERY_FAILED"}};}
+    },{command,moduleUrl});
+  }
+  async enableAutomaticReentry(moduleUrl) {
+    await this.page.evaluate(async moduleUrl=>{
+      const h=window.harness;
+      h.reentry?.dispose();h.reentryRequests=0;h.reentryFailed=false;
+      const {ActivityReentry}=await import(moduleUrl);
+      h.reentry=new ActivityReentry(async (id,connection,signal,existingOnly)=>{
+        h.reentryRequests++;
+        const response=await fetch("/api/sameplace/rooms/harness-room/activity/space",{
+          method:"POST",cache:"no-store",headers:{authorization:h.authorization,"content-type":"application/json"},
+          body:JSON.stringify({connection_id:connection,action:"join",space_id:id,...(existingOnly?{existing_only:true}:{})}),signal,
+        });
+        const body=await response.json().catch(()=>null);
+        if(!response.ok)throw Object.assign(new Error("HTTP"),{status:response.status,code:body?.detail,retryAfterSeconds:Number(response.headers.get("Retry-After"))||0});
+        return body;
+      },()=>{h.reentryFailed=true;});
+      h.reentry.observe({connection:h.snapshot?.activity_runtime?.connection_id,child:h.snapshot?.activity_runtime?.space});
+    },moduleUrl);
+  }
+  async finishAutomaticReentry() {
+    return this.page.evaluate(()=>{const h=window.harness;h.reentry?.dispose();h.reentry=null;return {requests:h.reentryRequests,failed:h.reentryFailed};});
   }
   async activity(path, payload, options) {
     const {snapshot}=await this.state();

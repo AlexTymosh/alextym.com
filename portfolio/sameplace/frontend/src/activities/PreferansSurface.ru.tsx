@@ -1,6 +1,7 @@
 "use client";
-import {useCallback,useEffect,useMemo,useRef,useState,type DragEvent,type ReactNode} from "react";
+import {useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState,type DragEvent,type ReactNode} from "react";
 import {roomRequest,type RoomPerson} from "../rooms/client";
+import {ReliableCommandDispatcher,CommandOutcomeUnknown,commandFence} from "./reliable-command";
 import {failure,t} from "../social/helpers";
 import type {Person} from "../social/types";
 import type {MediaView} from "../media/types";
@@ -114,11 +115,20 @@ export default function PreferansSurface({view,session,fresh,slug,connection,onR
   function discardDrop(e:DragEvent){e.preventDefault();e.stopPropagation();const d=drag.current;drag.current=null;if(!blocked&&drafting&&d?.kind==="hand"&&d.revision===view.revision&&d.owner===v.my_seat&&hand.some(c=>cardId(c)===d.id))chooseCard(d.id);}
   function returnDrop(e:DragEvent){e.preventDefault();e.stopPropagation();const d=drag.current;drag.current=null;if(!blocked&&drafting&&d?.kind==="discard"&&d.revision===view.revision&&d.owner===v.my_seat)returnCard(d.id);}
   const commandAbort=useRef<AbortController|null>(null);
-  useEffect(()=>{
+  const dispatcher=useRef(new ReliableCommandDispatcher());
+  const fence=workspace.recovering?null:commandFence(slug,connection,view,fresh);
+  const deliveryFence=useRef(fence);
+  useLayoutEffect(()=>{
+    const next=workspace.recovering?null:commandFence(slug,connection,view,fresh);
+    deliveryFence.current=next;
+    dispatcher.current.observe(next);
+  },[slug,connection,view,fresh,workspace.recovering]);
+  const fenceKey=fence?.key;
+  useLayoutEffect(()=>{
     const timer=setTimeout(()=>{if(!commandAbort.current)setBusy(false);},0);
     return()=>{clearTimeout(timer);commandAbort.current?.abort();commandAbort.current=null;running.current=false;};
-  },[connection,workspace.recovering]);
-  async function send(action:string,payload:Record<string,unknown>={}){if(running.current||blocked||action==="counter_start"&&!allPresent||!Object.prototype.hasOwnProperty.call(allowed,action))return false;const variants=allowed[action];if(variants.length&&!variants.some(x=>same(x,payload))&&action!=="discard")return false;const abort=new AbortController();commandAbort.current=abort;running.current=true;setBusy(true);setError("");try{const command:ActivityCommand={request_id:crypto.randomUUID(),activity_id:view.activity_id,expected_revision:view.revision,controller_generation:view.controller_generation??null,module:view.module,action,payload:payload as Record<string,JsonValue>};const receipt=await roomRequest<CommandReceipt>(`rooms/${slug}/activity/command`,{connection_id:connection,command},abort.signal);if(abort.signal.aborted||commandAbort.current!==abort)return false;setPendingRevision(receipt.revision);setChosen([]);return true;}catch(e){if(!abort.signal.aborted&&commandAbort.current===abort)setError(failure(e));return false;}finally{if(commandAbort.current===abort){commandAbort.current=null;running.current=false;setBusy(false);onRefresh();}}}
+  },[fenceKey,workspace.recovering]);
+  async function send(action:string,payload:Record<string,unknown>={}){if(running.current||blocked||action==="counter_start"&&!allPresent||!Object.prototype.hasOwnProperty.call(allowed,action))return false;const variants=allowed[action];if(variants.length&&!variants.some(x=>same(x,payload))&&action!=="discard")return false;const abort=new AbortController();commandAbort.current=abort;running.current=true;setBusy(true);setError("");try{const command:ActivityCommand={request_id:crypto.randomUUID(),activity_id:view.activity_id,expected_revision:view.revision,controller_generation:view.controller_generation??null,module:view.module,action,payload:payload as Record<string,JsonValue>};const receipt=await dispatcher.current.dispatch(command,()=>deliveryFence.current?.key===fenceKey?deliveryFence.current:null,(exact,signal)=>roomRequest<CommandReceipt>(`rooms/${slug}/activity/command`,{connection_id:connection,command:exact},signal),abort.signal);if(abort.signal.aborted||commandAbort.current!==abort)return false;setPendingRevision(receipt.revision);setChosen([]);return true;}catch(e){if(!abort.signal.aborted&&commandAbort.current===abort)setError(e instanceof CommandOutcomeUnknown?"\u041f\u043e\u0434\u0442\u0432\u0435\u0440\u0436\u0434\u0435\u043d\u0438\u0435 \u0445\u043e\u0434\u0430 \u043d\u0435 \u043f\u043e\u043b\u0443\u0447\u0435\u043d\u043e. \u0415\u0441\u043b\u0438 \u0441\u043e\u0441\u0442\u043e\u044f\u043d\u0438\u0435 \u0441\u0442\u043e\u043b\u0430 \u043d\u0435 \u0438\u0437\u043c\u0435\u043d\u0438\u043b\u043e\u0441\u044c, \u043f\u043e\u0432\u0442\u043e\u0440\u0438 \u0442\u043e \u0436\u0435 \u0434\u0435\u0439\u0441\u0442\u0432\u0438\u0435.":failure(e));return false;}finally{if(commandAbort.current===abort){commandAbort.current=null;running.current=false;setBusy(false);onRefresh();}}}
   const participants=[0,1,2].map(i=>{const id=view.seats.find(s=>s.order===i)?.participant_id;return workspace.people.find(p=>p.id===id);});
   const profiles=participants.map((p,i)=>{const profile=workspace.profiles.find(x=>x.public_id===(p?.id??view.seats.find(s=>s.order===i)?.participant_id));return {name:profile?.display_name??p?.nickname??null,avatar:profile?.photo_url??null,networkBad:p?.network_bad===true};});
   function mediaForSeat(i:Seat){const p=participants[i];if(!p)return null;const stream=p.self?workspace.media.local:workspace.media.remote[p.id];const camera=p.self?workspace.media.camera:workspace.media.state?.peers.find(x=>x.id===p.id)?.camera;return camera&&stream?<div className={styles.video}><VideoTile stream={stream} diagnostics={p.self&&workspace.showFps?workspace.media:undefined}/></div>:null;}

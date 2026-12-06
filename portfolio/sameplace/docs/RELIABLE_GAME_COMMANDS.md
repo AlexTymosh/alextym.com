@@ -1,0 +1,32 @@
+# Reliable game command delivery and multiplayer acceptance
+
+Status: implementation candidate on merged `9ca773b00305bbedb893c5d58b1a575a5cc28fe0` (PR #358). No production deployment is authorized by this document.
+
+## Delivery contract
+
+The ActivityHost already validates the current controller and checks a durable receipt before the expected revision. Do not add a new write, receipt collection, endpoint or polling loop. An initial semantic command has one request ID, one expected revision, one controller generation and one immutable JSON envelope. Both the custom Preferans surface and generic renderer path use `ReliableCommandDispatcher`; lifecycle/room management mutations remain on their original contracts.
+
+- One initial send on the healthy path. A network failure, timeout, ambiguous gateway/5xx response or malformed successful receipt can cause at most one automatic replay of the exact envelope. Each attempt has a 26-second client abort deadline, aligned with the BFF's 25-second forwarding timeout; a 350 ms delay and up to 1.5 seconds of waiting for a fresh projection occur only on failure. Honor numeric Retry-After: wait up to 2 seconds for automatic retry; a longer cooldown suppresses automatic and same-intent manual retries until it expires. No background polling or healthy-path added delay. Browser cancellation cannot prove the server rolled back.
+- A fresh authorized command fence binds room slug, connection, activity, role, seat, controller generation, and all module versions. No replay on new connection, new activity, role change, stale controller, recovery shell, or unmount. Ordinary within-scope revision lag can wait briefly but cannot authorize a send. A newer fresh revision within the same scope can still recover the original receipt; it cannot cause a new mutation because the server checks the original expected revision.
+- A 401/403/404, stale revision, invalid action or rate limit is not automatically retried. `RETRY_REALTIME` may be returned after commit, so keep the result uncertain without automatically replaying the scope error. If a rate limit follows an uncertain attempt, preserve the same unresolved intent. Do not increase SDK transaction attempts or bypass the rate limiter.
+- Accept only a committed receipt with matching activity, request ID and exactly the next revision. Once confirmed, block a new same-revision command until an authorized projection advances. After exhausted ambiguity, at most one unresolved intent is kept in renderer memory. Repeating the exact same semantic action at the same revision reuses its ID; a different action cannot replace it. A fresh newer revision or authority loss clears it. No localStorage, cross-tab queue, offline replay or private payload logs.
+- Preferans displays an explicit uncertainty message through its existing table status. The authoritative view is the source of truth; no optimistic cards, scoring, or rule changes. A changed controller cannot retrieve the old receipt by replay; the existing game reentry flow recovers the authoritative hand and state instead.
+
+## Extend, do not duplicate PR #358
+
+The existing six-context Chromium runner against the real SamePlace ASGI composition remains the only multiplayer protocol harness. It already tests invitations, spectators, isolation, legal moves, concurrency, process restart, rematch, privacy and signaling using a synthetic transaction store. Its diagnostic page is not the Next.js UI and does not transmit audio/video.
+
+The extended M06 test executes the **production dispatcher module** transpiled by the existing host TypeScript dependency inside the initiating browser. Playwright forwards the first HTTP request to the real backend, records its successful receipt, aborts the browser response, and observes the real automatic retry. Both complete command envelopes must match; exactly one revision advances and all authorized projections remain consistent. An added M06b injects HTTP 503 before the backend receives the request and asserts the same exact-envelope recovery. M07/M08 run the **production ActivityReentry controller** in the corresponding browser: socket loss, actual offline/online, reconnection, and automatic protocol join. No manual join in those two scenarios. Full page reload and process restart retain the explicit protocol recovery tests. No new external origins, auth bypass in production, credentials, billed requests, or Playwright dependency.
+
+Fast Node tests cover single healthy send, network/timeout/5xx, identical envelope, permission/version/rate errors, authority fences, stale projections, in-flight serialization, unresolved intent, invalid receipt, and confirmed-revision gate. Add them to the existing `frontend:sameplace-contract` target. Full six-browser execution is still an explicit local acceptance command. The runner uses the same checkout's SamePlace source even when the Python environment was reused.
+
+## Acceptance gates
+
+1. Apply to pinned base; full repo CI, legacy freeze, ESLint and TypeScript pass.
+2. Run the existing six-client harness with defaults (no `--no-restart`); all required scenarios pass. Report errors, don't mark skipped tests as passed. A short soak is optional (`--soak-seconds 300`).
+3. Actual Next.js multiplayer UI and AV acceptance on real clients remains required. The harness exercises production frontend controllers, not React mounting, Firebase Auth, Firestore contention or RTP quality. Use the existing manual browser test matrix in ADR 0017; a five-hour hosted test and official quota measurement remain pending.
+4. No production schema or paid service changes. Rollback by reverting the single PR. Preserve standalone frozen Preferans.
+
+## Grafana
+
+`infra/observability/grafana/dashboards/sameplace-firestore-efficiency.json` is a portable dashboard using the existing PR #356 metrics. Import it and choose the existing Prometheus source. It needs no new secrets, collector or additional exporter. Verify data after entering a room. Counters are adapter attempts, not billed reads; the process-daily gauge resets on restart. The 24-hour increase is a rolling estimate, not Pacific-day billing. Use Firebase Console for the hard quota. No p95 is inferred from a sum/count summary, and no alert rules are installed automatically. Use existing scrape interval, keep cardinality bounded, and avoid per-room/user IDs. Suggested warning investigation at 35k process-day reads and critical at 45k; separately verify Firebase's actual project-day totals.
