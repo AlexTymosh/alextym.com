@@ -1,5 +1,7 @@
 # SamePlace — Session notes and implementation roadmap
 
+> Multiplayer Test Harness R01 (2026-12-06): [local developer tool and acceptance gates](docs/MULTIPLAYER_TEST_HARNESS.md). Six isolated Chromium protocol clients against the real SamePlace ASGI composition, synthetic transactional storage and real media signaling. Opt-in scenario suite; quick policy and fixture tests in CI. Full integration, locked Ruff, actual Next.js/AV and hosted acceptance remain pending. No production changes.
+
 > Preferans scene continuity R02 (2026-12-06): [ADR 0017](docs/adr/0017-preferans-scene-continuity.md). Incremental candidate over ADR 0016; correct R01 Cyrillic/format findings, retain safe table appearance in rematch and reconnect, gate initial/resumed entry, prevent resurrection of missing ephemeral preparation. Full repository CI, locked Ruff and actual multi-client acceptance pending.
 
 > Direct Preferans entry candidate (2026-12-06): [ADR 0016](docs/adr/0016-preferans-direct-entry.md). New addressed invitations prepare in the lounge; server switches presence/media only after the existing atomic start. Client waits for a fresh authorized presentation. Static source review and focused isolated checks only; full checkout CI and real multi-user AV acceptance are pending. No deployment or production change.

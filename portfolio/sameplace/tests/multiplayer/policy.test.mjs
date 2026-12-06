@@ -1,0 +1,10 @@
+import assert from "node:assert/strict";
+import {test} from "node:test";
+import {assertProjectionSet, chooseAction, fencedPacket, privateKeys} from "./policy.mjs";
+const snapshot = {room_id:"room", meeting_id:"meeting", room_revision:1, activity_runtime:{live_views:true,connection_id:"link",revision:4,space:{id:"space",state:"joined",activity_id:"game"}}};
+const player = i => ({activity_id:"game", room_id:"room",meeting_id:"meeting",room_revision:1,runtime_revision:4,connection_id:"link",space_id:"space",code:null,session:{activity_id:"game",revision:5,lifecycle:"running"},view:{activity_id:"game",revision:5,lifecycle:"running",role:"player",viewer_seat_id:`seat_${i}`,controller_generation:1,actions:[{action:"pass"}],view:{score:{pool:[0,0,0]},hand:[{suit:"S",rank:7+i}],command_choices:{pass:[{}]}}}});
+const observer = () => ({...player(0),view:{...player(0).view,role:"spectator",viewer_seat_id:null,controller_generation:null,actions:[],view:{score:{pool:[0,0,0]}}}});
+test("exact live fence; no old room, connection, revision or game",()=>{assert.ok(fencedPacket(snapshot,player(0)));for(const key of ["room_id","meeting_id","connection_id","space_id","activity_id","room_revision","runtime_revision"])assert.equal(fencedPacket(snapshot,{...player(0),[key]:"wrong"}),null);assert.equal(fencedPacket(snapshot,{...player(0),code:"RETRY_REALTIME"}),null);});
+test("three distinct seats, consistent score and private hand",()=>{assertProjectionSet([player(0),player(1),player(2),observer()]);assert.throws(()=>assertProjectionSet([player(0),player(0),player(2)]));const other=player(1);other.view.view.hand=player(0).view.view.hand;assert.throws(()=>assertProjectionSet([player(0),other,player(2)]));});
+test("each private spectator field is rejected",()=>{for(const key of privateKeys){const o=observer();o.view.view[key]=[];assert.throws(()=>assertProjectionSet([player(0),player(1),player(2),o]));}});
+test("policy uses only advertised action and payload",()=>{assert.deepEqual(chooseAction(player(0)),{action:"pass",payload:{}});const p=player(0);p.view.actions=[];assert.equal(chooseAction(p),null);assert.equal(chooseAction(observer()),null);});
