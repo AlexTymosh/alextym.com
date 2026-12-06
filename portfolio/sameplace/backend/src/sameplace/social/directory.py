@@ -23,8 +23,9 @@ MAX_RESULTS = 10
 
 
 class DirectoryService:
-    def __init__(self, store, hub, access, now=None, roster=None):
+    def __init__(self, store, hub, access, now=None, roster=None, presentation_reads=None):
         self.roster = roster
+        self.presentation_reads = presentation_reads
         self.store = store
         self.hub = hub
         self.access = access
@@ -369,7 +370,13 @@ class DirectoryService:
         if self.roster is None or not uids:
             return {}
         try:
-            return {account["uid"]: account for account in self.roster(tuple(sorted(uids)[:200]))}
+            requested = tuple(sorted(uids)[:200])
+            accounts = (
+                self.presentation_reads.get(requested, lambda: self.roster(requested))
+                if self.presentation_reads is not None
+                else self.roster(requested)
+            )
+            return {account["uid"]: account for account in accounts}
         except Exception:
             # Account enrichment is optional; existing room access must remain usable.
             return {}

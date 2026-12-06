@@ -17,6 +17,7 @@ from .hub import AUTH_SECONDS
 from .wakeup import wait_for_input
 from .input_pump import InputPump, InputOverload
 from ..activities import live_projection
+from ..activities.singleflight import InflightReads
 from ..media.signaling import (
     MAX_MEDIA_FRAME,
     MediaState,
@@ -87,6 +88,7 @@ def make_social_router(
         assistant_limits = AssistantLimits()
         assistant = None  # Invalid assistant-only configuration must not break the host.
     media = MediaState(hub, media_enabled, ice_servers, media_capacity)
+    presentation_reads = InflightReads()
 
     def available():
         remaining = circuit.remaining()
@@ -131,7 +133,11 @@ def make_social_router(
         def build():
             db, transactional = database_provider()
             return DirectoryService(
-                FirestoreStore(db, transactional), hub, directory_access, roster=directory_roster
+                FirestoreStore(db, transactional),
+                hub,
+                directory_access,
+                roster=directory_roster,
+                presentation_reads=presentation_reads,
             )
 
         return run(build)
