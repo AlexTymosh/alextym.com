@@ -44,6 +44,13 @@ export function acceptPacket(previous:ActivityUpdate|null,next:ActivityUpdate,sn
   return next;
 }
 
+/** Display-only state, never a substitute for a fresh authorized projection. */
+export function publicPreferansProjection(view:AuthorizedView,session:SessionSummary):{view:AuthorizedView;session:SessionSummary} {
+  const publicView:AuthorizedView={activity_id:view.activity_id,module:view.module,revision:view.revision,lifecycle:"paused",role:view.role,viewer_seat_id:view.viewer_seat_id,controller_generation:null,seats:view.seats.map(s=>({seat_id:s.seat_id,order:s.order,participant_id:s.participant_id,controller:s.controller})),actions:[],view:{}};
+  const publicSession:SessionSummary={activity_id:session.activity_id,module:session.module,revision:session.revision,lifecycle:"paused",organizer:session.organizer,seats:session.seats.map(s=>({seat_id:s.seat_id,participant_id:s.participant_id,ready:false})),can_organize:false,compatible:session.compatible};
+  return {view:publicView,session:publicSession};
+}
+
 export type RecoveryScene={snapshot:Snapshot;packet:ActivityUpdate};
 /** Only seating/renderer metadata crosses an authorization fence; no card data,
  * old connection, hints, commands, score sheets, history or event payloads. */
@@ -52,14 +59,13 @@ export function recoveryScene(packet:ActivityUpdate,snapshot:Snapshot):RecoveryS
   if(packet.code||!packetFor(packet,snapshot)||!space||!view||!session||view.module.module_id!=="preferans"||!packet.presentations?.some(p=>p.loader_key==="preferans_classic"))return null;
   const publicSpace={id:space.id,module:space.module,sender:"",state:"joined" as const,activity_id:space.activity_id,isolate:space.isolate,watching:space.watching,members:[...space.members]};
   const publicSnapshot:Snapshot={type:"room.snapshot",protocol_version:1,room_id:snapshot.room_id,meeting_id:snapshot.meeting_id,sequence:snapshot.sequence,chat_revision:0,room_revision:snapshot.room_revision,inbox_revision:0,server_now_ms:snapshot.server_now_ms,people:snapshot.people.filter(p=>space.members.includes(p.id)).map(p=>({id:p.id,nickname:p.nickname,avatar:p.avatar,location:p.location,role:p.role,self:p.self})),proposals:[],activity_runtime:{connection_id:"",revision:packet.runtime_revision,spaces:true,live_views:true,space:publicSpace}};
-  const publicView:AuthorizedView={activity_id:view.activity_id,module:view.module,revision:view.revision,lifecycle:"paused",role:view.role,viewer_seat_id:view.viewer_seat_id,controller_generation:null,seats:view.seats.map(s=>({seat_id:s.seat_id,order:s.order,participant_id:s.participant_id,controller:s.controller})),actions:[],view:{}};
-  const publicSession:SessionSummary={activity_id:session.activity_id,module:session.module,revision:session.revision,lifecycle:"paused",organizer:session.organizer,seats:session.seats.map(s=>({seat_id:s.seat_id,participant_id:s.participant_id,ready:false})),can_organize:false,compatible:session.compatible};
+  const {view:publicView,session:publicSession}=publicPreferansProjection(view,session);
   return {snapshot:publicSnapshot,packet:{type:"activity.update",protocol_version:1,room_id:packet.room_id,meeting_id:packet.meeting_id,connection_id:"",space_id:packet.space_id,activity_id:packet.activity_id,runtime_revision:packet.runtime_revision,room_revision:packet.room_revision,code:"RETRY_REALTIME",view:publicView,session:publicSession,events:[],presentations:packet.presentations.map(p=>({presentation_id:p.presentation_id,mode_id:p.mode_id,adapter_version:p.adapter_version,host_contract_version:p.host_contract_version,loader_key:p.loader_key,layout_profiles:p.layout_profiles,scene_surfaces:p.scene_surfaces}))}};
 }
 export function recoveryFor(scene:RecoveryScene|null,spaceId:string|null,active:Snapshot|null):RecoveryScene|null{
   if(!scene||scene.packet.space_id!==spaceId)return null;
-  if(active&&active.room_id!==scene.packet.room_id)return null;
+  if(active&&(active.room_id!==scene.packet.room_id||active.meeting_id!==scene.packet.meeting_id))return null;
   const space=active?.activity_runtime?.space;
-  if(space?.state==="joined"&&(space.id!==scene.packet.space_id||space.activity_id!==scene.packet.activity_id))return null;
+  if(space&&(space.state!=="joined"||space.id!==scene.packet.space_id||space.activity_id!==scene.packet.activity_id))return null;
   return scene;
 }

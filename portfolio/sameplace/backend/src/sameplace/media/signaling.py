@@ -154,13 +154,12 @@ class MediaState:
                             ),
                         }
                     )
+            from ..activities.spaces import isolated
+
             result = {
                 "type": "media.state",
                 "meeting_id": meeting.id,
-                "mode": "location"
-                if getattr(meeting, "activity_isolated", False)
-                or (getattr(meeting, "activity_space", None) and meeting.activity_space.isolate)
-                else session.mode,
+                "mode": "location" if isolated(meeting) else session.mode,
                 "joined": joined,
                 "occupied": own is not None and not joined,
                 "muted": bool(joined and own.mute_request),

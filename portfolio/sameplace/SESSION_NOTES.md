@@ -1,5 +1,9 @@
 # SamePlace — Session notes and implementation roadmap
 
+> Preferans scene continuity R02 (2026-12-06): [ADR 0017](docs/adr/0017-preferans-scene-continuity.md). Incremental candidate over ADR 0016; correct R01 Cyrillic/format findings, retain safe table appearance in rematch and reconnect, gate initial/resumed entry, prevent resurrection of missing ephemeral preparation. Full repository CI, locked Ruff and actual multi-client acceptance pending.
+
+> Direct Preferans entry candidate (2026-12-06): [ADR 0016](docs/adr/0016-preferans-direct-entry.md). New addressed invitations prepare in the lounge; server switches presence/media only after the existing atomic start. Client waits for a fresh authorized presentation. Static source review and focused isolated checks only; full checkout CI and real multi-user AV acceptance are pending. No deployment or production change.
+
 > Firestore efficiency candidate (2026-12-05), pinned base `94dea5df146272e71edf432f97e99ae7d185fa9a`: see [implementation and acceptance gates](docs/FIRESTORE_EFFICIENCY_STANDARD.md). No production changes. Full CI, emulator and hosted acceptance pending.
 
 > **Current handoff (2026-11-30): SP06 and SP07 merged; SP07.1 candidate.** Verified main `8479b689f64700fa03b7eed40c157b003d9f28b1` (PR #333). Read [SP07.1](docs/SP07_1_CATALOGUE.md) for current policy, implementation, tests and first private three-player/observer acceptance. Historical revision/status/roadmap counts below are retained as history. SP08 remains next only after the SP07.1 gate.

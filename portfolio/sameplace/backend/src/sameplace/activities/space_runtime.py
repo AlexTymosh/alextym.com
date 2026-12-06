@@ -13,7 +13,7 @@ from . import persistence as p
 from .catalogue import project
 from .invitations import invitation_people
 from .lobby import Guest
-from .spaces import ActivitySpace
+from .spaces import ActivitySpace, sync_joined_locations
 from ..contracts.activity_runtime import ModuleRef
 
 
@@ -283,6 +283,13 @@ def space_action(runtime, host, actor, slug, proof, body):
         aid = row["activity_id"]
         record = p.activity(unit, parent, aid) if aid else None
         if action == "join":
+            # A lost ephemeral preparation must not be recreated by a reconnect.
+            # If start committed meanwhile, recover the already-bound durable game.
+            require(
+                not body.existing_only or space is not None or aid is not None,
+                404,
+                "LOBBY_NOT_FOUND",
+            )
             require(_can_enter(unit, runtime, room, actor, row, record), 404, "ROOM_NOT_FOUND")
             require(idx["active"] in {None, aid}, 409, "ACTIVITY_SLOT_OCCUPIED")
             ref = ModuleRef.model_validate(rooms.primary(row))
@@ -489,12 +496,12 @@ def space_action(runtime, host, actor, slug, proof, body):
                 space.predeal.sync(space.joined)
                 if space.setup is not None:
                     space.setup["config"]["dealer"] = space.predeal.dealer
+            sync_joined_locations(space, meeting.people.values())
             for person in meeting.people.values():
-                if person.public_id in space.joined:
-                    person.location = "table"
-                    person.role = "watch" if person.public_id in space.watchers else "visit"
-                elif person.location != "gossip" and (
-                    person.public_id == participant or action == "close"
+                if (
+                    person.public_id not in space.joined
+                    and person.location != "gossip"
+                    and (person.public_id == participant or action == "close")
                 ):
                     person.location, person.role = "lounge", "visit"
             if not space.joined and not space.invited:
@@ -621,6 +628,7 @@ def lobby_action(runtime, host, actor, slug, proof, body):
         else:
             if space.activity_id != bound:
                 space.activity_id = bound
+                sync_joined_locations(space, meeting.people.values())
                 _touch(hub, meeting)
             lobby = space.lobby
             lobby.reconcile(guests, active_game=False)
@@ -692,6 +700,7 @@ def lobby_action(runtime, host, actor, slug, proof, body):
                 if hub.meetings.get(slug) is meeting and meeting.activity_space is space:
                     space.activity_id = result["activity_id"]
                     meeting.activity_session_active = True
+                    sync_joined_locations(space, meeting.people.values())
                     _touch(hub, meeting)
         finally:
             with hub.lock:
@@ -778,6 +787,7 @@ def start_space(runtime, host, actor, slug, proof, command):
                     space.watchers = (
                         space.joined - set(command.participants) - {command.game_master}
                     )
+                sync_joined_locations(space, meeting.people.values())
                 _touch(hub, meeting)
         return result
     finally:

@@ -189,14 +189,25 @@ def test_consent_leave_rejoin_and_empty_runtime(monkeypatch):
         w.action("other", "join", space_id=child)
     w.action("guest", "answer", space_id=child, accept=True)
     assert w.directory("guest")[0]["id"] == child
-    assert channel(w.meeting, "guest") == child
+    # Admission grants access, but initial preparation remains in the lounge.
+    assert w.meeting.activity_space.joined == {OWNER, GUEST}
+    assert w.meeting.activity_space.activity_id is None
+    assert w.meeting.people["guest"].location == "lounge"
+    assert channel(w.meeting, "guest") == channel(w.meeting, "owner") == "lounge"
     w.action("guest", "leave", space_id=child)
     assert channel(w.meeting, "guest") == "lounge"
     assert w.directory("guest")[0]["can_enter"]
     w.action("owner", "leave", space_id=child)
     assert w.meeting.activity_space is None
+    # Reconnection must not recreate vanished ephemeral preparation.
+    with pytest.raises(RoomError, match="LOBBY_NOT_FOUND"):
+        w.action("guest", "join", space_id=child, existing_only=True)
+    assert w.meeting.activity_space is None
+    assert not w.meeting.activity_space_mutating
+    # Explicit directory entry still supports the existing durable grant.
     assert w.action("guest", "join", space_id=child)["space"]["id"] == child
     assert channel(w.meeting, "guest") == child
+    assert w.meeting.people["guest"].location == "table"
     assert not w.meeting.activity_space_mutating
 
 
