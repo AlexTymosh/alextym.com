@@ -23,6 +23,7 @@ import hubStyles from "../design-system/hub.module.css";
 import {SocialHubShell,HubSearch,useHubRail,type HubPage} from "./catalogue/SocialHubShell";
 import {HubIcon} from "./catalogue/HubIcon";
 import {RoomLibrary} from "./catalogue/RoomLibrary";
+import {emptyGroups,groupHeading,acceptGroupSnapshot,projectGroupSnapshot,type GroupAction,type RoomGroups} from "./catalogue/groups";
 import type {CatalogueFilter} from "./catalogue/selectors";
 import {OffRoomEditor,type RoomManagementProps} from "../experience/OffRoomEditor";
 import {CreatorRequestPanel} from "../experience/Panels";
@@ -137,10 +138,14 @@ export function SamePlaceRoomCore({ slug, token, authenticate, signOut }: Props)
   const {appearance,chooseAppearance}=useHubAppearance();
   const [hubFilter,setHubFilter]=useState<CatalogueFilter>("all");
   const [hubQuery,setHubQuery]=useState("");
+  const [loadedCatalogueRevision,setLoadedCatalogueRevision]=useState(-1);
+  const [selectedGroup,setSelectedGroup]=useState<string|null>(null);
+  const [groupsBusy,setGroupsBusy]=useState(false),[groupsError,setGroupsError]=useState("");
+  const groupPending=useRef(false);
   const [section,setSection]=useState<"places"|"friends"|"games"|"profile"|"calendar">("places");
   const navigate=useCallback((item: typeof page)=>{setPage(item);if(item==="places"||item==="friends"||item==="games"||item==="profile"||item==="calendar")setSection(item);else if(item==="workshop")setSection("places");else if(item==="notifications")setSection("friends");},[]);
   function hubNavigate(item:HubPage,filter?:CatalogueFilter){
-    if(filter)setHubFilter(filter);
+    if(filter){setHubFilter(filter);if(filter!=="group")setSelectedGroup(null);}
     if(window.location.hash!==`#${item}`)window.location.hash=item;
     navigate(item);
   }
@@ -170,7 +175,7 @@ export function SamePlaceRoomCore({ slug, token, authenticate, signOut }: Props)
         const person = await roomRequest<Identity>("identity", undefined, controller.signal);
         if (!controller.signal.aborted) setIdentity(person);
         const data = token ? null : slug ? await roomRequest<Room>(`rooms/${slug}`, undefined, controller.signal) : await roomRequest<Catalogue>("social/catalogue", undefined, controller.signal);
-        if (!controller.signal.aborted) { setIdentity(person); if (slug) setRoom(data as Room); else setCatalogue(data as Catalogue | null); setError(""); }
+        if (!controller.signal.aborted) { setIdentity(person); if (slug) setRoom(data as Room); else {const next=data as Catalogue | null;setCatalogue(old=>{if(!next?.room_groups||old?.uid!==next.uid||!old.room_groups||old.room_groups.revision<=next.room_groups.revision)return next;return {...next,room_groups:projectGroupSnapshot(old.room_groups,next.rooms)};});setLoadedCatalogueRevision(revision);} setError(""); }
       } catch (cause) {
         if (!controller.signal.aborted) { if (cause instanceof RoomRequestError && cause.status === 401) setIdentity(null); setRoom(null); setCatalogue(null); setError(errorMessage(cause)); }
       } finally { if (!controller.signal.aborted) setLoading(false); }
@@ -182,6 +187,29 @@ export function SamePlaceRoomCore({ slug, token, authenticate, signOut }: Props)
   const hubActive=Boolean(identity&&catalogue&&!slug&&!token&&!room);
   const setAccount=useCallback((value:Social)=>{if(uid){setAccountRecord({uid,value});setAccountIssue(null);}},[uid]);
   useEffect(()=>{if(!uid)return;const abort=new AbortController();void roomRequest<Social>("social/me",undefined,abort.signal).then(value=>{if(!abort.signal.aborted)setAccount(value);}).catch(cause=>{if(!abort.signal.aborted)setAccountIssue({uid,error:errorMessage(cause)});});return()=>abort.abort();},[uid,accountRevision,setAccount]);
+  const groupSnapshot=catalogue?.uid===uid?catalogue?.room_groups:undefined;
+  async function changeGroup(action:GroupAction){
+    if(!uid||!groupSnapshot||groupPending.current||loadedCatalogueRevision!==revision)return false;
+    const epoch=permissionEpoch.current;
+    groupPending.current=true;setGroupsBusy(true);setGroupsError("");
+    try{
+      const value=await roomRequest<RoomGroups>("social/room_groups",{...command(),revision:groupSnapshot.revision,...action});
+      if(epoch!==permissionEpoch.current)return false;
+      setCatalogue(old=>old&&old.uid===uid?{...old,room_groups:projectGroupSnapshot(acceptGroupSnapshot(old.room_groups,value),old.rooms)}:old);
+      if(action.action==="delete"&&action.group_id===selectedGroup){setSelectedGroup(null);setHubFilter("all");}
+      return true;
+    }catch(cause){
+      if(epoch!==permissionEpoch.current)return false;
+      if(cause instanceof RoomRequestError){
+        if(cause.status===401){setIdentity(null);setRoom(null);setCatalogue(null);return false;}
+        if(cause.status===409||cause.status===404||cause.status===403)setRevision(n=>n+1);
+        setGroupsError(cause.code==="GROUP_LIMIT"?t("hub.group_limit"):cause.code==="GROUP_NAME_CONFLICT"?t("hub.group_duplicate"):cause.code==="GROUP_NOT_FOUND"?t("hub.group_missing"):errorMessage(cause));
+      }else setGroupsError(errorMessage(cause));
+      return false;
+    }finally{groupPending.current=false;setGroupsBusy(false);}
+  }
+  const groupControls={snapshot:groupSnapshot??emptyGroups,busy:groupsBusy||!groupSnapshot||loadedCatalogueRevision!==revision,error:groupsError,act:changeGroup};
+  function selectGroup(id:string){setSelectedGroup(id);setHubQuery("");hubNavigate("places","group");}
   function updateFavourite(id:string,enabled:boolean){setAccountRecord(old=>old&&old.uid===uid?{uid:old.uid,value:{...old.value,favourites:enabled?[...old.value.favourites.filter(item=>item!==id),id]:old.value.favourites.filter(item=>item!==id)}}:old);}
   async function run(path: string, data: object) {
     if (inFlight.current) return;
@@ -226,8 +254,8 @@ export function SamePlaceRoomCore({ slug, token, authenticate, signOut }: Props)
     {leaveTarget&&<PostcardDialog title={t("room.leave_confirm")} close={()=>setLeaveTarget(null)}><button type="button" onClick={()=>{const target=leaveTarget;setLeaveTarget(null);if(target==="logout")void logout();else router.push(target);}}>{t("room.leave_yes")}</button><button type="button" onClick={()=>setLeaveTarget(null)}>{t("room.leave_no")}</button></PostcardDialog>}
     {loading&&<p className={styles.message} role="status">{t("room.loading")}</p>}{error&&<p className={styles.message} role="alert">{error}</p>}
     {!loading&&!identity&&<div className={styles.auth}><Login authenticate={authenticate}/></div>}
-    {identity&&(token?<div className={styles.auth}><FormPanel title={t("invite.accept_title")}><p>{t("invite.accept_description")}</p><button disabled={busy} onClick={()=>void run("redeem",{...command(),token})}>{t("invite.accept")}</button></FormPanel></div>:room?room.status==="active"?<MeetingPanel key={room.id} uid={identity.uid} room={room} profiles={profiles} onProfiles={setProfiles} scale={scale} onDenied={denyRoom} onRoomChange={refreshRoom} invite={invite} reauthenticate={done=><Login authenticate={authenticate} onAuthenticated={async()=>{const next=await roomRequest<{uid:string}>("identity");if(next.uid!==identity.uid){window.location.reload();return;}done();}}/>}/>:<div className={styles.content}>{admin}</div>:catalogue?<SocialHubShell page={page} filter={hubFilter} collapsed={hubRail.collapsed} onToggle={hubRail.toggle} onNavigate={hubNavigate}><div className={styles.content} style={{zoom:scale/100}}>
-      {page==="platform"?(identity.platform_owner?<PlatformAdmin identity={identity} busy={busy} run={run}/>:<p role="alert">{t("error.ACCESS_DENIED")}</p>):page==="places"?<><div className={hubStyles.catalogueHeading}><div><h2>{t(hubFilter==="places"?"hub.common_places":`hub.${hubFilter}`)}</h2><p>{t("foundation.motto")}</p></div><div className={hubStyles.headingActions}><button type="button" disabled={busy} onClick={()=>{setRevision(n=>n+1);setAccountRevision(n=>n+1);}}><HubIcon name="retry"/>{t("room.refresh")}</button>{catalogue.can_create&&<button type="button" className={hubStyles.primary} onClick={()=>hubNavigate("workshop")}><HubIcon name="add"/>{t("room.create")}</button>}</div></div><InvitationInbox revision={revision} compact onAccepted={()=>setRevision(n=>n+1)}/>{hubFilter==="places"?<PlacesPanel canCreate={catalogue.can_create||catalogue.rooms.some(r=>r.can_design)} rooms={catalogue.rooms}/>:<RoomLibrary key={identity.uid} rooms={catalogue.rooms} account={account} accountError={accountIssue?.uid===identity.uid?accountIssue.error:""} onRetry={()=>setAccountRevision(n=>n+1)} filter={hubFilter} query={hubQuery} onReset={()=>{setHubQuery("");hubNavigate("places","all");}} onFavouriteChanged={updateFavourite} renderEditor={(slug,close)=><OffRoomEditor slug={slug} close={close} changed={()=>setRevision(n=>n+1)} identity={identity} ManagementPanel={RoomManagement}/>}/>}</>:
+    {identity&&(token?<div className={styles.auth}><FormPanel title={t("invite.accept_title")}><p>{t("invite.accept_description")}</p><button disabled={busy} onClick={()=>void run("redeem",{...command(),token})}>{t("invite.accept")}</button></FormPanel></div>:room?room.status==="active"?<MeetingPanel key={room.id} uid={identity.uid} room={room} profiles={profiles} onProfiles={setProfiles} scale={scale} onDenied={denyRoom} onRoomChange={refreshRoom} invite={invite} reauthenticate={done=><Login authenticate={authenticate} onAuthenticated={async()=>{const next=await roomRequest<{uid:string}>("identity");if(next.uid!==identity.uid){window.location.reload();return;}done();}}/>}/>:<div className={styles.content}>{admin}</div>:catalogue?<SocialHubShell page={page} filter={hubFilter} collapsed={hubRail.collapsed} onToggle={hubRail.toggle} onNavigate={hubNavigate} groups={groupControls} selectedGroup={selectedGroup} onGroup={selectGroup}><div className={styles.content} style={{zoom:scale/100}}>
+      {page==="platform"?(identity.platform_owner?<PlatformAdmin identity={identity} busy={busy} run={run}/>:<p role="alert">{t("error.ACCESS_DENIED")}</p>):page==="places"?<><div className={hubStyles.catalogueHeading}><div><h2>{hubFilter==="group"?(groupHeading(groupSnapshot??emptyGroups,selectedGroup)??t("hub.groups")):t(hubFilter==="places"?"hub.common_places":`hub.${hubFilter}`)}</h2><p>{t("foundation.motto")}</p></div><div className={hubStyles.headingActions}><button type="button" disabled={busy||groupsBusy} onClick={()=>{setRevision(n=>n+1);setAccountRevision(n=>n+1);}}><HubIcon name="retry"/>{t("room.refresh")}</button>{catalogue.can_create&&<button type="button" className={hubStyles.primary} onClick={()=>hubNavigate("workshop")}><HubIcon name="add"/>{t("room.create")}</button>}</div></div><InvitationInbox revision={revision} compact onAccepted={()=>setRevision(n=>n+1)}/>{hubFilter==="places"?<PlacesPanel canCreate={catalogue.can_create||catalogue.rooms.some(r=>r.can_design)} rooms={catalogue.rooms}/>:<RoomLibrary key={identity.uid} rooms={catalogue.rooms} account={account} accountError={accountIssue?.uid===identity.uid?accountIssue.error:""} onRetry={()=>setAccountRevision(n=>n+1)} filter={hubFilter==="group"?"all":hubFilter} groups={groupControls} selectedGroup={hubFilter==="group"?selectedGroup:null} refreshVersion={revision} query={hubQuery} onReset={()=>{setHubQuery("");hubNavigate("places","all");}} onFavouriteChanged={updateFavourite} renderEditor={(slug,close)=><OffRoomEditor extendedAccess slug={slug} close={close} changed={()=>setRevision(n=>n+1)} identity={identity} ManagementPanel={RoomManagement}/>}/>}</>:
       page==="friends"||page==="profile"||page==="notifications"?<><div className={styles.intro}><div><h2>{t(page==="friends"?"company.heading":`retro.${page}`)}</h2>{page==="friends"&&<p>{t("retro.friends_note")}</p>}</div></div><SocialPanel key={page} mode={page==="friends"?"company":page} expanded onProfile={setAccount}/>{page==="profile"&&<Link href="/settings">{t("modern.site_settings")}</Link>}</>:
       page==="calendar"?<><div className={styles.intro}><h2>{t("retro.calendar")}</h2></div><Calendar rooms={catalogue.rooms}/></>:page==="games"?<GamesCatalogue/>:page==="statistics"?<FormPanel title={t(`retro.${page}`)}><p>{t("company.in_development")}</p></FormPanel>:
       <><div className={styles.intro}><div><h2>{t("retro.workshop")}</h2><p>{t("retro.workshop_note")}</p></div></div><div className={styles.workshop}><aside>{catalogue.can_create?<FormPanel title={t("room.create")}><RoomForm busy={busy} ceiling={identity.limits.capacity_ceiling} onInterior={setDraftInterior} onCapacity={setDraftCapacity} onSubmit={data=>void run("rooms",{...command(),...data})}/></FormPanel>:<><p>{t("room.approval_required")}</p><CreatorRequestPanel/></>}</aside><section className={styles.workshopPreview}><h3>{t("retro.interior_preview")}</h3><TemplatePreview scene={draftScene} capacity={Math.min(draftCapacity,identity.limits.capacity_ceiling)}/><p>{t("company.designer_note")}</p><BackdropPicker key={draftInterior} assetKey={templateBackdrop(identity.uid,draftInterior)}/></section></div><RoomTiles rooms={catalogue.rooms} workshop onChanged={()=>setRevision(n=>n+1)} renderEditor={(slug,close)=><OffRoomEditor slug={slug} close={close} changed={()=>setRevision(n=>n+1)} identity={identity} ManagementPanel={RoomManagement}/>}/></>}

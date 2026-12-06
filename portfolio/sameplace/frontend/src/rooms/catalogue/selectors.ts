@@ -1,7 +1,7 @@
 /** Catalogue selectors operate only on the server-authorized room snapshot. */
 export const filters = ["all", "favourites", "active", "recent", "own", "accessible"] as const;
 export type RoomFilter = typeof filters[number];
-export type CatalogueFilter = RoomFilter | "places";
+export type CatalogueFilter = RoomFilter | "places" | "group";
 export const sorts = ["activity", "name", "recent", "favourites", "capacity"] as const;
 export type RoomSort = typeof sorts[number];
 export type RoomView = "grid" | "list";
@@ -16,7 +16,7 @@ export function normalizeSearch(value:string):string {
   return value.normalize("NFKC").toLocaleLowerCase("ru").replace(/\u0451/g,"\u0435").trim();
 }
 const collator=new Intl.Collator("ru",{sensitivity:"base",numeric:true});
-export function selectRooms<T extends CatalogueRoom>(rooms:readonly T[],options:{filter:RoomFilter;query:string;sort:RoomSort;favourites:readonly string[];recent:readonly string[];interiorLabel:(room:T)=>string}):T[]{
+export function selectRooms<T extends CatalogueRoom>(rooms:readonly T[],options:{filter:RoomFilter;query:string;sort:RoomSort;favourites:readonly string[];recent:readonly string[];interiorLabel:(room:T)=>string;searchLabel?:(room:T)=>string}):T[]{
   const {filter,sort,favourites,recent,interiorLabel}=options;
   const fav=new Set(favourites), recentIndex=new Map(recent.map((id,index)=>[id,index] as const));
   const rank=(r:T)=>recentIndex.get(r.id)??Number.MAX_SAFE_INTEGER;
@@ -26,7 +26,7 @@ export function selectRooms<T extends CatalogueRoom>(rooms:readonly T[],options:
   return rooms.filter(r=>r.status==="active"&&(
     filter==="all"||filter==="favourites"&&fav.has(r.id)||filter==="active"&&(r.people?.length??0)>0||
     filter==="recent"&&recentIndex.has(r.id)||filter==="own"&&r.is_owner||filter==="accessible"&&!r.is_owner
-  )&&(!query||normalizeSearch(`${r.name} ${interiorLabel(r)}`).includes(query))).sort((a,b)=>{
+  )&&(!query||normalizeSearch(`${r.name} ${interiorLabel(r)} ${options.searchLabel?.(r)??""}`).includes(query))).sort((a,b)=>{
     const byName=collator.compare(a.name,b.name)||(a.id<b.id?-1:a.id>b.id?1:0);
     if(sort==="name")return byName;
     if(sort==="recent"||filter==="recent"&&sort==="activity")return rank(a)-rank(b)||byName;

@@ -1050,5 +1050,19 @@
   "hub.results": "Найдено комнат: {count}",
   "hub.profile_unavailable": "Избранное и недавние комнаты недоступны. Повтори загрузку профиля.",
   "hub.no_results": "Комнаты не найдены",
-  "hub.reset": "Сбросить фильтры"
+  "hub.reset": "Сбросить фильтры",
+  "hub.groups": "Мои группы",
+  "hub.group_create": "Создать группу",
+  "hub.group_name": "Название группы",
+  "hub.group_manage": "Управление группой",
+  "hub.group_up": "Выше",
+  "hub.group_down": "Ниже",
+  "hub.group_delete": "Удалить группу",
+  "hub.group_delete_confirm": "Удалить группу? Комнаты останутся доступны.",
+  "hub.groups_empty": "Создай персональную группу в боковом меню.",
+  "hub.group_limit": "Достигнут лимит групп или ссылок на комнаты.",
+  "hub.group_duplicate": "Группа с таким названием уже существует.",
+  "hub.group_missing": "Группа больше недоступна. Обнови каталог.",
+  "hub.inspector": "О комнате",
+  "hub.open_management": "Открыть управление комнатой"
 }
