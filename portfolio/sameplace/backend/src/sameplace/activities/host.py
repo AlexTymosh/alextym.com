@@ -21,6 +21,7 @@ from ..contracts.activity_runtime import (
 from ..contracts.presentation_events import committed_events
 from ..rooms import child_rooms
 from ..rooms.service import RoomError, RoomService, can, member, require
+from ..rooms.store import attribute_game
 from . import notebook_archive
 from . import persistence as p
 from .ports import ActivityError, CommandContext, Transition, Viewer
@@ -1104,6 +1105,7 @@ class ActivityHost:
                 409,
                 "CONTROLLER_STALE",
             )
+            attribute_game(unit, record["module"]["module_id"], "command")
             old = p.receipt(record, actor.uid, command)
             if old:
                 return old
@@ -1406,6 +1408,12 @@ class ActivityHost:
                     results.append(("activity_error", error.code))
                 else:
                     results.append(("ok", result))
+            # Attribute one homogeneous, fully authorized batch once, not per recipient.
+            # Partial failures and mixed modules remain only in the existing global metrics.
+            if all(kind == "ok" for kind, _ in results):
+                games = {value["view"]["module"]["module_id"] for _, value in results}
+                if len(games) == 1:
+                    attribute_game(unit, next(iter(games)), "projection")
             return results, session.staged
 
         try:

@@ -6,6 +6,7 @@ from threading import RLock
 from time import perf_counter
 from typing import Any, Protocol, TypeVar
 
+from .game_storage_metrics import game_attribution
 from .storage_metrics import operation_for, storage_metrics
 
 T = TypeVar("T")
@@ -28,6 +29,10 @@ class BufferedUnit:
         self.read = read
         self.cache: dict[str, Record | None] = {}
         self.writes: dict[str, Record] = {}
+        self.game_scope: tuple[str, str] | None = None
+
+    def attribute_game(self, game: str, scope: str) -> None:
+        self.game_scope = game_attribution(game, scope)
 
     def get(self, key: str) -> Record | None:
         if key in self.writes:
@@ -38,6 +43,12 @@ class BufferedUnit:
 
     def set(self, key: str, value: Record) -> None:
         self.writes[key] = deepcopy(value)
+
+
+def attribute_game(unit: UnitOfWork, game: str, scope: str) -> None:
+    """Optional diagnostics on our buffered adapter, never an authorization decision."""
+    if isinstance(unit, BufferedUnit):
+        unit.attribute_game(game, scope)
 
 
 class FirestoreStore:
@@ -52,30 +63,45 @@ class FirestoreStore:
         category = operation_for(operation)
         attempts = 0
         committed_writes = 0
+        final_scope = None
+        success = False
         started = perf_counter()
 
         def execute(transaction):
-            nonlocal attempts, committed_writes
+            nonlocal attempts, committed_writes, final_scope
             attempts += 1
             committed_writes = 0
+            final_scope = None
+            reads = returned = write_attempts = 0
             storage_metrics.add(category, "transaction_attempts")
             if attempts > 1:
                 storage_metrics.add(category, "transaction_retries")
 
             def read(key):
+                nonlocal reads, returned
+                reads += 1
                 storage_metrics.add(category, "document_reads")
                 snap = collection.document(key).get(transaction=transaction, timeout=5.0)
                 if snap.exists:
+                    returned += 1
                     storage_metrics.add(category, "documents_returned")
                 return snap.to_dict() if snap.exists else None
 
             unit = BufferedUnit(read)
-            result = operation(unit)
-            for key, record in unit.writes.items():
-                storage_metrics.add(category, "document_write_attempts")
-                transaction.set(collection.document(key), record)
-            committed_writes = len(unit.writes)
-            return result
+            try:
+                result = operation(unit)
+                for key, record in unit.writes.items():
+                    write_attempts += 1
+                    storage_metrics.add(category, "document_write_attempts")
+                    transaction.set(collection.document(key), record)
+                committed_writes = len(unit.writes)
+                return result
+            finally:
+                final_scope = unit.game_scope
+                if final_scope is not None:
+                    storage_metrics.games.attempt(
+                        final_scope, reads, returned, write_attempts, attempts > 1
+                    )
 
         try:
             result = self.transactional(execute)(self.database.transaction(max_attempts=3))
@@ -83,10 +109,14 @@ class FirestoreStore:
             storage_metrics.add(category, "transaction_failures")
             raise
         else:
+            success = True
             storage_metrics.add(category, "document_writes", committed_writes)
             return result
         finally:
-            storage_metrics.duration(category, perf_counter() - started)
+            elapsed = perf_counter() - started
+            storage_metrics.duration(category, elapsed)
+            if final_scope is not None:
+                storage_metrics.games.finish(final_scope, committed_writes, success, elapsed)
 
 
 class MemoryStore:
