@@ -116,7 +116,7 @@ export function ActivityPanel({room,snapshot,onLounge}:{room:Room;snapshot:Snaps
   </section>;
 }
 
-export function SessionCard({session,people,self,module,slotFree,disabled,intent,autoContinue=false,activeSeatIds}:{activeSeatIds?:readonly string[];autoContinue?:boolean;session:SessionSummary;people:Guest[];self:string|undefined;module:ActivityManifest|undefined;slotFree:boolean;disabled:boolean;intent:(session:SessionSummary,action:Intent,extra?:IntentFields)=>void}) {
+export function SessionCard({session,people,self,module,slotFree,disabled,intent,autoContinue=false,activeSeatIds,compactPreparation=false}:{compactPreparation?:boolean;activeSeatIds?:readonly string[];autoContinue?:boolean;session:SessionSummary;people:Guest[];self:string|undefined;module:ActivityManifest|undefined;slotFree:boolean;disabled:boolean;intent:(session:SessionSummary,action:Intent,extra?:IntentFields)=>void}) {
   const [target,setTarget]=useState(""),[seatId,setSeatId]=useState(""),[transfer,setTransfer]=useState("");
   const controllers=[...session.seats,...(session.game_master?[session.game_master]:[])];
   const domino=session.module.module_id==="domino";
@@ -136,10 +136,10 @@ export function SessionCard({session,people,self,module,slotFree,disabled,intent
     <strong>{module?t(module.display_name_key as MessageKey):activityName(session.module.module_id)}{!(autoContinue&&phase==="paused")&&<> — {t(`activity.phase_${phase}`)}</>}</strong>
     {!compatible&&<p>{t("activity.incompatible")}</p>}
     {!terminal&&<ul>{controllers.map(s=><li key={s.seat_id}>{name(s.participant_id)} {s.seat_id==="game_master"?`(${t("activity.master")})`:""} — {teamLabel(s.seat_id)} {retired(s)?(s.participant_id===session.organizer?"\u0412\u044b\u0431\u044b\u043b · \u043e\u0440\u0433\u0430\u043d\u0438\u0437\u0430\u0442\u043e\u0440":"\u0412\u044b\u0431\u044b\u043b"):t(s.ready?"activity.ready":"activity.waiting")}</li>)}</ul>}
-    {session.config&&session.module.module_id!=="preferans"&&<RulesReview moduleId={session.module.module_id} config={session.config} expanded={["configuring","ready"].includes(phase)}/>}
+    {session.config&&session.module.module_id!=="preferans"&&<RulesReview moduleId={session.module.module_id} config={session.config} expanded={!compactPreparation&&["configuring","ready"].includes(phase)}/>}
     {!terminal&&compatible&&<>
-      {mine&&["configuring","ready","paused"].includes(phase)&&!(autoContinue&&phase==="paused")&&<button type="button" disabled={disabled} onClick={()=>send(mine.ready?"unready":"ready")}>{t(mine.ready?"activity.unready":"activity.confirm")}</button>}
-      {["configuring","ready"].includes(phase)&&<><button type="button" disabled={disabled||!session.can_organize||phase!=="ready"} onClick={()=>send("start")}>{t("activity.start")}</button>{(!session.can_organize||phase!=="ready")&&<p>{t(!session.can_organize?"activity.organizer_required":"error.PLAYERS_NOT_READY")}</p>}</>}
+      {mine&&["configuring","ready","paused"].includes(phase)&&!(autoContinue&&phase==="paused")&&<button type="button" data-prepare-primary={compactPreparation&&!mine.ready} disabled={disabled} onClick={()=>send(mine.ready?"unready":"ready")}>{t(mine.ready?"activity.unready":"activity.confirm")}</button>}
+      {["configuring","ready"].includes(phase)&&<><button type="button" data-prepare-primary={compactPreparation&&phase==="ready"} disabled={disabled||!session.can_organize||phase!=="ready"} onClick={()=>send("start")}>{t("activity.start")}</button>{(!session.can_organize||phase!=="ready")&&<p>{t(!session.can_organize?"activity.organizer_required":"error.PLAYERS_NOT_READY")}</p>}</>}
       {!autoContinue&&session.can_organize&&phase==="paused"&&<button type="button" disabled={disabled||!slotFree||(!domino||activeSeatIds!==undefined)&&currentControllers.some(s=>!s.ready)||!!vote} onClick={()=>send("resume")}>{t("activity.resume")}</button>}
       {mine&&playing&&<button type="button" disabled={disabled} onClick={()=>send("takeover")}>{t("activity.takeover")}</button>}
       {!autoContinue&&mine&&playing&&module?.capabilities.pause&&<button type="button" disabled={disabled||!!vote} onClick={()=>send("pause_propose")}>{t("activity.pause")}</button>}
