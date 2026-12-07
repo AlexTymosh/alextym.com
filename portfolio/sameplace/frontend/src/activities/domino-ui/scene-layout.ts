@@ -20,3 +20,28 @@ export function pickPayload(action:string,slots:readonly string[],available:read
   if(action==="deal_pick")return slots.length<=limit?{slots:[...slots]}:null;
   return (action==="draw"||action==="opening_draw")&&slots.length===1?{slot:slots[0]}:null;
 }
+
+/** A slot is a shuffled opaque index, not a tile value. Empty cells remain empty. */
+export function stockRows(layout:readonly string[], selectable:readonly string[], count:number):string[]{
+  if(layout.length)return [...layout];
+  if(selectable.length)return [...selectable];
+  return Array.from({length:Math.max(0,Math.min(28,count))},(_,i)=>`hidden-${i}`);
+}
+export function stockPosition(slot:string,round:number):Record<string,string>{
+  const match=/^(?:hidden-)?(\d{1,2})$/.exec(slot);
+  const n=match?Math.max(0,Math.min(27,Number(match[1]))):0;
+  // Fixed permutation of 28 cells, then bounded independent jitter and rotation.
+  // Never use the index in the currently visible list: removal cannot move neighbours.
+  const index=(n*9+round*5)%28;
+  const noise=(salt:number)=>((Math.imul(n+1,2654435761)^Math.imul(round+salt,1597334677))>>>0)%101/100;
+  return {"--stock-x":`${(index%7+.5)*100/7+(noise(1)-.5)*2.5}%`,"--stock-y":`${(Math.floor(index/7)+.5)*25+(noise(2)-.5)*5}%`,"--stock-angle":`${(noise(3)-.5)*48}deg`};
+}
+export function displayHalves(pair:readonly [number,number],highTop:boolean):[number,number]{
+  const lo=Math.min(...pair),hi=Math.max(...pair);
+  return highTop?[hi,lo]:[lo,hi];
+}
+export function orderHand<T extends string>(tiles:readonly T[],direction:"asc"|"desc",doublesFirst:boolean):T[]{
+  const pair=(tile:string)=>tile.split(":").map(Number);
+  const sign=direction==="asc"?1:-1;
+  return [...tiles].sort((a,b)=>{const [x,y]=pair(a),[u,v]=pair(b);return (doublesFirst?Number(u===v)-Number(x===y):0)||sign*((x+y)-(u+v)||Math.max(x,y)-Math.max(u,v)||Math.min(x,y)-Math.min(u,v))||a.localeCompare(b);});
+}
