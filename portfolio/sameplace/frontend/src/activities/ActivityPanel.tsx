@@ -8,7 +8,7 @@ import {command,failure,t,label} from "../social/helpers";
 import type {Snapshot} from "../social/types";
 import type {SessionSummary,ActivityManifest,LobbyConfiguration,SessionIntent,JsonValue} from "./wire.generated";
 import {RulesEditor} from "./RulesEditor";
-import {DominoRulesReview} from "./domino-ui/DominoRules.ru";
+import {activityName,RulesReview} from "./client-adapters";
 import {InviteTree,type InviteGuest} from "./InviteTree";
 import type {ActivityCatalogue} from "./Catalogue";
 import {ActivitySurface} from "./ActivitySurface";
@@ -133,10 +133,10 @@ export function SessionCard({session,people,self,module,slotFree,disabled,intent
   const vote=session.vote_kind;
   const replacements=people.filter(p=>!controllers.some(s=>s.participant_id===p.id));
   return <article className={styles.proposal}>
-    <strong>{module?t(module.display_name_key as MessageKey):session.module.module_id}{!(autoContinue&&phase==="paused")&&<> — {t(`activity.phase_${phase}`)}</>}</strong>
+    <strong>{module?t(module.display_name_key as MessageKey):activityName(session.module.module_id)}{!(autoContinue&&phase==="paused")&&<> — {t(`activity.phase_${phase}`)}</>}</strong>
     {!compatible&&<p>{t("activity.incompatible")}</p>}
     {!terminal&&<ul>{controllers.map(s=><li key={s.seat_id}>{name(s.participant_id)} {s.seat_id==="game_master"?`(${t("activity.master")})`:""} — {teamLabel(s.seat_id)} {retired(s)?(s.participant_id===session.organizer?"\u0412\u044b\u0431\u044b\u043b · \u043e\u0440\u0433\u0430\u043d\u0438\u0437\u0430\u0442\u043e\u0440":"\u0412\u044b\u0431\u044b\u043b"):t(s.ready?"activity.ready":"activity.waiting")}</li>)}</ul>}
-    {session.config&&session.module.module_id!=="preferans"&&(session.module.module_id==="domino"?<DominoRulesReview config={session.config} expanded={["configuring","ready"].includes(phase)}/>:<details><summary>{t("activity.rules")}</summary><pre>{JSON.stringify(session.config,null,2)}</pre></details>)}
+    {session.config&&session.module.module_id!=="preferans"&&<RulesReview moduleId={session.module.module_id} config={session.config} expanded={["configuring","ready"].includes(phase)}/>}
     {!terminal&&compatible&&<>
       {mine&&["configuring","ready","paused"].includes(phase)&&!(autoContinue&&phase==="paused")&&<button type="button" disabled={disabled} onClick={()=>send(mine.ready?"unready":"ready")}>{t(mine.ready?"activity.unready":"activity.confirm")}</button>}
       {["configuring","ready"].includes(phase)&&<><button type="button" disabled={disabled||!session.can_organize||phase!=="ready"} onClick={()=>send("start")}>{t("activity.start")}</button>{(!session.can_organize||phase!=="ready")&&<p>{t(!session.can_organize?"activity.organizer_required":"error.PLAYERS_NOT_READY")}</p>}</>}

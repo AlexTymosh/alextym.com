@@ -24,6 +24,14 @@ from sameplace.activities.session_models import (
     SessionIntent,
     SessionSummary,
 )
+from sameplace.activities.catalogue_models import (
+    ActivityCatalogue,
+    CatalogueChange,
+    CatalogueItem,
+    EntryPolicy,
+    LicenceChange,
+    RoomActivities,
+)
 from sameplace.activities.templates import TemplateDraft, TemplateRevision
 from sameplace.activities.runtime import LobbyRequest
 from sameplace.activities.spaces import SpaceRequest
@@ -37,6 +45,12 @@ from sameplace.contracts.activity_runtime import (
 )
 
 MODELS = (
+    ActivityCatalogue,
+    CatalogueChange,
+    CatalogueItem,
+    EntryPolicy,
+    LicenceChange,
+    RoomActivities,
     ActivityManifest,
     ActivityCommand,
     AuthorizedView,

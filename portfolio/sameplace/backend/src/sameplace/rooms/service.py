@@ -432,6 +432,7 @@ class RoomService:
                 "created_at_ms": now,
             }
             if command.activities is not None:
+                require(command.activities.known_selection(), 422, "ACTIVITY_NOT_FOUND")
                 room["activities"] = command.activities.model_dump()
             if (
                 command.invite_groups
@@ -488,6 +489,14 @@ class RoomService:
                 )
                 room.update(name=command.name, capacity=command.capacity, interior=command.interior)
                 if command.activities is not None:
+                    from ..activities.catalogue_models import RoomActivities
+
+                    previous_selection = RoomActivities.model_validate(room.get("activities", {}))
+                    require(
+                        command.activities.known_selection(previous_selection),
+                        422,
+                        "ACTIVITY_NOT_FOUND",
+                    )
                     room["activities"] = command.activities.model_dump()
             elif action == "design":
                 require(

@@ -1,42 +1,44 @@
-"""Server-owned catalogue. No dynamic imports from database data, payments or polling."""
+"""Server-owned catalogue. Persist policy overrides, not executable registrations."""
 
-from .catalogue_models import EntryPolicy, RoomActivities
-from .domino_pilot import domino_pilot_enabled
-from .registry import Access
 from ..rooms.service import RoomService, hash_value, member, require, room_key
+from .availability import decide, selected
+from .catalogue_models import ActivityCatalogue, CatalogueItem, EntryPolicy, RoomActivities
+from .module_catalog import MODULES, SPECS
+from .registry import Access
 
 CATALOGUE_KEY = "activity_catalogue_v1"
-ITEMS = {
-    "preferans": ("games", "skill.game_preferans", True),
-    "domino": ("games", "skill.game_domino", False),
-    "chess": ("games", "skill.game_chess", False),
-    "quests": ("quests", "catalogue.quests", False),
-    "watch_tv": ("watch_tv", "catalogue.watch_tv", False),
-}
 
 
 def _implemented(key):
-    return key in ITEMS and (ITEMS[key][2] or (key == "domino" and domino_pilot_enabled()))
+    spec = MODULES.get(key)
+    return spec is not None and spec.implemented
 
 
-def catalogue(unit):
-    stored = unit.get(CATALOGUE_KEY) or {"revision": 0, "entries": {}}
+def _stored(unit):
+    return unit.get(CATALOGUE_KEY) or {"revision": 0, "entries": {}}
+
+
+def _effective(stored):
     return {
         "revision": stored["revision"],
         "entries": {
-            key: EntryPolicy.model_validate(
+            spec.module_id: EntryPolicy.model_validate(
                 stored["entries"].get(
-                    key,
+                    spec.module_id,
                     {
-                        "availability": "global" if implemented else "room_opt_in",
+                        "availability": spec.default_availability,
                         "licensing": "free",
-                        "publication": "published" if implemented else "coming_soon",
+                        "publication": spec.default_publication,
                     },
                 )
             )
-            for key, (_, _, implemented) in ITEMS.items()
+            for spec in SPECS
         },
     }
+
+
+def catalogue(unit):
+    return _effective(_stored(unit))
 
 
 def settings(room):
@@ -44,13 +46,7 @@ def settings(room):
 
 
 def activated(room, module_id, policy):
-    selection = settings(room)
-    if module_id == "domino":
-        return module_id in selection.included and module_id not in selection.excluded
-    return module_id not in selection.excluded and (
-        module_id in selection.included
-        or (selection.inherit_global and policy.availability == "global")
-    )
+    return selected(settings(room), module_id, policy)
 
 
 def owner_licences(unit, room):
@@ -61,53 +57,57 @@ def owner_licences(unit, room):
 
 
 def access_for(unit, room, uid, ref):
-    key = ref.module_id
-    if not _implemented(key):
+    spec = MODULES.get(ref.module_id)
+    if spec is None or not spec.runtime_installed:
         return Access(False, False, False, False, False)
-    policy = catalogue(unit)["entries"][key]
-    active = room["status"] == "active" and bool(member(room, uid))
-    entitled = policy.licensing == "free" or key in room.get("activity_licences", [])
-    # Publication controls new creation; saved versions stay readable to currently
-    # entitled members. Removing a room activity is a new-session policy only.
-    return Access(
-        active,
-        True,
-        entitled,
-        policy.licensing == "paid" and key in owner_licences(unit, room),
-        policy.publication == "published" and activated(room, key, policy),
-    )
+    policy = catalogue(unit)["entries"][spec.module_id]
+    return decide(
+        spec,
+        policy,
+        settings(room),
+        active_member=room["status"] == "active" and bool(member(room, uid)),
+        room_grant=spec.module_id in room.get("activity_licences", []),
+        owner_grant=policy.licensing == "paid" and spec.module_id in owner_licences(unit, room),
+    ).access
 
 
 def project(unit, room=None):
     current = catalogue(unit)
-    rows = []
+    selection = settings(room) if room is not None else None
     user_licences = (
         owner_licences(unit, room)
         if room and any(v.licensing == "paid" for v in current["entries"].values())
         else []
     )
-    for key, (category, label, _) in ITEMS.items():
-        implemented = _implemented(key)
+    rows = []
+    for spec in SPECS:
+        key = spec.module_id
         policy = current["entries"][key]
-        enabled = activated(room, key, policy) if room is not None else None
-        entitled = policy.licensing == "free" or bool(
-            room and (key in room.get("activity_licences", []) or key in user_licences)
+        # Caller already authorizes the room. This is a room policy projection, not
+        # an organizer/seat/presence grant. Host still checks those at execution.
+        decision = decide(
+            spec,
+            policy,
+            selection,
+            active_member=room is not None and room["status"] == "active",
+            room_grant=room is not None and key in room.get("activity_licences", []),
+            owner_grant=key in user_licences,
         )
         rows.append(
-            {
-                "id": key,
-                "category": category,
-                "label": label,
+            CatalogueItem(
+                id=key,
+                category=spec.category,
+                label=spec.label,
+                description_key=spec.description_key,
                 **policy.model_dump(),
-                "implemented": implemented,
-                "enabled": enabled,
-                "entitled": entitled,
-                "can_launch": bool(
-                    implemented and enabled and entitled and policy.publication == "published"
-                ),
-            }
+                implemented=spec.implemented,
+                enabled=decision.enabled,
+                entitled=decision.entitled,
+                can_launch=decision.access.allows_new(),
+                reason=decision.reason,
+            )
         )
-    return {"revision": current["revision"], "items": rows}
+    return ActivityCatalogue(revision=current["revision"], items=rows).model_dump()
 
 
 class CatalogueService:
@@ -123,25 +123,20 @@ class CatalogueService:
         require(actor.platform_owner)
 
         def execute(unit, now, previous):
-            data = catalogue(unit)
+            stored = _stored(unit)
             if previous:
                 return project(unit), False
-            require(data["revision"] == command.revision, 409, "STALE_VERSION")
+            require(stored["revision"] == command.revision, 409, "STALE_VERSION")
+            require(command.activity in MODULES, 422, "ACTIVITY_NOT_FOUND")
             require(
                 _implemented(command.activity) or command.policy.publication != "published",
                 422,
                 "ACTIVITY_NOT_FOUND",
             )
-            if command.activity == "domino" and command.policy.publication == "published":
-                require(command.policy.availability == "room_opt_in", 422, "INVALID_REQUEST")
-            data["entries"][command.activity] = command.policy
-            unit.set(
-                CATALOGUE_KEY,
-                {
-                    "revision": data["revision"] + 1,
-                    "entries": {k: v.model_dump() for k, v in data["entries"].items()},
-                },
-            )
+            # Do not materialize other defaults; retain unrecognized entries for rollback.
+            entries = dict(stored["entries"])
+            entries[command.activity] = command.policy.model_dump()
+            unit.set(CATALOGUE_KEY, {"revision": stored["revision"] + 1, "entries": entries})
             return project(unit), True
 
         return self.rooms.execute_command(actor, "catalogue.change", "catalogue", command, execute)
