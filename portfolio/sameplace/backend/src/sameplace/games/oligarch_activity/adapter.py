@@ -249,6 +249,23 @@ class OligarchActivity:
         except ERRORS as exc:
             raise ActivityError("ILLEGAL_ACTION") from exc
 
+    def resume_from_checkpoint(self, state, context):
+        """Technical pause retains the last committed clock; rebase it exactly once."""
+        ed, timed, started = self._load(state)
+        try:
+            require(started and not timed.paused, "ILLEGAL_ACTION")
+            remaining = clocks.remaining_ms(timed, timed.anchor_ms)
+            require(remaining == context.remaining_ms, "CLOCK_CONTEXT_MISMATCH")
+            frozen = clocks.pause(ed, timed, now_ms=context.now_ms, continuity_proven=False)
+            resumed = clocks.resume(ed, frozen, now_ms=context.now_ms)
+            require(
+                clocks.remaining_ms(resumed, context.now_ms) == remaining,
+                "CLOCK_CONTEXT_MISMATCH",
+            )
+            return Transition(codec.pack(ed, resumed, started=True), remaining_ms=remaining)
+        except ERRORS as exc:
+            raise ActivityError("CLOCK_RECOVERY_FAILED") from exc
+
     def project(self, state, viewer):
         ed, timed, started = self._load(state)
         game = timed.game
@@ -263,7 +280,7 @@ class OligarchActivity:
             "edition": {"id": ed.id, "version": ed.version, "digest": ed.digest},
             "phase": game.phase,
             "started": started,
-            "paused": timed.paused,
+            "snapshot_paused": timed.paused,
             "current": game.current,
             "turn": game.turn,
             "active": list(game.active),
@@ -298,7 +315,6 @@ class OligarchActivity:
             view.update(
                 held=list(game.player(viewer.seat_id).held),
                 offers=_json([asdict(o) for o in market.private_offers(game, viewer.seat_id)]),
-                actions=list(self._allowed(ed, timed, started, viewer)),
                 notebook_count=game.economy.count,
                 notebook_archived_count=game.economy.archived,
             )

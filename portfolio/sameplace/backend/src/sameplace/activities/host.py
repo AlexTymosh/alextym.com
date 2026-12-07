@@ -845,6 +845,25 @@ class ActivityHost:
                         now,
                         allow_result=False,
                     )
+                elif callable(getattr(module, "resume_from_checkpoint", None)):
+                    # Opt-in: technical pause preserved the last committed snapshot and budget.
+                    # Legacy modules still resume without a state write. This hook is internal
+                    # and runs inside the same activation transaction, after authorization.
+                    transition = module.resume_from_checkpoint(
+                        state,
+                        CommandContext(ctx.viewer, now, seed, remaining),
+                    )
+                    require(
+                        isinstance(transition, Transition)
+                        and transition.remaining_ms == remaining
+                        and transition.result is None
+                        and not transition.events
+                        and not transition.notebook_pages
+                        and transition.retired_seats is None,
+                        503,
+                        "INVALID_MODULE_TRANSITION",
+                    )
+                    self._transition(unit, record, module, transition, idx, now, allow_result=False)
                 record["remaining_ms"] = remaining
                 record["deadline_ms"] = None if remaining is None else now + remaining
             elif action == "takeover":
