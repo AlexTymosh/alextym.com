@@ -53,12 +53,13 @@ class StartPlan:
     scope_id: str
     revision: int
     signature: str
+    eligibility: str = "human_only"
 
     @classmethod
     def from_record(cls, record, scope_id):
         require(record.get("lifecycle") == "ready", 409, "PLAYERS_NOT_READY")
         require(isinstance(scope_id, str) and 0 < len(scope_id) <= 128, 409, "RETRY_REALTIME")
-        return cls(scope_id, record["revision"], _signature(record))
+        return cls(scope_id, record["revision"], _signature(record), record["eligibility"])
 
 
 def _epoch(host, unit):
@@ -102,7 +103,10 @@ def _finish_slot(host, unit, record, index, terminal, now):
     record["revision"] += 1
     if terminal.phase == "completed":
         module = _module(host, record)
-        host._complete(unit, record, index, json.loads(terminal.result_json), now, module)
+        result = json.loads(terminal.result_json)
+        if callable(getattr(module, "realtime_category", None)):
+            require(result.get("category") == record["eligibility"], 409, "TERMINAL_CONFLICT")
+        host._complete(unit, record, index, result, now, module)
     else:
         host._finish_slot(unit, record, index, True)
         record.update(
@@ -178,11 +182,30 @@ class HostLifecyclePort:
                 "RETRY_REALTIME",
             )
             require(host._organizer(room, record, actor.uid), 403, "ACCESS_DENIED")
-            _module(host, record)
+            module = _module(host, record)
             ref = ModuleRef.model_validate(record["module"])
             host.registry.activate(ref, host._access(unit, room, actor.uid, ref))
             require(record.get("game_master") is None, 409, "NOT_SUPPORTED")
-            require(_signature(record) == self.plan.signature, 409, "STALE_VERSION")
+            # The ready record uses the legacy default human_only. A reviewed
+            # realtime module may classify its virtual roster at committed start.
+            # Normalize only this field for the retry fingerprint; separately
+            # verify the actual field for the current phase.
+            category = self.plan.eligibility
+            classify = getattr(module, "realtime_category", None)
+            if callable(classify):
+                category = classify(
+                    p.JSON_OBJECT.validate_json(record["config_json"], strict=True),
+                    tuple(s["seat_id"] for s in record["seats"]),
+                )
+            require(category in {"human_only", "mixed", "training"}, 409, "INVALID_CONFIG")
+            started = record.get("realtime_marker") is not None
+            require(
+                record["eligibility"] == (category if started else self.plan.eligibility)
+                and _signature({**record, "eligibility": self.plan.eligibility})
+                == self.plan.signature,
+                409,
+                "STALE_VERSION",
+            )
             child = child_rooms.find(unit, room["id"], self.plan.scope_id)
             uids = {actor.uid, record["organizer"], *(s["uid"] for s in record["seats"])}
             require(
@@ -219,6 +242,7 @@ class HostLifecyclePort:
             p.claim(unit, record)
             record["revision"] += 1
             record["lifecycle"] = "running"
+            record["eligibility"] = category
             mark_started(record, index, fence)
             p.save_index(unit, room["id"], index)
             p.save_activity(unit, record)
