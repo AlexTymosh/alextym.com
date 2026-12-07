@@ -42,7 +42,7 @@ async function readDirectory(query:string,offset:number,signal:AbortSignal):Prom
   try{return await roomRequest<DirectoryPage>("social/search",{query,offset,include_contacts:true},signal);}
   catch(cause){if(signal.aborted||!(cause instanceof RoomRequestError)||cause.status!==422)throw cause;return roomRequest<DirectoryPage>("social/search",{query,offset},signal);}
 }
-export function Company({refresh,revision=0}:{refresh:()=>void;revision?:number}){
+export function Company({refresh,revision=0,refreshPending=false}:{refresh:()=>void;revision?:number;refreshPending?:boolean}){
   const [query,setQuery]=useState(""),[activeQuery,setActiveQuery]=useState(""),[results,setResults]=useState<SearchUser[]>([]),[more,setMore]=useState(false),[offset,setOffset]=useState(0),[busy,setBusy]=useState(false),[error,setError]=useState(""),[selected,setSelected]=useState<string|null>(null),[reload,setReload]=useState(0);
   const [page,setPage]=useState(0);
   const [contacts,setContacts]=useState<SearchUser[]|null|undefined>(undefined),[contactId,setContactId]=useState<string|null>(null),[directoryMode,setDirectoryMode]=useState(false);
@@ -63,24 +63,11 @@ export function Company({refresh,revision=0}:{refresh:()=>void;revision?:number}
   function turn(next:number){const target=displayed[next];if(!target)return;setSelected(null);if(notebookMode)setContactId(target.public_id);else setPage(next);}
   function allParticipants(){setDirectoryMode(true);setSelected(null);setPage(0);setQuery("");setActiveQuery("");setOffset(0);setBusy(true);setReload(n=>n+1);}
   function myContacts(){setDirectoryMode(false);setSelected(null);setQuery("");}
-  return <section className={styles.company}>
-    <form className={styles.search} onSubmit={e=>{e.preventDefault();search();}}>
-      <label>{t("discovery.query")}<input type="search" maxLength={254} value={query} onChange={e=>setQuery(e.target.value)}/></label>
-      <button disabled={busy}>{t("discovery.search")}</button>
-      <button type="button" disabled={busy} onClick={allParticipants}>{t("company.all")}</button>
-      <button type="button" disabled={busy||contacts==null} aria-pressed={notebookMode} onClick={myContacts}>{t("company.my_contacts")}</button>
-    </form>
+  return <section className={styles.company} aria-label={t("company.heading")}>
     {error&&<p role="alert">{error}</p>}
     {contacts===null&&<p role="status">{t("company.contact_index_unavailable")}</p>}
     {person&&<div className={styles.notebookFrame} data-has-tabs={accepted.length>0}>
       {accepted.length>0&&<NotebookTabsRail contacts={accepted} active={rank!==null?person.public_id:null} onSelect={chooseContact} portrait={p=><PersonPortrait person={p}/>}/>}
-      <div className={styles.notebookNav}>
-        <h2>{t("company.notebook")}</h2>
-        {!notebookMode&&<small className={styles.directoryPosition}>{t("company.directory_results",{current:index+1,total:displayed.length})}</small>}
-        <button type="button" disabled={index===0||busy} onClick={()=>turn(index-1)} aria-label={t("company.previous_page")}>&#8249;</button>
-        {rank!==null&&<span className={styles.counter} aria-live="polite">{rank}/{accepted.length}</span>}
-        <button type="button" disabled={index>=displayed.length-1||busy} onClick={()=>turn(index+1)} aria-label={t("company.next_page")}>&#8250;</button>
-      </div>
       <div className={styles.grid}>
         <article key={person.public_id} className={styles.card}>
           <div className={styles.cardPhoto}>
@@ -103,9 +90,22 @@ export function Company({refresh,revision=0}:{refresh:()=>void;revision?:number}
           </div>
         </article>
       </div>
+      <div className={styles.notebookNav}>
+        {!notebookMode&&<small className={styles.directoryPosition}>{t("company.directory_results",{current:index+1,total:displayed.length})}</small>}
+        <button type="button" disabled={index===0||busy} onClick={()=>turn(index-1)} aria-label={t("company.previous_page")}>&#8249;</button>
+        {rank!==null&&<span className={styles.counter} aria-live="polite">{rank}/{accepted.length}</span>}
+        <button type="button" disabled={index>=displayed.length-1||busy} onClick={()=>turn(index+1)} aria-label={t("company.next_page")}>&#8250;</button>
+      </div>
     </div>}
     {!person&&!error&&<p role="status">{busy||contacts===undefined?t("room.loading"):notebookMode?t("company.no_contacts"):t("discovery.empty")}</p>}
     {!notebookMode&&more&&<button type="button" disabled={busy} onClick={()=>{setBusy(true);setOffset(n=>n+20);}}>{t("company.more")}</button>}
+    <form className={styles.search} onSubmit={e=>{e.preventDefault();search();}}>
+      <label>{t("discovery.query")}<input type="search" maxLength={254} value={query} onChange={e=>setQuery(e.target.value)}/></label>
+      <button disabled={busy}>{t("discovery.search")}</button>
+      <button type="button" disabled={busy} onClick={allParticipants}>{t("company.all")}</button>
+      <button type="button" disabled={busy||contacts==null} aria-pressed={notebookMode} onClick={myContacts}>{t("company.my_contacts")}</button>
+      <button type="button" disabled={busy||refreshPending} onClick={refresh}>{t("room.refresh")}</button>
+    </form>
     {chosen&&<ContactDialog key={chosen.public_id} person={chosen} refresh={update} close={()=>setSelected(null)}/>}
   </section>;
 }

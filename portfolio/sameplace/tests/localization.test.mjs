@@ -262,3 +262,5 @@ import "./social-activity.test.mjs";
 import "./friends-notebook-v2.test.mjs";
 
 import "./friends-notebook-v2-r02.test.mjs";
+
+import "./friends-notebook-v2-r03.test.mjs";
