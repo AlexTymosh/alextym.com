@@ -8,7 +8,7 @@ from ...contracts.activity import ActivityManifest
 from ...contracts.activity_runtime import bounded_json
 from ..oligarch.domain import clocks, economy, edition, market
 from ..oligarch.domain.money import MAX_MULTIPLIER, integer, require
-from . import codec, handoff
+from . import board_projection, codec, handoff
 
 CONFIG_KEYS = frozenset(
     {
@@ -355,6 +355,7 @@ class OligarchActivity:
         }
         if player or viewer.spectator_mode == "public_board":
             view.update(
+                board_layout=board_projection.project(ed, game),
                 assets=_json([asdict(a) for a in game.economy.assets]),
                 stock=[game.economy.ordinary, game.economy.final],
                 auction=_json(asdict(game.auction)) if game.auction else None,

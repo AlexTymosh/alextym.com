@@ -1,5 +1,7 @@
 # SamePlace — Session notes and implementation roadmap
 
+> Oligarch OLI03.1 (2026-12-07): [2D board contract and presentation candidate](docs/activities/oligarch/OLI03_CHECKPOINT_1.md). OLI02.4B CI green; Owner reports four local emulator tests passed. Public compact topology, local board geometry, isolated first command surface. No installed module or publication; city edition, complete UX and hosted gates pending.
+
 > Oligarch OLI02.4B (2026-12-07): [bounded projections and emulator acceptance](docs/activities/oligarch/OLI02_CHECKPOINT_4B.md). Lossless compact private offers; 293 isolated tests passed. Four opt-in real-provider cases await local emulator execution. No production registration/publication.
 
 > Oligarch OLI02.4A (2026-12-07): [financial archive and wire-budget acceptance candidate](docs/activities/oligarch/OLI02_CHECKPOINT_4A.md). Cumulative with 3B; 290 isolated tests passed. Full ActivityHost, emulator and hosted gates pending. No production publication.
