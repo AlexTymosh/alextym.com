@@ -4,6 +4,7 @@ import {lazy,Suspense,useState,type ComponentType} from "react";
 import type {MessageKey} from "../i18n/messages";
 import {t} from "../social/helpers";
 import type {WorkspaceMedia} from "./PreferansSurface.ru";
+import type {RealtimeBoardProps} from "./RealtimeParty.ru";
 import PreferansLobby from "./PreferansLobby.ru";
 import {publicPreferansProjection} from "./live-projection";
 import {retainAuthorizedPresentation} from "./entry-policy";
@@ -22,6 +23,7 @@ type ConsentProps={slug:string;connection:string;activityId:string};
 export type ClientAdapter={
   moduleVersion:string;loaderKey:string;label:MessageKey;description:MessageKey;art:readonly string[];
   Surface:ComponentType<SurfaceProps>;Waiting?:ComponentType<WaitingProps>;requiresWorkspace?:boolean;
+  RealtimeBoard?:ComponentType<RealtimeBoardProps>;
   Rules:ComponentType<RuleProps>;Review?:ComponentType<RuleReviewProps>;Consent?:ComponentType<ConsentProps>;
   preferredCount?:number;confirmConfig?:boolean;organizerMustPlay?:boolean;ownsGameChrome?:boolean;
   resizeRules?:(raw:string,count:number)=>string;

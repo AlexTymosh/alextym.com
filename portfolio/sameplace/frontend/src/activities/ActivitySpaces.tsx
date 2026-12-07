@@ -25,6 +25,8 @@ import {ROOM_ROOT} from "../room-transport";
 import {ActivitySurface,preloadPreferansSurface} from "./ActivitySurface";
 import {previewSeats} from "./entry-policy";
 import type {ActivityUpdate} from "./live-projection";
+import {scopeFromRoom,type RealtimeChannel} from "./realtime-channel";
+import {RealtimeParty} from "./RealtimeParty.ru";
 import {SHEET_TEAR_MS} from "./preferans-ui/sheet-tear-timing";
 const PreferansLobby=lazy(()=>import("./PreferansLobby.ru"));
 import styles from "./activity-space.module.css";
@@ -70,9 +72,10 @@ export function SpacePicker({room,snapshot,initialChoice=""}:{room:Room;snapshot
     {data&&rows.length===0&&filter!=="all"&&<p>{t("space.directory_empty")}</p>}
     </section><h3>{t("activity.panel")}</h3>{!data&&<p>{t("activity.loading_view")}</p>}{data&&!data.can_organize&&<p>{t("activity.organizer_required")}</p>}{data?.space_open&&<p>{t("space.occupied")}</p>}{data?.slot_occupied&&!data.space_open&&<p>{t("space.slot_busy")}</p>}{data?.catalogue.items.map(item=>{const m=data.modules.find(value=>value.module_id===item.id),reason=launchReason(item,!!m,!!m&&supportsManifest(m));return <button key={item.id} type="button" aria-pressed={choice===item.id} disabled={busy||!fresh||!data.can_organize||data.space_open||!item.can_launch||!!reason} onClick={()=>setChoice(item.id)}>{t(item.label)}{reason?` — ${t(reason)}`:""}</button>;})}{saved.map(s=><button key={s.activity_id} type="button" aria-pressed={choice===s.activity_id} disabled={busy||!fresh||!data?.can_organize||data.space_open||!adapterFor(s.module)} onClick={()=>setChoice(s.activity_id)}>{name(s.module)} — {s.module.module_id==="preferans"&&s.lifecycle==="paused"?t("activity.resume"):t(`activity.phase_${s.lifecycle}`)}</button>)}{ref&&<><fieldset disabled={disabled}><legend>{t("catalogue.invite_people")}</legend>{eligible.map(p=><label key={p.id}><input type="checkbox" checked={!excluded.includes(p.id)} onChange={e=>setExcluded(old=>e.target.checked?old.filter(id=>id!==p.id):[...old,p.id])}/>{p.name}</label>)}<label><input type="checkbox" checked={isolate} onChange={e=>setIsolate(e.target.checked)}/>{t("catalogue.isolate")}</label><button type="button" disabled={!selected.length} onClick={()=>void send("space",{action:"invite",module:ref,recipients:selected,isolate,...(resume?{resume_id:resume.activity_id}:{})})}>{t("catalogue.send_invites")}</button></fieldset><p>{t("space.rules_inside")}</p></>}{(status.error||error)&&<p role="alert">{status.error||error}<button type="button" onClick={status.refresh}>{t("room.refresh")}</button></p>}</section>;
 }
-export function ActivityWorkspace({room,snapshot,space,media,profiles,controls,onLounge,onLeaveIntent,livePacket,hintSend,tableColor,scale=100,showFps=false,recovering=false,inLounge=false,entryChunkError=false,retryEntryChunk,retryLiveEntry,moderateMic}:{entryChunkError?:boolean;retryEntryChunk?:()=>void;retryLiveEntry?:()=>void;inLounge?:boolean;moderateMic?:import("../media/MediaPanel").ModerateMic;recovering?:boolean;showFps?:boolean;tableColor?:string|null;hintSend?:(frame:object)=>boolean;scale?:number;room:Room;snapshot:Snapshot;space:SpaceView;media:MediaView;profiles:RoomPerson[];controls:ReactNode;onLounge:()=>void;onLeaveIntent?:()=>void;livePacket?:ActivityUpdate|null}){
+export function ActivityWorkspace({room,snapshot,space,media,profiles,controls,onLounge,onLeaveIntent,livePacket,realtimeChannel=null,hintSend,tableColor,scale=100,showFps=false,recovering=false,inLounge=false,entryChunkError=false,retryEntryChunk,retryLiveEntry,moderateMic}:{entryChunkError?:boolean;retryEntryChunk?:()=>void;retryLiveEntry?:()=>void;inLounge?:boolean;moderateMic?:import("../media/MediaPanel").ModerateMic;recovering?:boolean;showFps?:boolean;tableColor?:string|null;hintSend?:(frame:object)=>boolean;scale?:number;room:Room;snapshot:Snapshot;space:SpaceView;media:MediaView;profiles:RoomPerson[];controls:ReactNode;onLounge:()=>void;onLeaveIntent?:()=>void;livePacket?:ActivityUpdate|null;realtimeChannel?:RealtimeChannel|null}){
   const router=useRouter();
-  const streaming=!!snapshot.activity_runtime?.live_views&&!!space.activity_id;
+  const RealtimeBoard=adapterFor(space.module)?.RealtimeBoard;
+  const streaming=!RealtimeBoard&&!!snapshot.activity_runtime?.live_views&&!!space.activity_id;
   // The pre-deal configuration and live game state already arrive on the socket.
   const stableStatus=streaming||!!snapshot.activity_runtime?.live_views&&space.module.module_id==="preferans";
   const status=useStatus(room,snapshot,stableStatus,recovering),{data,key,connection}=status;
@@ -124,6 +127,11 @@ export function ActivityWorkspace({room,snapshot,space,media,profiles,controls,o
 
   // Keep the same workspace mounted during preparation and the first live packet.
   // Admission is not a scene change; no new transport or status polling.
+  if(RealtimeBoard&&space.activity_id){
+    const scopedSession=manifest?.kind==="realtime"&&session&&same(session.module,space.module)&&session.activity_id===space.activity_id?session:null;
+    const scope=scopeFromRoom(snapshot);
+    return <section className={styles.workspace} data-activity-workspace="true"><RealtimeParty key={`${connection}:${space.activity_id}`} channel={realtimeChannel} scope={scope} session={scopedSession} fresh={fresh} self={self} watching={space.watching} busy={busy} Board={RealtimeBoard} controls={controls} title={name(space.module)} onReady={ready=>{if(scopedSession)intent(scopedSession,ready?"ready":"unready");}} onWatch={()=>void send("space",{action:"watch",space_id:space.id})} onLeave={async()=>{onLeaveIntent?.();const ok=await send("space",{action:"leave",space_id:space.id});if(ok)onLounge();return ok;}} onRefresh={status.refresh} result={close=>scopedSession?.result_available?<ResultCard slug={room.slug} connection={connection} id={scopedSession.activity_id} close={close}/>:null}/>{(status.error||error)&&<p role="alert">{status.error||error}</p>}</section>;
+  }
   if(inLounge){
     const statuses=<ul className={styles.invitationStatuses}>{inviteRows.map(row=><li key={row.id} data-status={row.status}><span>{snapshot.people.find(p=>p.id===row.id)?.nickname??(row.name||t("space.unknown_guest"))}</span><small>{t(`space.invitation_${row.status}`)}</small></li>)}</ul>;
     const organizerStatus=inviteRows.find(row=>row.id===space.organizer_id)?.status;

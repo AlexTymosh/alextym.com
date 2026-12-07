@@ -93,6 +93,7 @@ export class RealtimeChannel {
   private stateValue = idle();
   private requested = false;
   private disposed = false;
+  private listeners = new Set<() => void>();
   private epoch: string | null = null;
   private tick = -1;
   private generation = 0;
@@ -105,9 +106,21 @@ export class RealtimeChannel {
   constructor(private readonly send: Send, private readonly changed: (value: RealtimeState) => void = () => {},
               private readonly clock: () => number = () => performance.now()) {}
   get state(): RealtimeState { return this.stateValue; }
+  getSnapshot = (): RealtimeState => this.stateValue;
+  subscribe = (listener: () => void): (() => void) => {
+    if (this.disposed) return () => {};
+    this.listeners.add(listener);
+    return () => { this.listeners.delete(listener); };
+  };
+  matchesScope(scope: RealtimeScope): boolean {
+    const current = this.scope;
+    return !this.disposed && !!current && sameScope(current, scope) &&
+      current.roomRevision === scope.roomRevision && current.activityRevision === scope.activityRevision;
+  }
   private publish(phase: RealtimeState["phase"], snapshot: RealtimeSnapshot | null, error: string | null = null) {
     this.stateValue = {phase, snapshot, code: error};
     this.changed(this.stateValue);
+    for (const listener of [...this.listeners]) listener();
   }
   private reset() {
     this.requested = false; this.epoch = null; this.tick = -1; this.generation = 0;
@@ -126,7 +139,7 @@ export class RealtimeChannel {
   }
   dispose(): void {
     if (this.disposed) return;
-    this.disposed = true; this.scope = null; this.reset();
+    this.disposed = true; this.scope = null; this.reset(); this.listeners.clear();
   }
   private sendFrame(frame: ClientFrame): boolean {
     if (this.disposed || !this.scope || !boundedJson(frame, MAX_INPUT_BYTES)) return false;

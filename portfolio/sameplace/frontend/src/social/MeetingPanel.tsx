@@ -22,6 +22,7 @@ import { CallFriends } from "./CallFriends";
 import { Locations } from "./Locations";
 import { ActivityPanel } from "../activities/ActivityPanel";
 import {ActivityWorkspace,SpaceInvitation,SpacePicker} from "../activities/ActivitySpaces";
+import type {RealtimeChannel} from "../activities/realtime-channel";
 import PreferansLobby from "../activities/PreferansLobby.ru";
 import {preloadPreferansSurface} from "../activities/ActivitySurface";
 import {fatalActivityCode,firstTableReady,launchTarget,loungePreparation,loungeScene,previewSeats,savedSetupReady} from "../activities/entry-policy";
@@ -43,6 +44,7 @@ export function MeetingPanel({uid,room,profiles,onProfiles,scale,onDenied,onRoom
   const reentry=useRef<ActivityReentry|null>(null);
   const [reentryFailed,setReentryFailed]=useState(false),[disconnect,setDisconnect]=useState<DisconnectDiagnostics|null>(null);
   const [livePacket,setLivePacket]=useState<ActivityUpdate|null>(null);
+  const [realtimeChannel,setRealtimeChannel]=useState<RealtimeChannel|null>(null);
   const [recovery,setRecovery]=useState<RecoveryScene|null>(null);
   const [waitingTable,setWaitingTable]=useState<{id:string;people:Snapshot["people"];seats:string[]}|null>(null);
   const [loungeLaunchId,setLoungeLaunchId]=useState<string|null>(null);
@@ -104,6 +106,7 @@ export function MeetingPanel({uid,room,profiles,onProfiles,scale,onDenied,onRoom
       diagnostics:setDisconnect,
       networkBad:()=>networkBad.current,
       denied:()=>{controller?.cancel();setWaitingTable(null);setRecovery(null);setLoungeLaunchId(null);observedPreferansId.current=null;confirmedActivityId.current=null;setReconnectPending(false);latest=null;setLivePacket(null);setSnapshot(null);callbacks.current.onDenied();},
+      realtimeChannel:setRealtimeChannel,
       media:frame=>mediaCallbacks.current.receive(frame),transport:send=>{hintTransport.current=send;mediaCallbacks.current.transport(send);}
     });
     return()=>{controller?.disconnected();close();};
@@ -165,7 +168,7 @@ export function MeetingPanel({uid,room,profiles,onProfiles,scale,onDenied,onRoom
       {!deniedActivity&&!sceneSpace&&waitingTable&&!recoveringLaunch&&<section className={spaceStyles.workspace} data-activity-workspace="true"><header className={spaceStyles.gameHeader} data-activity-space-header="true"><span>{t("space.game_title")}</span><span/><span role="status">{t("space.syncing")}</span></header><PreferansLobby slug={room.slug} tableColor={tableColor} connected={false} scale={scale} spaceId={waitingTable.id} people={waitingTable.people} profiles={profiles} media={media.view} seats={waitingTable.seats} controls={null} waiting statusMessage={t(status==="auth_required"?"connection.auth_required":"space.syncing")}>{null}</PreferansLobby></section>}
       {deniedActivity&&<p role="alert" className={styles.reconnect}>{t("error.ACCESS_DENIED")}</p>}
       {recoveringLaunch&&<p role="status" className={styles.reconnect}>{t("space.syncing")}</p>}
-      {!recoveringLaunch&&sceneSnapshot&&sceneSpace&&<ActivityWorkspace inLounge={inLounge} entryChunkError={preferansChunk==="error"} retryEntryChunk={retryPreferansChunk} retryLiveEntry={()=>setGeneration(v=>v+1)} moderateMic={sceneRecovering?undefined:moderateMic} recovering={sceneRecovering} showFps={showFps} key={sceneSpace.id} tableColor={tableColor} hintSend={frame=>hintTransport.current?.(frame)??false} scale={scale} room={room} snapshot={sceneSnapshot} space={sceneSpace} livePacket={scenePacket} profiles={profiles} media={media.view} onLounge={()=>{reentry.current?.leaveIntent();setWaitingTable(null);setRecovery(null);setLoungeLaunchId(null);observedPreferansId.current=null;confirmedActivityId.current=null;setReconnectPending(false);setTool("activity");}} onLeaveIntent={()=>{reentry.current?.leaveIntent();setWaitingTable(null);setRecovery(null);setLoungeLaunchId(null);observedPreferansId.current=null;confirmedActivityId.current=null;setReconnectPending(false);}} controls={<>{soundControl}<MediaPanel provider={media.provider} view={media.view} audio={media.audio} blocked={soundBlocked} retrySound={()=>{setSoundBlocked(false);soundRetry.current?.();}}/><button type="button" className={styles.deviceGear} title={t("media.settings")} aria-label={t("media.settings")} onClick={()=>toggle("audio")}><RoomIcon name="manage"/></button></>}/>}
+      {!recoveringLaunch&&sceneSnapshot&&sceneSpace&&<ActivityWorkspace realtimeChannel={realtimeChannel} inLounge={inLounge} entryChunkError={preferansChunk==="error"} retryEntryChunk={retryPreferansChunk} retryLiveEntry={()=>setGeneration(v=>v+1)} moderateMic={sceneRecovering?undefined:moderateMic} recovering={sceneRecovering} showFps={showFps} key={sceneSpace.id} tableColor={tableColor} hintSend={frame=>hintTransport.current?.(frame)??false} scale={scale} room={room} snapshot={sceneSnapshot} space={sceneSpace} livePacket={scenePacket} profiles={profiles} media={media.view} onLounge={()=>{reentry.current?.leaveIntent();setWaitingTable(null);setRecovery(null);setLoungeLaunchId(null);observedPreferansId.current=null;confirmedActivityId.current=null;setReconnectPending(false);setTool("activity");}} onLeaveIntent={()=>{reentry.current?.leaveIntent();setWaitingTable(null);setRecovery(null);setLoungeLaunchId(null);observedPreferansId.current=null;confirmedActivityId.current=null;setReconnectPending(false);}} controls={<>{soundControl}<MediaPanel provider={media.provider} view={media.view} audio={media.audio} blocked={soundBlocked} retrySound={()=>{setSoundBlocked(false);soundRetry.current?.();}}/><button type="button" className={styles.deviceGear} title={t("media.settings")} aria-label={t("media.settings")} onClick={()=>toggle("audio")}><RoomIcon name="manage"/></button></>}/>}
       {tool==="audio"&&<RoomDialog title={t("space.settings_title")} icon={<RoomIcon name="manage"/>} className={styles.mediaSettingsDialog} dismissOutside onDismiss={()=>setTool("")}><RoomVideoSettings room={room} onSaved={pref=>{media.provider.current?.configureRoomVideo({...pref,gazebo:room.interior==="gazebo_v19"},true);void onRoomChange();}}/><MediaSettings provider={media.provider} view={media.view} audio={media.audio} updateAudio={media.updateAudio} people={snapshot?.people??[]} canModerate={room.can_moderate} canChannel={false} diagnostics={showFps} showFps={showFps} onShowFps={changeFps}/></RoomDialog>}
     </div>
   </div>;
