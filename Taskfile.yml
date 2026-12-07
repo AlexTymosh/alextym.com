@@ -455,6 +455,7 @@ tasks:
     desc: Verify project-local SamePlace translation contracts.
     cmds:
       - node --test portfolio/sameplace/tests/localization.test.mjs portfolio/sameplace/tests/calendar-view.test.mjs portfolio/sameplace/tests/experience.test.mjs portfolio/sameplace/tests/firestore-shared-reads.test.mjs portfolio/sameplace/tests/preferans-direct-entry.test.mjs portfolio/sameplace/tests/preferans-lifecycle.test.mjs portfolio/sameplace/tests/multiplayer/policy.test.mjs portfolio/sameplace/tests/reliable-command.test.mjs portfolio/sameplace/tests/domino-geometry.test.mjs portfolio/sameplace/tests/domino-interaction.test.mjs portfolio/sameplace/tests/catalogue-availability.test.mjs portfolio/sameplace/tests/preparation-model.test.mjs portfolio/sameplace/tests/domino-scene-layout.test.mjs portfolio/sameplace/tests/realtime-channel.test.mjs portfolio/sameplace/tests/captains-projection.test.mjs
+      - node --test portfolio/sameplace/tests/captains-board.test.mjs
       - node portfolio/sameplace/tests/lint-frontend.mjs
 
   sameplace:multiplayer:
@@ -512,6 +513,7 @@ tasks:
       PLAYWRIGHT_USE_EXISTING_BUILD: "true"
     cmds:
       - npm run e2e
+      - node ../portfolio/sameplace/tests/captains-board-browser-check.mjs
 
   frontend:check:
     desc: Run all frontend checks for local development.

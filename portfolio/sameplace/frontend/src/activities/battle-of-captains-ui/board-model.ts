@@ -1,0 +1,96 @@
+/** Renderer-facing, authorized view and input geometry. No game simulation. */
+import type {RealtimeState} from "../realtime-channel";
+import {parseCaptainsProjection,type CaptainsProjection} from "./projection";
+
+export const CELL_UNIT = 256;
+export const TICK_HZ = 30;
+export const SEAT_COLORS = ["#c74e48","#2676cb","#cf9c29","#2e9870","#9056b5","#d87835","#227b89","#7c6253"] as const;
+export type BoardFrame = {projection:CaptainsProjection;epoch:string;tick:number;phase:"running"|"paused";seat:number|null;generation:number|null};
+export type Steering = {heading:number;boost:boolean};
+
+/** Never render a cached board, malformed data or another activity's data. */
+export function boardFrame(state:RealtimeState,activity:string):BoardFrame|null {
+  const snapshot=state.snapshot;
+  if(state.phase!=="live"||state.code!==null||!snapshot||snapshot.activity_id!==activity)return null;
+  const projection=parseCaptainsProjection(snapshot.projection);
+  if(!projection)return null;
+  const data=projection.kind==="board"?projection.board:projection.summary;
+  if(data.tick!==snapshot.tick)return null;
+  if(snapshot.role==="player"){
+    if(projection.kind!=="board")return null;
+    const boat=projection.board.boats[snapshot.seat];
+    if(!boat||boat.bot!==null||boat.status==="eliminated"||boat.status==="dnf")return null;
+  }
+  return {projection,epoch:snapshot.epoch,tick:snapshot.tick,phase:snapshot.phase,seat:snapshot.role==="player"?snapshot.seat:null,generation:snapshot.role==="player"?snapshot.generation:null};
+}
+export function activeSeat(frame:BoardFrame|null):number|null {
+  if(!frame||frame.phase!=="running"||frame.seat===null||frame.projection.kind!=="board"||frame.projection.board.finished)return null;
+  return frame.projection.board.boats[frame.seat].status==="alive"?frame.seat:null;
+}
+export function authority(frame:BoardFrame|null):string|null {
+  return activeSeat(frame)===null||!frame?null:JSON.stringify([frame.epoch,frame.seat,frame.generation]);
+}
+/** Screen y increases downward, exactly like the server's 16 headings. */
+export function heading(dx:number,dy:number):number|null {
+  if(!Number.isFinite(dx)||!Number.isFinite(dy)||(dx===0&&dy===0))return null;
+  return (Math.round(Math.atan2(dy,dx)*8/Math.PI)+16)%16;
+}
+const KEYS:Readonly<Record<string,readonly [number,number]>>={ArrowRight:[1,0],KeyD:[1,0],ArrowLeft:[-1,0],KeyA:[-1,0],ArrowUp:[0,-1],KeyW:[0,-1],ArrowDown:[0,1],KeyS:[0,1]};
+export function directionKey(code:string):boolean {return Object.prototype.hasOwnProperty.call(KEYS,code);}
+export function keyHeading(keys:ReadonlySet<string>):number|null {
+  let left=false,right=false,up=false,down=false;
+  for(const code of keys){if(!directionKey(code))continue;const [x,y]=KEYS[code];left||=x<0;right||=x>0;up||=y<0;down||=y>0;}
+  return heading(Number(right)-Number(left),Number(down)-Number(up));
+}
+export type Rect = {left:number;top:number;width:number;height:number};
+export type Fit = {x:number;y:number;scale:number};
+export function fit(width:number,height:number,columns:number,rows:number):Fit|null {
+  if(![width,height,columns,rows].every(v=>Number.isFinite(v)&&v>0))return null;
+  const scale=Math.min(width/columns,height/rows);
+  return {x:(width-columns*scale)/2,y:(height-rows*scale)/2,scale};
+}
+export function pointerHeading(rect:Rect,columns:number,rows:number,position:readonly [number,number],clientX:number,clientY:number):number|null {
+  const area=fit(rect.width,rect.height,columns,rows);
+  if(!area)return null;
+  const x=(clientX-rect.left-area.x)/area.scale,y=(clientY-rect.top-area.y)/area.scale;
+  if(x<0||x>=columns||y<0||y>=rows)return null;
+  const dx=x-position[0]/CELL_UNIT,dy=y-position[1]/CELL_UNIT;
+  return Math.hypot(dx,dy)<0.3?null:heading(dx,dy);
+}
+export function waterArea(owners:readonly number[]):number {return owners.reduce((sum,value)=>sum+Number(value!==-2),0);}
+
+/** Only the latest local steering intent is retained, never a command FIFO.
+ * No boost replay after a rejected send, no input crosses an authority fence. */
+export class SteeringInput {
+  private keys=new Set<string>();
+  private desired:number|null=null;
+  private lastSent:number|null=null;
+  private boost=false;
+  private fence:string|null=null;
+  setAuthority(value:string|null):void {
+    if(value===this.fence)return;
+    this.clear();this.fence=value;
+  }
+  clear():void {this.keys.clear();this.desired=null;this.lastSent=null;this.boost=false;}
+  keyDown(code:string,repeat=false):boolean {
+    if(!this.fence)return false;
+    if(code==="Space") {if(!repeat)this.boost=true;return true;}
+    if(!directionKey(code))return false;
+    this.keys.add(code);this.desired=keyHeading(this.keys);return true;
+  }
+  keyUp(code:string):boolean {
+    if(!directionKey(code))return code==="Space"&&this.fence!==null;
+    this.keys.delete(code);this.desired=keyHeading(this.keys);return this.fence!==null;
+  }
+  point(value:number|null):void {
+    if(this.fence&&value!==null&&Number.isInteger(value)&&value>=0&&value<16){this.keys.clear();this.desired=value;}
+  }
+  flush(currentHeading:number,send:(input:Steering)=>boolean):boolean {
+    if(!this.fence||!Number.isInteger(currentHeading)||currentHeading<0||currentHeading>15)return false;
+    const next=this.desired??this.lastSent??currentHeading;
+    const boost=this.boost;this.boost=false;
+    if(!boost&&(this.desired===null||next===this.lastSent))return false;
+    if(!send({heading:next,boost}))return false;
+    this.lastSent=next;return true;
+  }
+}
