@@ -1,0 +1,18 @@
+# Friends Notebook V2
+
+Status: candidate, pending full local CI and authenticated acceptance. Baseline SH03 (#362), `f7aba2c8903f1fef76c24a024f0e3a7639116048`. PR #363 at `97aa98dfcde49f066956acef5110f78d790f8a36` changed 17 non-overlapping files. Do not modify its branch or game contracts.
+
+## Scope and design
+
+Preserve the existing Friends route and Social Hub shell. Replace the cumulative CSS notebook rules with one scoped design. Forest-green stitched leather, textured ivory leaves, six photographic rings, layered paper edges, ribbon, matte print, brass clip, corner mounts or tape, named tabs, contemporary search and controls. A fixed two-page spread adapts to a stacked one-page layout using container width, not user-agent. Long profile content remains scrollable. Existing search, pagination, questionnaire pages, directory permissions, friend operations, approved photo URLs, private contact settings, room access and role management remain intact. No extra gallery, invented user content or remote images. The current account portrait is the sole dynamic photo, with existing initials fallback and existing link.
+
+## Implementation
+
+- `social/notebook/photo-layout.ts`: deterministic, pure salted hash of public ID; angle -8 to +8 degrees, scale 0.86–1.05, x -4 to +4%, y -3 to +5%, clip 15–65%, border 5–9 px, three mount types. Stable regardless of page order, refresh and device. No state storage, API, random render, or Firestore changes.
+- `NotebookPhoto.tsx`: presentation-only figure; photo, frame and attachment share a transform. `Company.tsx` retains data loading and commands; accepted-contact remove/block actions move into native details. Full names on tab labels and live page counter.
+- `company.module.css`: independent scoped styles, CSS perspective entry animation on the two leaves (not a full outgoing/incoming mesh simulation), photo stays attached to its animated leaf. Reduced motion disables animation on all viewport widths. No autoplay audio. Use existing Social Hub theme for chrome; printed paper retains its material colour. On narrow containers <=690 CSS px, tabs move above the stacked page. No WebGL, new libraries or backend changes.
+- `notebook/assets`: generated composite book uses texture crops and isolated photographic ring details from the approved third concept. The design is reconstructed rather than a perfect removal of all elements from the reference. `book.webp` contains fixed cover/leaf stack/binding; `paper.webp` is a separate paper layer for mobile; `clip.webp` is transparent. Tape and corner overlays are CSS. No demonstration face or readable text is in production assets. Source reference is generated artwork, not a user photograph. Original visual concept and demonstrative browser screenshot are package-only references, not deployed assets.
+
+## Acceptance
+
+Run registered localization suite, isolated Node test, TypeScript host check, ESLint, existing host E2E and CSS fixture. Check Friends on actual authenticated desktop/tablet/mobile: one photo per contact, repeated page selection preserves pose, names and questionnaires remain readable, keyboard navigation, search/pagination, request/accept/decline/cancel/remove/block, contact dialog, privacy toggles and room permission commands. Confirm reduced-motion setting, 80–140% scale, dark/light/VOR/system, no page horizontal overflow, long names/biographies and 30+ contacts. Check no incremental Firestore reads for local page turns, no new media or game regressions. Browser geometry fixture uses a simplified shell, not React integration; measurements of actual runtime and network performance remain pending. Full host CI is mandatory before merge.

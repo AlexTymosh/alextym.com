@@ -605,3 +605,7 @@ Base `4b77cff9afb14ac29107e37e6d54c02715cf8bd7` (#360). Candidate: private bound
 ## SH03 — Social Hub activity and static covers
 
 Base `4f192c0d61101e64151abffe6428938c3ac3b5d0` (#361). Candidate adds shared catalogue calendar/invitation/account snapshots, optional social rail, privacy-safe presence, notification bell and neutral static covers. No backend or room lifecycle changes. See SOCIAL_HUB_SH03.md. Full CI, authenticated acceptance, performance budget and two/six-person regression remain release gates.
+
+## Friends Notebook V2 — premium material-based contact spread
+
+Base `f7aba2c` (#362). Isolated presentation candidate: local WebP book artwork and deterministic photo placement, existing contact actions and questionnaires preserved, responsive one-page layout, reduced-motion support and CSS perspective page-entry animation. No backend, game, transport, room, presence or dependency changes. PR #363 Domino has no file overlap at the observed head `97aa98d`. See `docs/FRIENDS_NOTEBOOK_V2.md`. Full host CI and authenticated visual acceptance remain required.
