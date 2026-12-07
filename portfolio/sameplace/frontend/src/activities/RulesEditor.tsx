@@ -6,6 +6,8 @@ import {command,failure,t} from "../social/helpers";
 import type {ActivityManifest,JsonValue,LobbyConfiguration,ModuleRef,TemplateDraft} from "./wire.generated";
 import styles from "../social/social.module.css";
 import {PreferansRules} from "./PreferansRules";
+import {DominoRules,forPlayerCount} from "./domino-ui/DominoRules.ru";
+import {readTemplate,validateRules,type PortableTemplate} from "./domino-ui/rules-model";
 
 type Guest = {id:string;name:string};
 type SavedTemplate = {template_id:string;revision:number;name:string;module:ModuleRef;player_count:number;config:Record<string,JsonValue>};
@@ -18,25 +20,27 @@ export function moduleReference(manifest:ActivityManifest):ModuleRef {
 export function RulesEditor({slug,connection,modules,people,capacity,configuration,disabled,onConfigure,submitLabel}:{slug:string;connection:string;modules:ActivityManifest[];people:Guest[];capacity:number;configuration:LobbyConfiguration|null;disabled:boolean;onConfigure:(configuration:LobbyConfiguration)=>void;submitLabel?:string}) {
   const [moduleId,setModuleId]=useState(configuration?.module.module_id??modules[0]?.module_id??"");
   const selectedManifest=modules.find(item=>item.module_id===moduleId);
-  const [count,setCount]=useState(configuration?.player_count??selectedManifest?.players.allowed[0]??1);
+  const [count,setCount]=useState(configuration?.player_count??(selectedManifest?.module_id==="domino"?Math.min(4,capacity):selectedManifest?.players.allowed[0]??1));
   const [raw,setRaw]=useState(JSON.stringify(configuration?.config??{},null,2));
   const [spectators,setSpectators]=useState<LobbyConfiguration["spectator_mode"]>(configuration?.spectator_mode??(selectedManifest?.spectator_modes.includes("public_board")?"public_board":selectedManifest?.spectator_modes[0])??null);
   const [master,setMaster]=useState(configuration?.game_master??"");
   const [name,setName]=useState(""),[templates,setTemplates]=useState<SavedTemplate[]>([]),[template,setTemplate]=useState<SavedTemplate|null>(null);
   const [error,setError]=useState(""),[busy,setBusy]=useState(false);
+  const [portable,setPortable]=useState(""),[confirmed,setConfirmed]=useState<string|null>(null);
   const running=useRef(false);
   const counts=selectedManifest?.players.allowed.filter(n=>n+(master?1:0)<=capacity)??[];
   const valid=!!selectedManifest&&counts.includes(count)&&(!master||people.some(p=>p.id===master))&&
     (selectedManifest.roles.game_master!=="required"||!!master)&&(selectedManifest.roles.game_master!=="none"||!master);
   function selectModule(id:string){
     const next=modules.find(item=>item.module_id===id);
-    setModuleId(id);setCount(next?.players.allowed[0]??1);setRaw("{}");setSpectators(next?.spectator_modes[0]??null);setMaster("");setTemplate(null);setError("");
+    setModuleId(id);setCount(id==="domino"?Math.min(4,capacity):next?.players.allowed[0]??1);setRaw("{}");setSpectators(next?.spectator_modes[0]??null);setMaster("");setTemplate(null);setConfirmed(null);setPortable("");setError("");
   }
   function value():LobbyConfiguration|null {
     try {
       if(!selectedManifest||!valid||new TextEncoder().encode(raw).length>8192)throw new Error("INVALID_CONFIG");
       const config:unknown=JSON.parse(raw);
       if(!config||typeof config!=="object"||Array.isArray(config))throw new Error("INVALID_CONFIG");
+      if(moduleId==="domino"){const problem=validateRules(config as Record<string,JsonValue>,count);if(problem){setError(problem);return null;}}
       return {module:moduleReference(selectedManifest),config:config as Record<string,JsonValue>,player_count:count,spectator_mode:spectators??null,game_master:master||null};
     } catch {setError(t("activity.invalid_config"));return null;}
   }
@@ -63,22 +67,35 @@ export function RulesEditor({slug,connection,modules,people,capacity,configurati
     if(!next){setError(t("activity.invalid_config"));return;}
     selectModule(next.module_id);setCount(saved.player_count);setRaw(JSON.stringify(saved.config,null,2));setName(saved.name);setTemplate(saved);
   }
+  function exportTemplate(){
+    const cfg=value();if(!cfg||cfg.module.module_id!=="domino"||!name.trim())return;
+    const snapshot:PortableTemplate={name:name.trim(),module:cfg.module,player_count:cfg.player_count,config:cfg.config};
+    setPortable(JSON.stringify(snapshot,null,2));setError("");
+  }
+  function importTemplate(){
+    if(!selectedManifest||selectedManifest.module_id!=="domino")return;
+    const copy=readTemplate(portable,moduleReference(selectedManifest),capacity-(master?1:0));
+    if(!copy){setError("\u0428\u0430\u0431\u043b\u043e\u043d \u043d\u0435 \u0441\u043e\u043e\u0442\u0432\u0435\u0442\u0441\u0442\u0432\u0443\u0435\u0442 \u0442\u0435\u043a\u0443\u0449\u0435\u0439 \u0432\u0435\u0440\u0441\u0438\u0438 \u0414\u043e\u043c\u0438\u043d\u043e, \u0432\u043c\u0435\u0441\u0442\u0438\u043c\u043e\u0441\u0442\u0438 \u043a\u043e\u043c\u043d\u0430\u0442\u044b \u0438\u043b\u0438 \u043f\u0440\u0430\u0432\u0438\u043b\u0430\u043c.");return;}
+    setRaw(JSON.stringify(copy.config,null,2));setCount(copy.player_count);setName(copy.name);setTemplate(null);setConfirmed(null);setError("");
+  }
   if(!modules.length)return null;
   return <section className={styles.panel}>
     <h4>{t("activity.rules")}</h4>
     <fieldset disabled={disabled||busy}>
       <label>{t("activity.game")} <select value={moduleId} onChange={e=>selectModule(e.target.value)}>{modules.map(item=><option key={item.module_id} value={item.module_id}>{t(item.display_name_key as MessageKey)}</option>)}</select></label>
-      <label>{t("activity.player_count")} <select value={count} onChange={e=>setCount(Number(e.target.value))}>{counts.map(n=><option key={n} value={n}>{n}</option>)}</select></label>
+      <label>{t("activity.player_count")} <select value={count} onChange={e=>{const n=Number(e.target.value);setCount(n);if(moduleId==="domino")setRaw(old=>forPlayerCount(old,n));}}>{counts.map(n=><option key={n} value={n}>{n}</option>)}</select></label>
       {selectedManifest&&selectedManifest.roles.game_master!=="none"&&<label>{t("activity.master")} <select value={master} onChange={e=>setMaster(e.target.value)}><option value="">{t("activity.no_master")}</option>{people.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>}
       {!!selectedManifest?.spectator_modes.length&&<label>{t("activity.spectators")} <select value={spectators??""} onChange={e=>setSpectators((e.target.value||null) as LobbyConfiguration["spectator_mode"])}><option value="">{t("activity.mode_social_only")}</option>{selectedManifest.spectator_modes.map(item=><option key={item} value={item}>{t(`activity.mode_${item}`)}</option>)}</select></label>}
-      {moduleId==="preferans"?<PreferansRules raw={raw} onChange={setRaw}/>:<label>{t("activity.configuration_json")}<textarea rows={6} maxLength={8192} value={raw} onChange={e=>setRaw(e.target.value)}/></label>}
-      <button type="button" disabled={!valid} onClick={()=>{const config=value();if(config)onConfigure(config);}}>{submitLabel??t("activity.configure")}</button>
+      {moduleId==="preferans"?<PreferansRules raw={raw} onChange={setRaw}/>:moduleId==="domino"?<DominoRules raw={raw} onChange={setRaw} count={count}/>:<label>{t("activity.configuration_json")}<textarea rows={6} maxLength={8192} value={raw} onChange={e=>setRaw(e.target.value)}/></label>}
+      {moduleId==="domino"&&<label><input type="checkbox" checked={confirmed===raw} onChange={e=>setConfirmed(e.target.checked?raw:null)}/>{"\u041f\u043e\u0434\u0442\u0432\u0435\u0440\u0436\u0434\u0430\u044e \u0441\u043f\u043e\u0441\u043e\u0431 \u0437\u0430\u0432\u0435\u0440\u0448\u0435\u043d\u0438\u044f \u0438 \u043f\u0440\u0430\u0432\u0438\u043b\u0430 \u0434\u043b\u044f \u044d\u0442\u043e\u0439 \u043f\u0430\u0440\u0442\u0438\u0438"}</label>}
+      <button type="button" disabled={!valid||moduleId==="domino"&&confirmed!==raw} onClick={()=>{const config=value();if(config)onConfigure(config);}}>{submitLabel??t("activity.configure")}</button>
       <hr/>
       <button type="button" onClick={()=>void loadTemplates()}>{t("activity.load_templates")}</button>
       {!!templates.length&&<ul>{templates.map(item=><li key={item.template_id}><button type="button" onClick={()=>applyTemplate(item)}>{item.name} — {t("activity.revision",{count:item.revision})}</button></li>)}</ul>}
       <label>{t("activity.template_name")} <input value={name} maxLength={80} onChange={e=>setName(e.target.value)}/></label>
       <button type="button" disabled={!valid||!name.trim()} onClick={()=>void saveTemplate(false)}>{t("activity.save_template")}</button>
       {template&&<button type="button" disabled={!valid||!name.trim()||template.module.module_id!==moduleId} onClick={()=>void saveTemplate(true)}>{t("activity.revise_template")}</button>}
+      {moduleId==="domino"&&<details><summary>{"\u041e\u0431\u043c\u0435\u043d \u0448\u0430\u0431\u043b\u043e\u043d\u0430\u043c\u0438 \u0414\u043e\u043c\u0438\u043d\u043e"}</summary><p>{"\u0421\u043a\u043e\u043f\u0438\u0440\u0443\u0439 \u0442\u0435\u043a\u0441\u0442 \u0438 \u043f\u0435\u0440\u0435\u0434\u0430\u0439 \u0434\u0440\u0443\u0433\u043e\u043c\u0443 \u0438\u0433\u0440\u043e\u043a\u0443. \u0418\u043c\u043f\u043e\u0440\u0442 \u0441\u043e\u0437\u0434\u0430\u0451\u0442 \u0447\u0435\u0440\u043d\u043e\u0432\u0438\u043a; \u0434\u043b\u044f \u0437\u0430\u043f\u0438\u0441\u0438 \u0432 \u043b\u0438\u0447\u043d\u0443\u044e \u0431\u0438\u0431\u043b\u0438\u043e\u0442\u0435\u043a\u0443 \u043d\u0430\u0436\u043c\u0438 «\u0421\u043e\u0445\u0440\u0430\u043d\u0438\u0442\u044c \u0448\u0430\u0431\u043b\u043e\u043d»."}</p><button type="button" disabled={!valid||!name.trim()} onClick={exportTemplate}>{"\u041f\u043e\u0434\u0433\u043e\u0442\u043e\u0432\u0438\u0442\u044c \u044d\u043a\u0441\u043f\u043e\u0440\u0442"}</button><textarea aria-label={"\u0422\u0435\u043a\u0441\u0442 \u043f\u0435\u0440\u0435\u043d\u043e\u0441\u0438\u043c\u043e\u0433\u043e \u0448\u0430\u0431\u043b\u043e\u043d\u0430"} rows={8} maxLength={16384} value={portable} onChange={e=>setPortable(e.target.value)}/><button type="button" disabled={!portable.trim()} onClick={importTemplate}>{"\u0418\u043c\u043f\u043e\u0440\u0442\u0438\u0440\u043e\u0432\u0430\u0442\u044c \u043a\u043e\u043f\u0438\u044e"}</button></details>}
     </fieldset>
     {error&&<p role="alert">{error}</p>}
   </section>;

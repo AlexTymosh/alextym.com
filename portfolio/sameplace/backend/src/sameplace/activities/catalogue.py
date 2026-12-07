@@ -1,6 +1,7 @@
 """Server-owned catalogue. No dynamic imports from database data, payments or polling."""
 
 from .catalogue_models import EntryPolicy, RoomActivities
+from .domino_pilot import domino_pilot_enabled
 from .registry import Access
 from ..rooms.service import RoomService, hash_value, member, require, room_key
 
@@ -12,6 +13,10 @@ ITEMS = {
     "quests": ("quests", "catalogue.quests", False),
     "watch_tv": ("watch_tv", "catalogue.watch_tv", False),
 }
+
+
+def _implemented(key):
+    return key in ITEMS and (ITEMS[key][2] or (key == "domino" and domino_pilot_enabled()))
 
 
 def catalogue(unit):
@@ -40,6 +45,8 @@ def settings(room):
 
 def activated(room, module_id, policy):
     selection = settings(room)
+    if module_id == "domino":
+        return module_id in selection.included and module_id not in selection.excluded
     return module_id not in selection.excluded and (
         module_id in selection.included
         or (selection.inherit_global and policy.availability == "global")
@@ -55,7 +62,7 @@ def owner_licences(unit, room):
 
 def access_for(unit, room, uid, ref):
     key = ref.module_id
-    if key not in ITEMS or not ITEMS[key][2]:
+    if not _implemented(key):
         return Access(False, False, False, False, False)
     policy = catalogue(unit)["entries"][key]
     active = room["status"] == "active" and bool(member(room, uid))
@@ -79,7 +86,8 @@ def project(unit, room=None):
         if room and any(v.licensing == "paid" for v in current["entries"].values())
         else []
     )
-    for key, (category, label, implemented) in ITEMS.items():
+    for key, (category, label, _) in ITEMS.items():
+        implemented = _implemented(key)
         policy = current["entries"][key]
         enabled = activated(room, key, policy) if room is not None else None
         entitled = policy.licensing == "free" or bool(
@@ -120,10 +128,12 @@ class CatalogueService:
                 return project(unit), False
             require(data["revision"] == command.revision, 409, "STALE_VERSION")
             require(
-                ITEMS[command.activity][2] or command.policy.publication != "published",
+                _implemented(command.activity) or command.policy.publication != "published",
                 422,
                 "ACTIVITY_NOT_FOUND",
             )
+            if command.activity == "domino" and command.policy.publication == "published":
+                require(command.policy.availability == "room_opt_in", 422, "INVALID_REQUEST")
             data["entries"][command.activity] = command.policy
             unit.set(
                 CATALOGUE_KEY,
@@ -146,7 +156,7 @@ class CatalogueService:
                     return {"scope": "user"}, False
                 licences = set((unit.get(key) or {}).get("modules", []))
                 if command.granted:
-                    require(ITEMS[command.activity][2], 422, "ACTIVITY_NOT_FOUND")
+                    require(_implemented(command.activity), 422, "ACTIVITY_NOT_FOUND")
                     licences.add(command.activity)
                 else:
                     licences.discard(command.activity)
@@ -159,7 +169,7 @@ class CatalogueService:
                 return {"slug": command.slug}, False
             licences = set(room.get("activity_licences", []))
             if command.granted:
-                require(ITEMS[command.activity][2], 422, "ACTIVITY_NOT_FOUND")
+                require(_implemented(command.activity), 422, "ACTIVITY_NOT_FOUND")
                 licences.add(command.activity)
             else:
                 licences.discard(command.activity)

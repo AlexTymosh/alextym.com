@@ -8,6 +8,7 @@ import {command,failure,t,label} from "../social/helpers";
 import type {Snapshot} from "../social/types";
 import type {SessionSummary,ActivityManifest,LobbyConfiguration,SessionIntent,JsonValue} from "./wire.generated";
 import {RulesEditor} from "./RulesEditor";
+import {DominoRulesReview} from "./domino-ui/DominoRules.ru";
 import {InviteTree,type InviteGuest} from "./InviteTree";
 import type {ActivityCatalogue} from "./Catalogue";
 import {ActivitySurface} from "./ActivitySurface";
@@ -115,10 +116,16 @@ export function ActivityPanel({room,snapshot,onLounge}:{room:Room;snapshot:Snaps
   </section>;
 }
 
-export function SessionCard({session,people,self,module,slotFree,disabled,intent,autoContinue=false}:{autoContinue?:boolean;session:SessionSummary;people:Guest[];self:string|undefined;module:ActivityManifest|undefined;slotFree:boolean;disabled:boolean;intent:(session:SessionSummary,action:Intent,extra?:IntentFields)=>void}) {
+export function SessionCard({session,people,self,module,slotFree,disabled,intent,autoContinue=false,activeSeatIds}:{activeSeatIds?:readonly string[];autoContinue?:boolean;session:SessionSummary;people:Guest[];self:string|undefined;module:ActivityManifest|undefined;slotFree:boolean;disabled:boolean;intent:(session:SessionSummary,action:Intent,extra?:IntentFields)=>void}) {
   const [target,setTarget]=useState(""),[seatId,setSeatId]=useState(""),[transfer,setTransfer]=useState("");
   const controllers=[...session.seats,...(session.game_master?[session.game_master]:[])];
-  const mine=controllers.find(s=>s.participant_id===self);
+  const domino=session.module.module_id==="domino";
+  const retired=(seat:typeof controllers[number])=>domino&&activeSeatIds!==undefined&&seat.seat_id!=="game_master"&&!activeSeatIds.includes(seat.seat_id);
+  const currentControllers=controllers.filter(s=>!retired(s)||s.participant_id===session.organizer);
+  const mine=currentControllers.find(s=>s.participant_id===self);
+  const assignment=session.config?.team_assignments;
+  const teamSize=session.config?.team_size;
+  const teamLabel=(id:string)=>{const i=session.seats.findIndex(s=>s.seat_id===id);return domino&&typeof teamSize==="number"&&teamSize>1&&Array.isArray(assignment)&&i>=0&&typeof assignment[i]==="number"?` · \u041a\u043e\u043c\u0430\u043d\u0434\u0430 ${Number(assignment[i])+1}`:"";};
   const phase=session.lifecycle, terminal=["completed","abandoned","archived"].includes(phase), playing=["running","final_review"].includes(phase);
   const compatible=session.compatible!==false;
   const send=(action:Intent,extra:IntentFields={})=>intent(session,action,extra);
@@ -128,12 +135,12 @@ export function SessionCard({session,people,self,module,slotFree,disabled,intent
   return <article className={styles.proposal}>
     <strong>{module?t(module.display_name_key as MessageKey):session.module.module_id}{!(autoContinue&&phase==="paused")&&<> — {t(`activity.phase_${phase}`)}</>}</strong>
     {!compatible&&<p>{t("activity.incompatible")}</p>}
-    {!terminal&&<ul>{controllers.map(s=><li key={s.seat_id}>{name(s.participant_id)} {s.seat_id==="game_master"?`(${t("activity.master")})`:""} — {t(s.ready?"activity.ready":"activity.waiting")}</li>)}</ul>}
-    {session.config&&session.module.module_id!=="preferans"&&<details><summary>{t("activity.rules")}</summary><pre>{JSON.stringify(session.config,null,2)}</pre></details>}
+    {!terminal&&<ul>{controllers.map(s=><li key={s.seat_id}>{name(s.participant_id)} {s.seat_id==="game_master"?`(${t("activity.master")})`:""} — {teamLabel(s.seat_id)} {retired(s)?(s.participant_id===session.organizer?"\u0412\u044b\u0431\u044b\u043b · \u043e\u0440\u0433\u0430\u043d\u0438\u0437\u0430\u0442\u043e\u0440":"\u0412\u044b\u0431\u044b\u043b"):t(s.ready?"activity.ready":"activity.waiting")}</li>)}</ul>}
+    {session.config&&session.module.module_id!=="preferans"&&(session.module.module_id==="domino"?<DominoRulesReview config={session.config} expanded={["configuring","ready"].includes(phase)}/>:<details><summary>{t("activity.rules")}</summary><pre>{JSON.stringify(session.config,null,2)}</pre></details>)}
     {!terminal&&compatible&&<>
       {mine&&["configuring","ready","paused"].includes(phase)&&!(autoContinue&&phase==="paused")&&<button type="button" disabled={disabled} onClick={()=>send(mine.ready?"unready":"ready")}>{t(mine.ready?"activity.unready":"activity.confirm")}</button>}
       {["configuring","ready"].includes(phase)&&<><button type="button" disabled={disabled||!session.can_organize||phase!=="ready"} onClick={()=>send("start")}>{t("activity.start")}</button>{(!session.can_organize||phase!=="ready")&&<p>{t(!session.can_organize?"activity.organizer_required":"error.PLAYERS_NOT_READY")}</p>}</>}
-      {!autoContinue&&session.can_organize&&phase==="paused"&&<button type="button" disabled={disabled||!slotFree||controllers.some(s=>!s.ready)||!!vote} onClick={()=>send("resume")}>{t("activity.resume")}</button>}
+      {!autoContinue&&session.can_organize&&phase==="paused"&&<button type="button" disabled={disabled||!slotFree||(!domino||activeSeatIds!==undefined)&&currentControllers.some(s=>!s.ready)||!!vote} onClick={()=>send("resume")}>{t("activity.resume")}</button>}
       {mine&&playing&&<button type="button" disabled={disabled} onClick={()=>send("takeover")}>{t("activity.takeover")}</button>}
       {!autoContinue&&mine&&playing&&module?.capabilities.pause&&<button type="button" disabled={disabled||!!vote} onClick={()=>send("pause_propose")}>{t("activity.pause")}</button>}
       {session.can_organize&&session.module.module_id!=="preferans"&&<button type="button" disabled={disabled||!!vote} onClick={()=>send("abandon_propose")}>{t("activity.abandon")}</button>}
