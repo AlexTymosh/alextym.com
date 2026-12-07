@@ -149,6 +149,7 @@ class SocketDriver:
         self.lock = asyncio.Lock()
         self.task = None
         self.closed = False
+        self._close_task = None
         self.next_notify = 0.0
         self.prepared_retry = 0.0
 
@@ -427,7 +428,13 @@ class SocketDriver:
         cursor.pending_error = None
 
     async def close(self):
-        self.closed = True
+        # Mounted router lifespans may call the same handler twice.
+        if self._close_task is None:
+            self.closed = True
+            self._close_task = asyncio.create_task(self._finish_close())
+        await asyncio.shield(self._close_task)
+
+    async def _finish_close(self):
         if self.task is not None:
             await self.task
         # A single best-effort shutdown pass; unresolved durable records are

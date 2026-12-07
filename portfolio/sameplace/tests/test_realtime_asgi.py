@@ -131,99 +131,105 @@ def test_two_real_asgi_peers_reconnect_and_slow_receiver(monkeypatch):
         app.include_router(router)
         alice, bob = Peer(app, hub, "alice"), Peer(app, hub, "bob")
         returned = Peer(app, hub, "bob")
-        try:
-            a_conn = await alice.connect()
-            b_conn = await bob.connect()
-            request = w.create_request().model_copy(update={"config": {"bots": ["Easy"]}})
-            child = uuid4().hex
-            rid = w.store.records["slug_friday"]["id"]
-            w.store.run(
-                lambda u: child_rooms.create(
-                    u,
-                    rid,
-                    child,
-                    request.module.model_dump(mode="json"),
-                    p.public_id("alice"),
-                    request.participants,
-                    True,
+        async with app.router.lifespan_context(app):
+            try:
+                a_conn = await alice.connect()
+                b_conn = await bob.connect()
+                request = w.create_request().model_copy(update={"config": {"bots": ["Easy"]}})
+                child = uuid4().hex
+                rid = w.store.records["slug_friday"]["id"]
+                w.store.run(
+                    lambda u: child_rooms.create(
+                        u,
+                        rid,
+                        child,
+                        request.module.model_dump(mode="json"),
+                        p.public_id("alice"),
+                        request.participants,
+                        True,
+                    )
                 )
-            )
-            with hub.lock:
-                meeting = hub.meetings["friday"]
-                space = ActivitySpace(
-                    meeting.id,
-                    request.module,
-                    p.public_id("alice"),
-                    [p.public_id("bob")],
-                    True,
-                    clock=hub.clock,
-                    space_id=child,
-                )
-                space.answer(p.public_id("bob"), True)
-                meeting.activity_space = space
-            proof = runtime.presence.capture("friday", "alice", a_conn)
-            aid = host.create(w.actor("alice"), "friday", request, proof, start=True)["activity_id"]
-            with hub.lock:
-                space.activity_id = aid
-                meeting.activity_revision += 1
-                hub._touch(meeting)
-            from sameplace.activities.session_models import SessionIntent
+                with hub.lock:
+                    meeting = hub.meetings["friday"]
+                    space = ActivitySpace(
+                        meeting.id,
+                        request.module,
+                        p.public_id("alice"),
+                        [p.public_id("bob")],
+                        True,
+                        clock=hub.clock,
+                        space_id=child,
+                    )
+                    space.answer(p.public_id("bob"), True)
+                    meeting.activity_space = space
+                proof = runtime.presence.capture("friday", "alice", a_conn)
+                aid = host.create(w.actor("alice"), "friday", request, proof, start=True)[
+                    "activity_id"
+                ]
+                with hub.lock:
+                    space.activity_id = aid
+                    meeting.activity_revision += 1
+                    hub._touch(meeting)
+                from sameplace.activities.session_models import SessionIntent
 
-            for uid, conn in (("alice", a_conn), ("bob", b_conn)):
-                proof = runtime.presence.capture("friday", uid, conn)
-                host.lifecycle(
-                    w.actor(uid),
-                    "friday",
-                    SessionIntent(
-                        request_id=uuid4().hex,
-                        activity_id=aid,
-                        expected_revision=w.record(aid)["revision"],
-                        action="ready",
-                    ),
-                    proof,
+                for uid, conn in (("alice", a_conn), ("bob", b_conn)):
+                    proof = runtime.presence.capture("friday", uid, conn)
+                    host.lifecycle(
+                        w.actor(uid),
+                        "friday",
+                        SessionIntent(
+                            request_id=uuid4().hex,
+                            activity_id=aid,
+                            expected_revision=w.record(aid)["revision"],
+                            action="ready",
+                        ),
+                        proof,
+                    )
+                await alice.send(
+                    {
+                        "type": PREFIX + "start",
+                        "activity_id": aid,
+                        "revision": w.record(aid)["revision"],
+                        "request_id": uuid4().hex,
+                    }
                 )
-            await alice.send(
-                {
-                    "type": PREFIX + "start",
-                    "activity_id": aid,
-                    "revision": w.record(aid)["revision"],
-                    "request_id": uuid4().hex,
-                }
-            )
-            first = await alice.until(lambda f: f["type"] == PREFIX + "snapshot")
-            assert first["seat"] == 0
-            await bob.send({"type": PREFIX + "attach", "activity_id": aid})
-            second = await bob.until(lambda f: f["type"] == PREFIX + "snapshot")
-            assert second["seat"] == 1 and second["epoch"] == first["epoch"]
-            bob.stall.clear()
-            await asyncio.wait_for(bob.blocked.wait(), 3)
-            await alice.send(
-                {
-                    "type": PREFIX + "input",
-                    "activity_id": aid,
-                    "epoch": first["epoch"],
-                    "seq": 1,
-                    "payload": {"heading": 5, "boost": False},
-                }
-            )
-            await alice.send({"type": "ping"})
-            await alice.until(lambda f: f["type"] == "pong")
-            advanced = await alice.until(
-                lambda f: f["type"] == PREFIX + "snapshot" and f["ack"] == 1
-            )
-            assert advanced["tick"] > first["tick"]
-            bob.stall.set()
-            await bob.close()
-            new_conn = await returned.connect()
-            assert new_conn != b_conn
-            await returned.send({"type": PREFIX + "attach", "activity_id": aid})
-            new = await returned.until(lambda f: f["type"] == PREFIX + "snapshot")
-            assert new["seat"] == 1 and new["generation"] == second["generation"] + 1
-            assert new["epoch"] == first["epoch"]
-            assert w.record(aid)["lifecycle"] == "running"
-        finally:
-            for peer in (returned, bob, alice):
-                await peer.close()
-            await router.shutdown()
+                first = await alice.until(lambda f: f["type"] == PREFIX + "snapshot")
+                assert first["seat"] == 0
+                await bob.send({"type": PREFIX + "attach", "activity_id": aid})
+                second = await bob.until(lambda f: f["type"] == PREFIX + "snapshot")
+                assert second["seat"] == 1 and second["epoch"] == first["epoch"]
+                bob.stall.clear()
+                await asyncio.wait_for(bob.blocked.wait(), 3)
+                await alice.send(
+                    {
+                        "type": PREFIX + "input",
+                        "activity_id": aid,
+                        "epoch": first["epoch"],
+                        "seq": 1,
+                        "payload": {"heading": 5, "boost": False},
+                    }
+                )
+                await alice.send({"type": "ping"})
+                await alice.until(lambda f: f["type"] == "pong")
+                advanced = await alice.until(
+                    lambda f: f["type"] == PREFIX + "snapshot" and f["ack"] == 1
+                )
+                assert advanced["tick"] > first["tick"]
+                bob.stall.set()
+                await bob.close()
+                new_conn = await returned.connect()
+                assert new_conn != b_conn
+                await returned.send({"type": PREFIX + "attach", "activity_id": aid})
+                new = await returned.until(lambda f: f["type"] == PREFIX + "snapshot")
+                assert new["seat"] == 1 and new["generation"] == second["generation"] + 1
+                assert new["epoch"] == first["epoch"]
+                assert w.record(aid)["lifecycle"] == "running"
+            finally:
+                for peer in (returned, bob, alice):
+                    await peer.close()
+        assert w.record(aid)["lifecycle"] == "abandoned"
+        assert "activity_result_" + aid not in w.store.records
+        for uid in ("alice", "bob"):
+            assert w.store.records[p.lock_key(uid)] == {"activity_id": None}
 
     asyncio.run(exercise())
