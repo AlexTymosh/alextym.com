@@ -84,20 +84,18 @@ export function Company({refresh,revision=0,refreshPending=false}:{refresh:()=>v
               <QuestionnairePages key={person.public_id} person={person}/>
               {person.status!=="accepted"&&<small>{person.status==="none"?t("company.available"):t(`friend.${person.status}`)}</small>}
             </div>
-            <div className={styles.actions}>
+            <div className={styles.pageFooter}>
+              <div className={styles.actions}>
               {person.status==="none"?<button disabled={busy} onClick={()=>void friend(person,"request")}>{t("discovery.add")}</button>:person.status==="incoming"?<><button disabled={busy} onClick={()=>void friend(person,"accept")}>{t("friend_action.accept")}</button><button disabled={busy} onClick={()=>void friend(person,"decline")}>{t("friend_action.decline")}</button></>:person.status==="outgoing"?<button disabled={busy} onClick={()=>void friend(person,"cancel")}>{t("friend_action.cancel")}</button>:person.status==="accepted"?<><button type="button" disabled={busy} onClick={()=>setSelected(old=>old===person.public_id?null:person.public_id)} aria-expanded={selected===person.public_id}>{t("company.contact_settings")}</button><details data-dismiss-outside="true"><summary aria-label={t("company.contact_actions")} title={t("company.contact_actions")}>...</summary><div><button disabled={busy} onClick={()=>void friend(person,"remove")}>{t("friend_action.remove")}</button><button disabled={busy} onClick={()=>void friend(person,"block")}>{t("friend_action.block")}</button></div></details></>:null}
+              </div>
+              {rank!==null&&<span className={styles.pageNumber} aria-live="polite">{rank}/{accepted.length}</span>}
             </div>
           </div>
         </article>
       </div>
-      <div className={styles.notebookNav}>
-        {!notebookMode&&<small className={styles.directoryPosition}>{t("company.directory_results",{current:index+1,total:displayed.length})}</small>}
-        <button type="button" disabled={index===0||busy} onClick={()=>turn(index-1)} aria-label={t("company.previous_page")}>&#8249;</button>
-        {rank!==null&&<span className={styles.counter} aria-live="polite">{rank}/{accepted.length}</span>}
-        <button type="button" disabled={index>=displayed.length-1||busy} onClick={()=>turn(index+1)} aria-label={t("company.next_page")}>&#8250;</button>
-      </div>
     </div>}
     {!person&&!error&&<p role="status">{busy||contacts===undefined?t("room.loading"):notebookMode?t("company.no_contacts"):t("discovery.empty")}</p>}
+    {!notebookMode&&person&&<label className={styles.directoryPicker}>{t("company.directory_results",{current:index+1,total:displayed.length})}<select value={index} disabled={busy} onChange={e=>turn(Number(e.target.value))}>{displayed.map((entry,i)=><option key={entry.public_id} value={i}>{entry.display_name||label(entry.public_id,entry.nickname)}</option>)}</select></label>}
     {!notebookMode&&more&&<button type="button" disabled={busy} onClick={()=>{setBusy(true);setOffset(n=>n+20);}}>{t("company.more")}</button>}
     <form className={styles.search} onSubmit={e=>{e.preventDefault();search();}}>
       <label>{t("discovery.query")}<input type="search" maxLength={254} value={query} onChange={e=>setQuery(e.target.value)}/></label>
