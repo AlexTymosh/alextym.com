@@ -1,5 +1,7 @@
 # SamePlace — Session notes and implementation roadmap
 
+> Oligarch OLI03.5 (2026-12-07): [local camera and schematic diorama](docs/activities/oligarch/OLI03_CHECKPOINT_5.md). Owner reports OLI03.4 local checks passed; remote CodeQL startup_failure (no jobs), full CI not confirmed. One authoritative board, two local cameras, local zoom, development indicators; 26 isolated Node checks and static Chromium hit-testing passed. Final art, localization, real AV and publication gates remain open.
+
 > Oligarch OLI03.4 (2026-12-07): [AV seating and committed-event motion](docs/activities/oligarch/OLI03_CHECKPOINT_4.md). OLI03.3 CI and CodeQL green. Existing workspace media and revision/ordinal effects, 21 isolated Node tests passed; full React and real AV acceptance pending. No production registration/publication.
 
 > Oligarch OLI03.3 (2026-12-07): [finance controls and notebook](docs/activities/oligarch/OLI03_CHECKPOINT_3.md). Private bilateral trade composer, mortgage terms, local asset control hints and explicit revision-fenced ledger pages. 307 isolated Python and 13 Node checks passed. OLI03.2 backend/frontend/Docker/RAG and CodeQL green; project raw-Cyrillic gate failed, guarded content-preserving fix included. Full CI and browser acceptance pending; no publication.

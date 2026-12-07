@@ -6,7 +6,7 @@ import type {Board} from "./board-model";
 import {revisionEvents,type ScenePacket} from "./scene-model";
 import {installSceneEffects,type SceneFrame} from "./scene-effects";
 
-export function useOligarchScene(root:RefObject<HTMLDivElement|null>,enabled:boolean,activityId:string,revision:number,board:Board|null,events:readonly ScenePacket[]){
+export function useOligarchScene(root:RefObject<HTMLDivElement|null>,enabled:boolean,activityId:string,revision:number,board:Board|null,events:readonly ScenePacket[],layoutKey="top:100"){
   const runtime=useRef<AnimationRuntime|null>(null),frame=useRef<SceneFrame|null>(null);
   useLayoutEffect(()=>{
     if(!enabled||!root.current)return;
@@ -26,7 +26,7 @@ export function useOligarchScene(root:RefObject<HTMLDivElement|null>,enabled:boo
       motion.removeEventListener("change",reset);
       instance.dispose();runtime.current=null;frame.current=null;
     };
-  },[enabled,root]);
+  },[enabled,root,layoutKey]);
   useLayoutEffect(()=>{
     const instance=runtime.current;
     if(!instance||!enabled||!board)return;
@@ -37,5 +37,5 @@ export function useOligarchScene(root:RefObject<HTMLDivElement|null>,enabled:boo
       instance.reset(activityId,revision);
       frame.current={...frame.current,previous:null};
     }else instance.accept(activityId,revision,revisionEvents(activityId,revision,events));
-  },[enabled,activityId,revision,board,events]);
+  },[enabled,activityId,revision,board,events,layoutKey]);
 }
