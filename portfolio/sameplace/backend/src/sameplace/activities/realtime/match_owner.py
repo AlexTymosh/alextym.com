@@ -18,6 +18,7 @@ from .host_lifecycle import _current, _module, _verify_result
 from .hub_access import SECOND, HubAccess, HubStartAuthorization, LiveGrant
 from .lifecycle import Fence, mark_terminal
 from .policy_guard import policy_state
+from .retirement import persist_retirement
 from .runtime import MAX_SEQ, Binding, RuntimeErrorCode
 
 MAX_FRAME_BYTES = 95_000
@@ -34,6 +35,7 @@ class ActiveMatch:
     blocked: bool = False
     retry_after: int = 0
     failures: int = 0
+    committed_retired: frozenset[int] = frozenset()
 
 
 @dataclass(frozen=True, repr=False)
@@ -42,6 +44,7 @@ class SnapshotPacket:
     text: str
     tick: int
     phase: str
+    retired: frozenset[int]
 
 
 @dataclass(frozen=True)
@@ -153,29 +156,45 @@ class MatchOwner:
             )
             require(host._organizer(room, record, record["organizer"]), 403, "ACCESS_DENIED")
             humans = tuple(seat["uid"] for seat in record["seats"])
-            for uid in {*humans, record["organizer"]}:
+            retired_ids = set(record.get("retired_seats", []))
+            retired = frozenset(
+                i for i, seat in enumerate(record["seats"]) if seat["seat_id"] in retired_ids
+            )
+            require(len(retired) == len(retired_ids), 409, "CONTROLLER_STALE")
+            organizer = record["organizer"]
+            current = p.controllers(record)
+            for uid in {organizer, *(seat["uid"] for seat in current)}:
                 host._access(unit, room, uid, ref)  # saved access, not publication
                 require(p.public_id(uid) in child["grants"], 403, "ACCESS_DENIED")
             bindings = []
             for i, seat in enumerate(record["seats"]):
+                if i in retired and seat["uid"] != organizer:
+                    continue
                 p.check_lock(unit, record, seat)
                 bindings.append(Binding(i, seat["connection"], seat["generation"]))
-            return humans, tuple(bindings)
+            return humans, tuple(bindings), retired, organizer
 
-        humans, bindings = host.store.run(read)
+        humans, bindings, retired, organizer = host.store.run(read)
         with self.hub.lock:
             if self._stamp(match) != stamp or self.clock() >= started + 60 * SECOND:
                 return False
             if (
                 (match.humans and match.humans != humans)
                 or len(humans) != len(set(humans))
+                or set(session.controllers) != set(range(len(humans)))
+                or not match.committed_retired <= retired <= session.retired_indices()
                 or {b.seat: b for b in bindings}
-                != {i: c.binding for i, c in session.controllers.items()}
+                != {
+                    i: c.binding
+                    for i, c in session.controllers.items()
+                    if i not in retired or humans[i] == organizer
+                }
             ):
                 raise RuntimeErrorCode("CONTROLLER_STALE")
             # No catch-up for time spent obtaining a fresh durable proof.
             session.hold_clock(self.clock())
             match.humans = humans
+            match.committed_retired = retired
             match.stamp = stamp
             match.verified_until = started + 60 * SECOND
             return True
@@ -216,9 +235,39 @@ class MatchOwner:
             fence = self.start_owner.prepare(activity_id, revision, request_id, auth.authorize)
             return self.activate(fence, auth)
 
+    def _sync_retired(self, match, session, *, terminal=False):
+        desired = session.retired_indices()
+        if desired == match.committed_retired:
+            return True
+        if not match.committed_retired <= desired:
+            raise RuntimeErrorCode("CONTROLLER_STALE")
+        if policy_state(self.hub)[0]:
+            return False
+        # Caller holds owner lock, never Hub.lock across provider I/O.
+        committed = persist_retirement(
+            self.host,
+            match.fence,
+            match.humans,
+            tuple(c.binding for c in session.controllers.values()),
+            desired,
+            allow_terminal=terminal,
+        )
+        if committed:
+            match.committed_retired = desired
+        # Do not run catch-up physics after a storage handoff.
+        if session.phase in ("running", "paused"):
+            session.hold_clock(self.clock())
+        return committed or terminal
+
     def _current_local(self, match):
         stamp = self._stamp(match)
-        if stamp is None or stamp != match.stamp or self.clock() >= match.verified_until:
+        session = self.start_owner.session(match.fence)
+        if (
+            stamp is None
+            or stamp != match.stamp
+            or self.clock() >= match.verified_until
+            or match.committed_retired != session.retired_indices()
+        ):
             raise RuntimeErrorCode("RETRY_REALTIME")
 
     def authorize(self, actor, slug, connection, fence):
@@ -271,13 +320,22 @@ class MatchOwner:
                     match.blocked = True
                     session.hold_clock(self.clock())
                     return None
+                if not self._sync_retired(match, session):
+                    match.blocked = True
+                    session.hold_clock(self.clock())
+                    return None
                 with self.hub.lock:
                     self._current_local(match)
                     if match.blocked:
                         session.hold_clock(self.clock())
                         match.blocked = False
                     self._departures(match, session)
-                    return self.start_owner.pump(fence)
+                    report = self.start_owner.pump(fence)
+                if session.phase in ("running", "paused"):
+                    if not self._sync_retired(match, session):
+                        match.blocked = True
+                        session.hold_clock(self.clock())
+                return report
             except RoomError:
                 # Definitive durable denial or old epoch. Do not run on stale state.
                 session.interrupt()
@@ -321,7 +379,7 @@ class MatchOwner:
             else:
                 session.resume(self.clock())
 
-    def snapshot(self, grant, fence, *, last_tick=-1, last_phase=None):
+    def snapshot(self, grant, fence, *, last_tick=-1, last_phase=None, last_retired=None):
         """Latest-only full snapshot, at most 10 Hz at 30 Hz simulation.
 
         The cursor belongs to the trusted transport, not the browser. Phase changes
@@ -333,6 +391,10 @@ class MatchOwner:
             role, detail = self.access.viewer(grant, fence, session)
             if (
                 last_phase == session.phase
+                and (
+                    last_retired == match.committed_retired
+                    or (last_retired is None and not match.committed_retired)
+                )
                 and last_tick >= 0
                 and session.ticks - last_tick < max(1, (session.hz + 9) // 10)
             ):
@@ -353,7 +415,9 @@ class MatchOwner:
             text = json.dumps(data, allow_nan=False, separators=(",", ":"))
             if len(text.encode("utf-8")) > MAX_FRAME_BYTES:
                 raise RuntimeErrorCode("SNAPSHOT_LIMIT")
-            return SnapshotPacket(grant, text, session.ticks, session.phase)
+            return SnapshotPacket(
+                grant, text, session.ticks, session.phase, match.committed_retired
+            )
 
     def deliverable(self, packet, fence):
         """Recheck a queued packet immediately before transport delivery."""
@@ -364,7 +428,11 @@ class MatchOwner:
                 match, session = self._match(fence)
                 self._current_local(match)
                 self.access.viewer(packet.grant, fence, session)
-                return packet.phase == session.phase and packet.tick == session.ticks
+                return (
+                    packet.phase == session.phase
+                    and packet.tick == session.ticks
+                    and packet.retired == match.committed_retired
+                )
             except RuntimeErrorCode:
                 return False
 
@@ -391,8 +459,12 @@ class MatchOwner:
     def flush(self, fence):
         """Durable terminal I/O is separate from pump. Failure retains the entry."""
         with self.lock:
-            self._match(fence)
+            match, session = self._match(fence)
             if policy_state(self.hub)[0]:
+                raise RuntimeErrorCode("RETRY_REALTIME")
+            if session.phase == "completed" and not self._sync_retired(
+                match, session, terminal=True
+            ):
                 raise RuntimeErrorCode("RETRY_REALTIME")
             try:
                 terminal = self.start_owner.flush_terminal(fence)

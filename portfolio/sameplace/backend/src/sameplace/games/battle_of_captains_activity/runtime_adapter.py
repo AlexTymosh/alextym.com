@@ -42,6 +42,13 @@ class CaptainsEngine:
     def retire(self, state: game.Match, seat: int):
         game.retire(state, seat)
 
+    def retired_humans(self, state: game.Match) -> tuple[int, ...]:
+        return tuple(
+            boat.seat
+            for boat in state.boats
+            if boat.bot is None and boat.status in ("eliminated", "dnf")
+        )
+
     def finished(self, state: game.Match) -> bool:
         return state.finished
 

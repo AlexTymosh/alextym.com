@@ -138,7 +138,32 @@ class Session(Generic[State, Input]):
             raise RuntimeErrorCode("STALE_CONTROLLER")
         return current
 
+    def retired_indices(self) -> frozenset[int]:
+        """Historical human bindings remain; retired controllers never revive."""
+        return frozenset(i for i, c in self.controllers.items() if c.retired)
+
     def _terminal(self):
+        if self.phase in ("running", "paused"):
+            # Optional pure engine hook. Physical elimination is not DNF:
+            # do not call engine.retire again or remove its territory.
+            retired_humans = getattr(self.engine, "retired_humans", None)
+            if callable(retired_humans):
+                try:
+                    indices = retired_humans(self.state)
+                    if (
+                        not isinstance(indices, tuple)
+                        or any(type(i) is not int or i not in self.controllers for i in indices)
+                        or len(set(indices)) != len(indices)
+                    ):
+                        raise RuntimeErrorCode("INVALID_MODULE_TRANSITION")
+                    for i in indices:
+                        controller = self.controllers[i]
+                        controller.retired = True
+                        controller.pending = None
+                        controller.disconnected_until = None
+                except Exception:
+                    self.interrupt()
+                    raise
         if self.phase in ("running", "paused") and self.engine.finished(self.state):
             self.phase = "completed"
             self._clear_pending()

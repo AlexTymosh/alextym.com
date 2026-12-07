@@ -29,6 +29,7 @@ def _area_limits(slots):
 
 class CaptainsActivity:
     supports_realtime_lifecycle = True
+    supports_seat_retirement = True
     requires_explicit_ready = True
 
     def manifest(self):
