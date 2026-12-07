@@ -50,3 +50,11 @@ test("full 28-tile Euler chain stays readable and can be reflowed",()=>{
 test("bad or repeated identities are rejected before geometry",()=>{
   assert.throws(()=>readBoard([{tile:"7:7",parent:null,closed:false}]));assert.throws(()=>readBoard([{tile:"1:1",parent:null,closed:false},{tile:"1:1",parent:"1:1/0",closed:false}]));assert.throws(()=>readBoard([{tile:"1:1",parent:null,closed:false},{tile:"1:2",parent:"2:2/0",closed:false}]));
 });
+
+test("non-root doubles lie transverse, with physical non-overlap and correct outgoing port",()=>{
+  for(const example of fixture){const board=readBoard(example.board),layout=layoutBoard(board,example.topology);assert.ok(layout);
+    for(const p of layout.tiles){if(p.row.parent!==null&&p.values[0]===p.values[1])assert.equal((p.direction-(p.flow??p.direction)+4)%4,1);}
+    for(let i=0;i<layout.tiles.length;i++)for(let j=i+1;j<layout.tiles.length;j++)for(const a of [layout.tiles[i].near,layout.tiles[i].far])for(const b of [layout.tiles[j].near,layout.tiles[j].far])assert.ok(Math.abs(a.x-b.x)>=1||Math.abs(a.y-b.y)>=1);
+    assert.deepEqual(ports(layout),example.ends);
+  }
+});

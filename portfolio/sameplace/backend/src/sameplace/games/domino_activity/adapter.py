@@ -6,7 +6,7 @@ import json
 
 from ...activities.ports import ActivityError, SemanticEvent, Transition
 from ...contracts.activity import ActivityManifest
-from ..domino.domain import game
+from ..domino.domain import decision_clock, game
 from ..domino.domain.rulesets import validate
 
 
@@ -20,7 +20,10 @@ def rules_digest(config):
 
 def _load(state):
     try:
-        if not isinstance(state, dict) or set(state) != {"domino_json"}:
+        if not isinstance(state, dict) or set(state) not in (
+            {"domino_json"},
+            {"domino_json", "domino_clock"},
+        ):
             raise ValueError("Invalid wrapper")
         raw = state["domino_json"]
         if not isinstance(raw, str) or len(raw.encode()) > game.MAX_BYTES - 1024:
@@ -29,15 +32,19 @@ def _load(state):
         # Earlier private candidate snapshots had no archived prefix.
         if isinstance(decoded, dict):
             decoded.setdefault("journal_offset", 0)
-        return game.validate_state(decoded)
+        decoded = game.validate_state(decoded)
+        decision_clock.checked(state.get("domino_clock"), decoded)
+        return decoded
     except (ValueError, TypeError, KeyError, AttributeError, RecursionError) as exc:
         raise ActivityError("INVALID_DOMINO_STATE") from exc
 
 
-def _pack(state):
+def _pack(state, clock=None):
     raw = canonical(game.validate_state(state))
     # Check outer JSON escaping overhead, not just the inner state.
     wrapped = {"domino_json": raw}
+    if clock is not None:
+        wrapped["domino_clock"] = decision_clock.checked(clock, state)
     if len(canonical(wrapped).encode()) > game.MAX_BYTES:
         raise ActivityError("ACTIVITY_STATE_LIMIT")
     return wrapped
@@ -48,6 +55,7 @@ class DominoActivity:
     requires_organizer_controller = True
     requires_explicit_ready = True
     supports_seat_retirement = True
+    preserve_live_deadline_on_pause = True
     notebook_archive_page_size = game.ARCHIVE_PAGE_SIZE
 
     @staticmethod
@@ -108,25 +116,44 @@ class DominoActivity:
 
     def start(self, state, context):
         try:
-            s = game.start(_load(state), context.seed)
-            return self._transition(s, "round_started")
+            before = _load(state)
+            s = game.start(before, context.seed)
+            clock = decision_clock.sync(None, before, s, context.now_ms, None)
+            return self._transition(s, "round_started", clock=clock)
         except (ValueError, TypeError, KeyError) as exc:
             raise ActivityError("ILLEGAL_ACTION") from exc
 
     def legal_actions(self, state, viewer):
-        if viewer.role == "game_master":
-            return game.actions(_load(state), "game_master", viewer.organizer, scorekeeper=True)
-        if viewer.role != "player" or viewer.seat_id is None:
+        if viewer.role not in ("player", "game_master"):
             return ()
-        return game.actions(_load(state), viewer.seat_id, viewer.organizer)
+        s = _load(state)
+        actor = "game_master" if viewer.role == "game_master" else viewer.seat_id
+        if actor is None:
+            return ()
+        return game.actions(
+            s, actor, viewer.organizer, scorekeeper=viewer.role == "game_master"
+        ) + decision_clock.actions(state.get("domino_clock"), s, actor, viewer.organizer)
 
     def apply_command(self, state, action, payload, context):
         if action not in self.legal_actions(state, context.viewer):
             raise ActivityError("ILLEGAL_ACTION")
         try:
+            before = _load(state)
+            actor = (
+                "game_master" if context.viewer.role == "game_master" else context.viewer.seat_id
+            )
+            clock = state.get("domino_clock")
+            if action in ("counter_start", "counter_cancel"):
+                if payload:
+                    raise ValueError("Unexpected counter payload")
+                clock = decision_clock.command(
+                    clock, before, actor, action, context.viewer.organizer
+                )
+                before["undo"] = None
+                return self._transition(before, action, clock=clock)
             s = game.apply(
-                _load(state),
-                "game_master" if context.viewer.role == "game_master" else context.viewer.seat_id,
+                before,
+                actor,
                 action,
                 payload,
                 context.seed,
@@ -137,17 +164,31 @@ class DominoActivity:
             )
             # The outer host only allows normal commands while running. Keep
             # provisional score review module-local; emit a result on confirmation.
-            return self._transition(s, action, action == "confirm_round")
+            clock = decision_clock.sync(clock, before, s, context.now_ms, context.remaining_ms)
+            return self._transition(s, action, action == "confirm_round", clock=clock)
         except (ValueError, TypeError, KeyError, AttributeError, IndexError) as exc:
             raise ActivityError("ILLEGAL_ACTION") from exc
 
-    def _transition(self, state, kind, settled=False):
+    def on_deadline(self, state, context):
+        s = _load(state)
+        try:
+            clock = decision_clock.expired(
+                state.get("domino_clock"),
+                s,
+                lambda actor, amount: game.record_time_penalty(s, actor, context.now_ms, amount),
+            )
+            return self._transition(s, "counter_expired", clock=clock)
+        except (ValueError, TypeError, KeyError) as exc:
+            raise ActivityError("INVALID_DOMINO_CLOCK") from exc
+
+    def _transition(self, state, kind, settled=False, *, clock=None):
         pages = game.compact_journal(state)
         final = state["result"] if state["phase"] == "completed" else None
         return Transition(
-            _pack(state),
+            _pack(state, clock),
             (SemanticEvent(kind, {"round_no": state["round"]}, "public"),),
             round_completed=settled,
+            remaining_ms=decision_clock.remaining_ms(clock, state),
             result=deepcopy(final),
             retired_seats=tuple(p for p in state["seats"] if p not in state["active"]),
             notebook_pages=pages,
@@ -180,6 +221,7 @@ class DominoActivity:
         }
         if player or master or viewer.spectator_mode == "public_board":
             public.update(board=s["board"], ends=s["ends"])
+            public.update(decision_clock.project(state.get("domino_clock"), viewer.remaining_ms))
             # Opaque randomized stock indices are presentation identities only.
             # Selection authority is still carried exclusively by stock_slots/actions.
             if s["phase"] == "dealing":
@@ -261,7 +303,7 @@ class DominoActivity:
         return Transition(self.encode(state))
 
     def encode(self, state):
-        return _pack(_load(state))
+        return _pack(_load(state), state.get("domino_clock"))
 
     def decode(self, payload, version):
         if type(version) is not int or version != 1:
@@ -280,5 +322,6 @@ class DominoActivity:
             f"topology {config['topology']}; opening {config['opening']}; "
             f"scoring {config['exit_formula']}/{config['fish_formula']}; "
             f"team valuation {config['team_valuation']}; threshold {config['threshold']}. "
+            f"Thinking counter: {'10 points per 180 seconds' if decision_clock.enabled({'rules': config}) else 'disabled'}. "
             "The saved validated rule snapshot governs all decisions."
         )
