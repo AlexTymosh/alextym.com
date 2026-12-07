@@ -258,3 +258,5 @@ import "./social-hub.test.mjs";
 import "./room-groups.test.mjs";
 
 import "./social-activity.test.mjs";
+
+import "./friends-notebook-v2.test.mjs";
