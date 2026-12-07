@@ -172,6 +172,7 @@ def test_contact_visibility_and_room_removal(company):
         core.get(b, room["slug"])
     assert directory.contact_rooms(a, public_id(b.uid))["rooms"][0]["status"] != "active"
 
+
 def test_notebook_projection_is_complete_and_independent_of_directory_page(company):
     store, _, social, directory, a, b, _, accounts = company
     for n in range(24):
