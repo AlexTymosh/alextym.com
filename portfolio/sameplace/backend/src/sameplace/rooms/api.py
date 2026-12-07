@@ -76,6 +76,7 @@ def make_room_router(
     prepare_create=None,
     capacity_guard=None,
     activity_fence=None,
+    activity_policy_guard=None,
 ):
     class EnabledRoute(PrivateRoute):
         feature_enabled = staticmethod(enabled)
@@ -127,6 +128,14 @@ def make_room_router(
             # No provider details, request payload or credentials returned.
             raise HTTPException(503, "STORAGE_UNAVAILABLE", headers={"Retry-After": "60"}) from exc
 
+    def policy_change(callback, notify=None):
+        guard = activity_policy_guard() if activity_policy_guard is not None else nullcontext()
+        with guard:
+            result = run(callback)
+            if notify is not None:
+                notify(result)
+            return result
+
     @router.get("/activities/catalogue")
     def activity_catalogue(current=Depends(actor), rooms=Depends(service)):
         return run(lambda: CatalogueService(rooms.store).read(current))
@@ -135,23 +144,25 @@ def make_room_router(
     def update_activity_catalogue(
         command: CatalogueChange, current=Depends(actor), rooms=Depends(service)
     ):
-        result = run(lambda: CatalogueService(rooms.store).change(current, command))
-        if on_change is not None:
-            on_change("catalogue", result, command)
-        return result
+        def notify(result):
+            if on_change is not None:
+                on_change("catalogue", result, command)
+
+        return policy_change(lambda: CatalogueService(rooms.store).change(current, command), notify)
 
     @router.post("/admin/activity_licence")
     def update_activity_licence(
         command: LicenceChange, current=Depends(actor), rooms=Depends(service)
     ):
-        result = run(
-            lambda: CatalogueService(rooms.store, activity_fence).licence(current, command)
+        def notify(result):
+            if on_change is not None:
+                on_change(
+                    "catalogue" if command.uid is not None else "activity_licence", result, command
+                )
+
+        return policy_change(
+            lambda: CatalogueService(rooms.store, activity_fence).licence(current, command), notify
         )
-        if on_change is not None:
-            on_change(
-                "catalogue" if command.uid is not None else "activity_licence", result, command
-            )
-        return result
 
     @router.get("/identity")
     def identity(current=Depends(actor), rooms=Depends(service)):
@@ -177,21 +188,23 @@ def make_room_router(
 
     @router.post("/redeem")
     def redeem(command: m.Redeem, current=Depends(actor), rooms=Depends(service)):
-        result = run(lambda: rooms.redeem(current, command))
-        if on_change is not None:
-            on_change("redeem", result, command)
-        return result
+        def notify(result):
+            if on_change is not None:
+                on_change("redeem", result, command)
+
+        return policy_change(lambda: rooms.redeem(current, command), notify)
 
     @router.post("/admin/approval")
     def approval(command: m.Approval, current=Depends(actor), rooms=Depends(service)):
-        return run(lambda: rooms.approve(current, command))
+        return policy_change(lambda: rooms.approve(current, command))
 
     @router.post("/admin/limits")
     def limits(command: m.Limits, current=Depends(actor), rooms=Depends(service)):
-        result = run(lambda: rooms.limits(current, command))
-        if on_change is not None:
-            on_change("limits", result, command)
-        return result
+        def notify(result):
+            if on_change is not None:
+                on_change("limits", result, command)
+
+        return policy_change(lambda: rooms.limits(current, command), notify)
 
     def register(action, model):
         # Register typed commands once; no arbitrary action names from the client.
@@ -202,11 +215,13 @@ def make_room_router(
                 if not current_view["is_owner"]:
                     raise RoomError(403, "ACCESS_DENIED")
                 guard = capacity_guard(slug, command.capacity)
-            with guard:
-                result = run(lambda: rooms.change(current, slug, action, command))
+
+            def notify(result):
                 if on_change is not None:
                     on_change(action, result, command)
-                return result
+
+            with guard:
+                return policy_change(lambda: rooms.change(current, slug, action, command), notify)
 
         endpoint.__annotations__["command"] = model
         endpoint.__name__ = "room_" + action

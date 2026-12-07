@@ -95,12 +95,13 @@ def _module(host, record):
     return module
 
 
-def _finish_slot(host, unit, record, index, terminal, now):
+def _finish_slot(host, unit, record, index, terminal, now, *, increment_revision=True):
     require(record["lifecycle"] == "running", 409, "INVALID_ACTIVITY_PHASE")
     require(record.get("state_revision") is None, 409, "INVALID_ACTIVITY_PHASE")
     key = "activity_result_" + record["id"]
     require(unit.get(key) is None, 409, "RESULT_ALREADY_EXISTS")
-    record["revision"] += 1
+    if increment_revision:
+        record["revision"] += 1
     if terminal.phase == "completed":
         module = _module(host, record)
         result = json.loads(terminal.result_json)
@@ -121,6 +122,35 @@ def _finish_slot(host, unit, record, index, terminal, now):
             previous_phase=None,
             pause_reason="realtime_interrupted",
         )
+
+
+def interrupt_marked(host, unit, record, index, now):
+    """Existing host transaction, with revision already incremented by caller."""
+    marker = record["realtime_marker"]
+    require(isinstance(marker, dict), 409, "STALE_FENCE")
+    fence = Fence(
+        **{
+            name: marker.get(name)
+            for name in (
+                "activity_id",
+                "room_id",
+                "meeting_id",
+                "process_id",
+                "epoch",
+                "request_id",
+            )
+        }
+    )
+    terminal = Terminal("interrupted")
+    changed = mark_terminal(
+        record,
+        index,
+        fence,
+        terminal,
+        lambda: _finish_slot(host, unit, record, index, terminal, now, increment_revision=False),
+    )
+    _verify_result(unit, record, terminal)
+    return changed
 
 
 def _verify_result(unit, record, terminal):

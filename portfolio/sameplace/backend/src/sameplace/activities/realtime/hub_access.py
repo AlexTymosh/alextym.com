@@ -15,6 +15,7 @@ from .. import persistence as p
 from ..bridge import HubPresence
 from .host_lifecycle import _current, _module
 from .lifecycle import Fence
+from .policy_guard import policy_state
 from .runtime import Binding, RuntimeErrorCode
 
 SECOND = 1_000_000_000
@@ -30,6 +31,7 @@ class Stamp:
     scope_id: str
     activity_id: str
     hub_epoch: int
+    policy_epoch: int
     room_revision: int
     activity_revision: int
 
@@ -37,6 +39,8 @@ class Stamp:
 def capture(hub, process_id, slug, uid, connection, activity_id):
     """Pin actual live scope and revisions, not client-provided membership."""
     with hub.lock:
+        busy, policy_epoch = policy_state(hub)
+        require(not busy, 409, "RETRY_REALTIME")
         proof = HubPresence(hub, process_id, spaces=True).capture(slug, uid, connection)
         proof.require_activity(uid, activity_id)
         meeting = hub.meetings[slug]
@@ -50,6 +54,7 @@ def capture(hub, process_id, slug, uid, connection, activity_id):
             proof.scope_id,
             activity_id,
             hub.version(),
+            policy_epoch,
             meeting.room_revision,
             meeting.activity_revision,
         )
@@ -226,6 +231,8 @@ class HubAccess:
                 fence.activity_id,
             )
         except RoomError as exc:
+            if exc.code == "RETRY_REALTIME":
+                raise RuntimeErrorCode("RETRY_REALTIME") from exc
             raise RuntimeErrorCode("REALTIME_REVOKED") from exc
         if latest != stamp:
             raise RuntimeErrorCode("RETRY_REALTIME")
@@ -291,6 +298,7 @@ class HubAccess:
             # An owner must reclassify ambiguous departures before pumping.
             if (
                 self.hub.version() != stamp.hub_epoch
+                or policy_state(self.hub) != (0, stamp.policy_epoch)
                 or meeting is None
                 or meeting.id != stamp.meeting_id
                 or meeting.room_id != stamp.room_id
