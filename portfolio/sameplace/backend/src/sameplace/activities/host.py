@@ -682,6 +682,19 @@ class ActivityHost:
             else:
                 self._complete(unit, record, idx, transition.result, now, module)
 
+    def _preserve_deadline_on_pause(self, record, module):
+        # Existing Preferans semantics remain unchanged. Trusted modules can opt in
+        # without another hard-coded module identifier or any storage reads.
+        if record["module"]["module_id"] == "preferans":
+            return True
+        try:
+            decoder = module or self.registry.resolve_saved(
+                ModuleRef.model_validate(record["module"])
+            )
+        except ActivityError:
+            return False
+        return getattr(decoder, "preserve_live_deadline_on_pause", False) is True
+
     def _pause(self, unit, record, module, idx, now, seed, reason, technical):
         previous = record["lifecycle"]
         require(previous in p.PLAYING, 409, "INVALID_ACTIVITY_PHASE")
@@ -689,7 +702,9 @@ class ActivityHost:
         remaining = record["remaining_ms"]
         if record["deadline_ms"] is not None and (
             not technical
-            or (record["module"]["module_id"] == "preferans" and now > 0 and reason != "restart")
+            or (
+                now > 0 and reason != "restart" and self._preserve_deadline_on_pause(record, module)
+            )
         ):
             remaining = max(0, record["deadline_ms"] - now)
         if not technical:

@@ -98,7 +98,11 @@ def create(config, seats):
 
 def validate_state(s):
     require(isinstance(s, dict) and s.get("schema") == 1)
-    require(s["rules"] == validate(s["rules"], tuple(s["seats"])))
+    normalized = validate(s["rules"], tuple(s["seats"]))
+    # Prior frozen snapshots must retain their exact rules and journal digest.
+    if "counter_enabled" not in s["rules"]:
+        normalized.pop("counter_enabled")
+    require(s["rules"] == normalized)
     require(set(s) == set(create(s["rules"], s["seats"])))
     require(len(s["active"]) == len(set(s["active"])) and set(s["active"]) <= set(s["seats"]))
     require(
@@ -318,6 +322,22 @@ def _ledger(s, kind, actor, now, deltas, **extra):
             **extra,
         }
     )
+
+
+def record_time_penalty(s, actor, now, amount):
+    """A timer adds points directly to the scoring unit, not to the round residual.
+
+    Reaching the match target is evaluated at the ordinary round settlement.
+    The timer must not consume the reserve for finishing the round.
+    """
+    require(s["phase"] in ("opening", "playing") and s["turn"] == actor)
+    require(integer(amount, 1, 1000))
+    unit = s["teams"][actor]
+    if not journal_room(s, 9, 32768) or s["scores"][unit] > 10**9 - amount:
+        return False
+    _ledger(s, "penalty", actor, now, {unit: amount}, reason="thinking_counter", authority="server")
+    s["undo"] = None
+    return True
 
 
 def _finish_round(s, reason, actor, now):

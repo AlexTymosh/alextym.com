@@ -112,3 +112,85 @@ def test_host_receipt_replay_and_stale_stock_pick():
     assert not set(slots) & set(av.view["stock_layout"])
     assert w.record(aid)["revision"] == ca.expected_revision + 1
     assert module_ref(w.module.manifest()).module_id == "domino"
+
+
+def test_domino_counter_host_deadline_replay_and_pause():
+    w = DominoWorld()
+    aid = w.start()
+    for uid in ("alice", "bob"):
+        view = w.view(aid, uid)
+        slots = view.view["stock_slots"][:7]
+        w.move(
+            aid,
+            uid,
+            w.move_request(aid, uid).model_copy(
+                update={"action": "deal_pick", "payload": {"slots": slots}}
+            ),
+        )
+    for _ in range(20):
+        if w.view(aid, "alice").view["phase"] != "opening_draw":
+            break
+        for uid in ("alice", "bob"):
+            view = w.view(aid, uid)
+            if "opening_draw" in {a.action for a in view.actions}:
+                slot = view.view["stock_slots"][0]
+                w.move(
+                    aid,
+                    uid,
+                    w.move_request(aid, uid).model_copy(
+                        update={"action": "opening_draw", "payload": {"slot": slot}}
+                    ),
+                )
+    view = w.view(aid, "alice")
+    assert view.view["phase"] == "opening"
+    target = view.view["turn"]
+    target_uid = next(seat["uid"] for seat in w.record(aid)["seats"] if seat["seat_id"] == target)
+    initiator = "bob" if target_uid == "alice" else "alice"
+    command = w.move_request(aid, initiator).model_copy(
+        update={"action": "counter_start", "payload": {}}
+    )
+    w.move(aid, initiator, command)
+    assert w.record(aid)["deadline_ms"] == w.clock + 180000
+    for charge in (10, 20):
+        revision = w.record(aid)["revision"]
+        assert not w.host.finalize_deadline(
+            w.actor("alice"), "friday", w.proof("alice"), aid, revision
+        )
+        w.clock += 180000
+        assert w.host.finalize_deadline(w.actor("alice"), "friday", w.proof("alice"), aid, revision)
+        assert not w.host.finalize_deadline(
+            w.actor("alice"), "friday", w.proof("alice"), aid, revision
+        )
+        view = w.view(aid, target_uid)
+        assert view.view["scores"][target] == charge
+        assert view.view["counter"]["charged"] == charge
+        assert view.view["turn"] == target
+    w.clock += 40000
+    assert (
+        w.host.reconcile(
+            w.actor("alice"), "friday", w.proof("alice", people=("alice", "carol", "dave"))
+        )
+        == aid
+    )
+    assert w.record(aid)["remaining_ms"] == 140000
+    w.clock += 600000
+    w.ready(aid)
+    w.intent(aid, "alice", "resume")
+    assert w.record(aid)["deadline_ms"] == w.clock + 140000
+    view = w.view(aid, target_uid)
+    assert view.view["scores"][target] == 20
+    w.move(
+        aid,
+        target_uid,
+        w.move_request(aid, target_uid).model_copy(
+            update={
+                "action": "place",
+                "payload": {
+                    "placements": [{"tile": view.view["opening_tile"], "end": None}],
+                    "closed": False,
+                },
+            }
+        ),
+    )
+    assert w.record(aid)["deadline_ms"] is None
+    assert "counter" not in w.view(aid, "alice").view

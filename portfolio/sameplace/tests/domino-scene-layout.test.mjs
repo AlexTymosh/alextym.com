@@ -13,7 +13,7 @@ after(()=>rmSync(out,{recursive:true,force:true}));
 const host=createRequire(resolve(root,"frontend/package.json"));
 const tsc=process.env.SAMEPLACE_TEST_TSC||host.resolve("typescript/bin/tsc");
 execFileSync(process.execPath,[tsc,"--strict","--target","ES5","--lib","ES2020,DOM","--module","commonjs","--outDir",out,source],{stdio:"inherit"});
-const {opponentPositions,activityScale,insideRect,pickPayload,stockPosition,stockRows,orderHand,displayHalves}=createRequire(join(out,"entry.cjs"))("./scene-layout.js");
+const {opponentPositions,activityScale,insideRect,pickPayload,stockPosition,stockRows,orderHand,displayHalves,mergeHandOrder,moveHandTile,remainingDoubleMoves,enlargeFrame}=createRequire(join(out,"entry.cjs"))("./scene-layout.js");
 test("all opponent positions are unique, preserve left/right and opposing seat for four",()=>{
   for(let n=1;n<=6;n++){const positions=opponentPositions(n);assert.equal(positions.length,n);assert.equal(new Set(positions).size,n);}
   assert.deepEqual(opponentPositions(2),["leftTop","rightTop"]);
@@ -61,11 +61,32 @@ test("stock slots keep their own coordinates across deletion and permission chan
 });
 test("local sorting preserves canonical identities and supports independent double grouping and face order",()=>{
   const hand=["2:5","0:0","6:6","1:4","0:3","3:3"];
-  assert.deepEqual(orderHand(hand,"desc",false),["6:6","2:5","3:3","1:4","0:3","0:0"]);
-  assert.deepEqual(orderHand(hand,"asc",false),["0:0","0:3","1:4","3:3","2:5","6:6"]);
+  assert.deepEqual(orderHand(hand,"desc",false),["6:6","2:5","1:4","3:3","0:3","0:0"]);
+  assert.deepEqual(orderHand(hand,"asc",false),["0:0","0:3","3:3","1:4","2:5","6:6"]);
   assert.deepEqual(orderHand(hand,"desc",true).slice(0,3),["6:6","3:3","0:0"]);
   assert.deepEqual(orderHand(hand,"asc",true).slice(0,3),["0:0","3:3","6:6"]);
   assert.deepEqual(displayHalves([2,5],true),[5,2]);
   assert.deepEqual(displayHalves([2,5],false),[2,5]);
   assert.deepEqual(hand,["2:5","0:0","6:6","1:4","0:3","3:3"]);
+});
+
+test("largest half is the primary key, second half breaks ties",()=>{
+  assert.deepEqual(orderHand(["4:5","1:6","4:6"],"desc",false),["4:6","1:6","4:5"]);
+  assert.deepEqual(orderHand(["4:5","1:6","4:6"],"asc",false),["4:5","1:6","4:6"]);
+});
+test("manual hand order keeps known tiles and appends new draws",()=>{
+  const sorted=["1:6","2:3","0:0"];
+  assert.deepEqual(moveHandTile(sorted,"0:0",0),["0:0","1:6","2:3"]);
+  assert.deepEqual(mergeHandOrder(["0:0","1:6","2:3"],["6:6","2:3","0:0"]),["0:0","2:3","6:6"]);
+});
+test("multi-double prompts only allow distinct legal doubles and original ends",()=>{
+  const legal=[{tile:"2:2",end:"a"},{tile:"2:2",end:"b"},{tile:"3:3",end:"a"},{tile:"4:4",end:"c"},{tile:"2:5",end:"d"}];
+  assert.deepEqual(remainingDoubleMoves(legal,[legal[0]],4),[legal[3]]);
+  assert.deepEqual(remainingDoubleMoves(legal,[legal[0]],1),[]);
+  assert.deepEqual(remainingDoubleMoves(legal,[legal[0],legal[3]],4),[]);
+});
+test("view box expands about the same centre for sixty percent tiles",()=>{
+  const frame=enlargeFrame([-5,-3,10,6],1/.6);
+  assert.ok(Math.abs(frame[0]+frame[2]/2)<1e-8&&Math.abs(frame[1]+frame[3]/2)<1e-8);
+  assert.ok(Math.abs(10/frame[2]-.6)<1e-8);
 });
