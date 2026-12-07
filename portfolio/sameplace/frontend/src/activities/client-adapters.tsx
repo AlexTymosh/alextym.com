@@ -23,7 +23,7 @@ export type ClientAdapter={
   moduleVersion:string;loaderKey:string;label:MessageKey;description:MessageKey;art:readonly string[];
   Surface:ComponentType<SurfaceProps>;Waiting?:ComponentType<WaitingProps>;requiresWorkspace?:boolean;
   Rules:ComponentType<RuleProps>;Review?:ComponentType<RuleReviewProps>;Consent?:ComponentType<ConsentProps>;
-  preferredCount?:number;confirmConfig?:boolean;
+  preferredCount?:number;confirmConfig?:boolean;organizerMustPlay?:boolean;ownsGameChrome?:boolean;
   resizeRules?:(raw:string,count:number)=>string;
   validateRules?:(config:Config,count:number)=>string|null;
   readTemplate?:typeof readTemplate;
@@ -54,7 +54,7 @@ function DominoAdapter({view,session,fresh,slug,connection,onRefresh,workspace}:
 // Static local code only. Never import a URL or execute a loader name supplied by the API.
 export const CLIENT_ADAPTERS:Readonly<Record<string,ClientAdapter>>=Object.freeze({
   preferans:{moduleVersion:"0.2.0",loaderKey:"preferans_classic",label:"skill.game_preferans",description:"games.preferans_description",art:["\u2660","\u2665","\u2663"],Surface:PreferansAdapter,Waiting:PreferansWaiting,requiresWorkspace:true,Rules:PreferansRules},
-  domino:{moduleVersion:"0.1.0",loaderKey:"domino_classic",label:"skill.game_domino",description:"games.domino_description",art:["\u2683","\u2685"],Surface:DominoAdapter,Rules:DominoRules,Review:DominoRulesReview,Consent:DominoConsent,preferredCount:4,confirmConfig:true,resizeRules:forPlayerCount,validateRules,readTemplate},
+  domino:{moduleVersion:"0.1.0",loaderKey:"domino_classic",label:"skill.game_domino",description:"games.domino_description",art:["\u2683","\u2685"],Surface:DominoAdapter,Rules:DominoRules,Review:DominoRulesReview,Consent:DominoConsent,preferredCount:4,confirmConfig:true,organizerMustPlay:true,ownsGameChrome:true,resizeRules:forPlayerCount,validateRules,readTemplate},
 });
 export function adapterForId(id:string):ClientAdapter|undefined{
   return Object.prototype.hasOwnProperty.call(CLIENT_ADAPTERS,id)?CLIENT_ADAPTERS[id]:undefined;
