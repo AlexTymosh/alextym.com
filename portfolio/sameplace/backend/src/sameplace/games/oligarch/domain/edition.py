@@ -141,7 +141,48 @@ def validate(edition):
             _validate_card(edition, card)
             require(card.id not in card_ids)
             card_ids.add(card.id)
+    _validate_card_paths(edition)
     return edition
+
+
+def _validate_card_paths(edition):
+    """Reject possible deck-to-deck cycles before creating a playable game.
+
+    Conservative graph: every possible draw at each deck cell is an edge.
+    Even a cycle that happens to terminate with one shuffle is disallowed.
+    With at most four decks, an acyclic deck graph stays below the runtime cap.
+    """
+    positions = {cell.id: i for i, cell in enumerate(edition.cells)}
+    decks = {deck.id: deck for deck in edition.decks}
+    edges = {deck.id: set() for deck in edition.decks}
+    size = len(edition.cells)
+    for index, cell in enumerate(edition.cells):
+        if cell.kind != "deck":
+            continue
+        for card in decks[cell.deck].cards:
+            if card.effect == "move":
+                destination = edition.cells[positions[card.target]]
+            elif card.effect == "relative":
+                destination = edition.cells[(index + card.distance) % size]
+            else:
+                continue
+            if destination.kind == "deck":
+                edges[cell.deck].add(destination.deck)
+    visiting = set()
+    visited = set()
+
+    def visit(deck_id):
+        require(deck_id not in visiting, "CARD_CHAIN_CYCLE")
+        if deck_id in visited:
+            return
+        visiting.add(deck_id)
+        for destination in sorted(edges[deck_id]):
+            visit(destination)
+        visiting.remove(deck_id)
+        visited.add(deck_id)
+
+    for deck_id in sorted(edges):
+        visit(deck_id)
 
 
 def _validate_card(edition, card):

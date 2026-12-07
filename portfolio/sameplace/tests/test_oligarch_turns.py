@@ -433,7 +433,7 @@ def test_backward_crossing_never_collects_salary():
     assert sum(ev.kind == "salary" for ev in result.events) == 1
 
 
-def test_cyclic_custom_deck_fails_atomically():
+def test_cyclic_custom_deck_rejected_before_start():
     from sameplace.games.oligarch.domain.edition import Card
 
     edition = zaporizhzhia()
@@ -442,10 +442,8 @@ def test_cyclic_custom_deck_fails_atomically():
         cards=(Card("loop_one", "move", target="c7"), Card("loop_two", "move", target="c7")),
     )
     edition = replace(edition, decks=(deck, edition.decks[1]))
-    state = active(edition, position=4)
-    with pytest.raises(RuleError, match="CARD_CHAIN_LIMIT"):
-        throw(edition, state, (1, 2))
-    assert state.player("alice").position == 4 and state.economy.count == 0
+    with pytest.raises(RuleError, match="CARD_CHAIN_CYCLE"):
+        active(edition, position=4)
 
 
 @pytest.mark.parametrize("factory", [zaporizhzhia, country])
