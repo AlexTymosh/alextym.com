@@ -1,0 +1,204 @@
+"""Domino Activity SDK adapter. No database, HTTP or media dependencies."""
+
+from copy import deepcopy
+from hashlib import sha256
+import json
+
+from ...activities.ports import ActivityError, SemanticEvent, Transition
+from ...contracts.activity import ActivityManifest
+from ..domino.domain import game
+from ..domino.domain.rulesets import validate
+
+
+def canonical(value):
+    return json.dumps(value, ensure_ascii=True, sort_keys=True, separators=(",", ":"))
+
+
+def rules_digest(config):
+    return sha256(canonical(config).encode()).hexdigest()
+
+
+def _load(state):
+    try:
+        if not isinstance(state, dict) or set(state) != {"domino_json"}:
+            raise ValueError("Invalid wrapper")
+        raw = state["domino_json"]
+        if not isinstance(raw, str) or len(raw.encode()) > game.MAX_BYTES - 1024:
+            raise ValueError("Invalid state size")
+        return game.validate_state(json.loads(raw))
+    except (ValueError, TypeError, KeyError, AttributeError, RecursionError) as exc:
+        raise ActivityError("INVALID_DOMINO_STATE") from exc
+
+
+def _pack(state):
+    raw = canonical(game.validate_state(state))
+    # Check outer JSON escaping overhead, not just the inner state.
+    wrapped = {"domino_json": raw}
+    if len(canonical(wrapped).encode()) > game.MAX_BYTES:
+        raise ActivityError("ACTIVITY_STATE_LIMIT")
+    return wrapped
+
+
+class DominoActivity:
+    def manifest(self):
+        return ActivityManifest.model_validate(
+            {
+                "module_id": "domino",
+                "module_version": "0.1.0",
+                "contract_version": 1,
+                "state_schema_version": 1,
+                "rules_schema_version": 1,
+                "display_name_key": "activities.domino.name",
+                "kind": "turn_based",
+                "players": {"min": 2, "max": 6, "allowed": [2, 3, 4, 5, 6]},
+                "roles": {"game_master": "none"},
+                "capabilities": {
+                    "pause": True,
+                    "resume": True,
+                    "spectators": True,
+                    "bots": False,
+                    "replace_controller": False,
+                    "rankings": False,
+                    "hidden_information": True,
+                    "reconnect": True,
+                },
+                "spectator_modes": ["social_only", "public_summary", "public_board"],
+                "layout_profiles": [
+                    "two_seats",
+                    "three_seats",
+                    "four_seats",
+                    "five_seats",
+                    "six_seats",
+                ],
+                "supported_locales": ["ru"],
+                "supported_scene_surfaces": ["table"],
+                "rules_schema_ref": "domino.spain.v1",
+                "ui_entrypoint_key": "domino_classic",
+            }
+        )
+
+    def validate_config(self, config, seats):
+        try:
+            result = validate(config, seats)
+            # Keep the config inside the actual host/template JSON limit.
+            from ...contracts.activity_runtime import bounded_json
+
+            bounded_json(result, max_nodes=512, max_text=8192)
+            return result
+        except (ValueError, TypeError, KeyError, AttributeError) as exc:
+            raise ActivityError("INVALID_CONFIG") from exc
+
+    def create_state(self, config, seats, seed):
+        return _pack(game.create(self.validate_config(config, seats), seats))
+
+    def start(self, state, context):
+        try:
+            s = game.start(_load(state), context.seed)
+            return self._transition(s, "round_started")
+        except (ValueError, TypeError, KeyError) as exc:
+            raise ActivityError("ILLEGAL_ACTION") from exc
+
+    def legal_actions(self, state, viewer):
+        if viewer.role != "player" or viewer.seat_id is None:
+            return ()
+        return game.actions(_load(state), viewer.seat_id, viewer.organizer)
+
+    def apply_command(self, state, action, payload, context):
+        if action not in self.legal_actions(state, context.viewer):
+            raise ActivityError("ILLEGAL_ACTION")
+        try:
+            s = game.apply(
+                _load(state),
+                context.viewer.seat_id,
+                action,
+                payload,
+                context.seed,
+                context.now_ms,
+                context.viewer.organizer,
+            )
+            # The outer host only allows normal commands while running. Keep
+            # provisional score review module-local; emit a result on confirmation.
+            return self._transition(s, action, action == "confirm_round")
+        except (ValueError, TypeError, KeyError, AttributeError, IndexError) as exc:
+            raise ActivityError("ILLEGAL_ACTION") from exc
+
+    def _transition(self, state, kind, settled=False):
+        final = state["result"] if state["phase"] == "completed" else None
+        # Never publish the original action payload, stock mapping or undo snapshot.
+        return Transition(
+            _pack(state),
+            (SemanticEvent(kind, {"round_no": state["round"]}, "public"),),
+            round_completed=settled,
+            result=deepcopy(final),
+        )
+
+    def project(self, state, viewer):
+        s = _load(state)
+        player = viewer.role == "player" and viewer.seat_id in s["seats"]
+        if not player and viewer.spectator_mode not in ("public_summary", "public_board"):
+            return {}
+        public = {
+            "phase": s["phase"],
+            "round": s["round"],
+            "scores": s["scores"],
+            "active": s["active"],
+            "teams": s["teams"],
+            "turn": s["turn"],
+            "target": s["rules"]["target"],
+            "hand_counts": {p: len(h) for p, h in s["hands"].items()},
+            "stock_count": len(s["stock"]),
+            "excluded_count": len(s["excluded"]),
+            "result": s["result"],
+            "last_round": s["last_round"],
+            "rules_digest": rules_digest(s["rules"]),
+        }
+        if player or viewer.spectator_mode == "public_board":
+            public.update(board=s["board"], ends=s["ends"])
+        if player:
+            p = viewer.seat_id
+            allowed = game.actions(s, p, viewer.organizer)
+            public.update(
+                hand=s["hands"][p],
+                actions=list(allowed),
+                opening_tile=s["opening_tile"]
+                if "place" in allowed and s["phase"] == "opening"
+                else None,
+                placements=game.placements(s, p)
+                if "place" in allowed and s["phase"] == "playing"
+                else [],
+                vote=s["vote"],
+                notebook=s["journal"][-12:],
+                notebook_count=len(s["journal"]),
+            )
+            if any(a in allowed for a in ("deal_pick", "opening_draw", "draw")):
+                public["stock_slots"] = sorted(s["stock"], key=int)
+        return deepcopy(public)
+
+    def pause(self, state, context):
+        return Transition(self.encode(state))
+
+    def resume(self, state, context):
+        return Transition(self.encode(state))
+
+    def encode(self, state):
+        return _pack(_load(state))
+
+    def decode(self, payload, version):
+        if type(version) is not int or version != 1:
+            raise ActivityError("ACTIVITY_VERSION_UNAVAILABLE")
+        return self.encode(payload)
+
+    def project_result(self, result):
+        keys = {"final", "places", "statuses", "winners", "scores", "rounds", "stats", "fish_wins"}
+        if not isinstance(result, dict) or set(result) != keys:
+            raise ActivityError("INVALID_DOMINO_RESULT")
+        return deepcopy(result)
+
+    def rule_excerpt(self, config):
+        return (
+            f"Double-six Domino; target {config['target']}; ending {config['ending']}; "
+            f"topology {config['topology']}; opening {config['opening']}; "
+            f"scoring {config['exit_formula']}/{config['fish_formula']}; "
+            f"team valuation {config['team_valuation']}; threshold {config['threshold']}. "
+            "The saved validated rule snapshot governs all decisions."
+        )

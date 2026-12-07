@@ -75,7 +75,7 @@ def make_room_router(
     hub = Hub()
     production_activities = activity_registry is None and activity_access is None
     if production_activities:
-        from ..games.preferans_activity.registration import production_configuration
+        from ..games.registration import production_configuration
 
         activity_registry, activity_access = production_configuration()
     activity_runtime = ActivityRuntime(
