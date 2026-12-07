@@ -63,3 +63,6 @@
 .scene .bottom .avatar{max-width:100px}.scene .paper{grid-column:auto;padding:4px}.scene .handArea{gap:4px}.scene .hand{padding:4px;min-height:32px}
 .scene .tileButton{width:clamp(38px,5vw,60px)}.scene .score{padding:1px;font-size:.65rem}
 }
+
+/* Compact rule groups; the gameplay scene remains unchanged. */
+.ruleEditor .ruleGroup{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;border:1px solid var(--border,#ddd);border-radius:10px;padding:12px;margin:0}.ruleEditor .ruleGroup legend{font-size:13px;font-weight:650;padding:0 5px}.ruleEditor .ruleGroup>label{display:grid;gap:4px;min-width:0}.ruleEditor .ruleGroup>label:has(input[type=checkbox]){display:flex;gap:8px;align-items:center}.ruleEditor .ruleGroup>fieldset{grid-column:1/-1}.ruleEditor details{padding:10px;border:1px solid var(--border,#ddd);border-radius:9px}.ruleEditor summary{cursor:pointer;font-weight:600;font-size:13px}.ruleEditor details[open]>summary{margin-bottom:10px}.ruleEditor details label{min-width:0}.ruleEditor details:not(:has(.costGrid)) fieldset{display:grid;gap:8px}.ruleEditor p{margin:4px 0}.ruleEditor input,.ruleEditor select{max-width:100%;min-width:0}.ruleEditor .costGrid{grid-template-columns:repeat(auto-fit,minmax(82px,1fr))}@media(max-width:440px){.ruleEditor .ruleGroup{grid-template-columns:minmax(0,1fr)}}
