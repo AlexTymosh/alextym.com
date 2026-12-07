@@ -1,6 +1,6 @@
 # SamePlace — Session notes and implementation roadmap
 
-> Oligarch OLI02.3A (2026-12-07): [retirement, history ACL and ADR 0016 adoption](docs/activities/oligarch/OLI02_CHECKPOINT_3A.md). Read-only retired-seat notebook hook; safe handoff preparation only. Actual host tests, locked Ruff and new CI pending; no installed module, publication or shared realtime changes.
+> Shared active-seat lifecycle candidate (2026-12-07): [ADR 0018](docs/adr/0018-active-seat-lifecycle.md). Independent shared SDK PR: monotone retirement and consented active-seat handoff, scoped admission and optional absent-controller policy. Direct policy checks passed; full checkout, emulator and browser acceptance pending. No game publication or production change.
 
 > Reliable command delivery candidate (2026-12-06): [design and acceptance](docs/RELIABLE_GAME_COMMANDS.md). Extend PR #358 rather than create a duplicate harness. Bounded exact-ID retry in the two production command paths; real browser dispatcher and automatic reentry checks in the existing synthetic protocol harness. Grafana dashboard is importable, not yet installed in Cloud. Full checkout CI and six-client run remain required.
 
