@@ -1,14 +1,12 @@
-"""DOM02 opt-in is independent of catalogue publication and room selection."""
+"""Publication is persisted policy, not an individual deployment flag."""
 
 from types import SimpleNamespace
 from uuid import uuid4
 
-import pytest
 from sameplace.activities.catalogue import CATALOGUE_KEY, CatalogueService, access_for, project
 from sameplace.activities.catalogue_models import CatalogueChange, EntryPolicy
 from sameplace.games.registration import production_configuration
 from sameplace.rooms.models import Actor
-from sameplace.rooms.service import RoomError
 from sameplace.rooms.store import MemoryStore
 
 REF = SimpleNamespace(module_id="domino")
@@ -21,21 +19,15 @@ ROOM = {
 }
 
 
-def published(store, availability="room_opt_in"):
-    store.run(
-        lambda unit: unit.set(
-            CATALOGUE_KEY,
-            {
-                "revision": 1,
-                "entries": {
-                    "domino": {
-                        "publication": "published",
-                        "availability": availability,
-                        "licensing": "free",
-                    }
-                },
-            },
-        )
+def publish(store, revision=0, availability="room_opt_in", publication="published"):
+    return CatalogueService(store).change(
+        Actor(uid="owner", platform_owner=True),
+        CatalogueChange(
+            request_id=uuid4().hex,
+            revision=revision,
+            activity="domino",
+            policy=EntryPolicy(publication=publication, availability=availability),
+        ),
     )
 
 
@@ -45,54 +37,53 @@ def item(store, room):
     )
 
 
-def allowed(store, room, uid="guest"):
-    return store.run(lambda unit: access_for(unit, room, uid, REF)).allows_new()
+def access(store, room=ROOM, uid="guest"):
+    return store.run(lambda unit: access_for(unit, room, uid, REF))
 
 
-def test_pilot_disabled_even_if_catalogue_and_room_previously_enabled(monkeypatch):
-    monkeypatch.delenv("SAMEPLACE_DOMINO_PILOT_ENABLED", raising=False)
+def test_installed_but_not_published_and_old_env_has_no_effect(monkeypatch):
+    monkeypatch.setenv("SAMEPLACE_DOMINO_PILOT_ENABLED", "false")
     store = MemoryStore()
-    published(store)
-    assert not item(store, ROOM)["implemented"]
-    assert not allowed(store, ROOM)
-    registry, access = production_configuration()
-    assert [
-        m.module_id
-        for m in registry.catalogue(lambda r: store.run(lambda u: access(u, ROOM, "guest", r)))
-    ] == ["preferans"]
-
-
-def test_pilot_requires_explicit_publication_and_room_selection(monkeypatch):
-    monkeypatch.setenv("SAMEPLACE_DOMINO_PILOT_ENABLED", "true")
-    store = MemoryStore()
+    registry, check = production_configuration()
     assert item(store, ROOM)["implemented"]
     assert item(store, ROOM)["publication"] == "coming_soon"
-    assert not allowed(store, ROOM)
-    published(store)
-    assert item(store, ROOM)["can_launch"] and allowed(store, ROOM)
-    assert not allowed(store, {**ROOM, "activities": {}})
-    assert not allowed(store, ROOM, "stranger")
-    registry, access = production_configuration()
-    modules = registry.catalogue(lambda r: store.run(lambda u: access(u, ROOM, "guest", r)))
-    assert {m.module_id for m in modules} == {"preferans", "domino"}
-    # Even an older persisted global policy must never grant access by inheritance.
-    published(store, "global")
-    assert not allowed(store, {**ROOM, "activities": {}})
-    assert not item(store, {**ROOM, "activities": {}})["can_launch"]
+    assert item(store, ROOM)["reason"] == "not_published"
+    assert access(store).permits() and not access(store).allows_new()
+    assert [
+        m.module_id
+        for m in registry.catalogue(lambda r: store.run(lambda u: check(u, ROOM, "guest", r)))
+    ] == ["preferans"]
+    publish(store)
+    assert access(store).allows_new()
+    assert {m.module_id for m in registry.catalogue(lambda _: access(store))} == {
+        "preferans",
+        "domino",
+    }
 
 
-def test_platform_owner_cannot_publish_pilot_globally(monkeypatch):
-    monkeypatch.setenv("SAMEPLACE_DOMINO_PILOT_ENABLED", "true")
+def test_room_opt_in_global_and_disable_preserve_saved_access():
     store = MemoryStore()
-    with pytest.raises(RoomError):
-        CatalogueService(store).change(
-            Actor(uid="owner", platform_owner=True),
-            CatalogueChange(
-                request_id=uuid4().hex,
-                revision=0,
-                activity="domino",
-                policy=EntryPolicy(
-                    publication="published", availability="global", licensing="free"
-                ),
-            ),
-        )
+    publish(store)
+    assert item(store, ROOM)["can_launch"] and access(store).allows_new()
+    other = {**ROOM, "activities": {}}
+    assert item(store, other)["reason"] == "not_in_room"
+    assert not access(store, other).allows_new()
+    assert not access(store, uid="stranger").permits()
+    publish(store, revision=1, availability="global")
+    assert access(store, other).allows_new()
+    assert not access(store, {**ROOM, "activities": {"excluded": ["domino"]}}).allows_new()
+    publish(store, revision=2, publication="disabled")
+    assert item(store, ROOM)["reason"] == "disabled"
+    assert access(store).permits() and not access(store).allows_new()
+
+
+def test_only_changed_policy_is_persisted_and_future_overrides_survive():
+    store = MemoryStore()
+    future = {"availability": "room_opt_in", "licensing": "free", "publication": "disabled"}
+    store.run(
+        lambda unit: unit.set(CATALOGUE_KEY, {"revision": 0, "entries": {"future_game": future}})
+    )
+    publish(store)
+    saved = store.run(lambda unit: unit.get(CATALOGUE_KEY))
+    assert saved["entries"]["future_game"] == future
+    assert set(saved["entries"]) == {"future_game", "domino"}

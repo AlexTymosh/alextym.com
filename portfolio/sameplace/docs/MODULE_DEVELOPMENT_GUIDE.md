@@ -2,6 +2,8 @@
 
 > All modules must follow the [Firestore efficiency standard](FIRESTORE_EFFICIENCY_STANDARD.md): pure independent projections, immutable state revisions and no provider I/O in presentation code.
 
+For registration and publication follow [ADR 0016](adr/0016-unified-activity-registration.md). Add one trusted backend declaration in `activities/module_catalog.py` and a static frontend adapter in `activities/client-adapters.tsx`; the catalogue and metric labels derive from the declaration. New modules default to coming soon. The cross-layer CI gate verifies manifest, adapter, localization and metrics. No per-game environment flag.
+
 ## 1. Design a module, not a separate room system
 
 Start with a stable module ID, supported exact contract/state/rules versions, manifest and capabilities. Define room requirements (capacity, media behavior, spectator mode, optional game master, primary/auxiliary slot), then use the shared Room SDK for admission. Do not duplicate authentication, invitation, navigation, media signalling, session store or player identity. A non-game module may use a room without a game session; its template and authorization still use the same model. Only the activity template is currently executable; other templates require implementation and acceptance.

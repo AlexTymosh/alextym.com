@@ -3,7 +3,9 @@
 from collections import Counter
 from threading import Lock
 
-GAMES = ("domino", "preferans")
+from ..activities.module_catalog import installed_games
+
+GAMES = tuple(sorted(installed_games()))
 SCOPES = ("command", "projection")
 COUNTERS = (
     "document_reads",

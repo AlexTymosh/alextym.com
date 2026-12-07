@@ -14,13 +14,13 @@ from sameplace.rooms.service import RoomError
 from test_activity_host import World
 
 
-def test_candidate_is_not_public_and_requires_test_registry():
+def test_trusted_production_registration_and_test_only_isolation():
     entry = domino_registration()
     with pytest.raises(ActivityError, match="TEST_MODULE_FORBIDDEN"):
         Registry((entry,), trusted_loaders=frozenset({"domino_classic"}))
     production, _ = production_configuration()
     access = Access(True, True, True, False)
-    assert [m.module_id for m in production.catalogue(lambda _: access)] == ["preferans"]
+    assert {m.module_id for m in production.catalogue(lambda _: access)} == {"preferans", "domino"}
 
 
 def test_adapter_private_views_and_serialization():
