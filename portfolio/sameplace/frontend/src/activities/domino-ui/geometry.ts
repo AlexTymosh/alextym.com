@@ -52,6 +52,18 @@ export function layoutBoard(board:BoardRow[],topology:string,hints:Readonly<Reco
     const row=board[i],parent=row.parent!,port=layout.ports.get(parent);if(!port)return false;
     const preferred=hints[row.tile]??0;
     const bends=strict?[preferred]:[preferred,...([0,-1,1] as Bend[]).filter(b=>b!==preferred)];
+    // Fit new, unhinted branches to a wide tabletop. Existing explicit bends
+    // and strict local subtree rotations always retain their original priority.
+    if(!strict&&!Object.prototype.hasOwnProperty.call(hints,row.tile)){
+      const points=layout.tiles.flatMap(p=>[p.near,p.far]);
+      const minX=Math.min(...points.map(p=>p.x)),maxX=Math.max(...points.map(p=>p.x));
+      const minY=Math.min(...points.map(p=>p.y)),maxY=Math.max(...points.map(p=>p.y));
+      const cost=(bend:Bend)=>{const p=candidate(port,row,bend);if(!p||!free(layout,p))return Infinity;
+        const width=Math.max(maxX,p.near.x,p.far.x)-Math.min(minX,p.near.x,p.far.x)+1;
+        const height=Math.max(maxY,p.near.y,p.far.y)-Math.min(minY,p.near.y,p.far.y)+1;
+        return Math.max((width+2)/2.5,height+2)+width*height*.012+(bend===0?0:.12);};
+      bends.sort((a,b)=>cost(a)-cost(b));
+    }
     for(const bend of bends){const p=candidate(port,row,bend);if(!p||!free(layout,p))continue;
       layout.ports.delete(parent);push(p);if(visit(i+1))return true;pop(p);layout.ports.set(parent,port);
     }return false;

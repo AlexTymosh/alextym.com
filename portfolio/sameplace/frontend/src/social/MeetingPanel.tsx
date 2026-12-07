@@ -115,7 +115,7 @@ export function MeetingPanel({uid,room,profiles,onProfiles,scale,onDenied,onRoom
   const space=snapshot?.activity_runtime?.space;
   const joined=space?.state==="joined"?space:null;
   const activePacket=packetFor(livePacket,snapshot);
-  const deniedActivity=space?.module.module_id==="preferans"&&fatalActivityCode(activePacket?.code);
+  const deniedActivity=!!space&&fatalActivityCode(activePacket?.code);
   const retained=!deniedActivity&&(!snapshot||joined||reconnectPending)?recoveryFor(recovery,waitingTable?.id??null,snapshot):null;
   const sceneRecovering=!!retained&&(!joined||!activePacket?.view||!!activePacket.code)&&!deniedActivity;
   const sceneSnapshot=sceneRecovering?(joined?snapshot:retained?.snapshot):snapshot;
@@ -123,7 +123,7 @@ export function MeetingPanel({uid,room,profiles,onProfiles,scale,onDenied,onRoom
   const scenePacket=sceneRecovering?retained?.packet:activePacket;
   const firstReady=preferansChunk==="ready"&&(firstTableReady(joined,activePacket,snapshot?.activity_runtime?.revision)||savedSetupReady(joined,activePacket,snapshot?.activity_runtime?.revision));
   const inLounge=!!joined&&!deniedActivity&&(loungePreparation(joined)||(joined.id===loungeLaunchId&&!firstReady));
-  const recoveringLaunch=!joined&&reconnectPending&&!!loungeLaunchId;
+  const recoveringLaunch=!joined&&reconnectPending;
   const loungeSnapshot=loungeScene(snapshot,joined,inLounge||deniedActivity);
   useEffect(()=>{if(firstReady&&joined?.id===loungeLaunchId)queueMicrotask(()=>setLoungeLaunchId(old=>old===joined?.id?null:old));},[firstReady,joined?.id,loungeLaunchId]);
   useEffect(()=>{if(space?.module.module_id!=="preferans")return;let active=true;void preloadPreferansSurface().then(ok=>{if(active)setPreferansChunk(ok?"ready":"error");});return()=>{active=false;};},[space?.module.module_id]);
