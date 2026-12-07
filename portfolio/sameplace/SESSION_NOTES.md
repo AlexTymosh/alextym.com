@@ -1,5 +1,7 @@
 # SamePlace — Session notes and implementation roadmap
 
+> Oligarch OLI03.2 (2026-12-07): [Zaporizhzhia draft edition](docs/activities/oligarch/OLI03_CHECKPOINT_2.md). Versioned 40-cell/32-card content, exact local label resolver, 306 isolated Python and six Node tests passed; ten economic simulation samples, no errors. OLI03.1 CI and CodeQL green. Content review, complete interaction, artwork and publication gates remain open.
+
 > Oligarch OLI03.1 (2026-12-07): [2D board contract and presentation candidate](docs/activities/oligarch/OLI03_CHECKPOINT_1.md). OLI02.4B CI green; Owner reports four local emulator tests passed. Public compact topology, local board geometry, isolated first command surface. No installed module or publication; city edition, complete UX and hosted gates pending.
 
 > Oligarch OLI02.4B (2026-12-07): [bounded projections and emulator acceptance](docs/activities/oligarch/OLI02_CHECKPOINT_4B.md). Lossless compact private offers; 293 isolated tests passed. Four opt-in real-provider cases await local emulator execution. No production registration/publication.
