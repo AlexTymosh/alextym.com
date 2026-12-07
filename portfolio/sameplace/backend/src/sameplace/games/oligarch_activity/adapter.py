@@ -8,7 +8,7 @@ from ...contracts.activity import ActivityManifest
 from ...contracts.activity_runtime import bounded_json
 from ..oligarch.domain import clocks, economy, edition, market
 from ..oligarch.domain.money import MAX_MULTIPLIER, integer, require
-from . import codec
+from . import codec, handoff
 
 CONFIG_KEYS = frozenset(
     {
@@ -32,6 +32,7 @@ ERRORS = (
     RecursionError,
     OverflowError,
 )
+HANDOFF_ERRORS = (ActivityError, *ERRORS)
 
 
 def _json(value):
@@ -54,6 +55,7 @@ class OligarchActivity:
     requires_organizer_controller = True
     requires_explicit_ready = True
     supports_seat_retirement = True
+    allows_absent_controller_replacement = True
     notebook_archive_page_size = economy.PAGE_SIZE
 
     def __init__(self, catalog):
@@ -77,7 +79,7 @@ class OligarchActivity:
                     "resume": True,
                     "spectators": True,
                     "bots": False,
-                    "replace_controller": False,
+                    "replace_controller": True,
                     "rankings": False,
                     "hidden_information": True,
                     "reconnect": False,
@@ -265,6 +267,32 @@ class OligarchActivity:
             return Transition(codec.pack(ed, resumed, started=True), remaining_ms=remaining)
         except ERRORS as exc:
             raise ActivityError("CLOCK_RECOVERY_FAILED") from exc
+
+    def _prepare_handoff(self, state, seat_id, context):
+        ed, timed, started = self._load(state)
+        require(started, "UNSAFE_HANDOFF")
+        prepared = handoff.prepare_checkpoint(
+            ed, timed, seat_id, now_ms=context.now_ms, remaining_ms=context.remaining_ms
+        )
+        return ed, prepared
+
+    def can_replace(self, state, seat_id, context):
+        # Authority and paused lifecycle are verified by ActivityHost (ADR 0018).
+        # A technical pause deliberately retains an unpaused domain snapshot.
+        try:
+            self._prepare_handoff(state, seat_id, context)
+            return True
+        except HANDOFF_ERRORS:
+            return False
+
+    def replace_controller(self, state, seat_id, context):
+        try:
+            ed, prepared = self._prepare_handoff(state, seat_id, context)
+            return Transition(
+                codec.pack(ed, prepared, started=True), remaining_ms=context.remaining_ms
+            )
+        except HANDOFF_ERRORS as exc:
+            raise ActivityError("UNSAFE_HANDOFF") from exc
 
     def project(self, state, viewer):
         ed, timed, started = self._load(state)

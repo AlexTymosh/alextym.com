@@ -107,8 +107,8 @@ def test_handoff_clears_both_offer_directions_and_preserves_position_and_clocks(
     assert clocks.remaining_ms(resumed, WALL + 900_000) == 1_798_000
     module = module_for(ed)
     assert module.decode(codec.pack(ed, out, started=True), 1) == codec.pack(ed, out, started=True)
-    # This is preparation only; no host replacement capability advertised yet.
-    assert not module.manifest().capabilities.replace_controller
+    # ADR 0018 enables this preparation through the shared host.
+    assert module.manifest().capabilities.replace_controller
 
 
 @pytest.mark.parametrize("reason", ["running", "unknown", "debt", "counter", "retired"])
