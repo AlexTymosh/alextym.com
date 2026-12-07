@@ -149,3 +149,6 @@
 .gossipDesigner{margin:8px 0;padding:8px;border:1px solid #9e8061;border-radius:6px}.gossipDesigner label{display:flex;align-items:center;gap:8px;margin:6px 0}.gossipDesigner select,.gossipDesigner button{background:#382b3c;color:#f5e6d5;color-scheme:dark;border:1px solid #9e8061;border-radius:5px;padding:5px}
 
 .mediaVisual>button[data-avatar-audio]{position:absolute;inset:auto auto 4px 4px;width:28px;height:28px;min-height:28px;z-index:8;pointer-events:auto}
+
+/* Notebook page only; profile, inbox and room panels retain their chrome. */
+.panel.companyPanel{border:0;background:transparent;box-shadow:none;border-radius:0;padding:0;gap:12px;}
