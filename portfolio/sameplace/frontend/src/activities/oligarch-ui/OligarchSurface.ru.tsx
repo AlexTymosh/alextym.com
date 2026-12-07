@@ -1,7 +1,7 @@
 "use client";
 
 import {useEffect, useLayoutEffect, useRef, useState} from "react";
-import type {ActivityCommand, AuthorizedView, CommandReceipt, JsonValue, SessionSummary} from "../wire.generated";
+import type {ActivityCommand, AuthorizedView, CommandReceipt, JsonValue, SessionSummary, PresentationEvent} from "../wire.generated";
 import {ReliableCommandDispatcher, commandFence} from "../reliable-command";
 import {roomRequest} from "../../rooms/client";
 import {failure} from "../../social/helpers";
@@ -9,10 +9,15 @@ import {readBoard, perimeter, canSendBasic, SIMPLE_ACTIONS, object, type Board, 
 import {cellLabel,readCity,type City} from "./city-model";
 import {assetActions,buildBidTarget} from "./finance-model";
 import {TradePanel,FinancialNotebook} from "./OligarchFinance.ru";
+import {OligarchAvatars} from "./OligarchAvatars.ru";
+import {OligarchEvents} from "./OligarchEvents.ru";
+import {useOligarchScene} from "./use-oligarch-scene";
+import type {WorkspaceMedia} from "../PreferansSurface.ru";
 import styles from "./oligarch.module.css";
 
-type Props = {view:AuthorizedView; session:SessionSummary; fresh:boolean; slug:string; connection:string; onRefresh:()=>void; workspace?:{recovering?:boolean;people?:readonly {id:string;self?:boolean}[]}};
+type Props = {view:AuthorizedView; session:SessionSummary; fresh:boolean; slug:string; connection:string; onRefresh:()=>void; workspace?:WorkspaceMedia; events?:readonly PresentationEvent[]};
 type Payload=Record<string,JsonValue>;
+const NO_EVENTS:readonly PresentationEvent[]=[];
 const kinds:Record<Cell["kind"],string>={start:"Старт",property:"Недвижимость",transport:"Транспорт",utility:"Коммунальные услуги",tax:"Налог",deck:"Событие",jail_visit:"Тюрьма",go_to_jail:"В тюрьму",rest:"Отдых"};
 const labels:Record<string,string>={order_roll:"Бросок за очередь",roll:"Бросить кубики",end_turn:"Завершить ход",buy:"Купить",decline_purchase:"Отказаться — аукцион",jail_roll:"Попытка выйти",jail_pay:"Оплатить освобождение",auction_pass:"Пас на аукционе",debt_pay:"Погасить долг",counter_start:"Запустить счётчик",counter_cancel:"Отменить счётчик",build:"Строить",sell_building:"Продать улучшение",mortgage:"Заложить",redeem:"Выкупить",liquidate_group:"Ликвидировать улучшения",jail_card:"Использовать карту",auction_bid:"Ставка",trade_accept:"Принять",trade_cancel:"Отозвать",trade_decline:"Отклонить",declare_bankruptcy:"Объявить банкротство"};
 const phases:Record<string,string>={initial_order:"Определение очереди",await_roll:"Бросок кубиков",await_jail_choice:"Решение в тюрьме",purchase_choice:"Покупка",auction:"Аукцион",debt_resolution:"Погашение долга",end_turn:"Конец хода",completed:"Партия завершена"};
@@ -27,6 +32,7 @@ function BoardScene({board,city,selected,onSelect}:{board:Board;city:City|null;s
   const rects=perimeter(board.cells.length);
   return <div className={styles.boardScroll}><div className={styles.board} style={{minWidth:Math.max(720,board.cells.length*23)}}>
     <div className={styles.center}><div className={styles.water}/><div className={styles.island}/><div className={styles.bridge}/><div className={styles.centerText}><strong>{city?.titles.ru??"Олигарх"}</strong><span>{city?"Черновик городской редакции":"Любимый город"}</span><small>Техническое поле · не финальная диорама</small></div></div>
+    <div className={styles.motionLayer} data-scene-anchor="oligarch.motion" aria-hidden="true"/>
     {board.cells.map(c=>{const r=rects[c.position],owner=board.players.findIndex(p=>p.seat===c.asset?.owner),visitors=board.players.filter(p=>p.position===c.position&&!board.retired.includes(p.seat));return <button type="button" key={c.position} className={styles.cell} aria-label={`${name(c,city)}${c.asset?.owner?`, владелец ${owner+1}`:""}`} title={name(c,city)} aria-pressed={selected===c.position} onClick={()=>onSelect(c.position)} style={{left:`${r.x}%`,top:`${r.y}%`,width:`${r.width}%`,height:`${r.height}%`,borderTopColor:c.group>=0?color(c.group):"#8b968b"}}>
       <span className={styles.cellTitle}>{name(c,city)}</span>
       {c.group>=0&&<small>Группа {c.group+1}</small>}
@@ -49,12 +55,14 @@ export default function OligarchSurface(props:Props){
   return <Surface key={key} {...props}/>;
 }
 
-function Surface({view,session,fresh,slug,connection,onRefresh,workspace}:Props){
-  const safe=fresh&&!!connection&&!workspace?.recovering&&session.activity_id===view.activity_id&&session.revision===view.revision&&session.module.module_id==="oligarch"&&session.module.module_version===view.module.module_version&&session.module.contract_version===view.module.contract_version&&session.module.state_schema_version===view.module.state_schema_version&&session.module.rules_schema_version===view.module.rules_schema_version&&view.module.module_id==="oligarch"&&view.module.module_version==="0.1.0"&&view.module.contract_version===1&&view.module.state_schema_version===1&&view.module.rules_schema_version===1;
+function Surface({view,session,fresh,slug,connection,onRefresh,workspace,events=NO_EVENTS}:Props){
+  const safe=fresh&&!!connection&&!workspace?.recovering&&session.activity_id===view.activity_id&&session.revision===view.revision&&session.lifecycle===view.lifecycle&&session.module.module_id==="oligarch"&&session.module.module_version===view.module.module_version&&session.module.contract_version===view.module.contract_version&&session.module.state_schema_version===view.module.state_schema_version&&session.module.rules_schema_version===view.module.rules_schema_version&&view.module.module_id==="oligarch"&&view.module.module_version==="0.1.0"&&view.module.contract_version===1&&view.module.state_schema_version===1&&view.module.rules_schema_version===1;
   const board=safe?readBoard(view.view):null;
   const city=board?readCity(board,view.view):null;
   const [selected,setSelected]=useState(0),[busy,setBusy]=useState(false),[error,setError]=useState("");
   const [bid,setBid]=useState("");
+  const root=useRef<HTMLDivElement>(null),[animate,setAnimate]=useState(true);
+  useOligarchScene(root,!!board&&safe&&view.lifecycle==="running"&&animate,view.activity_id,view.revision,board,events);
   const [confirm,setConfirm]=useState<{revision:number;action:string;payload:Payload}|null>(null);
   const draftFence=JSON.stringify([view.revision,safe]);
   const [draftScope,setDraftScope]=useState(draftFence);
@@ -88,21 +96,21 @@ function Surface({view,session,fresh,slug,connection,onRefresh,workspace}:Props)
   const active=board.players.findIndex(p=>p.seat===board.current);
   const purchase=board.phase==="purchase_choice"&&active>=0?board.cells[board.players[active].position]:null;
   const debt=Array.isArray(view.view.obligations)?view.view.obligations.map(object).filter(d=>d!==null):[];
-  const roll=Array.isArray(view.view.last_roll)?view.view.last_roll:[];
   const held=Array.isArray(view.view.held)?view.view.held.filter((c):c is string=>typeof c==="string"):[];
   const pending=confirm?.revision===view.revision&&ready?confirm:null;
-  return <div className={styles.surface}>
-    <header className={styles.header}><div><h2>{city?.titles.ru??"Олигарх: любимый город"}</h2><p>{phases[board.phase]??board.phase} · ход {board.turn}{active>=0?` · игрок ${active+1}`:""}</p></div><small>OLI03.3 · {city?"черновик редакции":"технический прототип"}</small></header>
-    <div className={styles.players}>{board.players.map((p,i)=><div key={p.seat} className={styles.player} data-current={board.current===p.seat} style={{borderTopColor:color(i)}}><strong>Игрок {i+1}{p.seat===view.viewer_seat_id?" (ты)":""}</strong><span>{money(p.cash,board.currency)}</span><small>{board.retired.includes(p.seat)?"Выбыл":p.jailed?"В тюрьме":`Клетка ${p.position+1}`}</small></div>)}</div>
-    <div className={styles.content}><BoardScene board={board} city={city} selected={cell.position} onSelect={setSelected}/><aside className={styles.sidebar}><Details cell={cell} board={board} city={city}/><section className={styles.panel}><h3>Текущие действия</h3>{purchase&&<p>Покупка: {name(purchase,city)} · {money(purchase.price,board.currency)}</p>}{roll.length===2&&<p>Кубики: {roll.map(String).join(" + ")}</p>}{typeof view.view.remaining_ms==="number"&&<p>До ближайшего события: {Math.ceil(view.view.remaining_ms/1000)} с (на момент обновления)</p>}{debt.map((d,i)=><p key={i}>Долг игрока {board.players.findIndex(p=>p.seat===d.debtor)+1}: {money(number(d.amount)??0,board.currency)}</p>)}
+  return <div className={styles.surface} ref={root}>
+    <header className={styles.header}><div><h2>{city?.titles.ru??"Олигарх: любимый город"}</h2><p>{phases[board.phase]??board.phase} · ход {board.turn}{active>=0?` · игрок ${active+1}`:""}</p></div><small>OLI03.4 · {city?"черновик редакции":"технический прототип"}</small><label className={styles.motionToggle}><input type="checkbox" checked={animate} onChange={e=>setAnimate(e.target.checked)}/> Анимация</label></header>
+    <OligarchAvatars board={board} view={view} session={session} workspace={workspace} authorized={safe}/>
+    <OligarchEvents board={board} city={city} activityId={view.activity_id} revision={view.revision} events={events} lastRoll={view.view.last_roll}/>
+    <div className={styles.content}><BoardScene board={board} city={city} selected={cell.position} onSelect={setSelected}/><aside className={styles.sidebar}><Details cell={cell} board={board} city={city}/><section className={styles.panel}><h3>Текущие действия</h3>{purchase&&<p>Покупка: {name(purchase,city)} · {money(purchase.price,board.currency)}</p>}{typeof view.view.remaining_ms==="number"&&<p>До ближайшего события: {Math.ceil(view.view.remaining_ms/1000)} с (на момент обновления)</p>}{debt.map((d,i)=><p key={i}>Долг игрока {board.players.findIndex(p=>p.seat===d.debtor)+1}: {money(number(d.amount)??0,board.currency)}</p>)}
       {SIMPLE_ACTIONS.filter(a=>canSendBasic(a,allowed,ready,view.lifecycle==="running",view.role==="player")).map(a=><button type="button" key={a} onClick={()=>a==="buy"?ask(a,{}):void send(a)}>{labels[a]}</button>)}
       {allowed.includes("jail_card")&&held.map((card,i)=><button type="button" key={card} onClick={()=>ask("jail_card",{card_id:card})}>{labels.jail_card} № {i+1}</button>)}
       {cell.asset&&assetActions(board,cell,view.viewer_seat_id??"",view.view.stock,allowed).map(a=><button type="button" key={a} onClick={()=>ask(a,{cell_id:cell.asset!.cell})}>{labels[a]}</button>)}
       {allowed.includes("declare_bankruptcy")&&<button type="button" className={styles.danger} onClick={()=>ask("declare_bankruptcy",{})}>{labels.declare_bankruptcy}</button>}
-      {auction&&<p>Текущая ставка: {money(last??0,board.currency)}{min!==null?` · минимум ${money(min,board.currency)}`:""}</p>}
+      {auction&&<p data-scene-anchor="oligarch.auction">Текущая ставка: {money(last??0,board.currency)}{min!==null?` · минимум ${money(min,board.currency)}`:""}</p>}
       {allowed.includes("auction_bid")&&<form onSubmit={e=>{e.preventDefault();if(bidValid)ask("auction_bid",auction?.kind==="property"?{amount}:{amount,cell_id:cell.asset!.cell});}}><label>Ставка<input inputMode="numeric" value={bid} onChange={e=>setBid(e.target.value)} maxLength={16}/></label><button disabled={!bidValid} type="submit">Подтвердить ставку</button></form>}
       {ready&&!allowed.length&&<p>Ожидание действий участников.</p>}{busy&&<p role="status">Подтверждение команды…</p>}{error&&<p role="alert">{error}</p>}
       {pending&&allowed.includes(pending.action)&&<div className={styles.confirm}><p>Подтверди: {labels[pending.action]??pending.action}.</p>{pending.action==="buy"&&purchase&&<p>{name(purchase,city)} · {money(purchase.price,board.currency)}</p>}{text(pending.payload.cell_id)&&<small>Объект: {text(pending.payload.cell_id)}</small>}{typeof pending.payload.amount==="number"&&<p>{money(pending.payload.amount,board.currency)}</p>}<button type="button" onClick={()=>void send(pending.action,pending.payload)}>Подтвердить</button><button type="button" onClick={()=>setConfirm(null)}>Отмена</button></div>}
-      </section>{view.role==="player"&&!board.retired.includes(view.viewer_seat_id??"")&&<TradePanel key={`trade:${view.revision}`} board={board} city={city} view={view} allowed={allowed} onSelect={setSelected} onSend={(action,payload)=>void send(action,payload)}/>}{notebook}<p className={styles.notice}>Поле использует серверные данные. Видео и полная локализация — следующие этапы. Допустимость конкретного объекта окончательно проверяется сервером.</p></aside></div>
+      </section>{view.role==="player"&&!board.retired.includes(view.viewer_seat_id??"")&&<TradePanel key={`trade:${view.revision}`} board={board} city={city} view={view} allowed={allowed} onSelect={setSelected} onSend={(action,payload)=>void send(action,payload)}/>}{notebook}<p className={styles.notice}>Поле использует серверные данные. Видео использует существующее соединение комнаты. Полная локализация и диорама — следующие этапы. Допустимость конкретного объекта окончательно проверяется сервером.</p></aside></div>
   </div>;
 }

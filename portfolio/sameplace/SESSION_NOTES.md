@@ -1,5 +1,7 @@
 # SamePlace — Session notes and implementation roadmap
 
+> Oligarch OLI03.4 (2026-12-07): [AV seating and committed-event motion](docs/activities/oligarch/OLI03_CHECKPOINT_4.md). OLI03.3 CI and CodeQL green. Existing workspace media and revision/ordinal effects, 21 isolated Node tests passed; full React and real AV acceptance pending. No production registration/publication.
+
 > Oligarch OLI03.3 (2026-12-07): [finance controls and notebook](docs/activities/oligarch/OLI03_CHECKPOINT_3.md). Private bilateral trade composer, mortgage terms, local asset control hints and explicit revision-fenced ledger pages. 307 isolated Python and 13 Node checks passed. OLI03.2 backend/frontend/Docker/RAG and CodeQL green; project raw-Cyrillic gate failed, guarded content-preserving fix included. Full CI and browser acceptance pending; no publication.
 
 > Oligarch OLI03.2 (2026-12-07): [Zaporizhzhia draft edition](docs/activities/oligarch/OLI03_CHECKPOINT_2.md). Versioned 40-cell/32-card content, exact local label resolver, 306 isolated Python and six Node tests passed; ten economic simulation samples, no errors. OLI03.1 CI and CodeQL green. Content review, complete interaction, artwork and publication gates remain open.
