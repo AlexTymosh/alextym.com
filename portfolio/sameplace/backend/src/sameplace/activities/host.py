@@ -22,7 +22,7 @@ from ..contracts.presentation_events import committed_events
 from ..rooms import child_rooms
 from ..rooms.service import RoomError, RoomService, can, member, require
 from ..rooms.store import attribute_game
-from . import notebook_archive
+from . import controller_handoff, notebook_archive
 from . import persistence as p
 from .ports import ActivityError, CommandContext, Transition, Viewer
 from .registry import Access, Registry, module_ref
@@ -909,14 +909,7 @@ class ActivityHost:
                             self._finish_slot(unit, record, idx, True)
                             record.update(lifecycle="abandoned", vote=None, deadline_ms=None)
             elif action == "replacement_propose":
-                require(
-                    phase == "paused"
-                    and record["previous_phase"] == "running"
-                    and module.manifest().capabilities.replace_controller
-                    and not getattr(module, "supports_seat_retirement", False),
-                    409,
-                    "NOT_SUPPORTED",
-                )
+                require(module.manifest().capabilities.replace_controller, 409, "NOT_SUPPORTED")
                 target = next(
                     (
                         uid
@@ -925,37 +918,25 @@ class ActivityHost:
                     ),
                     None,
                 )
-                outgoing = next(
-                    (s for s in record["seats"] if s["seat_id"] == command.seat_id), None
-                )
-                require(
-                    target
-                    and outgoing
-                    and not self._controller(record, target)
-                    and proof.live(target),
-                    422,
-                    "INVALID_ROSTER",
-                )
-                self._access(unit, room, target, ModuleRef.model_validate(record["module"]))
                 require(
                     not record["vote"] or record["vote"]["expires_ms"] <= now, 409, "VOTE_PENDING"
                 )
-                require(len(record.get("occupancy", [])) < 32, 409, "ACTIVITY_STORAGE_LIMIT")
+                plan = self._replacement_plan(
+                    unit, room, record, module, proof, command.seat_id, target
+                )
+                handoff_ctx = CommandContext(ctx.viewer, now, seed, record["remaining_ms"])
                 require(
                     module.can_replace(
-                        p.read_state(unit, record, module), outgoing["seat_id"], ctx
+                        p.read_state(unit, record, module), plan.seat_id, handoff_ctx
                     ),
                     409,
                     "NOT_SUPPORTED",
                 )
-                eligible = [s["uid"] for s in p.controllers(record)] + [target]
                 record["vote"] = {
                     "kind": "replacement",
-                    "eligible": eligible,
+                    **plan.vote_fields(),
                     "accepted": [],
                     "expires_ms": now + VOTE_MS,
-                    "target": target,
-                    "seat_id": outgoing["seat_id"],
                 }
             elif action in {"replacement_accept", "replacement_decline"}:
                 vote = record["vote"]
@@ -1035,41 +1016,75 @@ class ActivityHost:
 
         return self.store.run(execute)
 
-    def _replace(self, unit, room, record, module, idx, proof, ctx, vote):
-        require(
-            module.manifest().capabilities.replace_controller
-            and all(member(room, uid) and proof.live(uid) for uid in vote["eligible"]),
-            409,
-            "PLAYERS_NOT_READY",
-        )
+    def _replacement_plan(self, unit, room, record, module, proof, seat_id, target):
+        require(can(room, record["organizer"], "organizer"), 409, "ORGANIZER_REQUIRED")
+        try:
+            plan = controller_handoff.plan(
+                record,
+                p.controllers(record),
+                seat_id,
+                target,
+                proof.live,
+                allow_absent=getattr(module, "allows_absent_controller_replacement", False),
+            )
+            controller_handoff.verify_scope(
+                plan,
+                child_rooms.by_session(unit, room["id"], record["id"]),
+                scope_id=proof.scope_id,
+                scope_activity=proof.scope_activity,
+                scope_members=proof.scope_members,
+                activity_id=record["id"],
+                public_id=p.public_id,
+            )
+        except controller_handoff.HandoffError as exc:
+            raise RoomError(exc.status, exc.code) from exc
         ref = ModuleRef.model_validate(record["module"])
-        for uid in vote["eligible"]:
+        # Absence is not licence or membership revocation. Do not treat a
+        # revoked controller as an ordinary voluntarily replaceable seat.
+        for uid in dict.fromkeys((*plan.eligible, plan.outgoing)):
             self._access(unit, room, uid, ref)
-        seat = next(s for s in record["seats"] if s["seat_id"] == vote["seat_id"])
-        require(not self._controller(record, vote["target"]), 422, "INVALID_ROSTER")
+        return plan
+
+    def _replace(self, unit, room, record, module, idx, proof, ctx, vote):
+        require(module.manifest().capabilities.replace_controller, 409, "NOT_SUPPORTED")
+        plan = self._replacement_plan(
+            unit, room, record, module, proof, vote["seat_id"], vote["target"]
+        )
+        try:
+            plan.verify_vote(vote)
+        except controller_handoff.HandoffError as exc:
+            raise RoomError(exc.status, exc.code) from exc
+        seat = next(s for s in record["seats"] if s["seat_id"] == plan.seat_id)
         state = p.read_state(unit, record, module)
+        remaining = record["remaining_ms"]
+        ctx = CommandContext(ctx.viewer, ctx.now_ms, ctx.seed, remaining)
         require(module.can_replace(state, seat["seat_id"], ctx), 409, "NOT_SUPPORTED")
         transition = module.replace_controller(state, seat["seat_id"], ctx)
         require(
             isinstance(transition, Transition)
             and transition.result is None
             and not transition.review_required
-            and not transition.round_completed,
+            and not transition.round_completed
+            and not transition.notebook_pages
+            and (
+                transition.retired_seats is None
+                or set(transition.retired_seats) == set(record.get("retired_seats", []))
+            )
+            and (transition.remaining_ms is None or transition.remaining_ms == remaining),
             503,
             "INVALID_MODULE_TRANSITION",
         )
         # The reviewed module must rotate/remove predecessor-private data at the safe boundary.
-        remaining = record["remaining_ms"]
         self._transition(unit, record, module, transition, idx, ctx.now_ms, allow_result=False)
         record.setdefault("occupancy", []).append(
             {
                 "seat_id": seat["seat_id"],
-                "outgoing": seat["uid"],
-                "incoming": vote["target"],
+                "outgoing": plan.outgoing,
+                "incoming": plan.incoming,
                 "revision": record["revision"],
             }
         )
-        seat["uid"] = vote["target"]
+        seat["uid"] = plan.incoming
         for controller in p.controllers(record):
             controller.update(ready=False, connection=None, generation=controller["generation"] + 1)
         record.update(
