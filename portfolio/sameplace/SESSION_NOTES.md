@@ -617,3 +617,7 @@ Baseline `366951bac` (#364). Preserve Domino work. Material variants and paper-e
 ## Friends Notebook V2 r03 — book-first layout
 
 Baseline `b6854af` (#368). Candidate removes Friends-only panel chrome and headings, enlarges the book, relocates navigation, search and refresh below the spread, and uses variable-length low-saturation inactive tabs. Preserves authorized contact index, appearance, overlap, scrolling, contact operations, room and Domino boundaries. See `docs/FRIENDS_NOTEBOOK_V2.md`; full CI and authenticated acceptance required.
+
+## Friends Notebook V2 r04 — physical edge and in-leaf footer
+
+Baseline `af15e4cc` (#371). Correct tab-root occlusion and spacing, keep overflow-only rail arrows, relocate rank/actions into right leaf, retain directory result selection, remove presence background and repair corner stitching/remove ribbon across cover themes. No backend, game, transport or dependency changes. Full host CI and authenticated acceptance remain required. See `docs/FRIENDS_NOTEBOOK_V2.md`.

@@ -10,7 +10,7 @@ export function NotebookTabsRail<T extends IndexedContact>({contacts,active,onSe
  const [edges,setEdges]=useState({before:false,after:false});
  useEffect(()=>{
   const node=rail.current;if(!node)return;
-  const update=()=>{const next=readEdges(node);setEdges(old=>old.before===next.before&&old.after===next.after?old:next);};const observer=new ResizeObserver(update);observer.observe(node);if(node.firstElementChild)observer.observe(node.firstElementChild);
+  const update=()=>{const next=readEdges(node);setEdges(old=>old.before===next.before&&old.after===next.after?old:next);};const observer=new ResizeObserver(update);observer.observe(node);for(const child of Array.from(node.children))observer.observe(child);
   node.addEventListener("scroll",update,{passive:true});const frame=requestAnimationFrame(update);
   return()=>{observer.disconnect();node.removeEventListener("scroll",update);cancelAnimationFrame(frame);};
  },[contacts.length]);

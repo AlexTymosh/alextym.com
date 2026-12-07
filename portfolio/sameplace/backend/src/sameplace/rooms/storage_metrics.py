@@ -5,6 +5,8 @@ from datetime import datetime, timezone
 from threading import Lock
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+from .game_storage_metrics import GameStorageMetrics
+
 OPERATIONS = frozenset(
     {
         "room_core",
@@ -85,6 +87,7 @@ def operation_for(callback):
 class StorageMetrics:
     def __init__(self, now=None):
         self._lock = Lock()
+        self.games = GameStorageMetrics()
         self._values = Counter()
         self._duration = Counter()
         self._count = Counter()
@@ -148,7 +151,7 @@ class StorageMetrics:
         lines.append("# TYPE sameplace_firestore_process_daily_reads gauge")
         if today is not None:
             lines.append(f"sameplace_firestore_process_daily_reads {today}")
-        return ("\n".join(lines) + "\n").encode("ascii")
+        return ("\n".join(lines) + "\n").encode("ascii") + self.games.payload()
 
 
 storage_metrics = StorageMetrics()
