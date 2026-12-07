@@ -609,3 +609,7 @@ Base `4f192c0d61101e64151abffe6428938c3ac3b5d0` (#361). Candidate adds shared ca
 ## Friends Notebook V2 — premium material-based contact spread
 
 Base `f7aba2c` (#362). Isolated presentation candidate: local WebP book artwork and deterministic photo placement, existing contact actions and questionnaires preserved, responsive one-page layout, reduced-motion support and CSS perspective page-entry animation. No backend, game, transport, room, presence or dependency changes. PR #363 Domino has no file overlap at the observed head `97aa98d`. See `docs/FRIENDS_NOTEBOOK_V2.md`. Full host CI and authenticated visual acceptance remain required.
+
+## Friends Notebook V2 r02 — embedded tabs and full alphabetic contact index
+
+Baseline `366951bac` (#364). Preserve Domino work. Material variants and paper-edge occlusion layer, overlapping named contact tabs with bounded scroll arrows, per-contact page rank and fixed right-leaf actions, presence beneath the photo and clip attachment alignment. Optional `include_contacts` on existing roster search projects mutual accepted contacts without extra storage reads. Legacy search remains compatible. Full CI and authenticated visual/permission acceptance required. See `docs/FRIENDS_NOTEBOOK_V2.md`.

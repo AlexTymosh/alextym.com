@@ -332,7 +332,11 @@ def make_social_router(
             raise HTTPException(429, "RATE_LIMIT", headers={"Retry-After": "60"})
         if not roster_limiter.allow(current.uid):
             raise HTTPException(429, "RATE_LIMIT", headers={"Retry-After": "60"})
-        return run(lambda: directory.search(current, command.query, command.offset))
+        return run(
+            lambda: directory.search(
+                current, command.query, command.offset, include_contacts=command.include_contacts
+            )
+        )
 
     @router.get("/rooms/{slug}/people_profiles")
     def people_profiles(
