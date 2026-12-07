@@ -1,6 +1,6 @@
 # Битва капитанов — план разработки и приёмки
 
-Одна ветка `feat/sameplace-battle-of-captains`, один Draft PR до полной реализации. Все этапы — логические коммиты/checkpoints, не отдельные feature-ветки. Синхронизация с актуальным `origin/main` перед изменениями общих контрактов и после слияния Domino/Oligarch. Не включать game flag в production. Не изменять чужие ветки. См. [workflow](BOC00_WORKFLOW.ru.md).
+Одна ветка `feat/sameplace-battle-of-captains`, один Draft PR до полной реализации. Все этапы — логические коммиты/checkpoints, не отдельные feature-ветки. Синхронизация с актуальным `origin/main` перед изменениями общих контрактов и после слияния Domino/Oligarch. Не публиковать игру до приёмки; отдельный game ENV flag не создаётся (ADR 0016). Не изменять чужие ветки. См. [workflow](BOC00_WORKFLOW.ru.md).
 
 | Этап | Работа | Условие завершения |
 |---|---|---|
@@ -12,6 +12,14 @@
 | BOC05 | Каталог, template/ready, видео/радио, room navigation, результат/рейтинг | Полный room→game→room journey, 4 video modes, permissions and history, no duplicate media/WS |
 | BOC06 | Grafana, resource budget, profiling, optimization | Measured baseline vs game, queues, CPU/RAM, bandwidth/FPS, zero per-tick Firestore, regression tests |
 | BOC07 | Emulator, browser/real AV, soak, final review/private pilot | All required evidence, full CI, no production enablement without separate approval; one squash merge |
+
+## Актуализация после PR #374
+
+Новый стандарт: [ADR 0016](../../adr/0016-unified-activity-registration.md), [общий гайд](../../MODULE_DEVELOPMENT_GUIDE.md). Регистрация — одна декларация в `module_catalog.py`, одна статическая запись в `client-adapters.tsx`, локализация, генерация wire-контрактов и проверка соответствия между слоями. Метки Firestore/Grafana берутся из деклараций. Публикация через администратора, по умолчанию `coming_soon`, `room_opt_in`, free; без отдельной переменной Render. Существующие persisted overrides проверить перед релизом. Незавершённый runtime остаётся test-only, без фабрики в production-реестре.
+
+BOC02 CP1–CP5: внутренний runtime, lifecycle, транзакции, virtual slots, Hub grants. CP6: транзакционный rebind и адаптация документов к ADR 0016. Следующая обязательная работа BOC02 — фактический dispatch общего ActivityHost, сериализованный владелец runtime, pre-commit invalidation для ACL, retirement/organizer/restart, один WS с ограниченным input/snapshot и авторизованным финальным send. Никаких новых каталогов, комнат, соединений или политик доступа. После безопасного запуска — регистрация в едином реестре и соответствующий реальный frontend adapter; в BOC05 завершить UX, медиа, rematch и правила. Пошаговые игры не рефакторить без необходимости.
+
+Снятие публикации и выключение выбора комнаты влияют только на новые запуски; существующие партии могут переподключаться при сохранении membership/licence. Прекращение прав — отдельная операция с отзывом runtime-доступа. Проверить обе ситуации в тестах полного SDK. См. [CP6](BOC02_CHECKPOINT_6.md).
 
 ## Domain acceptance (BOC01)
 

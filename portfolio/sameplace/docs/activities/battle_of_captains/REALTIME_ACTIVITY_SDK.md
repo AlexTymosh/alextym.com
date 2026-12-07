@@ -2,6 +2,43 @@
 
 Status: design, not implemented. Baseline reviewed main `b6854af38242e739b169c4d4ca66e035668a03f0`; prior detailed audit at `366951bac74450d9ffc54bed191c93c482665353`. Re-audit changed seams before BOC02. No runtime changes in BOC00. The first consumer is `battle_of_captains`; do not introduce game-specific semantics into shared Room Core or turn-based games.
 
+## Current architecture amendment (BOC02 CP6, 2026-12-07)
+
+The historical audit below describes the BOC00 baseline. For registration and
+publication, [ADR 0016](../../adr/0016-unified-activity-registration.md) and
+[Module development guide](../../MODULE_DEVELOPMENT_GUIDE.md) at merged PR
+[#374](https://github.com/AlexTymosh/alextym.com/pull/374) take precedence.
+Main `6e05acd4a9ab4b35a0e148e5446c033426681528` is contained in Captains head
+`3b8fcf925f1b4d17650c9dbfbc327ec73f198a0a`. No second registry or per-game ENV
+flag. Realtime execution remains a separate opt-in capability under ActivityHost,
+not a separate catalogue, identity, room, authorization or media system.
+
+When the host dispatcher, safe transport and compatible client adapter are ready,
+register the reviewed module factory and loader `captains_classic` once in
+`activities/module_catalog.py` (module ID `battle_of_captains`, game category,
+`coming_soon`, `room_opt_in`; default licensing free). The current candidate
+factory is test-only; do not turn it into an implemented production declaration
+before the safe launch path exists. The administrator can otherwise publish an
+incomplete game. Static frontend registration is in `client-adapters.tsx`, with
+matching module version, contract version, loader, localization and real rules,
+consent and surface components. Reuse generated Python-to-TypeScript contracts;
+no duplicate enums or hand-maintained shared DTOs. Installed game monitoring
+labels derive from the declaration, not an additional hard-coded allowlist.
+
+Use the existing access policy: new start requires `allows_new()`, saved-session
+reconnect and result access require current `permits()` plus their existing
+runtime fences. Publication and room selection do not terminate active games;
+licence or membership revocation is an authorization change. Default publication
+is not a security fence against a race; no public registration until revocation,
+room continuity, restart and transport gates pass. Publish through platform
+administration only after acceptance and explicit Owner approval. Verify any
+persisted policy overrides before deployment.
+
+CP6 implements the internal durable controller rebind in
+[checkpoint 6](BOC02_CHECKPOINT_6.md). The remaining integration and security
+work is not complete. All historical references to a game-specific feature flag
+are superseded by this amendment.
+
 ## 1. Existing contract and audit evidence
 
 Relative to `portfolio/sameplace/`:
@@ -42,7 +79,7 @@ Fresh durable authorization at admission and existing periodic reauth, and synch
 
 ## 5. Resource and compatibility gates
 
-Initial targets: simulation 30 Hz, snapshots 10–20 Hz, bounded state map/active paths. Zero Firestore operations caused by input/tick/snapshot/render; routine auth/room operations and durable lifecycle measured separately. Counted Store test must assert no additional provider calls during steady-state sim at 1/8 seats (subtract explicit maintenance/auth). No added Redis/SFU/provider/service or billing. One-worker process affinity is mandatory; if topology changes, deny new starts until a safe routing design is approved. Metrics finite module/mode/outcome labels, no IDs; room diagnosis via authorized bounded logs. Confirm per-message bytes, queue length/age, tick latency, CPU/RAM, bandwidth, coexisting signaling. New code and flags disabled default. Preserve current Room SDK media policies; no increased room capacity without evidence.
+Initial targets: simulation 30 Hz, snapshots 10–20 Hz, bounded state map/active paths. Zero Firestore operations caused by input/tick/snapshot/render; routine auth/room operations and durable lifecycle measured separately. Counted Store test must assert no additional provider calls during steady-state sim at 1/8 seats (subtract explicit maintenance/auth). No added Redis/SFU/provider/service or billing. One-worker process affinity is mandatory; if topology changes, deny new starts until a safe routing design is approved. Metrics finite module/mode/outcome labels, no IDs; room diagnosis via authorized bounded logs. Confirm per-message bytes, queue length/age, tick latency, CPU/RAM, bandwidth, coexisting signaling. New modules remain unpublished by default under ADR 0016; incomplete runtime candidates are not registered for production. Preserve current Room SDK media policies; no increased room capacity without evidence.
 
 ## 6. Verification vectors before private pilot
 
@@ -51,6 +88,6 @@ Initial targets: simulation 30 Hz, snapshots 10–20 Hz, bounded state map/activ
 - 1 human/7 bots, 8 humans, observer and late arrivals, retirement and disconnect < / >=30s; paused grace measured in real time. No bot membership or fake identity.
 - Wrong room/child, revoked user, entitlement, old controller, forged input/actor, observer input, malformed/oversize/non-finite messages, rate/sequence/replay, slow consumer, bounded memory.
 - Real transport harness with synthetic Store, counted operations and Firestore Emulator for lifecycle, actual browser UI/AV separately; old clients receive compatible data or explicit unsupported state, no fallback loops.
-- Feature disabled (catalogue and direct endpoint), scoped pilot on only after approval, safe rollback/disable after ending active games; no data deletion.
+- Unified catalogue defaults to `coming_soon`; direct endpoint and start remain denied until policy and runtime gates allow them. Explicit admin publication and room opt-in after approval; drain active sessions before rollback, no data deletion.
 
 Open implementation decisions: exact tick geometry and event precision (BOC01), runtime policy DTO/version, atomic marker format, live authorization invalidation proof, cap sizes and queue scheduling (BOC02), neutral presentation/media port (BOC04/05), generic scoped ranking projection/retention (BOC05), validated resource budgets (BOC06/07). This proposal does not override current shared contract before implementation, review and tests.
