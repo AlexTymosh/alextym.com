@@ -24,3 +24,7 @@ The fields are internal optional Python policies. They do not change the require
 - Healthy accepted action uses the existing atomic state/metadata/receipt transaction, same WebSocket projection mechanism, no extra acknowledgment I/O. Only newly retired controllers cause matching lock operations in that transaction. Rules memory is one bounded per-user/module document, read/written on explicit ready and queried only by explicit configuring view. No positive authorization TTL.
 - Domain: 65 isolated tests passed. Actual full SDK/MemoryStore tests and all SamePlace regressions need local checkout. Execute full `task ci` and review scope/lock/revision invariants. Emulator and actual room acceptance remain required before release; no production testing with real data or credentials here.
 - Remaining DOM01 gaps: durable long-match archive and its reversal/rollback policy; remaining full specification-vector coverage (including special alternative openings/redeal reachability as applicable); actual complete SDK regression and integration verification. The sharing dialog and frontend readiness flow are DOM02, not evidence of already implemented UI. Do not merge until DOM01 acceptance gates are met.
+
+## Archive continuation
+
+The bounded journal paragraph above is historical. See [DOMINO_NOTEBOOK_ARCHIVE.md](DOMINO_NOTEBOOK_ARCHIVE.md) for the new total count, immutable pages, reversal index and null match-level `journal_limit`. The existing revision-fenced API remains unchanged.

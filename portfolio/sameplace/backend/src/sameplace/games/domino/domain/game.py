@@ -9,7 +9,36 @@ from .scoring import allocate, candidate, record_threshold, residuals, units
 from .tiles import DOUBLES, TILES, pips, shuffled
 
 MAX_BYTES = 256 * 1024
+# Defensive upper bound on the in-memory tail, not on the match history.
 MAX_JOURNAL = 220
+ARCHIVE_PAGE_SIZE = 32
+ARCHIVE_RETAIN = 16
+MAX_JOURNAL_ID = 9007199254740991
+
+
+def journal_count(s):
+    return s["journal_offset"] + len(s["journal"])
+
+
+def compact_journal(s):
+    """Return detached immutable pages and trim the tail, never scoring state.
+
+    Keep the latest entry (needed by the undo checkpoint) even under byte pressure.
+    Normal transitions archive 32 entries at a time, retaining 16 recent rows.
+    """
+    pages = []
+    while len(s["journal"]) >= ARCHIVE_PAGE_SIZE + 1 and (
+        len(s["journal"]) >= ARCHIVE_PAGE_SIZE + ARCHIVE_RETAIN or not journal_room(s, 9, 32768)
+    ):
+        offset = s["journal_offset"]
+        rows = s["journal"][:ARCHIVE_PAGE_SIZE]
+        require(all(row.get("id") == offset + i + 1 for i, row in enumerate(rows)))
+        pages.append({"offset": offset, "rows": deepcopy(rows)})
+        s["journal"] = s["journal"][ARCHIVE_PAGE_SIZE:]
+        s["journal_offset"] += ARCHIVE_PAGE_SIZE
+    return tuple(pages)
+
+
 # Conservative encoded journal budget leaves ample space for rules, board and undo.
 JOURNAL_BUDGET = 176 * 1024
 
@@ -58,6 +87,7 @@ def create(config, seats):
         "vote": None,
         "undo": None,
         "journal": [],
+        "journal_offset": 0,
         "stats": {s: {"exits": 0, "fish": 0, "rounds": 0} for s in seats},
         "fish_wins": dict.fromkeys(ids, 0),
         "result": None,
@@ -95,6 +125,18 @@ def validate_state(s):
         )
     )
     require(len(s["journal"]) <= MAX_JOURNAL)
+    offset = s["journal_offset"]
+    require(integer(offset, 0, MAX_JOURNAL_ID) and offset % ARCHIVE_PAGE_SIZE == 0)
+    require(journal_count(s) <= MAX_JOURNAL_ID)
+    require(
+        all(
+            isinstance(row, dict) and type(row.get("id")) is int and row["id"] == offset + i + 1
+            for i, row in enumerate(s["journal"])
+        )
+    )
+    undo = s["undo"]
+    if undo is not None:
+        require(integer(undo["journal_size"], offset, journal_count(s)))
     if s["phase"] != "ready":
         tiles = (
             [t for h in s["hands"].values() for t in h]
@@ -260,7 +302,7 @@ def _ledger(s, kind, actor, now, deltas, **extra):
     s["scores"] = after
     s["journal"].append(
         {
-            "id": len(s["journal"]) + 1,
+            "id": journal_count(s) + 1,
             "kind": kind,
             "actor": actor,
             "time": now,
@@ -329,7 +371,7 @@ def _snapshot(s, actor):
     )
     s["undo"] = {
         "actor": actor,
-        "journal_size": len(s["journal"]),
+        "journal_size": journal_count(s),
         "state": {k: deepcopy(s[k]) for k in keys},
     }
 
@@ -499,7 +541,18 @@ def _confirm(s):
         s.update(phase="between", result=None)
 
 
-def apply(state, actor, action, payload, seed, now=0, organizer=False, *, scorekeeper=False):
+def apply(
+    state,
+    actor,
+    action,
+    payload,
+    seed,
+    now=0,
+    organizer=False,
+    *,
+    scorekeeper=False,
+    archived_entry=None,
+):
     require(
         isinstance(payload, dict)
         and action in actions(state, actor, organizer, scorekeeper=scorekeeper)
@@ -551,8 +604,14 @@ def apply(state, actor, action, payload, seed, now=0, organizer=False, *, scorek
         }
         if "reverses" in payload:
             entry_id = payload["reverses"]
-            require(integer(entry_id, 1, len(s["journal"])))
-            old = s["journal"][entry_id - 1]
+            require(integer(entry_id, 1, journal_count(s)))
+            if entry_id <= s["journal_offset"]:
+                # Only the trusted host can resolve old entries and check the
+                # immutable reversal index. This value is not a command payload.
+                require(isinstance(archived_entry, dict) and archived_entry.get("id") == entry_id)
+                old = archived_entry
+            else:
+                old = s["journal"][entry_id - s["journal_offset"] - 1]
             require(
                 old["kind"] == "adjustment"
                 and not any(row.get("reverses") == entry_id for row in s["journal"])
@@ -592,7 +651,7 @@ def apply(state, actor, action, payload, seed, now=0, organizer=False, *, scorek
                 if vote["kind"] == "undo_request":
                     undo = s["undo"]
                     saved = undo["state"]
-                    if len(s["journal"]) > undo["journal_size"]:
+                    if journal_count(s) > undo["journal_size"]:
                         delta = {u: saved["scores"][u] - v for u, v in s["scores"].items()}
                         _ledger(
                             s, "undo", vote["actor"], now, delta, reverses=s["journal"][-1]["id"]

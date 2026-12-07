@@ -25,7 +25,11 @@ def _load(state):
         raw = state["domino_json"]
         if not isinstance(raw, str) or len(raw.encode()) > game.MAX_BYTES - 1024:
             raise ValueError("Invalid state size")
-        return game.validate_state(json.loads(raw))
+        decoded = json.loads(raw)
+        # Earlier private candidate snapshots had no archived prefix.
+        if isinstance(decoded, dict):
+            decoded.setdefault("journal_offset", 0)
+        return game.validate_state(decoded)
     except (ValueError, TypeError, KeyError, AttributeError, RecursionError) as exc:
         raise ActivityError("INVALID_DOMINO_STATE") from exc
 
@@ -44,6 +48,12 @@ class DominoActivity:
     requires_organizer_controller = True
     requires_explicit_ready = True
     supports_seat_retirement = True
+    notebook_archive_page_size = game.ARCHIVE_PAGE_SIZE
+
+    @staticmethod
+    def archived_notebook_reference(action, payload):
+        value = payload.get("reverses")
+        return value if action == "score_adjust" and type(value) is int and value > 0 else None
 
     def manifest(self):
         return ActivityManifest.model_validate(
@@ -123,6 +133,7 @@ class DominoActivity:
                 context.now_ms,
                 context.viewer.organizer,
                 scorekeeper=context.viewer.role == "game_master",
+                archived_entry=context.archived_notebook_entry,
             )
             # The outer host only allows normal commands while running. Keep
             # provisional score review module-local; emit a result on confirmation.
@@ -131,6 +142,7 @@ class DominoActivity:
             raise ActivityError("ILLEGAL_ACTION") from exc
 
     def _transition(self, state, kind, settled=False):
+        pages = game.compact_journal(state)
         final = state["result"] if state["phase"] == "completed" else None
         return Transition(
             _pack(state),
@@ -138,6 +150,7 @@ class DominoActivity:
             round_completed=settled,
             result=deepcopy(final),
             retired_seats=tuple(p for p in state["seats"] if p not in state["active"]),
+            notebook_pages=pages,
         )
 
     def project(self, state, viewer):
@@ -174,8 +187,9 @@ class DominoActivity:
                 organizer_controls=viewer.organizer,
                 vote=s["vote"],
                 notebook=s["journal"][-8:],
-                notebook_count=len(s["journal"]),
-                journal_limit=game.MAX_JOURNAL,
+                notebook_count=game.journal_count(s),
+                notebook_archived_count=s["journal_offset"],
+                journal_limit=None,
                 journal_can_start_round=game.journal_room(s, 9, 32768),
             )
             if player:
@@ -193,15 +207,23 @@ class DominoActivity:
                     public["stock_slots"] = sorted(s["stock"], key=int)
         return deepcopy(public)
 
-    def project_notebook_page(self, state, viewer, offset):
+    def project_notebook_page(self, state, viewer, offset, *, read_archived=None):
         s = _load(state)
         player = viewer.role == "player" and viewer.seat_id in s["seats"]
         if not player and viewer.role != "game_master":
             raise ActivityError("ACTIVITY_NOT_FOUND")
-        total = len(s["journal"])
+        total = game.journal_count(s)
         if type(offset) is not int or offset < 0 or (offset != 0 and offset >= total):
             raise ActivityError("INVALID_REQUEST")
-        rows = s["journal"][offset : offset + 8]
+        prefix = s["journal_offset"]
+        stop = min(total, offset + 8)
+        rows = []
+        if offset < prefix:
+            if read_archived is None:
+                raise ActivityError("ACTIVITY_STATE_UNAVAILABLE")
+            rows.extend(read_archived(offset, min(prefix, stop) - offset))
+        if stop > prefix:
+            rows.extend(s["journal"][max(0, offset - prefix) : stop - prefix])
         end = offset + len(rows)
         return {
             "exact": True,

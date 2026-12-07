@@ -21,6 +21,7 @@ from ..contracts.activity_runtime import (
 from ..contracts.presentation_events import committed_events
 from ..rooms import child_rooms
 from ..rooms.service import RoomError, RoomService, can, member, require
+from . import notebook_archive
 from . import persistence as p
 from .ports import ActivityError, CommandContext, Transition, Viewer
 from .registry import Access, Registry, module_ref
@@ -618,6 +619,8 @@ class ActivityHost:
 
     def _transition(self, unit, record, module, transition, idx, now, *, allow_result=True):
         require(isinstance(transition, Transition), 503, "INVALID_MODULE_TRANSITION")
+        if transition.notebook_pages:
+            notebook_archive.append(unit, record, module, transition.notebook_pages)
         p.write_state(unit, record, module, transition.state)
         if transition.retired_seats is not None:
             require(
@@ -1129,8 +1132,14 @@ class ActivityHost:
             record["revision"] += 1
             # A move invalidates an outstanding vote tied to the previous position.
             record["vote"] = None
+            archived_entry = notebook_archive.reference(
+                unit, record, module, command.action, command.payload
+            )
             transition = module.apply_command(
-                state, command.action, command.payload, CommandContext(viewer, now, seed, remaining)
+                state,
+                command.action,
+                command.payload,
+                CommandContext(viewer, now, seed, remaining, archived_entry),
             )
             self._transition(unit, record, module, transition, idx, now)
             response = p.record_receipt(record, actor.uid, command)
@@ -1281,7 +1290,18 @@ class ActivityHost:
                 )
                 require(record["revision"] == notebook_revision, 409, "STALE_VERSION")
                 state = p.read_state(unit, record, module)
-                content = {"notebook_page": reader(state, viewer, notebook_offset)}
+                if getattr(module, "notebook_archive_page_size", None) is not None:
+                    page = reader(
+                        state,
+                        viewer,
+                        notebook_offset,
+                        read_archived=lambda offset, count: notebook_archive.read_rows(
+                            unit, record, module, offset, count
+                        ),
+                    )
+                else:
+                    page = reader(state, viewer, notebook_offset)
+                content = {"notebook_page": page}
             elif (
                 not live_packet
                 and record["lifecycle"] in {"configuring", "ready"}
