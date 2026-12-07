@@ -52,7 +52,9 @@ def test_emulator_game_attribution_does_not_double_count_retries_or_commits(monk
         assert count(metrics, "document_writes_total") == 12
         assert count(metrics, "transactions_committed_total") == 12
         assert count(metrics, "document_reads_total") >= 12
-        assert count(metrics, "document_reads_total") == count(metrics, "transaction_attempts_total")
+        assert count(metrics, "document_reads_total") == count(
+            metrics, "transaction_attempts_total"
+        )
         assert count(metrics, "document_reads_total", scope="projection") == 1
         assert count(metrics, "document_writes_total", scope="projection") == 0
         assert count(metrics, "document_reads_total", "preferans") == 0
