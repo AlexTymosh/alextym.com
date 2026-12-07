@@ -60,6 +60,8 @@ class Transition:
     result: State | None = None
     remaining_ms: int | None = None
     review_required: bool = False
+    # Optional monotone retirement declaration from a trusted module transition.
+    retired_seats: tuple[str, ...] | None = None
 
 
 class ActivityModule(Protocol):

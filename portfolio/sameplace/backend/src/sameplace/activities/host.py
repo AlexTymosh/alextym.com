@@ -120,7 +120,22 @@ class ActivityHost:
         return proof.actor_connection(actor.uid)
 
     def _seat(self, record, uid):
+        return next((seat for seat in p.command_seats(record) if seat["uid"] == uid), None)
+
+    def _historical_seat(self, record, uid):
         return next((seat for seat in record["seats"] if seat["uid"] == uid), None)
+
+    @staticmethod
+    def _requires_organizer_controller(module):
+        return getattr(module, "requires_organizer_controller", False) is True
+
+    def _check_organizer_controller(self, module, uid, seats, master):
+        if self._requires_organizer_controller(module):
+            require(
+                any(s["uid"] == uid for s in [*seats, *([master] if master else [])]),
+                422,
+                "INVALID_ROSTER",
+            )
 
     def _master(self, record, uid):
         master = record.get("game_master")
@@ -307,6 +322,11 @@ class ActivityHost:
             self._present(room, actor, proof)
             require(can(room, actor.uid, "organizer"))
             self._access(unit, room, actor.uid, command.module)
+            # A space requests a launch, but only the host may select atomic start.
+            # Modules with explicit consent bind a configuring session instead.
+            atomic_start = start and not getattr(
+                self.registry.resolve_saved(command.module), "requires_explicit_ready", False
+            )
             activity_id = p.digest(room["id"] + "\0" + actor.uid + "\0" + command.request_id)[:32]
             old = unit.get("activity_" + activity_id)
             if old:
@@ -320,7 +340,9 @@ class ActivityHost:
                 if proof.scope_members is not None:
                     child = child_rooms.by_session(unit, room["id"], activity_id)
                     require(child and child["id"] == proof.scope_id, 409, "RETRY_REALTIME")
-                require(not start or old["state_revision"] is not None, 409, "REQUEST_CONFLICT")
+                require(
+                    not atomic_start or old["state_revision"] is not None, 409, "REQUEST_CONFLICT"
+                )
                 return old["create_receipt"].copy()
             idx = p.index(unit, room["id"])
             require(idx["active"] is None, 409, "ACTIVITY_SLOT_OCCUPIED")
@@ -330,6 +352,7 @@ class ActivityHost:
                 "ACTIVITY_STORAGE_LIMIT",
             )
             module, config, seats, master = self._roster(unit, room, actor, command)
+            self._check_organizer_controller(module, actor.uid, seats, master)
             if proof.scope_members is not None:
                 require(
                     proof.scope_id
@@ -388,7 +411,7 @@ class ActivityHost:
             idx["active"] = activity_id
             idx["ids"].append(activity_id)
             idx["unfinished"].append(activity_id)
-            if start:
+            if atomic_start:
                 # Entering the game room is consent to play if selected. Bind a
                 # single actual live connection per controller; never impersonate
                 # another HTTP actor or choose arbitrarily between multiple tabs.
@@ -444,7 +467,8 @@ class ActivityHost:
                     )
                 return (
                     self._organizer(room, record, actor.uid)
-                    or self._controller(record, actor.uid) is not None
+                    or self._historical_seat(record, actor.uid) is not None
+                    or self._master(record, actor.uid) is not None
                 )
 
             page_count = len(ids)
@@ -595,6 +619,13 @@ class ActivityHost:
     def _transition(self, unit, record, module, transition, idx, now, *, allow_result=True):
         require(isinstance(transition, Transition), 503, "INVALID_MODULE_TRANSITION")
         p.write_state(unit, record, module, transition.state)
+        if transition.retired_seats is not None:
+            require(
+                getattr(module, "supports_seat_retirement", False) is True,
+                503,
+                "INVALID_MODULE_TRANSITION",
+            )
+            p.retire_seats(unit, record, transition.retired_seats)
         require(len(transition.events) <= p.MAX_EVENTS, 503, "ACTIVITY_EVENT_LIMIT")
         for event in transition.events:
             # Only retain public descriptors; private animation is reconstructed by projection.
@@ -741,6 +772,7 @@ class ActivityHost:
                     "MODULE_VERSION_UNAVAILABLE",
                 )
                 _, config, seats, master = self._roster(unit, room, actor, command.roster)
+                self._check_organizer_controller(module, record["organizer"], seats, master)
                 record.update(
                     config_json=p.checked_json(config),
                     seats=seats,
@@ -754,6 +786,14 @@ class ActivityHost:
                 seat.update(
                     ready=action == "ready", connection=connection if action == "ready" else None
                 )
+                if (
+                    action == "ready"
+                    and phase != "paused"
+                    and getattr(module, "requires_explicit_ready", False)
+                ):
+                    from .rule_acknowledgments import remember
+
+                    remember(unit, actor.uid, record)
                 if phase != "paused":
                     record["lifecycle"] = (
                         "ready" if all(s["ready"] for s in p.controllers(record)) else "configuring"
@@ -868,7 +908,8 @@ class ActivityHost:
                 require(
                     phase == "paused"
                     and record["previous_phase"] == "running"
-                    and module.manifest().capabilities.replace_controller,
+                    and module.manifest().capabilities.replace_controller
+                    and not getattr(module, "supports_seat_retirement", False),
                     409,
                     "NOT_SUPPORTED",
                 )
@@ -962,6 +1003,8 @@ class ActivityHost:
                     422,
                     "INVALID_ROSTER",
                 )
+                if self._requires_organizer_controller(module):
+                    require(self._controller(record, target) is not None, 422, "INVALID_ROSTER")
                 record["transfer"] = {"target": target, "expires_ms": now + VOTE_MS}
             elif action == "transfer_accept":
                 transfer = record["transfer"]
@@ -973,6 +1016,9 @@ class ActivityHost:
                     409,
                     "TRANSFER_UNAVAILABLE",
                 )
+                if self._requires_organizer_controller(module):
+                    require(self._controller(record, actor.uid) is not None, 422, "INVALID_ROSTER")
+                    p.transfer_retired_organizer(unit, record)
                 record.update(organizer=actor.uid, transfer=None)
             elif action == "archive":
                 require(phase in {"completed", "abandoned"}, 409, "INVALID_ACTIVITY_PHASE")
@@ -1186,7 +1232,10 @@ class ActivityHost:
                 role,
                 seat["seat_id"] if seat else None,
                 mode,
-                organizer=bool(seat and self._organizer(room, record, actor.uid)),
+                organizer=bool(
+                    (seat or (privileged_master and self._requires_organizer_controller(module)))
+                    and self._organizer(room, record, actor.uid)
+                ),
                 remaining_ms=remaining,
             )
             if master and not privileged_master:
@@ -1218,7 +1267,9 @@ class ActivityHost:
                 reader = getattr(module, "project_notebook_page", None)
                 require(
                     not live_packet
-                    and seat
+                    and (
+                        seat or (privileged_master and self._requires_organizer_controller(module))
+                    )
                     and proof.scope_members is not None
                     and child
                     and child["id"] == proof.scope_id
@@ -1231,6 +1282,15 @@ class ActivityHost:
                 require(record["revision"] == notebook_revision, 409, "STALE_VERSION")
                 state = p.read_state(unit, record, module)
                 content = {"notebook_page": reader(state, viewer, notebook_offset)}
+            elif (
+                not live_packet
+                and record["lifecycle"] in {"configuring", "ready"}
+                and controller
+                and getattr(module, "requires_explicit_ready", False)
+            ):
+                from .rule_acknowledgments import status
+
+                content = {"rules_confirmation": status(unit, actor.uid, record)}
             elif record["state_revision"] is not None and (
                 seat or privileged_master or mode in {"public_summary", "public_board"}
             ):
@@ -1353,7 +1413,10 @@ class ActivityHost:
             or (
                 p.public_id(uid) in child["grants"]
                 if child is not None
-                else self._controller(record, uid) is not None
+                else (
+                    self._historical_seat(record, uid) is not None
+                    or self._master(record, uid) is not None
+                )
             ),
             404,
             "ACTIVITY_NOT_FOUND",
@@ -1377,7 +1440,8 @@ class ActivityHost:
             except ActivityError:
                 module = None
             if callable(getattr(module, "project_result", None)) and (
-                self._controller(record, actor.uid)
+                self._historical_seat(record, actor.uid)
+                or self._master(record, actor.uid)
                 or record["spectator_mode"] in {"public_summary", "public_board"}
             ):
                 content = module.project_result(
@@ -1757,10 +1821,22 @@ class ActivityHost:
                     409,
                     "STALE_VERSION",
                 )
+                if master and result.view.get("organizer_controls") is True:
+                    module = self.registry.resolve_saved(result.module)
+                    if self._requires_organizer_controller(module):
+                        require(self._organizer(room, record, actor.uid), 403, "ACCESS_DENIED")
                 if "notebook_page" in result.view or "table_rankings" in result.view:
                     child = child_rooms.by_session(unit, room["id"], result.activity_id)
+                    notebook_master = False
+                    if master and "notebook_page" in result.view:
+                        module = self.registry.resolve_saved(result.module)
+                        notebook_master = self._requires_organizer_controller(
+                            module
+                        ) and module.manifest().roles.game_master in {"optional", "required"}
                     require(
-                        seat and child and p.public_id(actor.uid) in child["grants"],
+                        (seat or notebook_master)
+                        and child
+                        and p.public_id(actor.uid) in child["grants"],
                         404,
                         "ACTIVITY_NOT_FOUND",
                     )

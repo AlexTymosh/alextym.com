@@ -40,6 +40,11 @@ def _pack(state):
 
 
 class DominoActivity:
+    # Optional host policies. Do not add them to the required SDK or change legacy manifests.
+    requires_organizer_controller = True
+    requires_explicit_ready = True
+    supports_seat_retirement = True
+
     def manifest(self):
         return ActivityManifest.model_validate(
             {
@@ -51,7 +56,7 @@ class DominoActivity:
                 "display_name_key": "activities.domino.name",
                 "kind": "turn_based",
                 "players": {"min": 2, "max": 6, "allowed": [2, 3, 4, 5, 6]},
-                "roles": {"game_master": "none"},
+                "roles": {"game_master": "optional"},
                 "capabilities": {
                     "pause": True,
                     "resume": True,
@@ -99,6 +104,8 @@ class DominoActivity:
             raise ActivityError("ILLEGAL_ACTION") from exc
 
     def legal_actions(self, state, viewer):
+        if viewer.role == "game_master":
+            return game.actions(_load(state), "game_master", viewer.organizer, scorekeeper=True)
         if viewer.role != "player" or viewer.seat_id is None:
             return ()
         return game.actions(_load(state), viewer.seat_id, viewer.organizer)
@@ -109,12 +116,13 @@ class DominoActivity:
         try:
             s = game.apply(
                 _load(state),
-                context.viewer.seat_id,
+                "game_master" if context.viewer.role == "game_master" else context.viewer.seat_id,
                 action,
                 payload,
                 context.seed,
                 context.now_ms,
                 context.viewer.organizer,
+                scorekeeper=context.viewer.role == "game_master",
             )
             # The outer host only allows normal commands while running. Keep
             # provisional score review module-local; emit a result on confirmation.
@@ -124,18 +132,23 @@ class DominoActivity:
 
     def _transition(self, state, kind, settled=False):
         final = state["result"] if state["phase"] == "completed" else None
-        # Never publish the original action payload, stock mapping or undo snapshot.
         return Transition(
             _pack(state),
             (SemanticEvent(kind, {"round_no": state["round"]}, "public"),),
             round_completed=settled,
             result=deepcopy(final),
+            retired_seats=tuple(p for p in state["seats"] if p not in state["active"]),
         )
 
     def project(self, state, viewer):
         s = _load(state)
         player = viewer.role == "player" and viewer.seat_id in s["seats"]
-        if not player and viewer.spectator_mode not in ("public_summary", "public_board"):
+        master = viewer.role == "game_master"
+        if (
+            not player
+            and not master
+            and viewer.spectator_mode not in ("public_summary", "public_board")
+        ):
             return {}
         public = {
             "phase": s["phase"],
@@ -152,27 +165,51 @@ class DominoActivity:
             "last_round": s["last_round"],
             "rules_digest": rules_digest(s["rules"]),
         }
-        if player or viewer.spectator_mode == "public_board":
+        if player or master or viewer.spectator_mode == "public_board":
             public.update(board=s["board"], ends=s["ends"])
-        if player:
-            p = viewer.seat_id
-            allowed = game.actions(s, p, viewer.organizer)
+        if player or master:
+            allowed = self.legal_actions(state, viewer)
             public.update(
-                hand=s["hands"][p],
                 actions=list(allowed),
-                opening_tile=s["opening_tile"]
-                if "place" in allowed and s["phase"] == "opening"
-                else None,
-                placements=game.placements(s, p)
-                if "place" in allowed and s["phase"] == "playing"
-                else [],
+                organizer_controls=viewer.organizer,
                 vote=s["vote"],
-                notebook=s["journal"][-12:],
+                notebook=s["journal"][-8:],
                 notebook_count=len(s["journal"]),
+                journal_limit=game.MAX_JOURNAL,
+                journal_can_start_round=game.journal_room(s, 9, 32768),
             )
-            if any(a in allowed for a in ("deal_pick", "opening_draw", "draw")):
-                public["stock_slots"] = sorted(s["stock"], key=int)
+            if player:
+                p = viewer.seat_id
+                public.update(
+                    hand=s["hands"][p] if p in s["active"] else [],
+                    opening_tile=s["opening_tile"]
+                    if "place" in allowed and s["phase"] == "opening"
+                    else None,
+                    placements=game.placements(s, p)
+                    if "place" in allowed and s["phase"] == "playing"
+                    else [],
+                )
+                if any(a in allowed for a in ("deal_pick", "opening_draw", "draw")):
+                    public["stock_slots"] = sorted(s["stock"], key=int)
         return deepcopy(public)
+
+    def project_notebook_page(self, state, viewer, offset):
+        s = _load(state)
+        player = viewer.role == "player" and viewer.seat_id in s["seats"]
+        if not player and viewer.role != "game_master":
+            raise ActivityError("ACTIVITY_NOT_FOUND")
+        total = len(s["journal"])
+        if type(offset) is not int or offset < 0 or (offset != 0 and offset >= total):
+            raise ActivityError("INVALID_REQUEST")
+        rows = s["journal"][offset : offset + 8]
+        end = offset + len(rows)
+        return {
+            "exact": True,
+            "offset": offset,
+            "total": total,
+            "next_offset": end if end < total else None,
+            "rows": deepcopy(rows),
+        }
 
     def pause(self, state, context):
         return Transition(self.encode(state))

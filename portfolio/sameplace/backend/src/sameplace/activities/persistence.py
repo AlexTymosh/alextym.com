@@ -91,9 +91,74 @@ def lock_value(record, seat):
     }
 
 
+def command_seats(record):
+    """Original roster is retained; only current controllers own locks.
+
+    A retired organizer remains an administrative controller until transfer.
+    Old records have no retirement field and retain exactly the original semantics.
+    """
+    retired = record.get("retired_seats", [])
+    if not retired:
+        return record["seats"]
+    return [
+        s for s in record["seats"] if s["seat_id"] not in retired or s["uid"] == record["organizer"]
+    ]
+
+
 def controllers(record):
     master = record.get("game_master")
-    return [*record["seats"], master] if master else record["seats"]
+    seats = command_seats(record)
+    return [*seats, master] if master else seats
+
+
+def retire_seats(unit, record, retired):
+    """Monotone module-declared retirement, in the same committed transaction.
+
+    Release only exact current locks; never free another game's lock. The original
+    roster and result identity remain unchanged. No provider read on steady moves.
+    """
+    previous = record.get("retired_seats", [])
+    known = {s["seat_id"] for s in record["seats"]}
+    require(
+        isinstance(retired, tuple)
+        and all(isinstance(x, str) for x in retired)
+        and len(set(retired)) == len(retired)
+        and set(previous) <= set(retired) <= known,
+        503,
+        "INVALID_MODULE_TRANSITION",
+    )
+    if set(previous) == set(retired):
+        return
+    require(record["lifecycle"] in PLAYING, 503, "INVALID_MODULE_TRANSITION")
+    removed = [
+        s
+        for s in command_seats(record)
+        if s["seat_id"] in retired and s["uid"] != record["organizer"]
+    ]
+    for seat in removed:
+        check_lock(unit, record, seat)
+    for seat in removed:
+        unit.set(lock_key(seat["uid"]), {"activity_id": None})
+        seat.update(ready=False, connection=None, generation=seat["generation"] + 1)
+    record["retired_seats"] = sorted(retired)
+
+
+def transfer_retired_organizer(unit, record):
+    """Before changing organizer, remove its retained administrative controller."""
+    seat = next(
+        (
+            s
+            for s in command_seats(record)
+            if s["uid"] == record["organizer"] and s["seat_id"] in record.get("retired_seats", [])
+        ),
+        None,
+    )
+    if seat is None:
+        return
+    if record["lifecycle"] in PLAYING:
+        check_lock(unit, record, seat)
+        unit.set(lock_key(seat["uid"]), {"activity_id": None})
+    seat.update(ready=False, connection=None, generation=seat["generation"] + 1)
 
 
 def claim(unit, record):

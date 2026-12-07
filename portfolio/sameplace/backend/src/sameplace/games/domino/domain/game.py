@@ -10,6 +10,18 @@ from .tiles import DOUBLES, TILES, pips, shuffled
 
 MAX_BYTES = 256 * 1024
 MAX_JOURNAL = 220
+# Conservative encoded journal budget leaves ample space for rules, board and undo.
+JOURNAL_BUDGET = 176 * 1024
+
+
+def journal_room(s, entries=1, byte_reserve=8192):
+    # Same ASCII escaping as the outer SDK state wrapper.
+    raw = json.dumps(s["journal"], ensure_ascii=True, separators=(",", ":"))
+    encoded = json.dumps({"domino_json": raw}, ensure_ascii=True, separators=(",", ":"))
+    return (
+        len(s["journal"]) + entries <= MAX_JOURNAL
+        and len(encoded.encode()) + byte_reserve <= JOURNAL_BUDGET
+    )
 
 
 def create(config, seats):
@@ -148,7 +160,7 @@ def _profile(s):
 
 
 def _new_deal(s, seed, *, retry=False):
-    require(len(s["journal"]) < MAX_JOURNAL - 8)
+    require(journal_room(s, 9, 32768))
     require(len(units(s)) >= 2)
     if retry:
         s["deal_attempt"] += 1
@@ -365,7 +377,27 @@ def _place(s, actor, payload, now):
         _advance(s)
 
 
-def actions(s, actor, organizer=False):
+def administrative_actions(s, organizer=True):
+    """A non-playing authorized organizer may manage the round, never play tiles."""
+    if s["vote"] or s["phase"] in ("ready", "completed"):
+        return ()
+    result = []
+    phase = s["phase"]
+    if phase in ("review", "between", "playing") and journal_room(s, 4, 24576):
+        result.append("score_adjust")
+    if organizer:
+        if phase == "review":
+            result.append("confirm_round")
+        elif phase == "between" and journal_room(s, 9, 32768):
+            result.append("next_round")
+        elif phase == "redeal_required":
+            result.append("redeal")
+    return tuple(result)
+
+
+def actions(s, actor, organizer=False, *, scorekeeper=False):
+    if actor == "game_master" and actor not in s["seats"]:
+        return administrative_actions(s, organizer) if scorekeeper else ()
     if s["phase"] in ("ready", "completed") or actor not in s["seats"]:
         return ()
     phase = s["phase"]
@@ -379,13 +411,7 @@ def actions(s, actor, organizer=False):
             if actor in vote["eligible"] and actor not in vote["accepted"]
             else ()
         )
-    result = []
-    if organizer and phase in ("review", "between", "playing"):
-        result.append("score_adjust")
-    if organizer and phase in ("review", "between"):
-        result.append("confirm_round" if phase == "review" else "next_round")
-    if organizer and phase == "redeal_required":
-        result.append("redeal")
+    result = list(administrative_actions(s)) if organizer else []
     if not active:
         return tuple(result)
     if phase == "dealing" and len(s["hands"][actor]) < _profile(s)["hand"]:
@@ -412,7 +438,12 @@ def actions(s, actor, organizer=False):
             result.append("draw")
         else:
             result.append("pass")
-    if s["undo"] and actor == s["undo"]["actor"] and phase in ("playing", "review"):
+    if (
+        s["undo"]
+        and actor == s["undo"]["actor"]
+        and phase in ("playing", "review")
+        and journal_room(s, 3, 16384)
+    ):
         result.append("undo_request")
     if phase == "between" or (phase == "dealing" and not any(s["hands"].values())):
         result.extend(["swap_request", "shuffle_seats"])
@@ -468,8 +499,11 @@ def _confirm(s):
         s.update(phase="between", result=None)
 
 
-def apply(state, actor, action, payload, seed, now=0, organizer=False):
-    require(isinstance(payload, dict) and action in actions(state, actor, organizer))
+def apply(state, actor, action, payload, seed, now=0, organizer=False, *, scorekeeper=False):
+    require(
+        isinstance(payload, dict)
+        and action in actions(state, actor, organizer, scorekeeper=scorekeeper)
+    )
     s = deepcopy(state)
     if action == "place":
         _place(s, actor, payload, now)
@@ -511,7 +545,10 @@ def apply(state, actor, action, payload, seed, now=0, organizer=False):
             and all(integer(v, -1000000, 1000000) for v in delta.values())
         )
         require(isinstance(reason, str) and 1 <= len(reason.strip()) <= 240)
-        extra = {"reason": reason.strip(), "authority": "organizer"}
+        extra = {
+            "reason": reason.strip(),
+            "authority": "game_master" if scorekeeper and not organizer else "organizer",
+        }
         if "reverses" in payload:
             entry_id = payload["reverses"]
             require(integer(entry_id, 1, len(s["journal"])))
