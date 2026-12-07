@@ -85,6 +85,9 @@ class Game:
     estate_queue: tuple[str, ...] = ()
     estate_debts: tuple[Obligation, ...] = ()
     result: tuple[tuple[str, int, int], ...] = ()
+    result_kind: str | None = None
+    stop_after_turn: bool = False
+    penalty_resume_phase: str | None = None
 
     @property
     def active(self):
@@ -92,7 +95,8 @@ class Game:
 
     @property
     def winner(self):
-        return self.active[0] if self.phase == "completed" and len(self.active) == 1 else None
+        leaders = tuple(seat for seat, rank, _ in self.result if rank == 1 and seat in self.active)
+        return leaders[0] if self.phase == "completed" and len(leaders) == 1 else None
 
     def player(self, seat):
         for player in self.players:
@@ -147,8 +151,15 @@ def validate_state(edition: Edition, state: Game):
     require(state.phase != "auction" or isinstance(state.auction, m.Auction), "INVALID_AUCTION")
     require(type(state.result) is tuple)
     require((state.phase == "completed") == bool(state.result))
+    require(type(state.stop_after_turn) is bool)
+    require((state.result_kind is not None) == bool(state.result))
     if state.result:
-        require(len(state.active) <= 1 and state.result == final_ranking(edition, state))
+        if state.result_kind == "express":
+            require(state.stop_after_turn and state.active)
+            require(state.result == _wealth_ranking(edition, state))
+        else:
+            require(state.result_kind == "classic")
+            require(len(state.active) <= 1 and state.result == final_ranking(edition, state))
     elif len(state.active) <= 1:
         require(state.phase == "debt_resolution" and len(state.active) == 1)
     require(type(state.estate_queue) is tuple and type(state.estate_debts) is tuple)
@@ -199,6 +210,7 @@ def validate_state(edition: Edition, state: Game):
     )
     require(type(state.candidates) is tuple and type(state.order_rolls) is tuple)
     if state.phase == "initial_order":
+        require(not state.stop_after_turn)
         require(
             not state.retired
             and state.turn == 0
@@ -239,19 +251,51 @@ def validate_state(edition: Edition, state: Game):
             require(not player.jailed and cell.kind in ASSET_KINDS)
             require(state.economy.asset(cell.id).owner is None and state.last_roll is not None)
     require(type(state.obligations) is tuple)
+    require((state.penalty_resume_phase is not None) == (state.continuation == "counter_resume"))
+    if state.penalty_resume_phase is not None:
+        require(
+            state.penalty_resume_phase
+            in {"await_roll", "await_jail_choice", "purchase_choice", "end_turn"}
+        )
+        require(state.phase == "debt_resolution" and len(state.obligations) == 1)
+        require(
+            state.obligations[0].reason == "counter"
+            and state.obligations[0].debtor == state.current
+        )
+        player = state.player(state.current)
+        if state.penalty_resume_phase == "await_roll":
+            require(not player.jailed)
+        elif state.penalty_resume_phase == "await_jail_choice":
+            require(player.jailed and player.attempts < 3 and not state.extra_roll)
+        elif state.penalty_resume_phase == "purchase_choice":
+            cell = edition.cells[player.position]
+            require(not player.jailed and cell.kind in ASSET_KINDS and state.last_roll is not None)
+            require(state.economy.asset(cell.id).owner is None)
+        else:
+            require(state.last_roll is not None)
     if state.phase == "debt_resolution":
-        require(1 <= len(state.obligations) <= len(seats) - 1)
-        require(state.continuation in {"finish", "jail_move", "jail_roll"})
+        require(1 <= len(state.obligations) <= 2 * (len(seats) - 1))
+        require(state.continuation in {"finish", "jail_move", "jail_roll", "counter_resume"})
+        fines = [d.debtor for d in state.obligations if d.reason == "counter"]
+        require(len(fines) == len(set(fines)))
         for debt in state.obligations:
             require(isinstance(debt, Obligation) and debt.debtor in state.active)
             require(debt.creditor is None or debt.creditor in state.active)
             require(debt.creditor != debt.debtor)
             integer(debt.amount, 1)
-            require(debt.reason in {"rent", "tax", "card", "jail_fee", "mortgage_fee"})
-        if state.continuation != "finish":
-            require(len(state.obligations) == 1 and state.player(state.current).jailed)
-            require(state.obligations[0].debtor == state.current)
-            require(state.obligations[0].reason == "jail_fee")
+            require(debt.reason in {"rent", "tax", "card", "jail_fee", "mortgage_fee", "counter"})
+            if debt.reason == "counter":
+                require(
+                    debt.creditor is None
+                    and debt.amount == scale(50, state.economy.policy.multiplier)
+                )
+        if state.continuation in {"jail_move", "jail_roll"}:
+            require(len(state.obligations) <= 2 and state.player(state.current).jailed)
+            require(all(d.debtor == state.current for d in state.obligations))
+            require(
+                tuple(d.reason for d in state.obligations)
+                in {("jail_fee",), ("jail_fee", "counter"), ("counter",)}
+            )
             if state.continuation == "jail_move":
                 require(state.last_roll is not None and state.player(state.current).attempts == 3)
     else:
@@ -260,10 +304,15 @@ def validate_state(edition: Edition, state: Game):
         require(isinstance(debt, Obligation) and debt.debtor in state.active)
         require(debt.creditor is None or debt.creditor in state.active)
         require(
-            debt.debtor != debt.creditor and debt.reason in {"rent", "tax", "card", "mortgage_fee"}
+            debt.debtor != debt.creditor
+            and debt.reason in {"rent", "tax", "card", "mortgage_fee", "counter"}
         )
         integer(debt.amount, 1)
-    require(len(state.estate_debts) <= len(seats) - 1)
+        if debt.reason == "counter":
+            require(
+                debt.creditor is None and debt.amount == scale(50, state.economy.policy.multiplier)
+            )
+    require(len(state.estate_debts) <= 2 * (len(seats) - 1))
     m.validate_state(edition, state)
     return state
 
@@ -488,6 +537,9 @@ class _Resolution:
             self.set(phase="await_roll" if self.state.extra_roll else "end_turn", extra_roll=False)
 
     def next_turn(self, seat):
+        if self.state.stop_after_turn:
+            self.complete(express=True)
+            return
         order = self.state.order
         next_seat = next(
             order[(order.index(seat) + i) % len(order)]
@@ -496,7 +548,7 @@ class _Resolution:
         )
         self.start_turn(next_seat, integer(self.state.turn + 1))
 
-    def complete(self):
+    def complete(self, *, express=False):
         self.set(
             phase="completed",
             extra_roll=False,
@@ -507,8 +559,14 @@ class _Resolution:
             estate_queue=(),
             estate_debts=(),
             offers=(),
+            penalty_resume_phase=None,
         )
-        self.set(result=final_ranking(self.edition, self.state))
+        self.set(
+            result_kind="express" if express else "classic",
+            result=_wealth_ranking(self.edition, self.state)
+            if express
+            else final_ranking(self.edition, self.state),
+        )
         self.emit("game_completed", self.state.winner or self.state.current, self.state.winner)
 
     def open_estate_auction(self):
@@ -540,6 +598,7 @@ class _Resolution:
             retired=self.state.retired + (seat,),
             obligations=(),
             continuation=None,
+            penalty_resume_phase=None,
             offers=tuple(o for o in self.state.offers if seat not in (o.sender, o.recipient)),
         )
         if seat == self.state.current:
@@ -710,7 +769,15 @@ class _Resolution:
                 )
                 self.emit("debt_opened", debt.debtor, debt.creditor, debt.amount, debt.reason)
                 return
-            if debt.creditor is None:
+            if debt.reason == "counter":
+                change = e._commit(
+                    self.edition,
+                    self.state.economy,
+                    "counter_penalty",
+                    debt.debtor,
+                    deltas={debt.debtor: -debt.amount},
+                )
+            elif debt.creditor is None:
                 change = e.bank_payment(
                     self.edition, self.state.economy, debt.debtor, debt.amount, credit=False
                 )
@@ -723,6 +790,8 @@ class _Resolution:
         self.set(obligations=(), continuation=None)
         if continuation == "finish":
             self.finish()
+        elif continuation == "counter_resume":
+            self.set(phase=self.state.penalty_resume_phase, penalty_resume_phase=None)
         else:
             seat = self.state.current
             self.release(seat)
@@ -938,6 +1007,10 @@ def asset_ranking(edition, state):
         state.phase == "end_turn" and not state.obligations and not state.auction,
         "UNSETTLED_RESULT",
     )
+    return _wealth_ranking(edition, state)
+
+
+def _wealth_ranking(edition, state):
     values = sorted(
         ((seat, e.net_worth(edition, state.economy, seat)) for seat in state.active),
         key=lambda entry: -entry[1],
@@ -954,3 +1027,63 @@ def asset_ranking(edition, state):
         (seat, len(values) + index, 0) for index, seat in enumerate(reversed(state.retired), 1)
     )
     return tuple(rows)
+
+
+def request_express_finish(edition, state):
+    """Trusted clock signal. Never a client action; no unresolved settlement is skipped."""
+    validate_state(edition, state)
+    require(
+        state.phase not in {"initial_order", "completed"} and not state.stop_after_turn,
+        "INVALID_EXPRESS_FINISH",
+    )
+    return finish_express_boundary(edition, replace(state, stop_after_turn=True))
+
+
+def finish_express_boundary(edition, state):
+    validate_state(edition, state)
+    if state.phase != "end_turn" or not state.stop_after_turn:
+        return Transition(state)
+    runner = _Resolution(edition, state, "express_finish", 0)
+    runner.complete(express=True)
+    return Transition(validate_state(edition, runner.state), events=tuple(runner.events))
+
+
+def assess_counter(edition, state, seat):
+    """Trusted clock effect, never a legal player action or a forced turn."""
+    validate_state(edition, state)
+    phase = state.phase
+    require(
+        phase
+        in {"await_roll", "await_jail_choice", "purchase_choice", "end_turn", "debt_resolution"},
+        "INVALID_COUNTER_TARGET",
+    )
+    target = state.obligations[0].debtor if phase == "debt_resolution" else state.current
+    require(seat == target and seat in state.active, "INVALID_COUNTER_TARGET")
+    amount = scale(50, state.economy.policy.multiplier)
+    runner = _Resolution(edition, state, "counter_expiry", 0)
+    runner.emit("counter_penalty", seat, amount)
+    debt = Obligation(seat, None, amount, "counter")
+    if phase == "debt_resolution":
+        # Original creditor has priority; the fine is immediately behind that debt.
+        require(
+            not any(d.reason == "counter" and d.debtor == seat for d in state.obligations),
+            "COUNTER_ALREADY_PENDING",
+        )
+        runner.set(obligations=state.obligations[:1] + (debt,) + state.obligations[1:])
+        runner.emit("debt_opened", seat, None, amount, "counter")
+    elif state.economy.account(seat).cash >= amount:
+        runner.change(
+            e._commit(edition, state.economy, "counter_penalty", seat, deltas={seat: -amount})
+        )
+        runner.emit("paid", seat, None, amount, "counter")
+    else:
+        runner.set(
+            phase="debt_resolution",
+            obligations=(debt,),
+            continuation="counter_resume",
+            penalty_resume_phase=phase,
+        )
+        runner.emit("debt_opened", seat, None, amount, "counter")
+    return Transition(
+        validate_state(edition, runner.state), tuple(runner.pages), tuple(runner.events)
+    )
