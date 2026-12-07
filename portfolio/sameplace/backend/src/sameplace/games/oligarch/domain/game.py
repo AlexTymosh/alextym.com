@@ -1,12 +1,13 @@
 """Pure turn progression, card conservation and mandatory-payment continuations.
 
-Checkpoint 2: an auction request is a handoff, not an implemented auction. The
-caller is trusted to supply actor/seed; this module has no transport or SDK I/O.
+The caller supplies trusted actor, entropy and time. This module has no
+transport or SDK I/O. Market offers are recipient-scoped, not public events.
 """
 
 from dataclasses import dataclass, replace
 
 from . import economy as e
+from . import market as m
 from .edition import ASSET_KINDS, Edition
 from .money import integer, require, scale
 from .randomness import dice, generator, shuffle
@@ -22,6 +23,7 @@ PHASES = frozenset(
         "auction",
         "debt_resolution",
         "end_turn",
+        "completed",
     }
 )
 
@@ -74,6 +76,23 @@ class Game:
     random_index: int = 0
     obligations: tuple[Obligation, ...] = ()
     continuation: str | None = None
+    auction_ms: int = 15000
+    auction_seq: int = 0
+    auction: m.Auction | None = None
+    offer_seq: int = 0
+    offers: tuple[m.Offer, ...] = ()
+    retired: tuple[str, ...] = ()
+    estate_queue: tuple[str, ...] = ()
+    estate_debts: tuple[Obligation, ...] = ()
+    result: tuple[tuple[str, int, int], ...] = ()
+
+    @property
+    def active(self):
+        return tuple(seat for seat in self.order if seat not in self.retired)
+
+    @property
+    def winner(self):
+        return self.active[0] if self.phase == "completed" and len(self.active) == 1 else None
 
     def player(self, seat):
         for player in self.players:
@@ -89,14 +108,21 @@ class Transition:
     events: tuple[Event, ...] = ()
 
 
-def create(edition, seats, policy, seed):
+def create(edition, seats, policy, seed, *, auction_ms=15000):
     """Initial shuffle uses trusted entropy; no seed or future draws enter events."""
     economy = e.create(edition, seats, policy)
     piles = tuple(
         Pile(deck.id, shuffle(tuple(c.id for c in deck.cards), seed, "deck", index))
         for index, deck in enumerate(edition.decks)
     )
-    state = Game(economy, tuple(Player(s) for s in seats), piles, seats, candidates=seats)
+    state = Game(
+        economy,
+        tuple(Player(s) for s in seats),
+        piles,
+        seats,
+        candidates=seats,
+        auction_ms=auction_ms,
+    )
     return validate_state(edition, state)
 
 
@@ -114,6 +140,26 @@ def validate_state(edition: Edition, state: Game):
     require(tuple(p.seat for p in state.players) == seats, "INVALID_ROSTER")
     require(type(state.order) is tuple and len(state.order) == len(seats))
     require(set(state.order) == set(seats), "INVALID_ORDER")
+    require(type(state.retired) is tuple and len(set(state.retired)) == len(state.retired))
+    require(set(state.retired) <= set(seats), "INVALID_RETIREMENT")
+    require(all(state.economy.account(s).cash == 0 for s in state.retired))
+    require(not any(a.owner in state.retired for a in state.economy.assets))
+    require(state.phase != "auction" or isinstance(state.auction, m.Auction), "INVALID_AUCTION")
+    require(type(state.result) is tuple)
+    require((state.phase == "completed") == bool(state.result))
+    if state.result:
+        require(len(state.active) <= 1 and state.result == final_ranking(edition, state))
+    elif len(state.active) <= 1:
+        require(state.phase == "debt_resolution" and len(state.active) == 1)
+    require(type(state.estate_queue) is tuple and type(state.estate_debts) is tuple)
+    require(len(set(state.estate_queue)) == len(state.estate_queue))
+    if state.estate_queue:
+        require(state.phase == "auction" and state.auction is not None)
+        require(state.auction.cell == state.estate_queue[0])
+        require(all(state.economy.asset(c).owner is None for c in state.estate_queue))
+    else:
+        require(not state.estate_debts)
+
     require(isinstance(state.phase, str) and state.phase in PHASES, "INVALID_PHASE")
     integer(state.turn)
     integer(state.doubles, 0, 2)
@@ -133,6 +179,8 @@ def validate_state(edition: Edition, state: Game):
         require(type(player.jailed) is bool)
         integer(player.attempts, 0, 3)
         require(player.position == jail if player.jailed else player.attempts == 0)
+        if player.seat in state.retired:
+            require(not player.jailed and not player.held and player.attempts == 0)
         if player.attempts == 3:
             require(state.phase == "debt_resolution" and state.continuation == "jail_move")
             require(player.seat == state.current)
@@ -151,7 +199,12 @@ def validate_state(edition: Edition, state: Game):
     )
     require(type(state.candidates) is tuple and type(state.order_rolls) is tuple)
     if state.phase == "initial_order":
-        require(state.turn == 0 and state.current is None and state.last_roll is None)
+        require(
+            not state.retired
+            and state.turn == 0
+            and state.current is None
+            and state.last_roll is None
+        )
         require(not state.extra_roll and state.doubles == 0)
         require(2 <= len(state.candidates) <= len(seats))
         require(len(set(state.candidates)) == len(state.candidates))
@@ -166,13 +219,22 @@ def validate_state(edition: Edition, state: Game):
         require(state.current in seats and state.turn >= 1)
         require(not state.candidates and not state.order_rolls)
         player = state.player(state.current)
-        if state.phase == "await_jail_choice":
+        if state.current in state.retired:
+            require(state.phase in {"completed", "debt_resolution"} or bool(state.estate_queue))
+        effective_phase = (
+            state.auction.resume_phase
+            if state.phase == "auction" and state.auction.kind != "property"
+            else state.phase
+        )
+        if effective_phase == "await_jail_choice":
             require(player.jailed and player.attempts < 3 and not state.extra_roll)
-        if state.phase == "await_roll":
+        if effective_phase == "await_roll":
             require(not player.jailed)
-        if state.phase == "end_turn":
+        if effective_phase == "end_turn":
             require(state.last_roll is not None)
-        if state.phase in {"purchase_choice", "auction"}:
+        if effective_phase == "purchase_choice" or (
+            state.phase == "auction" and not state.estate_queue and state.auction.kind == "property"
+        ):
             cell = edition.cells[player.position]
             require(not player.jailed and cell.kind in ASSET_KINDS)
             require(state.economy.asset(cell.id).owner is None and state.last_roll is not None)
@@ -181,11 +243,11 @@ def validate_state(edition: Edition, state: Game):
         require(1 <= len(state.obligations) <= len(seats) - 1)
         require(state.continuation in {"finish", "jail_move", "jail_roll"})
         for debt in state.obligations:
-            require(isinstance(debt, Obligation) and debt.debtor in seats)
-            require(debt.creditor is None or debt.creditor in seats)
+            require(isinstance(debt, Obligation) and debt.debtor in state.active)
+            require(debt.creditor is None or debt.creditor in state.active)
             require(debt.creditor != debt.debtor)
             integer(debt.amount, 1)
-            require(debt.reason in {"rent", "tax", "card", "jail_fee"})
+            require(debt.reason in {"rent", "tax", "card", "jail_fee", "mortgage_fee"})
         if state.continuation != "finish":
             require(len(state.obligations) == 1 and state.player(state.current).jailed)
             require(state.obligations[0].debtor == state.current)
@@ -194,11 +256,20 @@ def validate_state(edition: Edition, state: Game):
                 require(state.last_roll is not None and state.player(state.current).attempts == 3)
     else:
         require(not state.obligations and state.continuation is None)
+    for debt in state.estate_debts:
+        require(isinstance(debt, Obligation) and debt.debtor in state.active)
+        require(debt.creditor is None or debt.creditor in state.active)
+        require(
+            debt.debtor != debt.creditor and debt.reason in {"rent", "tax", "card", "mortgage_fee"}
+        )
+        integer(debt.amount, 1)
+    require(len(state.estate_debts) <= len(seats) - 1)
+    m.validate_state(edition, state)
     return state
 
 
-def _legal(edition, state, seat):
-    if seat not in state.order:
+def _turn_actions(edition, state, seat):
+    if seat not in state.active or state.phase == "completed":
         return ()
     if state.phase == "initial_order":
         rolled = {s for s, _ in state.order_rolls}
@@ -207,8 +278,7 @@ def _legal(edition, state, seat):
         debt = state.obligations[0]
         if seat != debt.debtor:
             return ()
-        # Payload legality checked by the trusted economic primitives. This checkpoint
-        # allows voluntary liquidation only; no bankruptcy or group liquidation yet.
+        # Liquidation commands are explicitly authorized for the actual debtor only.
         actions = []
         owned = tuple(a for a in state.economy.assets if a.owner == seat)
         for asset in owned:
@@ -232,8 +302,12 @@ def _legal(edition, state, seat):
             ):
                 if "sell_building" not in actions:
                     actions.append("sell_building")
+        if any(a.level for a in owned):
+            actions.append("liquidate_group")
         if state.economy.account(seat).cash >= debt.amount:
             actions.append("debt_pay")
+        elif liquidation_capacity(edition, state, seat) < debt.amount:
+            actions.append("declare_bankruptcy")
         return tuple(actions)
     if seat != state.current:
         return ()
@@ -248,7 +322,16 @@ def _legal(edition, state, seat):
         if state.economy.account(seat).cash >= scale(cell.price, state.economy.policy.multiplier):
             return ("buy", "decline_purchase")
         return ("decline_purchase",)
-    return ()  # Auction coordinator supplied in checkpoint 3.
+    return ()
+
+
+def _legal(edition, state, seat):
+    if state.phase == "auction":
+        return m.auction_actions(edition, state, seat)
+    actions = _turn_actions(edition, state, seat) + m.trade_actions(state, seat)
+    if state.phase in m.TRADE_PHASES - {"debt_resolution"} and seat in state.active:
+        actions += property_actions(edition, state, seat)
+    return actions
 
 
 def legal_actions(edition, state, seat):
@@ -256,7 +339,7 @@ def legal_actions(edition, state, seat):
     return _legal(edition, state, seat)
 
 
-def apply(edition, state, seat, action, payload, *, seed):
+def apply(edition, state, seat, action, payload, *, seed, now_ms):
     """Return a detached transition; failure never mutates the input or archive.
 
     Only a later authorized SDK adapter may expose commands. Seed is pinned server
@@ -266,24 +349,85 @@ def apply(edition, state, seat, action, payload, *, seed):
     require(isinstance(action, str) and action in _legal(edition, state, seat), "ILLEGAL_ACTION")
     require(isinstance(seed, str) and 1 <= len(seed) <= 256, "INVALID_SEED")
     require(type(payload) is dict, "INVALID_PAYLOAD")
-    field = {"jail_card": "card_id", "mortgage": "cell_id", "sell_building": "cell_id"}.get(action)
-    require(set(payload) == ({field} if field else set()), "INVALID_PAYLOAD")
-    if field:
-        require(isinstance(payload[field], str), "INVALID_PAYLOAD")
-    runner = _Resolution(edition, state, seed)
+    integer(now_ms)
+    if action == "trade_propose":
+        require(set(payload) == {"recipient", "give", "receive", "counter_id"}, "INVALID_PAYLOAD")
+    elif action == "auction_bid":
+        require(
+            set(payload)
+            == ({"amount"} if state.auction.kind == "property" else {"amount", "cell_id"}),
+            "INVALID_PAYLOAD",
+        )
+    elif action in {"trade_accept", "trade_cancel", "trade_decline"}:
+        require(set(payload) == {"offer_id"}, "INVALID_PAYLOAD")
+    else:
+        field = {
+            "jail_card": "card_id",
+            "mortgage": "cell_id",
+            "sell_building": "cell_id",
+            "build": "cell_id",
+            "redeem": "cell_id",
+            "liquidate_group": "cell_id",
+        }.get(action)
+        require(set(payload) == ({field} if field else set()), "INVALID_PAYLOAD")
+        if field:
+            require(isinstance(payload[field], str), "INVALID_PAYLOAD")
+    runner = _Resolution(edition, state, seed, now_ms)
     runner.command(seat, action, payload)
     return Transition(
         validate_state(edition, runner.state), tuple(runner.pages), tuple(runner.events)
     )
 
 
+def expire_auction(edition, state, *, auction_id, deadline_ms, now_ms):
+    """Trusted scheduler only. Never expose as a player action."""
+    validate_state(edition, state)
+    require(state.phase == "auction", "NO_AUCTION")
+    auction = state.auction
+    require(
+        integer(auction_id, 1) == auction.id and integer(deadline_ms) == auction.deadline_ms,
+        "STALE_DEADLINE",
+    )
+    require(integer(now_ms) >= deadline_ms, "DEADLINE_NOT_DUE")
+    runner = _Resolution(edition, state, "auction_expiry", now_ms)
+    if auction.leader is not None:
+        runner.change(m.settle_auction(edition, state))
+        runner.emit("auction_won", auction.leader, auction.id, auction.cell, auction.bid)
+    else:
+        runner.emit("auction_unsold", state.current, auction.id, auction.cell)
+    runner.set(auction=None)
+    if auction.kind != "property":
+        runner.set(phase=auction.resume_phase)
+    elif state.estate_queue:
+        remaining = state.estate_queue[1:]
+        runner.set(estate_queue=remaining)
+        if remaining:
+            runner.open_estate_auction()
+        else:
+            debts = state.estate_debts
+            runner.set(estate_debts=())
+            runner.pay(debts, "finish")
+    else:
+        runner.finish()
+    return Transition(
+        validate_state(edition, runner.state), tuple(runner.pages), tuple(runner.events)
+    )
+
+
+def private_trade_offers(edition, state, seat):
+    """Trusted projection helper; the adapter must derive seat from authorized viewer."""
+    validate_state(edition, state)
+    return m.private_offers(state, seat)
+
+
 class _Resolution:
     """Private working accumulator: mutations replace immutable values only."""
 
-    def __init__(self, edition, state, seed):
+    def __init__(self, edition, state, seed, now_ms):
         self.edition = edition
         self.state = state
         self.seed = seed
+        self.now_ms = now_ms
         self.pages = []
         self.events = []
         self.landings = 0
@@ -330,12 +474,84 @@ class _Resolution:
             doubles=0,
             last_roll=None,
             extra_roll=False,
+            offers=tuple(o for o in self.state.offers if o.expires_turn > turn),
             phase="await_jail_choice" if self.state.player(seat).jailed else "await_roll",
         )
         self.emit("turn_started", seat, turn)
 
     def finish(self):
-        self.set(phase="await_roll" if self.state.extra_roll else "end_turn", extra_roll=False)
+        if len(self.state.active) <= 1:
+            self.complete()
+        elif self.state.current in self.state.retired:
+            self.next_turn(self.state.current)
+        else:
+            self.set(phase="await_roll" if self.state.extra_roll else "end_turn", extra_roll=False)
+
+    def next_turn(self, seat):
+        order = self.state.order
+        next_seat = next(
+            order[(order.index(seat) + i) % len(order)]
+            for i in range(1, len(order) + 1)
+            if order[(order.index(seat) + i) % len(order)] in self.state.active
+        )
+        self.start_turn(next_seat, integer(self.state.turn + 1))
+
+    def complete(self):
+        self.set(
+            phase="completed",
+            extra_roll=False,
+            doubles=0,
+            obligations=(),
+            continuation=None,
+            auction=None,
+            estate_queue=(),
+            estate_debts=(),
+            offers=(),
+        )
+        self.set(result=final_ranking(self.edition, self.state))
+        self.emit("game_completed", self.state.winner or self.state.current, self.state.winner)
+
+    def open_estate_auction(self):
+        cell = self.state.estate_queue[0]
+        auction = m.start_auction(self.state, cell, self.now_ms)
+        self.set(phase="auction", auction=auction, auction_seq=auction.id)
+        self.emit("auction_requested", self.state.current, cell, auction.id, auction.deadline_ms)
+
+    def bankrupt(self, seat):
+        debt = self.state.obligations[0]
+        require(debt.debtor == seat, "ILLEGAL_ACTION")
+        change, fees, cells = e.bankrupt_estate(
+            self.edition, self.state.economy, seat, debt.creditor, debt.amount
+        )
+        self.change(change)
+        held = self.state.player(seat).held
+        if debt.creditor is not None:
+            self.player_set(debt.creditor, held=self.state.player(debt.creditor).held + held)
+        else:
+            for card in held:
+                deck, _ = self.card(card)
+                pile = next(p for p in self.state.piles if p.id == deck.id)
+                self.pile_set(deck.id, pile.cards + (card,))
+        self.player_set(seat, held=(), jailed=False, attempts=0)
+        pending = tuple(d for d in self.state.obligations[1:] if seat not in (d.debtor, d.creditor))
+        if fees:
+            pending = (Obligation(debt.creditor, None, fees, "mortgage_fee"),) + pending
+        self.set(
+            retired=self.state.retired + (seat,),
+            obligations=(),
+            continuation=None,
+            offers=tuple(o for o in self.state.offers if seat not in (o.sender, o.recipient)),
+        )
+        if seat == self.state.current:
+            self.set(extra_roll=False, doubles=0)
+        self.emit("bankrupt", seat, debt.creditor, debt.amount, fees)
+        # No point auctioning a bank estate once a sole survivor is established.
+        # If incoming fees remain, settle them first; cascading insolvency may yield no winner.
+        if debt.creditor is None and cells and len(self.state.active) > 1:
+            self.set(estate_queue=cells, estate_debts=pending)
+            self.open_estate_auction()
+        else:
+            self.pay(pending, "finish")
 
     def jail(self, seat):
         position = next(i for i, c in enumerate(self.edition.cells) if c.kind == "jail_visit")
@@ -427,10 +643,8 @@ class _Resolution:
             self.player_set(seat, held=self.state.player(seat).held + (card_id,))
         else:
             self.pile_set(deck_id, pile.cards[1:] + (card_id,))
-        others = (
-            self.state.order[self.state.order.index(seat) + 1 :]
-            + self.state.order[: self.state.order.index(seat)]
-        )
+        order = self.state.active
+        others = order[order.index(seat) + 1 :] + order[: order.index(seat)]
         guest = None
         if card.personalized and others:
             index = self.state.random_index
@@ -537,10 +751,7 @@ class _Resolution:
                     self.set(candidates=(), order_rolls=())
                     self.start_turn(winners[0], 1)
         elif action == "end_turn":
-            order = self.state.order
-            self.start_turn(
-                order[(order.index(seat) + 1) % len(order)], integer(self.state.turn + 1)
-            )
+            self.next_turn(seat)
         elif action == "roll":
             values = self.throw(seat, "rolled")
             double = values[0] == values[1]
@@ -589,13 +800,157 @@ class _Resolution:
             self.emit("purchased", seat, cell.id)
             self.finish()
         elif action == "decline_purchase":
-            self.set(phase="auction")
-            self.emit(
-                "auction_requested", seat, self.edition.cells[self.state.player(seat).position].id
+            cell = self.edition.cells[self.state.player(seat).position].id
+            auction = m.start_auction(self.state, cell, self.now_ms)
+            self.set(phase="auction", auction=auction, auction_seq=auction.id)
+            self.emit("auction_requested", seat, cell, auction.id, auction.deadline_ms)
+        elif action == "auction_bid":
+            auction = m.bid(
+                self.edition,
+                self.state,
+                seat,
+                payload["amount"],
+                self.now_ms,
+                cell_id=payload.get("cell_id"),
             )
+            self.set(auction=auction)
+            self.emit("auction_bid", seat, auction.id, auction.bid, auction.deadline_ms)
+        elif action == "auction_pass":
+            auction = m.pass_bid(self.edition, self.state, seat, self.now_ms)
+            self.set(auction=auction)
+            self.emit("auction_passed", seat, auction.id)
+        elif action == "trade_propose":
+            self.state = m.propose(self.edition, self.state, seat, payload)
+        elif action in {"trade_cancel", "trade_decline"}:
+            offer = m.get_offer(
+                self.state, payload["offer_id"], seat, sender=action == "trade_cancel"
+            )
+            self.set(offers=tuple(o for o in self.state.offers if o.id != offer.id))
+        elif action == "trade_accept":
+            offer, change, players = m.accept(self.edition, self.state, seat, payload["offer_id"])
+            self.change(change)
+            self.set(
+                players=players, offers=tuple(o for o in self.state.offers if o.id != offer.id)
+            )
+            self.emit(
+                "trade_completed",
+                seat,
+                offer.id,
+                offer.sender,
+                offer.give.cash,
+                offer.receive.cash,
+                len(offer.give.assets),
+                len(offer.receive.assets),
+                len(offer.give.cards),
+                len(offer.receive.cards),
+            )
+        elif action == "declare_bankruptcy":
+            self.bankrupt(seat)
+        elif action == "liquidate_group":
+            self.change(
+                e.liquidate_group(self.edition, self.state.economy, seat, payload["cell_id"])
+            )
+        elif action == "build":
+            auction = m.request_build(
+                self.edition, self.state, seat, payload["cell_id"], self.now_ms
+            )
+            if auction is None:
+                self.change(e.build(self.edition, self.state.economy, seat, payload["cell_id"]))
+            else:
+                self.set(phase="auction", auction=auction, auction_seq=auction.id)
+                self.emit(
+                    "building_auction_requested",
+                    seat,
+                    auction.cell,
+                    auction.kind,
+                    auction.id,
+                    auction.bid,
+                    auction.deadline_ms,
+                )
+        elif action == "redeem":
+            self.change(e.redeem(self.edition, self.state.economy, seat, payload["cell_id"]))
         elif action == "debt_pay":
             self.pay(self.state.obligations, self.state.continuation)
         elif action == "mortgage":
             self.change(e.mortgage(self.edition, self.state.economy, seat, payload["cell_id"]))
         elif action == "sell_building":
             self.change(e.sell_building(self.edition, self.state.economy, seat, payload["cell_id"]))
+
+
+def liquidation_capacity(edition, state, seat):
+    """Maximum guaranteed bank cash, excluding speculative offers or auctions."""
+    assets = tuple(a for a in state.economy.assets if a.owner == seat)
+    return state.economy.account(seat).cash + sum(
+        e.liquidation_proceeds(edition, state.economy, a)
+        + (0 if a.mortgaged else e.mortgage_value(edition, state.economy, a.cell))
+        for a in assets
+    )
+
+
+def property_actions(edition, state, seat):
+    actions = set()
+    cash = m.available(state, seat)
+    for asset in state.economy.assets:
+        if asset.owner != seat:
+            continue
+        cell = edition.cell(asset.cell)
+        group = (
+            tuple(state.economy.asset(c.id) for c in edition.group(cell.group))
+            if cell.group
+            else (asset,)
+        )
+        if asset.mortgaged:
+            if cash >= e.ratio(
+                e.mortgage_value(edition, state.economy, asset.cell), 11, 10, round_up=True
+            ):
+                actions.add("redeem")
+        elif not any(a.level for a in group) and cell.price * state.economy.policy.multiplier >= 2:
+            actions.add("mortgage")
+        if asset.level:
+            actions.add("liquidate_group")
+            if asset.level == max(a.level for a in group) and (
+                asset.level < 5 or state.economy.ordinary >= 4
+            ):
+                actions.add("sell_building")
+        if cell.kind == "property" and all(a.owner == seat and not a.mortgaged for a in group):
+            if asset.level == min(a.level for a in group) and asset.level < 5:
+                stock = state.economy.final if asset.level == 4 else state.economy.ordinary
+                if stock and cash >= scale(cell.build_cost, state.economy.policy.multiplier):
+                    actions.add("build")
+    return tuple(sorted(actions))
+
+
+def final_ranking(edition, state):
+    """Classic final result, historical seats preserved; latest retirement ranks higher."""
+    active = tuple((s, 1, e.net_worth(edition, state.economy, s)) for s in state.active)
+    return active + tuple(
+        (s, len(active) + i + 1, 0) for i, s in enumerate(reversed(state.retired))
+    )
+
+
+def asset_ranking(edition, state):
+    """Candidate express ranking at a settled boundary; ties share competition rank.
+
+    The clock/termination checkpoint decides when this may become a final result.
+    """
+    validate_state(edition, state)
+    require(
+        state.phase == "end_turn" and not state.obligations and not state.auction,
+        "UNSETTLED_RESULT",
+    )
+    values = sorted(
+        ((seat, e.net_worth(edition, state.economy, seat)) for seat in state.active),
+        key=lambda entry: -entry[1],
+    )
+    rows = []
+    previous = None
+    rank = 0
+    for index, (seat, value) in enumerate(values, 1):
+        if value != previous:
+            rank = index
+        rows.append((seat, rank, value))
+        previous = value
+    rows.extend(
+        (seat, len(values) + index, 0) for index, seat in enumerate(reversed(state.retired), 1)
+    )
+    return tuple(rows)

@@ -45,6 +45,21 @@ class AssetChange:
 
 
 @dataclass(frozen=True, slots=True)
+class TradeDetails:
+    """Final public terms only; never store unaccepted negotiations in the ledger."""
+
+    offer_id: int
+    turn: int
+    recipient: str
+    cash_given: int
+    cash_received: int
+    fee_sender: int
+    fee_recipient: int
+    cards_given: tuple[str, ...]
+    cards_received: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True)
 class Entry:
     id: int
     kind: str
@@ -55,6 +70,7 @@ class Entry:
     assets: tuple[AssetChange, ...]
     stock_before: tuple[int, int]
     stock_after: tuple[int, int]
+    trade: TradeDetails | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -163,10 +179,57 @@ def validate_state(edition, state):
             for i, row in enumerate(state.journal)
         )
     )
+    for row in state.journal:
+        validate_trade_entry(row, seats)
     return state
 
 
-def _commit(edition, state, kind, actor, *, deltas=None, assets=(), ordinary=0, final=0):
+def validate_trade_entry(row, seats):
+    """Check the accounting evidence of a completed exchange (not card replay)."""
+    details = row.trade
+    require((row.kind == "trade") == (details is not None), "INVALID_TRADE_ENTRY")
+    if details is None:
+        return
+    require(isinstance(details, TradeDetails), "INVALID_TRADE_ENTRY")
+    integer(details.offer_id, 1)
+    integer(details.turn, 1)
+    a, b = row.actor, details.recipient
+    require(a in seats and b in seats and a != b, "INVALID_TRADE_ENTRY")
+    for value in (
+        details.cash_given,
+        details.cash_received,
+        details.fee_sender,
+        details.fee_recipient,
+    ):
+        integer(value)
+    require(type(details.cards_given) is tuple and type(details.cards_received) is tuple)
+    cards = details.cards_given + details.cards_received
+    require(len(cards) <= 8 and all(isinstance(c, str) for c in cards))
+    require(len(set(cards)) == len(cards), "INVALID_TRADE_ENTRY")
+    deltas = {p.seat: p.after - p.before for p in row.postings}
+    require(len(deltas) == len(row.postings) and set(deltas) <= {a, b}, "INVALID_TRADE_ENTRY")
+    require(
+        deltas.get(a, 0) == details.cash_received - details.cash_given - details.fee_sender,
+        "INVALID_TRADE_ENTRY",
+    )
+    require(
+        deltas.get(b, 0) == details.cash_given - details.cash_received - details.fee_recipient,
+        "INVALID_TRADE_ENTRY",
+    )
+    require(row.bank_delta == details.fee_sender + details.fee_recipient, "INVALID_TRADE_ENTRY")
+    require(row.stock_before == row.stock_after and len(row.assets) <= 12, "INVALID_TRADE_ENTRY")
+    for change in row.assets:
+        require(
+            {change.before.owner, change.after.owner} == {a, b}
+            and change.before.level == change.after.level == 0,
+            "INVALID_TRADE_ENTRY",
+        )
+        require(not change.after.mortgaged or change.before.mortgaged, "INVALID_TRADE_ENTRY")
+
+
+def _commit(
+    edition, state, kind, actor, *, deltas=None, assets=(), ordinary=0, final=0, trade=None
+):
     validate_state(edition, state)
     state.account(actor)
     deltas = {} if deltas is None else deltas
@@ -192,6 +255,7 @@ def _commit(edition, state, kind, actor, *, deltas=None, assets=(), ordinary=0, 
         tuple(AssetChange(a, b) for a, b in zip(state.assets, new_assets, strict=True) if a != b),
         (state.ordinary, state.final),
         (state.ordinary + ordinary, state.final + final),
+        trade,
     )
     tail = state.journal + (row,)
     pages = ()
@@ -290,7 +354,7 @@ def rent(edition, state, visitor, cell_id, *, dice_total=None):
     return integer(base * state.policy.multiplier)
 
 
-def build(edition, state, seat, cell_id):
+def build(edition, state, seat, cell_id, *, auction_price=None):
     cell, asset, group = _owned(edition, state, seat, cell_id)
     require(
         cell.kind == "property" and all(a.owner == seat and not a.mortgaged for a in group),
@@ -298,6 +362,8 @@ def build(edition, state, seat, cell_id):
     )
     require(asset.level == min(a.level for a in group) and asset.level < 5, "UNEVEN_BUILD")
     price = scale(cell.build_cost, state.policy.multiplier)
+    if auction_price is not None:
+        price = integer(auction_price, price)
     require(state.account(seat).cash >= price, "INSUFFICIENT_CASH")
     if asset.level == 4:
         require(state.final > 0, "BUILDING_UNAVAILABLE")
@@ -309,7 +375,7 @@ def build(edition, state, seat, cell_id):
     return _commit(
         edition,
         state,
-        "build",
+        "build" if auction_price is None else "auction_build",
         seat,
         deltas={seat: -price},
         assets=(replace(asset, level=asset.level + 1),),
@@ -376,3 +442,87 @@ def redeem(edition, state, seat, cell_id):
         deltas={seat: -price},
         assets=(replace(asset, mortgaged=False),),
     )
+
+
+def liquidation_proceeds(edition, state, asset):
+    """Candidate R03: each nominal building unit sells at its rounded half price."""
+    price = scale(edition.cell(asset.cell).build_cost, state.policy.multiplier)
+    return integer(asset.level * ratio(price, 1, 2, round_up=False))
+
+
+def liquidate_group(edition, state, seat, cell_id):
+    """Explicit whole-group sale, including final buildings without needing four houses."""
+    cell, _, group = _owned(edition, state, seat, cell_id)
+    require(cell.kind == "property" and all(a.owner == seat for a in group), "INCOMPLETE_GROUP")
+    require(any(a.level for a in group), "NO_BUILDINGS")
+    return _commit(
+        edition,
+        state,
+        "liquidate_group",
+        seat,
+        deltas={seat: sum(liquidation_proceeds(edition, state, a) for a in group)},
+        assets=tuple(replace(a, level=0) for a in group),
+        ordinary=sum(a.level for a in group if a.level < 5),
+        final=sum(a.level == 5 for a in group),
+    )
+
+
+def net_worth(edition, state, seat):
+    """Candidate ranking: nominal property/build cost less mortgage redemption cost."""
+    state.account(seat)
+    value = state.account(seat).cash
+    for asset in state.assets:
+        if asset.owner != seat:
+            continue
+        cell = edition.cell(asset.cell)
+        value += scale(cell.price, state.policy.multiplier)
+        value += asset.level * scale(cell.build_cost, state.policy.multiplier)
+        if asset.mortgaged:
+            value -= ratio(mortgage_value(edition, state, asset.cell), 11, 10, round_up=True)
+    return integer(value, -MAX_SAFE, MAX_SAFE)
+
+
+def bankrupt_estate(edition, state, debtor, creditor, debt_amount):
+    """Settle an explicitly confirmed insolvency. Returns state/pages and incoming fees.
+
+    A bank estate becomes free and unmortgaged. A player estate retains mortgages;
+    the game layer resolves the new owner's mandatory interest as a separate debt.
+    """
+    validate_state(edition, state)
+    integer(debt_amount, 1)
+    require(creditor != debtor, "SELF_TRANSFER")
+    if creditor is not None:
+        state.account(creditor)
+    assets = tuple(a for a in state.assets if a.owner == debtor)
+    cash = state.account(debtor).cash
+    proceeds = sum(liquidation_proceeds(edition, state, a) for a in assets)
+    total = integer(cash + proceeds)
+    # Bankruptcy is not an escape from a payable obligation. Maximum legal bank
+    # liquidation includes mortgage proceeds on every still unpledged asset.
+    capacity = total + sum(
+        mortgage_value(edition, state, a.cell) for a in assets if not a.mortgaged
+    )
+    require(capacity < debt_amount, "SOLVENT_ESTATE")
+    changes = tuple(
+        replace(a, owner=creditor, level=0, mortgaged=a.mortgaged if creditor else False)
+        for a in assets
+    )
+    deltas = {debtor: -cash}
+    if creditor is not None:
+        deltas[creditor] = total
+    result = _commit(
+        edition,
+        state,
+        "bankruptcy",
+        debtor,
+        deltas=deltas,
+        assets=changes,
+        ordinary=sum(a.level for a in assets if a.level < 5),
+        final=sum(a.level == 5 for a in assets),
+    )
+    fees = sum(
+        ratio(mortgage_value(edition, state, a.cell), 1, 10, round_up=True)
+        for a in assets
+        if a.mortgaged and creditor is not None
+    )
+    return result, integer(fees), tuple(a.cell for a in assets)

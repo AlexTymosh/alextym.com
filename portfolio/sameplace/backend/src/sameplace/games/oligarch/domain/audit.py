@@ -13,6 +13,7 @@ from .economy import (
     Posting,
     create,
     validate_state,
+    validate_trade_entry,
 )
 from .money import MAX_SAFE, integer, require
 
@@ -42,6 +43,7 @@ def reconcile(edition, state, pages):
 def _replay(row, cursor, balances, assets, stock):
     require(isinstance(row, Entry) and row.id == cursor + 1 and row.actor in balances)
     integer(row.id, 1)
+    validate_trade_entry(row, balances)
     integer(row.bank_delta, -MAX_SAFE, MAX_SAFE)
     require(
         row.stock_before == stock and type(row.stock_after) is tuple and len(row.stock_after) == 2

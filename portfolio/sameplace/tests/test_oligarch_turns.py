@@ -68,6 +68,7 @@ def action(edition, state, seat, name, payload=None, values=None):
         name,
         {} if payload is None else payload,
         seed="test" if values is None else seed_for(state, values),
+        now_ms=0,
     )
 
 
@@ -120,7 +121,7 @@ def test_double_purchase_continues_same_turn():
     state = active(edition, position=1)
     state = throw(edition, state, (1, 1)).state
     assert state.phase == "purchase_choice" and state.doubles == 1
-    assert g.legal_actions(edition, state, "bob") == ()
+    assert g.legal_actions(edition, state, "bob") == ("trade_propose",)
     state = action(edition, state, "alice", "buy").state
     assert state.economy.asset("c3").owner == "alice"
     assert state.economy.account("alice").cash == 144000
@@ -150,13 +151,14 @@ def test_unaffordable_purchase_must_request_auction():
     edition = zaporizhzhia()
     state = cash(active(edition, position=0), "alice", 0, edition)
     state = throw(edition, state, (1, 2)).state
-    assert g.legal_actions(edition, state, "alice") == ("decline_purchase",)
+    assert g.legal_actions(edition, state, "alice") == ("decline_purchase", "trade_propose")
     with pytest.raises(RuleError, match="ILLEGAL_ACTION"):
         action(edition, state, "alice", "buy")
     result = action(edition, state, "alice", "decline_purchase")
     assert result.state.phase == "auction" and result.state.economy == state.economy
-    assert result.events == (g.Event("auction_requested", "alice", ("c3",)),)
-    assert all(not g.legal_actions(edition, result.state, s) for s in SEATS)
+    assert result.events == (g.Event("auction_requested", "alice", ("c3", 1, 15000)),)
+    assert g.legal_actions(edition, result.state, "alice") == ("auction_pass",)
+    assert g.legal_actions(edition, result.state, "bob") == ("auction_bid", "auction_pass")
 
 
 @pytest.mark.parametrize(
@@ -186,7 +188,7 @@ def test_debt_blocks_turn_and_resumes_after_explicit_payment():
     assert debt.obligations == (g.Obligation("alice", "bob", 400, "rent"),)
     assert debt.economy.account("alice").cash == 100
     assert "debt_pay" not in g.legal_actions(edition, debt, "alice")
-    assert g.legal_actions(edition, debt, "bob") == ()
+    assert g.legal_actions(edition, debt, "bob") == ("trade_propose",)
     debt = action(edition, debt, "alice", "mortgage", {"cell_id": "c1"}).state
     result = action(edition, debt, "alice", "debt_pay")
     assert result.state.economy.account("alice").cash == 2700
@@ -471,7 +473,7 @@ def test_long_sequence_with_owned_board(factory, count):
             name = {"await_roll": "roll", "await_jail_choice": "jail_roll", "end_turn": "end_turn"}[
                 state.phase
             ]
-        transition = g.apply(edition, state, seat, name, {}, seed=f"long-{index}")
+        transition = g.apply(edition, state, seat, name, {}, seed=f"long-{index}", now_ms=index)
         pages.extend(transition.pages)
         state = transition.state
     assert state.turn > 80
