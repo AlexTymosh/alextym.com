@@ -39,6 +39,30 @@ def _json(value):
     return json.loads(codec.canonical(value))
 
 
+def _offer_projection(game, seat):
+    """Lossless asset references into this revision's ordered public asset list."""
+    indexes = {asset.cell: i for i, asset in enumerate(game.economy.assets)}
+
+    def bundle(value):
+        return {
+            "cash": value.cash,
+            "assets": [[indexes[item.cell], item.mortgaged, item.redeem] for item in value.assets],
+            "cards": list(value.cards),
+        }
+
+    return [
+        {
+            "id": offer.id,
+            "sender": offer.sender,
+            "recipient": offer.recipient,
+            "give": bundle(offer.give),
+            "receive": bundle(offer.receive),
+            "expires_turn": offer.expires_turn,
+        }
+        for offer in market.private_offers(game, seat)
+    ]
+
+
 def _result(game):
     if game.phase != "completed":
         return None
@@ -343,7 +367,8 @@ class OligarchActivity:
         if player:
             view.update(
                 held=list(game.player(viewer.seat_id).held),
-                offers=_json([asdict(o) for o in market.private_offers(game, viewer.seat_id)]),
+                offer_assets_format="asset_index_v1",
+                offers=_offer_projection(game, viewer.seat_id),
                 notebook_count=game.economy.count,
                 notebook_archived_count=game.economy.archived,
             )

@@ -1,5 +1,7 @@
 # SamePlace — Session notes and implementation roadmap
 
+> Oligarch OLI02.4B (2026-12-07): [bounded projections and emulator acceptance](docs/activities/oligarch/OLI02_CHECKPOINT_4B.md). Lossless compact private offers; 293 isolated tests passed. Four opt-in real-provider cases await local emulator execution. No production registration/publication.
+
 > Oligarch OLI02.4A (2026-12-07): [financial archive and wire-budget acceptance candidate](docs/activities/oligarch/OLI02_CHECKPOINT_4A.md). Cumulative with 3B; 290 isolated tests passed. Full ActivityHost, emulator and hosted gates pending. No production publication.
 
 > Oligarch OLI02.3B (2026-12-07): [shared handoff adoption](docs/activities/oligarch/OLI02_CHECKPOINT_3B.md). ADR 0018 merged in #375; adapter preserves clock mode and economic state, clears predecessor-private offers. 285 isolated checks passed; full checkout, emulator and browser gates remain pending. No production registration/publication.
