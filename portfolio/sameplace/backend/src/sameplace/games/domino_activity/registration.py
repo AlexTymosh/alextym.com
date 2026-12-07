@@ -1,11 +1,11 @@
-"""Test-only registration until a reviewed frontend loader exists."""
+"""Trusted Domino registration; production pilot remains separately gated."""
 
 from ...activities.registry import Registration
 from ...contracts.activity_runtime import PresentationDescriptor
 from .adapter import DominoActivity
 
 
-def test_registration():
+def domino_registration(*, test_only=True):
     module = DominoActivity()
     descriptor = PresentationDescriptor(
         presentation_id="domino_classic",
@@ -16,4 +16,8 @@ def test_registration():
         layout_profiles=module.manifest().layout_profiles,
         scene_surfaces=["table"],
     )
-    return Registration(module, (descriptor,), test_only=True)
+    return Registration(module, (descriptor,), test_only=test_only)
+
+
+def test_registration():
+    return domino_registration()

@@ -6,6 +6,7 @@ import {command,failure,t} from "../social/helpers";
 import type {ActivityManifest,JsonValue,LobbyConfiguration,ModuleRef,TemplateDraft} from "./wire.generated";
 import styles from "../social/social.module.css";
 import {PreferansRules} from "./PreferansRules";
+import {DominoRules,forPlayerCount} from "./domino-ui/DominoRules.ru";
 
 type Guest = {id:string;name:string};
 type SavedTemplate = {template_id:string;revision:number;name:string;module:ModuleRef;player_count:number;config:Record<string,JsonValue>};
@@ -18,7 +19,7 @@ export function moduleReference(manifest:ActivityManifest):ModuleRef {
 export function RulesEditor({slug,connection,modules,people,capacity,configuration,disabled,onConfigure,submitLabel}:{slug:string;connection:string;modules:ActivityManifest[];people:Guest[];capacity:number;configuration:LobbyConfiguration|null;disabled:boolean;onConfigure:(configuration:LobbyConfiguration)=>void;submitLabel?:string}) {
   const [moduleId,setModuleId]=useState(configuration?.module.module_id??modules[0]?.module_id??"");
   const selectedManifest=modules.find(item=>item.module_id===moduleId);
-  const [count,setCount]=useState(configuration?.player_count??selectedManifest?.players.allowed[0]??1);
+  const [count,setCount]=useState(configuration?.player_count??(selectedManifest?.module_id==="domino"?Math.min(4,capacity):selectedManifest?.players.allowed[0]??1));
   const [raw,setRaw]=useState(JSON.stringify(configuration?.config??{},null,2));
   const [spectators,setSpectators]=useState<LobbyConfiguration["spectator_mode"]>(configuration?.spectator_mode??(selectedManifest?.spectator_modes.includes("public_board")?"public_board":selectedManifest?.spectator_modes[0])??null);
   const [master,setMaster]=useState(configuration?.game_master??"");
@@ -30,7 +31,7 @@ export function RulesEditor({slug,connection,modules,people,capacity,configurati
     (selectedManifest.roles.game_master!=="required"||!!master)&&(selectedManifest.roles.game_master!=="none"||!master);
   function selectModule(id:string){
     const next=modules.find(item=>item.module_id===id);
-    setModuleId(id);setCount(next?.players.allowed[0]??1);setRaw("{}");setSpectators(next?.spectator_modes[0]??null);setMaster("");setTemplate(null);setError("");
+    setModuleId(id);setCount(id==="domino"?Math.min(4,capacity):next?.players.allowed[0]??1);setRaw("{}");setSpectators(next?.spectator_modes[0]??null);setMaster("");setTemplate(null);setError("");
   }
   function value():LobbyConfiguration|null {
     try {
@@ -68,10 +69,10 @@ export function RulesEditor({slug,connection,modules,people,capacity,configurati
     <h4>{t("activity.rules")}</h4>
     <fieldset disabled={disabled||busy}>
       <label>{t("activity.game")} <select value={moduleId} onChange={e=>selectModule(e.target.value)}>{modules.map(item=><option key={item.module_id} value={item.module_id}>{t(item.display_name_key as MessageKey)}</option>)}</select></label>
-      <label>{t("activity.player_count")} <select value={count} onChange={e=>setCount(Number(e.target.value))}>{counts.map(n=><option key={n} value={n}>{n}</option>)}</select></label>
+      <label>{t("activity.player_count")} <select value={count} onChange={e=>{const n=Number(e.target.value);setCount(n);if(moduleId==="domino")setRaw(old=>forPlayerCount(old,n));}}>{counts.map(n=><option key={n} value={n}>{n}</option>)}</select></label>
       {selectedManifest&&selectedManifest.roles.game_master!=="none"&&<label>{t("activity.master")} <select value={master} onChange={e=>setMaster(e.target.value)}><option value="">{t("activity.no_master")}</option>{people.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>}
       {!!selectedManifest?.spectator_modes.length&&<label>{t("activity.spectators")} <select value={spectators??""} onChange={e=>setSpectators((e.target.value||null) as LobbyConfiguration["spectator_mode"])}><option value="">{t("activity.mode_social_only")}</option>{selectedManifest.spectator_modes.map(item=><option key={item} value={item}>{t(`activity.mode_${item}`)}</option>)}</select></label>}
-      {moduleId==="preferans"?<PreferansRules raw={raw} onChange={setRaw}/>:<label>{t("activity.configuration_json")}<textarea rows={6} maxLength={8192} value={raw} onChange={e=>setRaw(e.target.value)}/></label>}
+      {moduleId==="preferans"?<PreferansRules raw={raw} onChange={setRaw}/>:moduleId==="domino"?<DominoRules raw={raw} onChange={setRaw} count={count}/>:<label>{t("activity.configuration_json")}<textarea rows={6} maxLength={8192} value={raw} onChange={e=>setRaw(e.target.value)}/></label>}
       <button type="button" disabled={!valid} onClick={()=>{const config=value();if(config)onConfigure(config);}}>{submitLabel??t("activity.configure")}</button>
       <hr/>
       <button type="button" onClick={()=>void loadTemplates()}>{t("activity.load_templates")}</button>

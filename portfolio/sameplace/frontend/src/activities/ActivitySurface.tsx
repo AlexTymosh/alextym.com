@@ -9,6 +9,7 @@ let loadedPreferans:typeof import("./PreferansSurface.ru")|undefined;
 let loadingPreferans:Promise<typeof import("./PreferansSurface.ru")>|undefined;
 const loadPreferans=()=>loadingPreferans??=(import("./PreferansSurface.ru").then(module=>{loadedPreferans=module;return module;},error=>{loadingPreferans=undefined;throw error;}));
 const PreferansSurface=lazy(loadPreferans);
+const DominoSurface=lazy(()=>import("./domino-ui/DominoSurface.ru"));
 export function preloadPreferansSurface(){return loadPreferans().then(()=>true,()=>false);}
 import {roomRequest} from "../rooms/client";
 import {t,failure} from "../social/helpers";
@@ -62,6 +63,7 @@ export function ActivitySurface({slug,connection,session,revisionKey,authorized,
     const renderWorkspace=retainAuthorized?workspace:{...workspace,recovering:true,hints:undefined,hintSend:undefined,menu:null,review:undefined,moderateMic:undefined,controls:null,leave:undefined};
     return <Suspense fallback={<PreferansLobby slug={slug} tableColor={workspace.tableColor} connected={!!connection&&!workspace.recovering} spaceId={id} people={workspace.people} profiles={workspace.profiles} media={workspace.media} seats={session.seats.map(s=>s.participant_id).filter((id):id is string=>typeof id==="string")} controls={workspace.recovering?null:workspace.controls} showFps={workspace.showFps} moderateMic={workspace.recovering?undefined:workspace.moderateMic} scale={workspace.scale} waiting statusMessage={t("space.syncing")}>{null}</PreferansLobby>}><Surface key={`${slug}:${id}`} view={render.view} session={render.session} fresh={fresh} slug={slug} connection={connection} onRefresh={onRefresh} workspace={renderWorkspace} events={fresh?events:[]} retainScene={streamed}/></Suspense>;
   }
+  if(view.module.module_id==="domino"&&descriptors.some(d=>d.loader_key==="domino_classic"))return <Suspense fallback={<p role="status">{t("activity.loading_view")}</p>}><DominoSurface key={`${identity}:${view.role}:${view.viewer_seat_id??""}:${view.controller_generation??""}`} view={view} session={session} fresh={fresh} slug={slug} connection={connection} onRefresh={onRefresh} workspace={workspace}/></Suspense>;
   return <div style={{zoom:(workspace?.scale??100)/100}}><RendererFrame key={identity} view={view} fresh={fresh} descriptors={descriptors} slug={slug} connection={connection} onRefresh={onRefresh} onNavigate={onNavigate}/></div>;
 }
 
