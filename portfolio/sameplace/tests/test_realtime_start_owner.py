@@ -184,7 +184,7 @@ def test_real_start_and_finish_only_lock_humans(uids, bots, category):
 def test_legacy_start_rolls_back_instead_of_writing_physics():
     w, aid, _, auth, _ = prepared(["Easy"])
     before = deepcopy(w.store.records)
-    with pytest.raises(ActivityError, match="REALTIME_RUNTIME_REQUIRED"):
+    with pytest.raises(RoomError, match="REALTIME_RUNTIME_REQUIRED"):
         w.intent(aid, "alice", "start", proof=auth()[2])
     assert w.store.records == before
 

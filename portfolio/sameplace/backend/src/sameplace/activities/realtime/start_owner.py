@@ -150,6 +150,11 @@ class StartOwner:
         self.coordinator.cancel_prepared(fence)
         del self.ports.entries[fence.activity_id]
 
+    def accept_interruption(self, fence, confirm):
+        terminal = self.coordinator.accept_interruption(fence, confirm)
+        del self.ports.entries[fence.activity_id]
+        return terminal
+
     def flush_terminal(self, fence):
         terminal = self.coordinator.flush_terminal(fence)
         del self.ports.entries[fence.activity_id]

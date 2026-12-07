@@ -10,6 +10,29 @@ class CaptainsEngine:
             raise ValueError("INVALID_INPUT")
         return game.Input(value.heading, value.boost)
 
+    def decode_input(self, payload: dict) -> game.Input:
+        if set(payload) != {"heading", "boost"}:
+            raise RuntimeErrorCode("INVALID_INPUT")
+        try:
+            return game.Input(payload["heading"], payload["boost"])
+        except (TypeError, ValueError) as exc:
+            raise RuntimeErrorCode("INVALID_INPUT") from exc
+
+    def project_for(self, state: game.Match, role: str, detail) -> dict:
+        if role == "player" or (role == "spectator" and detail == "public_board"):
+            return game.project(state)
+        if role == "spectator" and detail == "public_summary":
+            return {
+                "tick": state.tick,
+                "remaining_ticks": max(0, state.rules.duration * game.HZ - state.tick),
+                "areas": list(state.areas()),
+                "boats": [
+                    {"seat": boat.seat, "status": boat.status, "kills": boat.kills}
+                    for boat in state.boats
+                ],
+            }
+        raise RuntimeErrorCode("ACCESS_DENIED")
+
     def merge(self, previous: game.Input | None, latest: game.Input) -> game.Input:
         return game.Input(latest.heading, latest.boost or bool(previous and previous.boost))
 

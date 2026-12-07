@@ -257,6 +257,13 @@ class Session(Generic[State, Input]):
             self._last_pump = now_ns
             self._credit = 0
 
+    def hold_clock(self, now_ns: int):
+        """Discard tick debt during an authorization barrier, not disconnect grace."""
+        self._time(now_ns)
+        self._clear_pending()
+        self._credit = 0
+        self._last_pump = now_ns
+
     def pump(self, now_ns: int) -> PumpResult:
         """Monotonic rational clock; bounded catch-up, explicitly count dropped debt."""
         self._time(now_ns)

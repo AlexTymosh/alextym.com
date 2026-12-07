@@ -336,6 +336,16 @@ class LifecycleCoordinator:
         elif entry.session.phase == "interrupted":
             entry.terminal = Terminal("interrupted")
 
+    def accept_interruption(self, fence: Fence, confirm):
+        """Discard RAM only after a trusted read proves the exact durable interruption."""
+        entry = self._entry(fence)
+        self.session(fence)
+        terminal = Terminal("interrupted")
+        confirm(fence, terminal)
+        entry.session.interrupt()
+        del self._entries[fence.activity_id]
+        return terminal
+
     def flush_terminal(self, fence: Fence):
         """Explicit retryable finalization; never publish before this returns."""
         entry = self._entry(fence)
