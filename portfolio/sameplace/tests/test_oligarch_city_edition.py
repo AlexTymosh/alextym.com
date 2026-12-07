@@ -62,8 +62,11 @@ def test_presentation_is_complete_fresh_and_content_addressed():
         assert set(row["labels"]) == {"ru", "uk", "en"}
         assert all(isinstance(v, str) and v.strip() for v in row["labels"].values())
         assert all("<" not in v and ">" not in v for v in row["labels"].values())
-    assert m["cells"][39]["labels"]["ru"] == "Запорожсталь"
-    assert m["cells"][37]["labels"]["uk"] == "Мотор Січ"
+    assert (
+        m["cells"][39]["labels"]["ru"]
+        == "\u0417\u0430\u043f\u043e\u0440\u043e\u0436\u0441\u0442\u0430\u043b\u044c"
+    )
+    assert m["cells"][37]["labels"]["uk"] == "\u041c\u043e\u0442\u043e\u0440 \u0421\u0456\u0447"
     assert [c["id"] for c in m["cards"] if "{guest}" in c["labels"]["en"]] == ["b01", "b04"]
     m["cells"][0]["labels"]["ru"] = "mutated"
     assert presentation_manifest()["cells"][0]["labels"]["ru"] != "mutated"

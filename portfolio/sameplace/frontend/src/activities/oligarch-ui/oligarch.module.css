@@ -31,3 +31,17 @@
 .confirm{display:grid;gap:6px;border:1px solid #ddbc7a;padding:8px;border-radius:5px;}
 .notice{margin:0;font-size:12px;}
 @media(max-width:960px){.content{grid-template-columns:minmax(0,1fr);}.sidebar{grid-template-columns:repeat(auto-fit,minmax(220px,1fr));}}
+
+/* Transaction review and journal are local panels, not a separate room. */
+.offer,.tradeEditor,.bundle{display:grid;gap:6px;min-width:0;padding:8px;border:1px solid #758174;border-radius:6px;overflow-wrap:anywhere;}
+.offer summary{cursor:pointer;}
+.tradeEditor legend{padding:0 5px;font-weight:700;}
+.tradeEditor label{display:grid;gap:4px;}
+.tradeEditor input[type="checkbox"]{width:auto;margin:0 6px 0 0;}
+.tradeEditor label:has(input[type="checkbox"]){display:block;}
+.tradeEditor select,.offer select{width:100%;min-width:0;padding:6px;border:1px solid #aaa;border-radius:4px;background:#fff;color:#232b28;}
+.tradeChoices{display:grid;gap:6px;max-height:230px;overflow:auto;}
+.tradeEditor:disabled{opacity:.75;}
+.bundle{background:#25332d;}
+.offer button,.tradeEditor button{overflow-wrap:anywhere;}
+.offer p,.bundle small{line-height:1.4;}

@@ -23,8 +23,8 @@ test("real city view resolves exact local labels without extra network I/O",()=>
   const board=readBoard(raw);assert.ok(board);
   const city=readCity(board,raw);assert.ok(city);
   assert.equal(city.status,"draft");
-  assert.equal(cellLabel(city,20,"ru"),"Хортица");
-  assert.equal(cellLabel(city,37,"uk"),"Мотор Січ");
+  assert.equal(cellLabel(city,20,"ru"),"\u0425\u043e\u0440\u0442\u0438\u0446\u0430");
+  assert.equal(cellLabel(city,37,"uk"),"\u041c\u043e\u0442\u043e\u0440 \u0421\u0456\u0447");
   assert.equal(cellLabel(city,39,"en"),"Zaporizhstal");
   assert.equal(board.cells[37].asset.cell,"motor_sich");
   assert.equal(board.cells[37].asset.owner,"bob");
