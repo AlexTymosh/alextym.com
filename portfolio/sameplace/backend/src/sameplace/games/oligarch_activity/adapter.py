@@ -1,4 +1,4 @@
-"""Candidate Oligarch ActivityModule. Direct contract tests only until lifecycle gates pass."""
+"""Oligarch ActivityModule; registration and publication remain separate from the engine."""
 
 from dataclasses import asdict, replace
 import json

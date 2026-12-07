@@ -1,11 +1,27 @@
-"""Explicitly disabled test registration. No production catalogue entry."""
+"""Trusted immutable edition registration; publication is a separate catalogue policy."""
 
 from ...activities.registry import Registration
 from ...contracts.activity_runtime import PresentationDescriptor
+from ..oligarch.editions.zaporizhzhia import edition
 from .adapter import OligarchActivity
+from .codec import EditionCatalog
 
 
-def test_registration(catalog):
+def default_config():
+    ed = edition()
+    return {
+        "edition_id": ed.id,
+        "edition_version": ed.version,
+        "edition_digest": ed.digest,
+        "multiplier": 100,
+        "full_group_with_mortgage": True,
+        "count_mortgaged_network": True,
+        "auction_ms": 15_000,
+        "express_ms": None,
+    }
+
+
+def _registration(catalog, *, test_only):
     module = OligarchActivity(catalog)
     descriptor = PresentationDescriptor(
         presentation_id="oligarch_classic",
@@ -16,6 +32,15 @@ def test_registration(catalog):
         layout_profiles=module.manifest().layout_profiles,
         scene_surfaces=["table"],
     )
-    # Direct contract tests only. Do not activate via ActivityHost before technical
-    # pause/resume, saved ACL, edition limits and renderer/locale gates are complete.
-    return Registration(module, (descriptor,), test_only=True, available_for_new=False)
+    return Registration(module, (descriptor,), test_only=test_only, available_for_new=not test_only)
+
+
+def test_registration(catalog):
+    # Synthetic/test editions stay isolated, including when a production factory exists.
+    return _registration(catalog, test_only=True)
+
+
+def oligarch_registration():
+    # Only reviewed developer-owned data; no request-derived edition or dynamic loader.
+    # The draft edition must stay unpublished until the separate pilot gates pass.
+    return _registration(EditionCatalog((edition(),)), test_only=False)

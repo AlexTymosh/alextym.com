@@ -50,7 +50,11 @@ def test_legacy_rooms_inherit_published_free_and_membership():
     assert not access(store, {**ROOM, "activities": {"excluded": ["preferans"]}}).allows_new()
     assert access(store, {**ROOM, "activities": {"excluded": ["preferans"]}}).permits()
     assert not access(store, {**ROOM, "activities": {"inherit_global": False}}).allows_new()
-    assert len(store.run(project)["items"]) == 5
+    from sameplace.activities.module_catalog import SPECS
+
+    items = store.run(project)["items"]
+    assert len(items) == len(SPECS)
+    assert {item["id"] for item in items} == {spec.module_id for spec in SPECS}
 
 
 def test_policy_and_entitlement_are_independent():

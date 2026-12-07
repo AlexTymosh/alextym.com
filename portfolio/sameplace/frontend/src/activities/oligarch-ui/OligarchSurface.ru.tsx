@@ -58,7 +58,7 @@ function Details({cell,board,city}:{cell:Cell;board:Board;city:City|null}){
   return <section className={styles.panel}><h3>{name(cell,city)}</h3>{cell.group>=0&&<p>{tr("group") + " "}{cell.group+1}</p>}{cell.deck>=0&&<p>{tr("deck") + " "}{cell.deck+1}</p>}{cell.price>0&&<p>{tr("price") + " "}<strong>{money(cell.price,board.currency)}</strong></p>}{cell.tax>0&&<p>{tr("tax_colon") + " "}{money(cell.tax,board.currency)}</p>}{cell.build>0&&<p>{tr("build_cost") + " "}{money(cell.build,board.currency)}</p>}{cell.asset&&<p>{tr("owner") + " "}{owner<0?tr("bank"):`${tr("player") + " "}${owner+1}`}{" " + tr("level_dot") + " "}{cell.asset.level}{cell.asset.mortgaged?(" " + tr("mortgaged_dot")):""}</p>}{cell.rents.length>0&&<><h4>{cell.kind==="utility"?tr("utility_tariff"):tr("base_rent")}</h4><dl className={styles.rents}>{cell.rents.map((r,i)=><div key={i}><dt>{cell.kind==="property"?`${tr("level") + " "}${i}`:`${tr("asset_count") + " "}${i+1}`}</dt><dd>{money(r,board.currency)}</dd></div>)}</dl></>}</section>;
 }
 
-/** Candidate surface. Not in CLIENT_ADAPTERS until city edition and UI acceptance. */
+/** Registered presentation candidate; publication and multiplayer acceptance remain separate. */
 export default function OligarchSurface(props:Props){
   const publicId=props.workspace?.people.find(p=>p.self)?.id;
   return <PreferenceScope key={publicId??"anonymous"} publicId={publicId} {...props}/>;

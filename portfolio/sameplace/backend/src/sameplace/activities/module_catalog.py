@@ -41,6 +41,12 @@ def _domino():
     return domino_registration(test_only=False)
 
 
+def _oligarch():
+    from ..games.oligarch_activity.registration import oligarch_registration
+
+    return oligarch_registration()
+
+
 # Only this static list defines the installed catalogue and its default policy.
 # Existing persisted policies are independent; a new module is never auto-published.
 SPECS = (
@@ -61,6 +67,14 @@ SPECS = (
         "games.domino_description",
         _domino,
         ("domino_classic",),
+    ),
+    ModuleSpec(
+        "oligarch",
+        "games",
+        "activities.oligarch.name",
+        "games.oligarch_description",
+        _oligarch,
+        ("oligarch_classic",),
     ),
     ModuleSpec("chess", "games", "skill.game_chess", "games.chess_description"),
     ModuleSpec("quests", "quests", "catalogue.quests", "games.generic_description"),
