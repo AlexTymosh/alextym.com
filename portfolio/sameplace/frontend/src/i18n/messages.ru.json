@@ -1077,5 +1077,13 @@
   "hub.open_calendar": "Открыть календарь",
   "hub.snapshot_time": "Снимок обновлён в {time}",
   "hub.notifications_unknown": "Уведомления: количество недоступно",
-  "hub.notifications_count": "Уведомления и приглашения: {count}"
+  "hub.notifications_count": "Уведомления и приглашения: {count}",
+  "company.notebook_tabs": "Алфавитные закладки друзей",
+  "company.tabs_previous": "Предыдущие закладки",
+  "company.tabs_next": "Следующие закладки",
+  "company.my_contacts": "Мои контакты",
+  "company.directory_results": "Каталог: {current} из {total} загруженных",
+  "company.contact_index_unavailable": "Полный список контактов недоступен. Показаны результаты каталога.",
+  "company.no_contacts": "В блокноте пока нет друзей. Найди участников в каталоге.",
+  "company.contact_actions": "Действия с контактом"
 }
