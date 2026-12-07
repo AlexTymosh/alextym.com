@@ -180,6 +180,27 @@ class DominoActivity:
         }
         if player or master or viewer.spectator_mode == "public_board":
             public.update(board=s["board"], ends=s["ends"])
+            # Opaque randomized stock indices are presentation identities only.
+            # Selection authority is still carried exclusively by stock_slots/actions.
+            if s["phase"] == "dealing":
+                public["stock_layout"] = sorted(s["stock"], key=int)
+            awaiting = []
+            if s["vote"]:
+                if player or master:
+                    vote = s["vote"]
+                    awaiting = [
+                        p
+                        for p in s["active"]
+                        if p in vote["eligible"] and p not in vote["accepted"]
+                    ]
+            elif s["phase"] == "dealing":
+                size = s["rules"]["profiles"][str(len(s["active"]))]["hand"]
+                awaiting = [p for p in s["active"] if len(s["hands"][p]) < size]
+            elif s["phase"] == "opening_draw":
+                awaiting = [p for p in s["active"] if p not in s["opening_drawn"]]
+            elif s["phase"] in ("opening", "playing") and s["turn"] in s["active"]:
+                awaiting = [s["turn"]]
+            public["action_seats"] = awaiting
         if player or master:
             allowed = self.legal_actions(state, viewer)
             public.update(
