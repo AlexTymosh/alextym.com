@@ -47,8 +47,8 @@ function PreferansAdapter({view,session,fresh,slug,connection,onRefresh,workspac
   const renderWorkspace=retainAuthorized?workspace:{...workspace,recovering:true,hints:undefined,hintSend:undefined,menu:null,review:undefined,moderateMic:undefined,controls:null,leave:undefined};
   return <Suspense fallback={<PreferansWaiting slug={slug} connection={connection} session={session} workspace={workspace} message={t("space.syncing")}/>}><Surface key={`${slug}:${session.activity_id}`} view={render.view} session={render.session} fresh={fresh} slug={slug} connection={connection} onRefresh={onRefresh} workspace={renderWorkspace} events={fresh?events:[]} retainScene={streamed}/></Suspense>;
 }
-function DominoAdapter({view,session,fresh,slug,connection,onRefresh,workspace}:SurfaceProps){
-  return <Suspense fallback={<p role="status">{t("activity.loading_view")}</p>}><LazyDomino key={`${slug}:${connection}:${session.activity_id}:${view.role}:${view.viewer_seat_id??""}:${view.controller_generation??""}`} view={view} session={session} fresh={fresh} slug={slug} connection={connection} onRefresh={onRefresh} workspace={workspace}/></Suspense>;
+function DominoAdapter({view,session,fresh,slug,connection,onRefresh,workspace,streamed}:SurfaceProps){
+  return <Suspense fallback={<p role="status">{t("activity.loading_view")}</p>}><LazyDomino key={`${slug}:${connection}:${session.activity_id}:${view.role}:${view.viewer_seat_id??""}:${view.controller_generation??""}`} view={view} session={session} fresh={fresh} slug={slug} connection={connection} onRefresh={onRefresh} workspace={workspace} streamed={streamed}/></Suspense>;
 }
 
 // Static local code only. Never import a URL or execute a loader name supplied by the API.

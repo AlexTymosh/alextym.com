@@ -43,6 +43,21 @@ def test_adapter_private_views_and_serialization():
         m.apply_command(t.state, "place", {}, CommandContext(Viewer("spectator"), 1, "seed"))
 
 
+def test_dealing_layout_is_public_only_to_board_viewers():
+    m = DominoActivity()
+    player = Viewer("player", "seat_1", organizer=True)
+    initial = m.create_state({"deal": "manual"}, ("seat_1", "seat_2"), "seed")
+    state = m.start(initial, CommandContext(player, 1, "seed")).state
+    own = m.project(state, player)
+    board = m.project(state, Viewer("spectator", spectator_mode="public_board"))
+    summary = m.project(state, Viewer("spectator", spectator_mode="public_summary"))
+    assert board["stock_layout"] == own["stock_slots"]
+    assert len(board["stock_layout"]) == 28
+    assert not {"hand", "stock", "stock_slots", "placements"} & board.keys()
+    assert not {"stock_layout", "stock_slots", "action_seats"} & summary.keys()
+    assert m.project(state, Viewer("spectator", spectator_mode="social_only")) == {}
+
+
 class DominoWorld(World):
     def __init__(self):
         super().__init__()
@@ -70,6 +85,9 @@ def test_host_receipt_replay_and_stale_stock_pick():
     slots = a.view["stock_slots"][:7]
     assert "hand" not in c.view and not c.actions
     assert a.view["hand"] == b.view["hand"] == []
+    assert a.view["stock_layout"] == b.view["stock_layout"] == a.view["stock_slots"]
+    assert set(a.view["action_seats"]) == {"seat_1", "seat_2"}
+    assert "stock_slots" not in c.view
     ca = w.move_request(aid, "alice").model_copy(
         update={"action": "deal_pick", "payload": {"slots": slots}}
     )
@@ -86,5 +104,9 @@ def test_host_receipt_replay_and_stale_stock_pick():
     av, bv = (w.view(aid, u) for u in ("alice", "bob"))
     assert len(av.view["hand"]) == 7 and bv.view["hand"] == []
     assert not set(slots) & set(bv.view["stock_slots"])
+    assert av.view["stock_layout"] == bv.view["stock_layout"] == bv.view["stock_slots"]
+    assert "stock_slots" not in av.view
+    assert av.view["action_seats"] == bv.view["action_seats"] == ["seat_2"]
+    assert not set(slots) & set(av.view["stock_layout"])
     assert w.record(aid)["revision"] == ca.expected_revision + 1
     assert module_ref(w.module.manifest()).module_id == "domino"

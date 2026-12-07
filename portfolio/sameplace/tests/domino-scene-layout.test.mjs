@@ -13,7 +13,7 @@ after(()=>rmSync(out,{recursive:true,force:true}));
 const host=createRequire(resolve(root,"frontend/package.json"));
 const tsc=process.env.SAMEPLACE_TEST_TSC||host.resolve("typescript/bin/tsc");
 execFileSync(process.execPath,[tsc,"--strict","--target","ES5","--lib","ES2020,DOM","--module","commonjs","--outDir",out,source],{stdio:"inherit"});
-const {opponentPositions,activityScale,insideRect,pickPayload}=createRequire(join(out,"entry.cjs"))("./scene-layout.js");
+const {opponentPositions,activityScale,insideRect,pickPayload,stockPosition,stockRows,orderHand,displayHalves}=createRequire(join(out,"entry.cjs"))("./scene-layout.js");
 test("all opponent positions are unique, preserve left/right and opposing seat for four",()=>{
   for(let n=1;n<=6;n++){const positions=opponentPositions(n);assert.equal(positions.length,n);assert.equal(new Set(positions).size,n);}
   assert.deepEqual(opponentPositions(2),["leftTop","rightTop"]);
@@ -40,4 +40,32 @@ test("one or multiple opaque slots may be picked only from current authorized sl
 test("opening and market draw retain their original single-slot contract",()=>{
   for(const action of ["draw","opening_draw"]){assert.deepEqual(pickPayload(action,["slot"],["slot"],0),{slot:"slot"});assert.equal(pickPayload(action,["slot","slot2"],["slot","slot2"],7),null);}
   assert.equal(pickPayload("place",["slot"],["slot"],7),null);
+});
+
+test("stock slots keep their own coordinates across deletion and permission changes",()=>{
+  const all=Array.from({length:28},(_,i)=>String(i));
+  const survivors=all.filter(i=>i!=="3"&&i!=="17");
+  assert.deepEqual(stockRows(survivors,[],26),survivors);
+  assert.deepEqual(stockRows(survivors,survivors,26),survivors);
+  assert.equal(stockRows([],[],26).length,26);
+  for(let round=1;round<=50;round++){
+    const before=Object.fromEntries(all.map(slot=>[slot,stockPosition(slot,round)]));
+    assert.equal(new Set(Object.values(before).map(p=>p["--stock-x"]+":"+p["--stock-y"])).size,28);
+    for(const slot of survivors)assert.deepEqual(stockPosition(slot,round),before[slot]);
+    for(const pos of Object.values(before)){
+      assert.ok(parseFloat(pos["--stock-x"])>0&&parseFloat(pos["--stock-x"])<100);
+      assert.ok(parseFloat(pos["--stock-y"])>0&&parseFloat(pos["--stock-y"])<100);
+      assert.ok(Math.abs(parseFloat(pos["--stock-angle"]))<=24);
+    }
+  }
+});
+test("local sorting preserves canonical identities and supports independent double grouping and face order",()=>{
+  const hand=["2:5","0:0","6:6","1:4","0:3","3:3"];
+  assert.deepEqual(orderHand(hand,"desc",false),["6:6","2:5","3:3","1:4","0:3","0:0"]);
+  assert.deepEqual(orderHand(hand,"asc",false),["0:0","0:3","1:4","3:3","2:5","6:6"]);
+  assert.deepEqual(orderHand(hand,"desc",true).slice(0,3),["6:6","3:3","0:0"]);
+  assert.deepEqual(orderHand(hand,"asc",true).slice(0,3),["0:0","3:3","6:6"]);
+  assert.deepEqual(displayHalves([2,5],true),[5,2]);
+  assert.deepEqual(displayHalves([2,5],false),[2,5]);
+  assert.deepEqual(hand,["2:5","0:0","6:6","1:4","0:3","3:3"]);
 });
