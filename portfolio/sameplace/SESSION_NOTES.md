@@ -613,3 +613,7 @@ Base `f7aba2c` (#362). Isolated presentation candidate: local WebP book artwork 
 ## Friends Notebook V2 r02 — embedded tabs and full alphabetic contact index
 
 Baseline `366951bac` (#364). Preserve Domino work. Material variants and paper-edge occlusion layer, overlapping named contact tabs with bounded scroll arrows, per-contact page rank and fixed right-leaf actions, presence beneath the photo and clip attachment alignment. Optional `include_contacts` on existing roster search projects mutual accepted contacts without extra storage reads. Legacy search remains compatible. Full CI and authenticated visual/permission acceptance required. See `docs/FRIENDS_NOTEBOOK_V2.md`.
+
+## Friends Notebook V2 r03 — book-first layout
+
+Baseline `b6854af` (#368). Candidate removes Friends-only panel chrome and headings, enlarges the book, relocates navigation, search and refresh below the spread, and uses variable-length low-saturation inactive tabs. Preserves authorized contact index, appearance, overlap, scrolling, contact operations, room and Domino boundaries. See `docs/FRIENDS_NOTEBOOK_V2.md`; full CI and authenticated acceptance required.
