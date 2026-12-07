@@ -6,6 +6,11 @@ export type ActionDescriptor = {
   action: string;
 };
 
+export type ActivityCatalogue = {
+  revision: number;
+  items: Array<CatalogueItem>;
+};
+
 export type ActivityCommand = {
   request_id: string;
   activity_id: string;
@@ -59,6 +64,28 @@ export type Capabilities = {
   reconnect: boolean;
 };
 
+export type CatalogueChange = {
+  request_id: string;
+  revision: number;
+  activity: string;
+  policy: EntryPolicy;
+};
+
+export type CatalogueItem = {
+  id: string;
+  category: "games" | "quests" | "watch_tv";
+  label: string;
+  availability: "global" | "room_opt_in";
+  licensing: "free" | "paid";
+  publication: "published" | "coming_soon" | "disabled";
+  implemented: boolean;
+  enabled: boolean | null;
+  entitled: boolean;
+  can_launch: boolean;
+  description_key?: string | null;
+  reason?: "not_implemented" | "not_published" | "disabled" | "not_in_room" | "licence_required" | "runtime_unavailable" | "available" | null;
+};
+
 export type CommandReceipt = {
   activity_id: string;
   request_id: string;
@@ -80,9 +107,23 @@ export type CreateSession = {
   request_id: string;
 };
 
+export type EntryPolicy = {
+  availability?: "global" | "room_opt_in";
+  licensing?: "free" | "paid";
+  publication?: "published" | "coming_soon" | "disabled";
+};
+
 export type IntentRequest = {
   connection_id: string;
   command: SessionIntent;
+};
+
+export type LicenceChange = {
+  request_id: string;
+  slug?: string | null;
+  uid?: string | null;
+  activity: string;
+  granted: boolean;
 };
 
 export type ListRequest = {
@@ -158,6 +199,12 @@ export type PublicSeat = {
 
 export type Roles = {
   game_master: "none" | "optional_non_privileged" | "optional" | "required";
+};
+
+export type RoomActivities = {
+  inherit_global?: boolean;
+  included?: Array<string>;
+  excluded?: Array<string>;
 };
 
 export type Roster = {

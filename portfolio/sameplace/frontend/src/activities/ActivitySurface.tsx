@@ -1,16 +1,9 @@
 "use client";
-import {lazy,Suspense,useEffect,useLayoutEffect,useRef,useState} from "react";
+import {useEffect,useLayoutEffect,useRef,useState} from "react";
 import {ReliableCommandDispatcher,commandFence} from "./reliable-command";
 import type {WorkspaceMedia} from "./PreferansSurface.ru";
-import PreferansLobby from "./PreferansLobby.ru";
-import {publicPreferansProjection} from "./live-projection";
-import {retainAuthorizedPresentation} from "./entry-policy";
-let loadedPreferans:typeof import("./PreferansSurface.ru")|undefined;
-let loadingPreferans:Promise<typeof import("./PreferansSurface.ru")>|undefined;
-const loadPreferans=()=>loadingPreferans??=(import("./PreferansSurface.ru").then(module=>{loadedPreferans=module;return module;},error=>{loadingPreferans=undefined;throw error;}));
-const PreferansSurface=lazy(loadPreferans);
-const DominoSurface=lazy(()=>import("./domino-ui/DominoSurface.ru"));
-export function preloadPreferansSurface(){return loadPreferans().then(()=>true,()=>false);}
+import {adapterFor,supportsPresentation} from "./client-adapters";
+export {preloadPreferansSurface} from "./client-adapters";
 import {roomRequest} from "../rooms/client";
 import {t,failure} from "../social/helpers";
 import type {MessageKey} from "../i18n/messages";
@@ -26,7 +19,6 @@ type Projection = {key:string;view:AuthorizedView};
 
 /** Fetch private projections only for this live connection; stale views are hidden immediately. */
 export function ActivitySurface({slug,connection,session,revisionKey,authorized,onRefresh,onNavigate,workspace,streamed=false,liveView=null,livePresentations,events}:SurfaceProps) {
-  const [Surface]=useState(()=>loadedPreferans?.default??PreferansSurface);
   const id=session.activity_id;
   const identity=`${slug}:${connection}:${id}`;
   const requestKey=`${identity}:${revisionKey}:${session.revision}`;
@@ -53,17 +45,15 @@ export function ActivitySurface({slug,connection,session,revisionKey,authorized,
   const view=streamed?(liveView?.activity_id===id?liveView:null):projection?.key.startsWith(`${identity}:`)?projection.view:null;
   const descriptors=hasStreamDescriptors?livePresentations??null:options?.identity===identity?options.values:null;
   const fresh=authorized&&!workspace?.recovering&&(streamed?!!view&&view.revision===session.revision:projection?.key===requestKey);
-  if((!view||!descriptors)&&workspace&&session.module.module_id==="preferans")return <PreferansLobby slug={slug} tableColor={workspace.tableColor} connected={!!connection&&!workspace.recovering} spaceId={id} people={workspace.people} profiles={workspace.profiles} media={workspace.media} seats={session.seats.map(s=>s.participant_id).filter((id):id is string=>typeof id==="string")} controls={workspace.recovering?null:workspace.controls} showFps={workspace.showFps} moderateMic={workspace.recovering?undefined:workspace.moderateMic} scale={workspace.scale} waiting statusMessage={error||t("activity.loading_view")}>{null}</PreferansLobby>;
+  const adapter=adapterFor(session.module);
+  const Waiting=adapter?.Waiting;
+  if((!view||!descriptors)&&workspace&&Waiting)return <Waiting slug={slug} connection={connection} session={session} workspace={workspace} message={error||t("activity.loading_view")}/>;
   if(!view||!descriptors)return <p role="status">{error||t("activity.loading_view")}</p>;
-  if(workspace&&view.module.module_id==="preferans"&&descriptors.some(d=>d.loader_key==="preferans_classic")){
-    // A lagging revision inside the already-verified connection/room/space fence
-    // may remain visible; mutations still require fresh. Recovery crosses a fence.
-    const retainAuthorized=retainAuthorizedPresentation(fresh,streamed,!!workspace.recovering);
-    const render=retainAuthorized?{view,session}:publicPreferansProjection(view,session);
-    const renderWorkspace=retainAuthorized?workspace:{...workspace,recovering:true,hints:undefined,hintSend:undefined,menu:null,review:undefined,moderateMic:undefined,controls:null,leave:undefined};
-    return <Suspense fallback={<PreferansLobby slug={slug} tableColor={workspace.tableColor} connected={!!connection&&!workspace.recovering} spaceId={id} people={workspace.people} profiles={workspace.profiles} media={workspace.media} seats={session.seats.map(s=>s.participant_id).filter((id):id is string=>typeof id==="string")} controls={workspace.recovering?null:workspace.controls} showFps={workspace.showFps} moderateMic={workspace.recovering?undefined:workspace.moderateMic} scale={workspace.scale} waiting statusMessage={t("space.syncing")}>{null}</PreferansLobby>}><Surface key={`${slug}:${id}`} view={render.view} session={render.session} fresh={fresh} slug={slug} connection={connection} onRefresh={onRefresh} workspace={renderWorkspace} events={fresh?events:[]} retainScene={streamed}/></Suspense>;
-  }
-  if(view.module.module_id==="domino"&&descriptors.some(d=>d.loader_key==="domino_classic"))return <Suspense fallback={<p role="status">{t("activity.loading_view")}</p>}><DominoSurface key={`${identity}:${view.role}:${view.viewer_seat_id??""}:${view.controller_generation??""}`} view={view} session={session} fresh={fresh} slug={slug} connection={connection} onRefresh={onRefresh} workspace={workspace}/></Suspense>;
+  if(view.module.module_id!==session.module.module_id||view.module.module_version!==session.module.module_version||view.module.contract_version!==session.module.contract_version||view.module.state_schema_version!==session.module.state_schema_version||view.module.rules_schema_version!==session.module.rules_schema_version)return <p role="alert">{t("activity.renderer_unavailable")}</p>;
+  const Surface=adapter?.Surface;
+  if(Surface&&adapterFor(view.module)===adapter&&supportsPresentation(view.module,descriptors)&&(!adapter?.requiresWorkspace||workspace))return <Surface key={`${slug}:${id}`} view={view} session={session} fresh={fresh} slug={slug} connection={connection} onRefresh={onRefresh} workspace={workspace} streamed={streamed} events={events}/>;
+  // A known, unsupported version must not fall back to rendering raw JSON.
+  if(!supportsPresentation(view.module,descriptors)&&!descriptors.some(d=>d.loader_key==="generic_2d"))return <p role="alert">{t("activity.renderer_unavailable")}</p>;
   return <div style={{zoom:(workspace?.scale??100)/100}}><RendererFrame key={identity} view={view} fresh={fresh} descriptors={descriptors} slug={slug} connection={connection} onRefresh={onRefresh} onNavigate={onNavigate}/></div>;
 }
 

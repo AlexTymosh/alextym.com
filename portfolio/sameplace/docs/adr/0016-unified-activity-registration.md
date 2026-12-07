@@ -1,0 +1,26 @@
+# ADR 0016 — Unified activity registration and publication
+
+Status: implementation candidate; full CI and hosted acceptance pending. Base: `1080fae5b2d7ce433b085c3b100432ce3f87499e`.
+
+## Decision
+
+`activities/module_catalog.py` is the static declaration source for catalogue entries, registration factories, loader keys, default publication and monitoring game labels. The existing `Registry` continues to validate trusted implementations and exact versions. Each new module provides a registration factory and frontend adapter. Placeholder entries have no factory and cannot be published. Old reviewed factories may be retained as decoder-only registrations, with `available_for_new=False`. No dynamic executable plugins, database imports or per-game deployment environment variables. `SAMEPLACE_ENABLED` and other platform controls are unchanged.
+
+`activities/availability.py` resolves room selection, licence and publication. Runtime ACL, seat ownership, roster, organizer, live proof and generation checks remain in the existing Activity Host. `coming_soon` and `disabled` block new sessions, not access to saved sessions by current entitled members. Unpublishing is not an emergency termination of active sessions. Removing a room selection affects new starts, not saved state. Licence revocation and membership changes remain authorization operations. A platform administrator can explicitly publish any implemented module globally or for opted-in rooms; room opt-in is not an administrator-only whitelist. Domino starts as `coming_soon`, `room_opt_in`, `free` unless an explicit persisted policy already exists. Remove the obsolete Domino ENV flag; it is ignored by the new code. Do not enable other games by inference.
+
+## Storage and compatibility
+
+Reuse `activity_catalogue_v1`, existing policy revisions, room activities and licence documents. Change only the requested persisted catalogue policy; do not snapshot all defaults on every save. Retain unknown stored entries when writing another policy. Existing rooms need no migration. Room IDs are syntactically bounded, with at most 64 selections total; new IDs must exist in the trusted registry. Preserve IDs from a newer checkout when reading or editing an existing room after rollback to this architecture. Do not promise rollback to the older five-value enum after rooms contain new IDs. No change to saved game schemas, receipts, notebook archives or engine versions.
+
+The existing Python-to-TypeScript generator now includes catalogue and policy DTOs. Additive `description_key` and `reason` fields are optional for independent frontend/backend deployments. The client displays policy reasons separately from a missing runtime manifest or incompatible local adapter. The frontend adapter registry selects only statically imported components; incompatible versions cannot start a new session through catalogue UI. The generic renderer remains available only through its existing trusted loader path. Preferans-specific waiting/recovery behavior is preserved, not rewritten. Some gameplay/lifecycle specializations still remain in shared workspaces and SessionCard; a future extraction must be supported by module-specific tests rather than speculative new SDK fields. The social skills questionnaire describes user interests (including games not installed), not the launch catalogue, and remains unchanged.
+
+## Operations and monitoring
+
+The existing Grafana dashboard and metric names are preserved. Game labels derive from trusted installed game declarations; max 64 entries, 40 time series per installed game for the current two scopes and histogram. No user/room IDs or arbitrary dynamic labels, no extra reads/writes. The existing `BufferedUnit` already deduplicates reads within one transaction. No cross-transaction authorization cache, no speculative combined Hub/storage transaction; measure actual `/activity/status` before changing its boundaries. This candidate does not claim Firestore read savings.
+
+## Release and acceptance
+
+1. Run targeted Ruff lint/format, generated-wire parity, policy/registry tests, full `task ci`, GitHub CI and existing Preferans/room regressions. Confirm current default policy through the admin page.
+2. Deploy the paired backend and frontend after review. In the platform admin catalogue publish Domino with free/room-opt-in policy; existing room owners may opt in. Do not publish before authorized private acceptance. If old persisted policy is already published, it takes precedence; review that policy before deployment. No cloud configuration change from the installer.
+3. Test actual room creation/edit, publication change, existing unfinished-game resume, licence revocation, unsupported adapter, reload and independent deploy order. Restore a prior policy if needed. Confirm actual Firestore quota, game metrics and media continuity separately. Existing DOM03.1 multiplayer harness must still be integrated (not present on the pinned main). This architecture is not itself gameplay release acceptance.
+4. New games register their own factory and local adapter and add localization. Cross-layer CI verifies matching IDs, module versions, loader keys, labels and safe default publication. Do not add new activity IDs to an enum or a Render variable. Add tests for their domain and actual media/room behavior before publication.
