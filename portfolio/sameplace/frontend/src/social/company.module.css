@@ -122,3 +122,31 @@
  .contactStrip .notebookTab{width:max-content;max-width:min(220px,100%);min-width:0;align-self:stretch;padding-right:12px!important}
  .search{padding:4px 0 8px}
 }
+
+/* r04: paper-edge attachment and in-leaf footer, without a second page navigator. */
+.notebookFrame{grid-template-rows:minmax(0,1fr);--book-width:calc(min(100cqi,1680px) - var(--tab-tail));--tab-overlap:calc(var(--book-width) * .105);--tab-root:calc(var(--book-width) * .033)}
+.presenceNote{background:transparent;border:0;box-shadow:none;padding:5px 0}
+.pageFooter{display:flex;align-items:center;justify-content:space-between;gap:6px;min-width:0;align-self:end}
+.pageFooter .actions{justify-content:flex-start;flex:1 1 auto;min-width:0;margin:0;gap:5px}
+.pageFooter .actions>button,.pageFooter .actions>button:first-child,.pageFooter .actions>details>summary{background:transparent!important;border:0!important;box-shadow:none!important;color:var(--book-ink)!important;font-weight:600!important;padding:5px 5px;min-height:38px}
+.pageFooter .actions>button:hover,.pageFooter .actions>details>summary:hover{text-decoration:underline}
+.pageFooter .actions details>div{left:0;right:auto}
+.pageNumber{flex:none;align-self:center;margin-left:auto;font:600 clamp(.8rem,1.25cqi,1rem)/1.25 system-ui,sans-serif;font-variant-numeric:tabular-nums;color:var(--book-ink);white-space:nowrap}
+.directoryPicker{width:100%;max-width:1680px;margin:0 auto;padding:0 8px;display:grid;gap:4px;font-size:.85rem;color:var(--hub-muted,var(--muted))}
+.directoryPicker select{min-width:0;width:100%;max-width:100%;min-height:42px}
+@container(min-width:691px){
+ /* The page's right edge is at 92.5% of the artwork width. Start the tab at
+    89.5%, cover its root with page-edge.webp and position the avatar just outside. */
+ .contactStrip{margin-left:calc(-1 * var(--tab-overlap));padding:calc(var(--book-width) * .048) 4px calc(var(--book-width) * .06) 0}
+ .contactStrip .notebookTab{padding-left:calc(var(--tab-root) + 5px)!important;gap:6px}
+ .contactStrip .notebookTab:after{content:"";position:absolute;pointer-events:none;inset:0 auto 0 0;width:calc(var(--tab-root) + 10px);background:linear-gradient(90deg,transparent calc(100% - 13px),#3c302c44 calc(100% - 9px),#3c302c18 calc(100% - 4px),transparent);border-radius:0;z-index:1}
+ .contactStrip .tabArrow{width:44px;margin-left:calc(var(--tab-root) + 5px);margin-right:auto}
+}
+@container(max-width:690px){
+ .notebookFrame{grid-template-rows:auto auto;--tab-overlap:0px;--tab-root:0px}
+ .notebookFrame[data-has-tabs=false]{grid-template-rows:auto}
+ .notebookFrame[data-has-tabs=false] .grid{grid-row:1}
+ .pageFooter{margin-top:12px;align-self:stretch;flex-wrap:wrap}
+ .pageFooter .actions{margin:0;align-self:auto}
+ .directoryPicker{padding:0}
+}
