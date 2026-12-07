@@ -270,11 +270,12 @@ class OligarchActivity:
         ed, timed, started = self._load(state)
         game = timed.game
         player = viewer.role == "player" and viewer.seat_id in game.active
+        retired_controller = viewer.role == "player" and viewer.seat_id in game.retired
         spectator = viewer.role == "spectator" and viewer.spectator_mode in {
             "public_summary",
             "public_board",
         }
-        if not player and not spectator:
+        if not player and not spectator and not retired_controller:
             return {}
         view = {
             "edition": {"id": ed.id, "version": ed.version, "digest": ed.digest},
@@ -329,7 +330,17 @@ class OligarchActivity:
         game = timed.game
         if viewer.role != "player" or viewer.seat_id not in game.active:
             raise ActivityError("ACTIVITY_NOT_FOUND")
-        ledger = game.economy
+        return self._notebook_page(game.economy, offset, read_archived=read_archived)
+
+    def project_retired_notebook_page(self, state, seat_id, offset, *, read_archived=None):
+        """Host-only historical seat; never infer authority from a browser payload."""
+        _, timed, _ = self._load(state)
+        if seat_id not in timed.game.retired:
+            raise ActivityError("ACTIVITY_NOT_FOUND")
+        return self._notebook_page(timed.game.economy, offset, read_archived=read_archived)
+
+    @staticmethod
+    def _notebook_page(ledger, offset, *, read_archived=None):
         try:
             integer(offset, 0, max(0, ledger.count - 1))
             # Prefer the SDK's normal eight-row read; shrink only when a large

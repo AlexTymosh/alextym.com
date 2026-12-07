@@ -1295,10 +1295,25 @@ class ActivityHost:
                 # Optional module read capability, not a game command or a second ACL.
                 child = child_rooms.by_session(unit, room["id"], activity_id)
                 reader = getattr(module, "project_notebook_page", None)
+                # A retired historical seat is not a controller. Only an explicit
+                # read-only module hook may expose its notebook, under the same ACL.
+                historical = self._historical_seat(record, actor.uid)
+                retired_reader = getattr(module, "project_retired_notebook_page", None)
+                retired_history = bool(
+                    historical
+                    and historical["seat_id"] in record.get("retired_seats", [])
+                    and callable(retired_reader)
+                )
+                subject = viewer
+                if retired_history:
+                    reader = retired_reader
+                    subject = historical["seat_id"]
                 require(
                     not live_packet
                     and (
-                        seat or (privileged_master and self._requires_organizer_controller(module))
+                        seat
+                        or retired_history
+                        or (privileged_master and self._requires_organizer_controller(module))
                     )
                     and proof.scope_members is not None
                     and child
@@ -1314,14 +1329,14 @@ class ActivityHost:
                 if getattr(module, "notebook_archive_page_size", None) is not None:
                     page = reader(
                         state,
-                        viewer,
+                        subject,
                         notebook_offset,
                         read_archived=lambda offset, count: notebook_archive.read_rows(
                             unit, record, module, offset, count
                         ),
                     )
                 else:
-                    page = reader(state, viewer, notebook_offset)
+                    page = reader(state, subject, notebook_offset)
                 content = {"notebook_page": page}
             elif (
                 not live_packet

@@ -1,5 +1,7 @@
 # SamePlace — Session notes and implementation roadmap
 
+> Oligarch OLI02.3A (2026-12-07): [retirement, history ACL and ADR 0016 adoption](docs/activities/oligarch/OLI02_CHECKPOINT_3A.md). Read-only retired-seat notebook hook; safe handoff preparation only. Actual host tests, locked Ruff and new CI pending; no installed module, publication or shared realtime changes.
+
 > Reliable command delivery candidate (2026-12-06): [design and acceptance](docs/RELIABLE_GAME_COMMANDS.md). Extend PR #358 rather than create a duplicate harness. Bounded exact-ID retry in the two production command paths; real browser dispatcher and automatic reentry checks in the existing synthetic protocol harness. Grafana dashboard is importable, not yet installed in Cloud. Full checkout CI and six-client run remain required.
 
 > Multiplayer Test Harness R01 (2026-12-06): [local developer tool and acceptance gates](docs/MULTIPLAYER_TEST_HARNESS.md). Six isolated Chromium protocol clients against the real SamePlace ASGI composition, synthetic transactional storage and real media signaling. Opt-in scenario suite; quick policy and fixture tests in CI. Full integration, locked Ruff, actual Next.js/AV and hosted acceptance remain pending. No production changes.
