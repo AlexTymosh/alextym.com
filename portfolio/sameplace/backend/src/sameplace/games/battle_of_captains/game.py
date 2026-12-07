@@ -205,6 +205,8 @@ def resolve_entries(match, entries):
 
     Entries: (seat, previous cell, new cell); supplied only by trusted simulation.
     """
+    if match.finished:
+        return False
     active = [
         (match.boats[s], old, cell) for s, old, cell in entries if match.boats[s].status == "alive"
     ]
@@ -282,6 +284,8 @@ def _finish(match, reason, candidates):
 
 
 def _check_finish(match, *, deadline=False):
+    if match.finished:
+        return
     candidates = [b for b in match.boats if b.status in ("alive", "respawning")]
     if not candidates:
         _finish(match, "no_survivors", [])
@@ -354,6 +358,108 @@ def _trunc(n, d):
     return n // d if n >= 0 else -((-n) // d)
 
 
+def _colliding(old, moves):
+    seats = sorted(old)
+    collisions = set()
+    for index, seat in enumerate(seats):
+        for other in seats[index + 1 :]:
+            if swept_near(old[seat], moves[seat], old[other], moves[other], 2 * RADIUS):
+                collisions.update((seat, other))
+    return collisions
+
+
+def _advance_motion(match, old, moves):
+    """Resolve a collision-free segment in exact cell-entry order."""
+    events = {}
+    occupied_cells = {seat: match.arena.cell(*pos) for seat, pos in old.items()}
+    for seat, pos in old.items():
+        prev = occupied_cells[seat]
+        previous_when = None
+        wave = 0
+        for when, cell in crossings(match.arena, pos, moves[seat]):
+            wave = wave + 1 if when == previous_when else 0
+            events.setdefault((when, wave), []).append((seat, prev, cell))
+            previous_when = when
+            prev = cell
+    for key in sorted(events):
+        entries = events[key]
+        for seat, _, cell in entries:
+            if match.boats[seat].status == "alive":
+                occupied_cells[seat] = cell
+        resolve_entries(match, entries)
+        _check_finish(match)
+        if match.finished:
+            # Freeze surviving boats at the terminal event, not at the end of
+            # the segment (which may contain unprocessed crossings).
+            when, _ = key
+            for seat, pos in old.items():
+                boat = match.boats[seat]
+                if boat.status != "alive":
+                    continue
+                cell = occupied_cells[seat]
+                cx, cy = cell % match.arena.width, cell // match.arena.width
+                x, y = (
+                    a + _trunc((b - a) * when.numerator, when.denominator)
+                    for a, b in zip(pos, moves[seat])
+                )
+                boat.position = (
+                    max(cx * UNIT, min((cx + 1) * UNIT - 1, x)),
+                    max(cy * UNIT, min((cy + 1) * UNIT - 1, y)),
+                )
+            return
+    for seat, pos in moves.items():
+        if match.boats[seat].status == "alive":
+            match.boats[seat].position = pos
+
+
+def _resolve_motion(match, old, moves):
+    """Fast path for ordinary motion; refine potential contact to one fixed unit.
+
+    In a contact segment, preserve earlier net crossings before rejecting the
+    first unsafe quantum. Reverse each blocked boat once and stop its motion
+    for the remainder of this segment. At a quantum tie, collision wins.
+    No continuous impulse solver is claimed; contact order has one-unit spatial
+    precision and discrete corner traversal still follows geometry.crossings.
+    """
+    if not _colliding(old, moves):
+        _advance_motion(match, old, moves)
+        return
+    quanta = max(
+        1,
+        max(abs(b - a) for seat, pos in old.items() for a, b in zip(pos, moves[seat])),
+    )
+    blocked = set()
+    for quantum in range(1, quanta + 1):
+        current = {
+            seat: match.boats[seat].position for seat in old if match.boats[seat].status == "alive"
+        }
+        proposed = {}
+        for seat, pos in current.items():
+            if seat in blocked:
+                proposed[seat] = pos
+                continue
+            delta = tuple(
+                _trunc((b - a) * quantum, quanta) - _trunc((b - a) * (quantum - 1), quanta)
+                for a, b in zip(old[seat], moves[seat])
+            )
+            proposed[seat] = slide(match.arena, pos, delta)
+        # Reject all new contacts symmetrically. A rejected motion can
+        # cause another contact, so iterate until all movers are safe.
+        while True:
+            added = _colliding(current, proposed) - blocked
+            if not added:
+                break
+            blocked.update(added)
+            for seat in added:
+                proposed[seat] = current[seat]
+                boat = match.boats[seat]
+                boat.heading = (boat.heading + len(HEADINGS) // 2) % len(HEADINGS)
+                boat.desired = boat.heading
+        _advance_motion(match, current, proposed)
+        if match.finished:
+            return
+
+
 def advance(match, inputs=None):
     """Advance precisely one game tick, with no wall clock or I/O."""
     if match.finished or match.paused:
@@ -394,43 +500,7 @@ def advance(match, inputs=None):
                 _trunc(v * speed * (step + 1), d) - _trunc(v * speed * step, d) for v in (hx, hy)
             )
             moves[b.seat] = slide(match.arena, b.position, delta)
-        # Symmetric collision rejection; iterate because a rejected move can block another.
-        blocked = set()
-        while True:
-            added = set()
-            for i, b in enumerate(alive):
-                for other in alive[i + 1 :]:
-                    a, c = b.seat, other.seat
-                    if swept_near(old[a], moves[a], old[c], moves[c], 2 * RADIUS):
-                        added.update((a, c))
-            added -= blocked
-            if not added:
-                break
-            blocked.update(added)
-            for s in added:
-                moves[s] = old[s]
-                b = match.boats[s]
-                b.heading = (b.heading + len(HEADINGS) // 2) % len(HEADINGS)
-                b.desired = b.heading
-        events = {}
-        for b in alive:
-            prev = match.arena.cell(*old[b.seat])
-            # Only a same-seat exact corner tie requires a second ordered wave.
-            previous_when = None
-            wave = 0
-            for when, cell in crossings(match.arena, old[b.seat], moves[b.seat]):
-                wave = wave + 1 if when == previous_when else 0
-                events.setdefault((when, wave), []).append((b.seat, prev, cell))
-                previous_when = when
-                prev = cell
-        for when in sorted(events):
-            resolve_entries(match, events[when])
-            _check_finish(match)
-            if match.finished:
-                break
-        for b in alive:
-            if b.status == "alive":
-                b.position = moves[b.seat]
+        _resolve_motion(match, old, moves)
         if match.finished:
             break
     match.tick += 1
