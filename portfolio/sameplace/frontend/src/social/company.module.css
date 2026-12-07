@@ -42,3 +42,61 @@
 .search input{border:1px solid var(--hub-border,var(--border))!important;border-radius:8px!important;background:var(--hub-raised,var(--surface))!important;color:var(--hub-ink,var(--ink))!important;padding:10px 12px}
 .search button,.notebookNav button{border:1px solid var(--hub-border,var(--border))!important;border-radius:8px!important;background:var(--hub-surface,var(--surface))!important;color:var(--hub-ink,var(--ink))!important;padding:8px 13px;box-shadow:none!important}.search button[type=submit],.search button:not([type]){background:var(--hub-accent,#405c3d)!important;color:var(--hub-accent-ink,#fff)!important}
 @container (min-width:691px){.contactStrip{margin-left:-31px}.contactStrip button{padding-left:29px}}
+
+/* r02: independent cover palette, physical paper lip above the tab roots. */
+.company{--book-art:url('./notebook/assets/book-social-light.webp');--book-cover:#55435e;--book-seam:#70607b;--book-ink:#44364d;--book-button:#654b72;--tab-a:#dbd2e0;--tab-b:#e7dbc3;--tab-c:#d4dde0}
+[data-social-hub][data-hub-scheme=vor] .company{--book-art:url('./notebook/assets/book.webp');--book-cover:#354831;--book-seam:#52654a;--book-ink:#354b36;--book-button:#405c3d;--tab-a:#d6dac3;--tab-b:#e5d8bc;--tab-c:#d1dcda}
+[data-social-hub][data-hub-mode=dark] .company{--book-art:url('./notebook/assets/book-social-dark.webp');--book-cover:#292934;--book-seam:#4e4d5b;--book-ink:#3d3b4e;--book-button:#4c4664;--tab-a:#d2cddc;--tab-b:#e1d7c7;--tab-c:#cbd7da}
+[data-social-hub][data-hub-scheme=vor][data-hub-mode=dark] .company{--book-art:url('./notebook/assets/book-vor-dark.webp');--book-cover:#28382a;--book-seam:#4c624e;--book-ink:#354b36;--book-button:#405c3d}
+@media(prefers-color-scheme:dark){
+ [data-social-hub][data-hub-mode=system] .company{--book-art:url('./notebook/assets/book-social-dark.webp');--book-cover:#292934;--book-seam:#4e4d5b;--book-ink:#3d3b4e;--book-button:#4c4664;--tab-a:#d2cddc;--tab-b:#e1d7c7;--tab-c:#cbd7da}
+ [data-social-hub][data-hub-scheme=vor][data-hub-mode=system] .company{--book-art:url('./notebook/assets/book-vor-dark.webp');--book-cover:#28382a;--book-seam:#4c624e;--book-ink:#354b36;--book-button:#405c3d;--tab-a:#d6dac3;--tab-b:#e5d8bc;--tab-c:#d1dcda}
+}
+.notebookFrame{--tab-tail:136px;--tab-overlap:clamp(46px,calc((100cqi - var(--tab-tail)) * .09),106px);grid-template-columns:minmax(0,1fr) var(--tab-tail);grid-template-rows:auto minmax(0,1fr)}
+.notebookNav{justify-content:flex-end}.notebookNav h2{flex:1}.notebookNav .counter{font-variant-numeric:tabular-nums;font-size:1rem;font-weight:600;min-width:4.5ch;text-align:center}
+.grid{z-index:auto;isolation:auto;perspective:none;background-image:var(--book-art)}
+.grid:after{content:"";position:absolute;inset:0;z-index:2;background:url('./notebook/assets/page-edge.webp') center/100% 100% no-repeat;pointer-events:none}
+.card{z-index:3;perspective:1200px;inset:7.5% 8.7% 10.8% 7.1%}
+.cardPhoto{grid-template-rows:minmax(0,1fr) auto;align-content:stretch;align-items:start;padding:0;gap:6px}
+.polaroid{align-self:start;width:min(72%,310px);margin-top:5%;transform-origin:top center}
+.polaroid[data-mount=clip]{margin-top:0;transform:translateX(var(--photo-x,0)) rotate(var(--photo-angle,0deg)) scale(var(--photo-scale,1));transform-origin:var(--clip-x,24%) top}
+.polaroid[data-mount=clip] .mount{left:calc(var(--clip-x,24%) - 8.5%);top:-11%;height:39%}
+.presenceNote{align-self:end;margin:0 0 3%;font:500 clamp(.78rem,1.3cqi,.97rem)/1.35 system-ui,sans-serif;color:var(--book-ink);text-align:center;background:#fffdf45e;border-radius:6px;padding:5px 9px;max-width:100%;overflow-wrap:anywhere}
+.cardBody{display:grid;grid-template-rows:minmax(0,1fr) auto;gap:8px;overflow:visible;color:var(--book-ink);padding:clamp(3px,1.2cqi,18px) 5px 0}
+.pageContent{min-height:0;min-width:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;display:flex;flex-direction:column;gap:10px;padding:0 4px 4px 0}
+.cardBody h3,.cardBody p strong,.polaroid figcaption{color:var(--book-ink)}
+.actions{align-self:end;margin-top:0;justify-content:flex-end;position:relative;min-width:0}
+.actions button:first-child{background:var(--book-button)!important;border-color:var(--book-button)!important}
+.actions details{position:relative}.actions details[open]{flex-basis:auto}.actions details>div{position:absolute;bottom:calc(100% + 5px);right:0;z-index:5;min-width:min(200px,65cqi);padding:8px;background:#fffcf4;border:1px solid #b9b19e;border-radius:8px;box-shadow:0 6px 15px #30271038}.actions details>div button{width:100%;white-space:normal}
+.contactStrip{z-index:1;position:relative;display:grid;grid-template-rows:30px minmax(0,1fr) 30px;align-self:stretch;gap:5px;contain:size;overflow:visible;margin-left:calc(-1 * var(--tab-overlap));padding:calc(5px + 1cqi) 4px calc(8px + 1cqi) 0;min-height:0;max-height:100%;min-width:0;scrollbar-width:none}
+.tabViewport{position:relative;display:flex;flex-direction:column;min-height:0;min-width:0;overflow:auto;scrollbar-width:none;padding:4px 4px 8px 0;isolation:isolate;scroll-behavior:auto;overscroll-behavior:contain}
+.tabViewport::-webkit-scrollbar{display:none}
+.contactStrip .notebookTab{position:relative;flex:none;flex-direction:row;align-items:center;justify-content:flex-start;gap:7px;width:100%;min-height:44px;padding:6px 7px 6px 25px!important;border:1px solid #a9a18d!important;border-left:0!important;border-radius:0 8px 8px 0!important;background:linear-gradient(90deg,#0002,transparent 27%),var(--tab-a)!important;color:#333d32!important;box-shadow:2px 5px 5px #2a251e52!important;transform:none}
+.contactStrip .notebookTab+ .notebookTab{margin-top:-6px}.contactStrip .notebookTab:nth-child(3n+2){background:linear-gradient(90deg,#0002,transparent 27%),var(--tab-b)!important}.contactStrip .notebookTab:nth-child(3n){background:linear-gradient(90deg,#0002,transparent 27%),var(--tab-c)!important}
+.contactStrip .notebookTab[aria-pressed=true]{background:#f8efda!important;color:var(--book-ink)!important;border-color:#92826c!important;box-shadow:inset -3px 0 var(--book-button),2px 5px 5px #2a251e52!important}
+.contactStrip .notebookTab .portrait{flex:0 0 28px;width:28px;height:28px;aspect-ratio:1;border-radius:50%;font-size:.72rem}.contactStrip .notebookTab .tabName{flex:1;min-width:0;max-width:100%;width:auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left;font:600 .77rem/1.2 system-ui,sans-serif}
+.contactStrip .tabArrow{min-height:30px;height:30px;min-width:44px;width:calc(100% - var(--tab-overlap));margin-left:auto;display:grid;place-items:center;padding:0!important;border-radius:7px!important;border:1px solid var(--hub-border,#a6ae96)!important;background:var(--hub-surface,#fffdf6)!important;color:var(--hub-ink,#343b2e)!important;box-shadow:none!important;font:600 1.05rem/1 system-ui,sans-serif}.contactStrip .tabArrow:disabled{opacity:.38;cursor:default}
+/* The paper edge is above the roots only. Mobile shows a horizontal physical index. */
+@container (max-width:690px){
+ .notebookFrame{grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto auto;--tab-overlap:0px}
+ .grid{grid-column:1;grid-row:3;background:var(--book-cover);border-color:var(--book-seam);isolation:isolate}.grid:after{display:none}
+ .contactStrip{grid-column:1;grid-row:2;display:grid;grid-template-columns:34px minmax(0,1fr) 34px;grid-template-rows: minmax(0,1fr);contain:none;margin:0 8px -3px;gap:3px;padding:0;overflow:visible;max-height:none;align-self:auto}
+ .tabViewport{flex-direction:row;overflow:auto;padding:3px 4px 8px;min-height:48px}
+ .contactStrip .notebookTab{width:116px;min-width:116px;min-height:44px;padding:6px 7px!important;border:1px solid #a9a18d!important;border-radius:7px 7px 0 0!important;gap:5px}
+ .contactStrip .notebookTab+ .notebookTab{margin-top:0;margin-left:-5px}
+ .contactStrip .tabArrow{width:34px;min-width:34px;height:36px;margin:4px 0 0}.contactStrip .tabArrow span{transform:rotate(-90deg)}
+ .card{inset:auto;gap:8px;padding:22px 14px 16px}.cardPhoto{padding:0 6px;grid-template-rows:auto auto;gap:14px}.polaroid{width:min(67%,230px);margin-top:2%}.polaroid[data-mount=clip]{margin-top:0}
+ .presenceNote{margin:0}.cardBody{display:flex;overflow:visible;padding:8px 4px}.pageContent{overflow:visible}.actions{align-self:stretch;justify-content:flex-end;margin-top:12px}.notebookNav .counter{min-width:3.5ch}
+}
+@container (max-width:360px){.card{padding:18px 9px 12px}.polaroid{width:min(70%,210px)}.contactStrip{margin-inline:3px}.notebookNav h2{font-size:1rem}}
+.directoryPosition{font-size:.72rem;color:var(--hub-muted,var(--muted,#5c6475));overflow-wrap:anywhere;max-width:42%}
+@container(max-width:480px){.notebookNav{flex-wrap:wrap}.directoryPosition{max-width:100%;flex-basis:100%;order:2}.notebookNav h2{min-width:0}}
+/* The clip's rotation pivot remains at its attachment. Reserve the maximum
+   corner displacement and place the upper metal loop over the paper edge. */
+.polaroid[data-mount=clip]{transform:translate(var(--photo-x,0),var(--clip-setback,0%)) rotate(var(--photo-angle,0deg)) scale(var(--photo-scale,1))}
+.polaroid[data-mount=clip] .mount{top:calc(-1 * var(--clip-setback,0%) - 5%)}
+.search button[aria-pressed=true]{background:var(--hub-selected,#e1f4e7)!important;border-color:var(--hub-accent,#405c3d)!important;color:var(--hub-ink,#343b2e)!important}
+@container (max-width:690px){.cardPhoto{gap:clamp(60px,10cqi,76px)}}
+.notebookFrame[data-has-tabs=false]{--tab-tail:0px}
+.contactStrip button.tabArrow{background:var(--hub-surface,#fffdf6)!important;color:var(--hub-ink,#343b2e)!important;border:1px solid var(--hub-border,#a6ae96)!important}
+.contactStrip[data-overflow=false] button.tabArrow{visibility:hidden}

@@ -10,6 +10,7 @@ class Search(Model):
     query: Annotated[str, StringConstraints(strip_whitespace=True, max_length=254)]
 
     offset: int = Field(default=0, ge=0, le=200)
+    include_contacts: bool = False
 
     @field_validator("query")
     @classmethod

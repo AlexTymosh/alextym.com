@@ -1,12 +1,14 @@
 "use client";
 import {useEffect,useRef,useState} from "react";
-import { roomRequest, ROLES, type Role } from "../rooms/client";
+import { roomRequest, RoomRequestError, ROLES, type Role } from "../rooms/client";
 import { t, command, failure, label } from "./helpers";
 import type { Contact, SearchUser } from "./types";
 import styles from "./company.module.css";
 import {PostcardDialog} from "./PostcardDialog";
 import {QuestionnairePages} from "./QuestionnairePages";
 import {NotebookPhoto} from "./notebook/NotebookPhoto";
+import {NotebookTabsRail} from "./notebook/NotebookTabsRail";
+import {orderedContacts,contactRank} from "./notebook/contact-order";
 
 const defaults:Contact={circle:"friend",description:"",photo_link:"",hide_show_online:false,hide_show_room:false,hide_show_last_seen:false,hide_allow_friend_invites:false};
 type ContactRoom={slug:string;name:string;version:number;status:string;uid:string|null;roles:Role[]};
@@ -35,15 +37,75 @@ function ContactDetails({person,refresh}:{person:SearchUser;refresh:()=>void}){
   async function act(path:string,body:object){if(busy)return;setBusy(true);setError("");setSaved(false);try{await roomRequest(path,{...command(),...body});setSaved(true);setRevision(n=>n+1);refresh();}catch(cause){setError(failure(cause));}finally{setBusy(false);}}
   return <div className={styles.detail}><form onSubmit={e=>{e.preventDefault();void act("social/contact",{target:person.public_id,...contact});}}><h3>{t("company.contact_settings")}</h3><label>{t("experience.invite_circle")}<select value={contact.circle??"friend"} onChange={e=>setContact(old=>({...old,circle:e.target.value as NonNullable<Contact["circle"]>}))}>{(["friend","colleague","acquaintance"] as const).map(group=><option key={group} value={group}>{t(`experience.circle_${group}`)}</option>)}</select></label><label>{t("company.private_note")}<textarea maxLength={300} value={contact.description} onChange={e=>setContact(old=>({...old,description:e.target.value}))}/></label><label>{t("company.photo_link")}<input type="url" maxLength={2048} value={contact.photo_link} onChange={e=>setContact(old=>({...old,photo_link:e.target.value}))}/></label><p>{t("company.restrict_note")}</p>{(["hide_show_online","hide_show_room","hide_show_last_seen","hide_allow_friend_invites"] as const).map(key=><label key={key} className={styles.check}><input type="checkbox" checked={contact[key]} onChange={e=>setContact(old=>({...old,[key]:e.target.checked}))}/>{t(`company.${key}`)}</label>)}<button disabled={busy}>{t("room.save")}</button></form><h3>{t("company.room_access")}</h3><p>{t("company.room_access_note")}</p><ul className={styles.accessList}>{rooms.map(room=><AccessRow key={`${room.slug}:${room.version}`} room={room} target={person.public_id} busy={busy} act={act}/>)}</ul>{saved&&<p role="status">{t("company.saved")}</p>}{error&&<p role="alert">{error}</p>}</div>;
 }
+type DirectoryPage={users:SearchUser[];has_more?:boolean;contacts?:SearchUser[]};
+async function readDirectory(query:string,offset:number,signal:AbortSignal):Promise<DirectoryPage>{
+  try{return await roomRequest<DirectoryPage>("social/search",{query,offset,include_contacts:true},signal);}
+  catch(cause){if(signal.aborted||!(cause instanceof RoomRequestError)||cause.status!==422)throw cause;return roomRequest<DirectoryPage>("social/search",{query,offset},signal);}
+}
 export function Company({refresh,revision=0}:{refresh:()=>void;revision?:number}){
   const [query,setQuery]=useState(""),[activeQuery,setActiveQuery]=useState(""),[results,setResults]=useState<SearchUser[]>([]),[more,setMore]=useState(false),[offset,setOffset]=useState(0),[busy,setBusy]=useState(false),[error,setError]=useState(""),[selected,setSelected]=useState<string|null>(null),[reload,setReload]=useState(0);
   const [page,setPage]=useState(0);
+  const [contacts,setContacts]=useState<SearchUser[]|null|undefined>(undefined),[contactId,setContactId]=useState<string|null>(null),[directoryMode,setDirectoryMode]=useState(false);
   const current=useRef({generation:0});
-  useEffect(()=>{const abort=new AbortController(),generation=++current.current.generation;void roomRequest<{users:SearchUser[];has_more?:boolean}>("social/search",{query:activeQuery,offset},abort.signal).then(data=>{if(!abort.signal.aborted&&generation===current.current.generation){setResults(old=>offset?[...old.filter(p=>!data.users.some(x=>x.public_id===p.public_id)),...data.users]:data.users);setMore(!!data.has_more);setError("");setBusy(false);}}).catch(cause=>{if(!abort.signal.aborted){setError(failure(cause));setBusy(false);}});return()=>abort.abort();},[activeQuery,offset,reload,revision]);
-  function search(){setPage(0);setBusy(true);setError("");setOffset(0);setActiveQuery(query.trim());setReload(n=>n+1);}
+  useEffect(()=>{const abort=new AbortController(),generation=++current.current.generation;void readDirectory(activeQuery,offset,abort.signal).then(data=>{if(!abort.signal.aborted&&generation===current.current.generation){setResults(old=>offset?[...old.filter(p=>!data.users.some(x=>x.public_id===p.public_id)),...data.users]:data.users);setContacts(data.contacts??null);setMore(!!data.has_more);setError("");setBusy(false);}}).catch(cause=>{if(!abort.signal.aborted&&generation===current.current.generation){setResults([]);setContacts(undefined);setMore(false);setError(failure(cause));setBusy(false);}});return()=>abort.abort();},[activeQuery,offset,reload,revision]);
+  function search(){setDirectoryMode(true);setSelected(null);setPage(0);setBusy(true);setError("");setOffset(0);setActiveQuery(query.trim());setReload(n=>n+1);}
   function update(){setOffset(0);setReload(n=>n+1);refresh();}
   async function friend(person:SearchUser,action:string){if(busy)return;setBusy(true);setError("");try{await roomRequest("social/friend",{...command(),target:person.public_id,action});update();}catch(cause){setError(failure(cause));}finally{setBusy(false);}}
-  const index=Math.min(page,Math.max(0,results.length-1));
-  const chosen=results.find(p=>p.public_id===selected&&p.status==="accepted");
-  return <section className={styles.company}><form className={styles.search} onSubmit={e=>{e.preventDefault();search();}}><label>{t("discovery.query")}<input type="search" maxLength={254} value={query} onChange={e=>setQuery(e.target.value)}/></label><button disabled={busy}>{t("discovery.search")}</button><button type="button" disabled={busy} onClick={()=>{setPage(0);setQuery("");setActiveQuery("");setOffset(0);setReload(n=>n+1);}}>{t("company.all")}</button></form>{error&&<p role="alert">{error}</p>}<div className={styles.notebookFrame}>{results.length>0&&<><div className={styles.contactStrip} aria-label={t("company.notebook")} >{results.map((person,i)=><button type="button" key={person.public_id} aria-pressed={i===index} aria-label={person.display_name||label(person.public_id,person.nickname)} title={person.display_name||label(person.public_id,person.nickname)} onClick={()=>setPage(i)}><PersonPortrait person={person}/><span>{(person.nickname||person.display_name||label(person.public_id,person.nickname)).split(/\s+/)[0]}</span></button>)}</div><div className={styles.notebookNav}><h2>{t("company.notebook")}</h2><button type="button" disabled={index===0} onClick={()=>setPage(index-1)} aria-label={t("company.previous_page")}>&#8249;</button><span aria-live="polite">{index+1} / {results.length}</span><button type="button" disabled={index>=results.length-1} onClick={()=>setPage(index+1)} aria-label={t("company.next_page")}>&#8250;</button></div></>}<div className={styles.grid}>{results.slice(index,index+1).map(person=><article key={person.public_id} className={styles.card}><div className={styles.cardPhoto}><NotebookPhoto id={person.public_id} caption={person.nickname||person.display_name||label(person.public_id,person.nickname)}>{person.contact?.photo_link?<a href={person.contact.photo_link} target="_blank" rel="noopener noreferrer" aria-label={t("company.photo_link")}><PersonPortrait person={person}/></a>:<PersonPortrait person={person}/>}</NotebookPhoto></div><div className={styles.cardBody}><h3>{person.display_name||label(person.public_id,person.nickname)}</h3>{person.nickname&&person.nickname!==person.display_name&&<small>{person.nickname}</small>}<p><strong>{t("company.notebook_about")} </strong>{person.description||t("company.no_description")}</p><QuestionnairePages key={person.public_id} person={person}/><small>{person.status==="none"?t("company.available"):t(`friend.${person.status}`)}{person.presence?` · ${t(`presence.${person.presence}`)}`:""}</small><div className={styles.actions}>{person.status==="none"?<button disabled={busy} onClick={()=>void friend(person,"request")}>{t("discovery.add")}</button>:person.status==="incoming"?<><button disabled={busy} onClick={()=>void friend(person,"accept")}>{t("friend_action.accept")}</button><button disabled={busy} onClick={()=>void friend(person,"decline")}>{t("friend_action.decline")}</button></>:person.status==="outgoing"?<button disabled={busy} onClick={()=>void friend(person,"cancel")}>{t("friend_action.cancel")}</button>:person.status==="accepted"?<><button onClick={()=>setSelected(old=>old===person.public_id?null:person.public_id)} aria-expanded={selected===person.public_id}>{t("company.contact_settings")}</button><details><summary aria-label={t("company.more")} title={t("company.more")}>...</summary><div><button disabled={busy} onClick={()=>void friend(person,"remove")}>{t("friend_action.remove")}</button><button disabled={busy} onClick={()=>void friend(person,"block")}>{t("friend_action.block")}</button></div></details></>:null}</div></div></article>)}</div></div>{!results.length&&!error&&<p role="status">{t("discovery.empty")}</p>}{more&&<button type="button" disabled={busy} onClick={()=>{setBusy(true);setOffset(n=>n+20);}}>{t("company.more")}</button>}{chosen&&<ContactDialog key={chosen.public_id} person={chosen} refresh={update} close={()=>setSelected(null)}/>}</section>;
+  const accepted=orderedContacts(contacts??[]);
+  const notebookMode=!directoryMode&&contacts!==null;
+  const displayed=notebookMode?accepted:results;
+  const contactIndex=accepted.findIndex(person=>person.public_id===contactId);
+  const index=notebookMode?Math.max(0,contactIndex):Math.min(page,Math.max(0,displayed.length-1));
+  const person=displayed[index];
+  const rank=person?contactRank(accepted,person.public_id):null;
+  const chosen=person?.public_id===selected&&person?.status==="accepted"?person:null;
+  function chooseContact(id:string){setSelected(null);setContactId(id);setDirectoryMode(false);setQuery("");}
+  function turn(next:number){const target=displayed[next];if(!target)return;setSelected(null);if(notebookMode)setContactId(target.public_id);else setPage(next);}
+  function allParticipants(){setDirectoryMode(true);setSelected(null);setPage(0);setQuery("");setActiveQuery("");setOffset(0);setBusy(true);setReload(n=>n+1);}
+  function myContacts(){setDirectoryMode(false);setSelected(null);setQuery("");}
+  return <section className={styles.company}>
+    <form className={styles.search} onSubmit={e=>{e.preventDefault();search();}}>
+      <label>{t("discovery.query")}<input type="search" maxLength={254} value={query} onChange={e=>setQuery(e.target.value)}/></label>
+      <button disabled={busy}>{t("discovery.search")}</button>
+      <button type="button" disabled={busy} onClick={allParticipants}>{t("company.all")}</button>
+      <button type="button" disabled={busy||contacts==null} aria-pressed={notebookMode} onClick={myContacts}>{t("company.my_contacts")}</button>
+    </form>
+    {error&&<p role="alert">{error}</p>}
+    {contacts===null&&<p role="status">{t("company.contact_index_unavailable")}</p>}
+    {person&&<div className={styles.notebookFrame} data-has-tabs={accepted.length>0}>
+      {accepted.length>0&&<NotebookTabsRail contacts={accepted} active={rank!==null?person.public_id:null} onSelect={chooseContact} portrait={p=><PersonPortrait person={p}/>}/>}
+      <div className={styles.notebookNav}>
+        <h2>{t("company.notebook")}</h2>
+        {!notebookMode&&<small className={styles.directoryPosition}>{t("company.directory_results",{current:index+1,total:displayed.length})}</small>}
+        <button type="button" disabled={index===0||busy} onClick={()=>turn(index-1)} aria-label={t("company.previous_page")}>&#8249;</button>
+        {rank!==null&&<span className={styles.counter} aria-live="polite">{rank}/{accepted.length}</span>}
+        <button type="button" disabled={index>=displayed.length-1||busy} onClick={()=>turn(index+1)} aria-label={t("company.next_page")}>&#8250;</button>
+      </div>
+      <div className={styles.grid}>
+        <article key={person.public_id} className={styles.card}>
+          <div className={styles.cardPhoto}>
+            <NotebookPhoto id={person.public_id} caption={person.nickname||person.display_name||label(person.public_id,person.nickname)}>
+              {person.contact?.photo_link?<a href={person.contact.photo_link} target="_blank" rel="noopener noreferrer" aria-label={t("company.photo_link")}><PersonPortrait person={person}/></a>:<PersonPortrait person={person}/>}
+            </NotebookPhoto>
+            <p className={styles.presenceNote}>{person.presence?t(`presence.${person.presence}`):t("hub.friends_unknown")}</p>
+          </div>
+          <div className={styles.cardBody}>
+            <div className={styles.pageContent}>
+              <h3>{person.display_name||label(person.public_id,person.nickname)}</h3>
+              {person.nickname&&person.nickname!==person.display_name&&<small>{person.nickname}</small>}
+              <p><strong>{t("company.notebook_about")} </strong>{person.description||t("company.no_description")}</p>
+              <QuestionnairePages key={person.public_id} person={person}/>
+              {person.status!=="accepted"&&<small>{person.status==="none"?t("company.available"):t(`friend.${person.status}`)}</small>}
+            </div>
+            <div className={styles.actions}>
+              {person.status==="none"?<button disabled={busy} onClick={()=>void friend(person,"request")}>{t("discovery.add")}</button>:person.status==="incoming"?<><button disabled={busy} onClick={()=>void friend(person,"accept")}>{t("friend_action.accept")}</button><button disabled={busy} onClick={()=>void friend(person,"decline")}>{t("friend_action.decline")}</button></>:person.status==="outgoing"?<button disabled={busy} onClick={()=>void friend(person,"cancel")}>{t("friend_action.cancel")}</button>:person.status==="accepted"?<><button type="button" disabled={busy} onClick={()=>setSelected(old=>old===person.public_id?null:person.public_id)} aria-expanded={selected===person.public_id}>{t("company.contact_settings")}</button><details data-dismiss-outside="true"><summary aria-label={t("company.contact_actions")} title={t("company.contact_actions")}>...</summary><div><button disabled={busy} onClick={()=>void friend(person,"remove")}>{t("friend_action.remove")}</button><button disabled={busy} onClick={()=>void friend(person,"block")}>{t("friend_action.block")}</button></div></details></>:null}
+            </div>
+          </div>
+        </article>
+      </div>
+    </div>}
+    {!person&&!error&&<p role="status">{busy||contacts===undefined?t("room.loading"):notebookMode?t("company.no_contacts"):t("discovery.empty")}</p>}
+    {!notebookMode&&more&&<button type="button" disabled={busy} onClick={()=>{setBusy(true);setOffset(n=>n+20);}}>{t("company.more")}</button>}
+    {chosen&&<ContactDialog key={chosen.public_id} person={chosen} refresh={update} close={()=>setSelected(null)}/>}
+  </section>;
 }

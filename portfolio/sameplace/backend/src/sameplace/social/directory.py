@@ -36,7 +36,7 @@ class DirectoryService:
     def allowed(self, unit, actor):
         return eligible(unit, actor.uid, self.access, actor.platform_owner)
 
-    def search(self, actor, query, offset=0):
+    def search(self, actor, query, offset=0, *, include_contacts=False):
         query = query.strip()
         if self.roster is not None:
             # Authenticate before enumeration; never scan the Firebase user population.
@@ -47,18 +47,29 @@ class DirectoryService:
             def read_roster(unit):
                 own = profile(unit, actor.uid)
                 result = []
+                contacts = []
                 for account in accounts:
                     uid = account["uid"]
                     if uid == actor.uid:
                         continue
                     other = profile(unit, uid)
-                    if blocked(own, other) or not matches(account, other, query):
+                    if blocked(own, other):
+                        continue
+                    matched = matches(account, other, query)
+                    accepted = (
+                        include_contacts
+                        and own["friends"].get(uid) == other["friends"].get(actor.uid) == "accepted"
+                    )
+                    if not matched and not accepted:
                         continue
                     item = card(account, other, own)
                     if item["status"] == "accepted" and visible(other, actor.uid, "show_online"):
                         slug, _ = self.hub.presence(uid)
                         item["presence"] = "online" if slug else "not_in_meeting"
-                    result.append(item)
+                    if matched:
+                        result.append(item)
+                    if accepted:
+                        contacts.append(item)
                 result.sort(
                     key=lambda item: (
                         item["status"] != "accepted",
@@ -71,6 +82,7 @@ class DirectoryService:
                 return {
                     "users": result[offset : offset + 20],
                     "has_more": len(result) > offset + 20,
+                    **({"contacts": contacts} if include_contacts else {}),
                 }
 
             return self.store.run(read_roster)

@@ -171,3 +171,38 @@ def test_contact_visibility_and_room_removal(company):
     with pytest.raises(RoomError):
         core.get(b, room["slug"])
     assert directory.contact_rooms(a, public_id(b.uid))["rooms"][0]["status"] != "active"
+
+def test_notebook_projection_is_complete_and_independent_of_directory_page(company):
+    store, _, social, directory, a, b, _, accounts = company
+    for n in range(24):
+        uid = f"notebook-{n:02}"
+        accounts[uid] = {"uid": uid, "name": f"Friend {n:02}", "email": ""}
+        social.friend(a, cmd(m.Friend, target=public_id(uid), action="request"))
+        social.friend(r.Actor(uid=uid), cmd(m.Friend, target=public_id(a.uid), action="accept"))
+    before = dict(store.records)
+    ordinary = directory.search(a, "")
+    assert "contacts" not in ordinary and len(ordinary["users"]) == 20
+    snapshot = directory.search(a, "cold", include_contacts=True)
+    assert len(snapshot["contacts"]) == 24
+    assert snapshot["users"][0]["public_id"] == public_id(b.uid)
+    assert public_id(b.uid) not in {item["public_id"] for item in snapshot["contacts"]}
+    assert before == store.records
+    assert {item["public_id"] for item in snapshot["contacts"]} == {
+        item["public_id"] for item in directory.search(a, "", 20, include_contacts=True)["contacts"]
+    }
+    del accounts["notebook-00"]
+    revoked = directory.search(a, "", include_contacts=True)["contacts"]
+    assert len(revoked) == 23
+    assert public_id("notebook-00") not in {item["public_id"] for item in revoked}
+    assert all("uid" not in item and "email" not in item for item in revoked)
+
+
+def test_notebook_projection_respects_block_and_presence(company):
+    _, _, social, directory, a, b, _, _ = company
+    social.friend(a, cmd(m.Friend, target=public_id(b.uid), action="request"))
+    social.friend(b, cmd(m.Friend, target=public_id(a.uid), action="accept"))
+    social.set_profile(b, cmd(m.Profile, nickname="Private", privacy=m.Privacy(show_online=False)))
+    contacts = directory.search(a, "unmatched", include_contacts=True)["contacts"]
+    assert len(contacts) == 1 and "presence" not in contacts[0]
+    social.friend(b, cmd(m.Friend, target=public_id(a.uid), action="block"))
+    assert directory.search(a, "", include_contacts=True)["contacts"] == []
