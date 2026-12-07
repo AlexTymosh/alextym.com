@@ -18,6 +18,7 @@ from .start_owner import StartOwner
 
 LOG = logging.getLogger(__name__)
 PREFIX = "activity.realtime."
+SNAPSHOT_SEND_SECONDS = 1.0
 ERRORS = frozenset(
     {
         "ACCESS_DENIED",
@@ -115,6 +116,22 @@ class SocketCursor:
         return notice
 
 
+async def send_latest_snapshot(driver, cursor, packet, send_lock, send_text):
+    """Do not queue optional physics frames behind control or heartbeat sends.
+
+    A slow ASGI send times out on this socket only. The existing socket error
+    handler closes that lease; no partial-send retry or replay is attempted.
+    """
+    if send_lock.locked():
+        return False
+    async with send_lock:
+        if not await driver.deliverable(cursor, packet):
+            return False
+        await asyncio.wait_for(send_text(packet.text), SNAPSHOT_SEND_SECONDS)
+        driver.delivered(cursor, packet)
+        return True
+
+
 class SocketDriver:
     """One event-loop owner, one bounded worker call at a time.
 
@@ -143,10 +160,17 @@ class SocketDriver:
             try:
                 return await asyncio.shield(task)
             except asyncio.CancelledError:
-                try:
-                    await task
-                except Exception:
-                    pass
+                # A second cancellation must not cancel the shielded worker
+                # or release the lock while its transaction still executes.
+                while not task.done():
+                    try:
+                        await asyncio.shield(task)
+                    except asyncio.CancelledError:
+                        continue
+                    except Exception:
+                        break
+                if task.done() and not task.cancelled():
+                    task.exception()  # consume the outcome; caller is cancelled
                 raise
 
     def _ensure_owner(self):
@@ -377,7 +401,8 @@ class SocketDriver:
 
     async def deliverable(self, cursor, packet):
         if (
-            self.closed
+            self.lock.locked()
+            or self.closed
             or not self.enabled()
             or cursor.fence is None
             or cursor.grant is not packet.grant

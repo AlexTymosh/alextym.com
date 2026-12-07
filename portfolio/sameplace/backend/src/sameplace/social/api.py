@@ -19,7 +19,12 @@ from .input_pump import InputPump, InputOverload
 from ..activities import live_projection
 from ..activities.singleflight import InflightReads
 from ..activities.projection_retry import ProjectionRetry
-from ..activities.realtime.socket_driver import PREFIX, SocketCursor, SocketDriver
+from ..activities.realtime.socket_driver import (
+    PREFIX,
+    SocketCursor,
+    SocketDriver,
+    send_latest_snapshot,
+)
 from ..rooms.storage_metrics import storage_metrics
 from ..media.signaling import (
     MAX_MEDIA_FRAME,
@@ -696,12 +701,10 @@ def make_social_router(
                     if notice is not None:
                         await emit(notice)
                     if packet is not None:
-                        # Share the existing send lock. Never hold the Hub lock
-                        # while awaiting network I/O; in-flight bytes cannot be revoked.
-                        async with send_lock:
-                            if await realtime_driver.deliverable(realtime_cursor, packet):
-                                await asyncio.wait_for(socket.send_text(packet.text), 5)
-                                realtime_driver.delivered(realtime_cursor, packet)
+                        stage = "game_snapshot_send"
+                        await send_latest_snapshot(
+                            realtime_driver, realtime_cursor, packet, send_lock, socket.send_text
+                        )
                 stage = "maintenance"
                 if not initial_snapshot:
                     await maintain_activity()
