@@ -101,7 +101,7 @@ def test_room_grant_and_admin_guard():
             CatalogueChange(
                 request_id=uuid4().hex,
                 revision=1,
-                activity="domino",
+                activity="chess",
                 policy=EntryPolicy(publication="published"),
             ),
         )

@@ -3,17 +3,19 @@ import {useEffect,useState} from "react";
 import {roomRequest} from "../rooms/client";
 import {command,failure,t} from "../social/helpers";
 import type {MessageKey} from "../i18n/messages";
-export type RoomActivities={inherit_global:boolean;included:string[];excluded:string[]};
-export type Policy={availability:"global"|"room_opt_in";licensing:"free"|"paid";publication:"published"|"coming_soon"|"disabled"};
-export type Item=Policy&{id:string;category:"games"|"quests"|"watch_tv";label:MessageKey;implemented:boolean;enabled:boolean|null;entitled:boolean;can_launch:boolean};
-export type ActivityCatalogue={revision:number;items:Item[]};
+import type {ActivityCatalogue as WireCatalogue,CatalogueItem,EntryPolicy,RoomActivities as WireRoomActivities} from "./wire.generated";
+import {catalogueReason} from "./catalogue-availability";
+export type RoomActivities=Required<WireRoomActivities>;
+export type Policy=Required<EntryPolicy>;
+export type Item=Omit<CatalogueItem,"label"|"description_key">&{label:MessageKey;description_key?:MessageKey|null};
+export type ActivityCatalogue=Omit<WireCatalogue,"items">&{items:Item[]};
 export const defaultActivities:RoomActivities={inherit_global:true,included:[],excluded:[]};
 export function useCatalogue(){const [data,setData]=useState<ActivityCatalogue|null>(null),[error,setError]=useState("");const [revision,setRevision]=useState(0);useEffect(()=>{const a=new AbortController();void roomRequest<ActivityCatalogue>("activities/catalogue",undefined,a.signal).then(v=>{if(!a.signal.aborted){setData(v);setError("");}}).catch(e=>{if(!a.signal.aborted)setError(failure(e));});return()=>a.abort();},[revision]);return {data,error,reload:()=>setRevision(v=>v+1)};}
 export function selectedActivity(value:RoomActivities,item:Item){return !value.excluded.includes(item.id)&&(value.included.includes(item.id)||(value.inherit_global&&item.availability==="global"));}
 export function CatalogueSettings({value,onChange}:{value:RoomActivities;onChange:(v:RoomActivities)=>void}){
   const {data,error,reload}=useCatalogue();
   function toggle(item:Item,enabled:boolean){const included=value.included.filter(id=>id!==item.id),excluded=value.excluded.filter(id=>id!==item.id);if(enabled)included.push(item.id);else excluded.push(item.id);onChange({...value,included,excluded});}
-  return <fieldset><legend>{t("catalogue.room_settings")}</legend><label><input type="checkbox" checked={value.inherit_global} onChange={e=>onChange({...value,inherit_global:e.target.checked,included:!e.target.checked&&data?Array.from(new Set([...value.included,...data.items.filter(i=>i.availability==="global"&&selectedActivity(value,i)).map(i=>i.id)])):value.included})}/>{t("catalogue.inherit")}</label>{error&&<p role="alert">{error}<button type="button" onClick={reload}>{t("room.refresh")}</button></p>}{!data&&!error&&<p>{t("room.loading")}</p>}{data?.items.map(item=><label key={item.id}><input type="checkbox" checked={selectedActivity(value,item)} disabled={item.publication!=="published"||!item.implemented} onChange={e=>toggle(item,e.target.checked)}/>{t(item.label)} {item.publication!=="published"?` — ${t(`catalogue.${item.publication}`)}`:item.licensing==="paid"?` — ${t("catalogue.paid")}`:""}</label>)}</fieldset>;
+  return <fieldset><legend>{t("catalogue.room_settings")}</legend><label><input type="checkbox" checked={value.inherit_global} onChange={e=>onChange({...value,inherit_global:e.target.checked,included:!e.target.checked&&data?Array.from(new Set([...value.included,...data.items.filter(i=>i.availability==="global"&&selectedActivity(value,i)).map(i=>i.id)])):value.included})}/>{t("catalogue.inherit")}</label>{error&&<p role="alert">{error}<button type="button" onClick={reload}>{t("room.refresh")}</button></p>}{!data&&!error&&<p>{t("room.loading")}</p>}{data?.items.map(item=><label key={item.id}><input type="checkbox" checked={selectedActivity(value,item)} disabled={item.publication!=="published"||!item.implemented} onChange={e=>toggle(item,e.target.checked)}/>{t(item.label)} {catalogueReason(item)?` — ${t(catalogueReason(item)!)}`:item.licensing==="paid"?` — ${t("catalogue.paid")}`:""}</label>)}</fieldset>;
 }
 export function CatalogueAdmin(){const {data,error,reload}=useCatalogue();const [busy,setBusy]=useState(false),[status,setStatus]=useState(""),[slug,setSlug]=useState(""),[scope,setScope]=useState<"room"|"user">("room"),[activity,setActivity]=useState("preferans");
  async function save(item:Item,policy:Policy){if(busy||!data)return;setBusy(true);setStatus("");try{await roomRequest("admin/activity_catalogue",{...command(),revision:data.revision,activity:item.id,policy});setStatus(t("catalogue.saved"));}catch(e){setStatus(failure(e));}finally{setBusy(false);reload();}}
