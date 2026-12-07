@@ -80,8 +80,8 @@ export function readPage(value:unknown,offset:number):Page|null{
   const p=object(value),rows=array(p?.rows);
   if(!p||p.exact!==true||p.offset!==offset||!nat(offset)||!nat(p.total)||p.total<offset||!rows||rows.length>8||rows.length>p.total-offset||(p.total>offset&&!rows.length)||p.next_offset!==(offset+rows.length<p.total?offset+rows.length:null))return null;
   const decoded:Record<string,unknown>[]=[];
-  for(const [i,row] of rows.entries()){
-    const r=object(row),postings=array(r?.postings),assets=array(r?.assets);
+  for(let i=0;i<rows.length;i++){
+    const r=object(rows[i]),postings=array(r?.postings),assets=array(r?.assets);
     if(!r||r.id!==offset+i+1||typeof r.kind!=="string"||!id(r.actor)||!postings||!assets||typeof r.bank_delta!=="number"||!Number.isSafeInteger(r.bank_delta)||!postings.every(item=>{const p=object(item);return !!p&&id(p.seat)&&nat(p.before)&&nat(p.after);})||!assets.every(item=>{const a=object(item),b=object(a?.before),c=object(a?.after);return !!b&&!!c&&id(b.cell)&&b.cell===c.cell;})||!Array.isArray(r.stock_before)||!Array.isArray(r.stock_after))return null;
     decoded.push(r);
   }

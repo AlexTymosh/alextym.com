@@ -13,7 +13,7 @@ const out=mkdtempSync(join(tmpdir(),"sameplace-oligarch-finance-"));
 after(()=>rmSync(out,{recursive:true,force:true}));
 const requireHost=createRequire(resolve(root,"frontend/package.json"));
 const tsc=process.env.SAMEPLACE_TEST_TSC||requireHost.resolve("typescript/bin/tsc");
-execFileSync(process.execPath,[tsc,"--strict","--target","ES2020","--module","commonjs","--outDir",out,source],{stdio:"inherit"});
+execFileSync(process.execPath,[tsc,"--strict","--target","ES5","--lib","ESNext,DOM","--module","commonjs","--outDir",out,source],{stdio:"inherit"});
 const local=createRequire(join(out,"entry.cjs"));
 const {readBoard}=local("./board-model.js"),{readOffers,emptyDraft,counterDraft,quote,tradePayload,tradeable,pledgeFee,readPage}=local("./finance-model.js");
 const fixture=JSON.parse(readFileSync(new URL("./oligarch-finance.fixture.json",import.meta.url),"utf8"));

@@ -1,5 +1,7 @@
 # SamePlace — Session notes and implementation roadmap
 
+> Oligarch OLI04.1A (2026-12-07): [CI repair and production-host lifecycle gates](docs/activities/oligarch/OLI04_CHECKPOINT_1A.md). OLI03.7 CI backend/frontend failed; CodeQL green. Correct module-specific catalogue assertions and ES5 iteration; 38 isolated Node and 182 domain Python checks passed. Three new production-host cases require full checkout. Publication remains off.
+
 > Oligarch OLI03.7 (2026-12-07): [rules and ADR 0016 registration candidate](docs/activities/oligarch/OLI03_CHECKPOINT_7.md). OLI03.6 CI/CodeQL green. Static module, exact rule form, active-seat UI adapter, default coming_soon/room_opt_in/free. 38 isolated Node and 182 domain Python checks passed; full production composition tests and browser acceptance pending. Do not publish.
 
 > Oligarch OLI03.6 (2026-12-07): [localization and personal presentation preferences](docs/activities/oligarch/OLI03_CHECKPOINT_6.md). Three module-owned languages; bounded identity-scoped local settings; 33 isolated Node checks passed. OLI03.5 remote CodeQL startup_failure, full CI not confirmed. Full host lint/typecheck, browser and registry gates remain open. No production registration/publication.
