@@ -123,3 +123,6 @@
 /* Smaller location cards, without transforming text or hit targets. */
 .roomList{gap:15px}.roomList .tileLink{grid-template-columns:minmax(0,28.5%) minmax(0,1fr)}.roomList .tileBody{padding:13px 18px;gap:7px}.roomList .tileBody h2{font-size:1.25rem}.roomList .roomActions{padding:0 12px 9px}.locationFilters{display:flex;flex-wrap:wrap;gap:8px}.locationFilters button[aria-pressed=true]{background:var(--sp-primary);color:var(--sp-primary-text)}
 @media(max-width:650px){.roomList .tileLink{grid-template-columns:minmax(0,1fr)}.roomList .thumbnail{max-height:180px}.roomList .tileBody{padding:12px}}
+
+/* Friends catalogue only: let the physical spread use the available workspace. */
+.content.friendsContent{max-width:1980px;padding:clamp(10px,1.4vw,24px);gap:12px;}
