@@ -1,0 +1,90 @@
+"""DOM01 adapter and actual SDK integration gates (local full checkout)."""
+
+from copy import deepcopy
+
+import pytest
+from sameplace.activities.host import ActivityHost
+from sameplace.activities.ports import ActivityError, CommandContext, Viewer
+from sameplace.activities.registry import Access, Registry, module_ref
+from sameplace.games.domino_activity.adapter import DominoActivity
+from sameplace.games.domino_activity.registration import test_registration as domino_registration
+from sameplace.games.registration import production_configuration
+from sameplace.rooms.service import RoomError
+
+from test_activity_host import World
+
+
+def test_candidate_is_not_public_and_requires_test_registry():
+    entry = domino_registration()
+    with pytest.raises(ActivityError, match="TEST_MODULE_FORBIDDEN"):
+        Registry((entry,), trusted_loaders=frozenset({"domino_classic"}))
+    production, _ = production_configuration()
+    access = Access(True, True, True, False)
+    assert [m.module_id for m in production.catalogue(lambda _: access)] == ["preferans"]
+
+
+def test_adapter_private_views_and_serialization():
+    m = DominoActivity()
+    a = Viewer("player", "seat_1", organizer=True)
+    b = Viewer("player", "seat_2")
+    s = m.create_state({"deal": "auto"}, ("seat_1", "seat_2"), "seed")
+    t = m.start(s, CommandContext(a, 1, "seed"))
+    assert m.decode(m.encode(t.state), 1) == t.state
+    av, bv = m.project(t.state, a), m.project(t.state, b)
+    assert len(av["hand"]) == len(bv["hand"]) == 7
+    assert not set(av["hand"]) & set(bv["hand"])
+    assert "hand" not in m.project(t.state, Viewer("spectator", spectator_mode="public_board"))
+    assert m.project(t.state, Viewer("spectator", spectator_mode="social_only")) == {}
+    assert "domino_json" not in av and "stock" not in av and "undo" not in av
+    assert all(set(e.payload) == {"round_no"} for e in t.events)
+    with pytest.raises(ActivityError, match="ACTIVITY_VERSION_UNAVAILABLE"):
+        m.decode(t.state, 2)
+    with pytest.raises(ActivityError, match="ILLEGAL_ACTION"):
+        m.apply_command(t.state, "place", {}, CommandContext(Viewer("spectator"), 1, "seed"))
+
+
+class DominoWorld(World):
+    def __init__(self):
+        super().__init__()
+        entry = domino_registration()
+        self.module = entry.module
+        self.registry = Registry(
+            (entry,), trusted_loaders=frozenset({"domino_classic"}), test_mode=True
+        )
+        self.host = ActivityHost(
+            self.store, self.registry, self.access, now=lambda: self.clock, process_id="process_one"
+        )
+
+    def create_request(self, uids=("alice", "bob"), request_id=None):
+        return (
+            super()
+            .create_request(uids, request_id)
+            .model_copy(update={"config": {"deal": "manual", "target": 125}})
+        )
+
+
+def test_host_receipt_replay_and_stale_stock_pick():
+    w = DominoWorld()
+    aid = w.start()
+    a, b, c = (w.view(aid, u) for u in ("alice", "bob", "carol"))
+    slots = a.view["stock_slots"][:7]
+    assert "hand" not in c.view and not c.actions
+    assert a.view["hand"] == b.view["hand"] == []
+    ca = w.move_request(aid, "alice").model_copy(
+        update={"action": "deal_pick", "payload": {"slots": slots}}
+    )
+    cb = w.move_request(aid, "bob").model_copy(
+        update={"action": "deal_pick", "payload": {"slots": slots}}
+    )
+    receipt = w.move(aid, "alice", ca)
+    snapshot = deepcopy(w.store.records)
+    assert w.move(aid, "alice", ca) == receipt
+    assert w.store.records == snapshot
+    with pytest.raises(RoomError, match="STALE_VERSION"):
+        w.move(aid, "bob", cb)
+    assert w.store.records == snapshot
+    av, bv = (w.view(aid, u) for u in ("alice", "bob"))
+    assert len(av.view["hand"]) == 7 and bv.view["hand"] == []
+    assert not set(slots) & set(bv.view["stock_slots"])
+    assert w.record(aid)["revision"] == ca.expected_revision + 1
+    assert module_ref(w.module.manifest()).module_id == "domino"

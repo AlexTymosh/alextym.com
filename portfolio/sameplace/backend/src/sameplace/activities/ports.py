@@ -38,6 +38,8 @@ class CommandContext:
     now_ms: int
     seed: str
     remaining_ms: int | None = None
+    # Optional host-resolved journal entry; never deserialized from a client.
+    archived_notebook_entry: State | None = None
 
 
 @dataclass(frozen=True)
@@ -60,6 +62,10 @@ class Transition:
     result: State | None = None
     remaining_ms: int | None = None
     review_required: bool = False
+    # Optional monotone retirement declaration from a trusted module transition.
+    retired_seats: tuple[str, ...] | None = None
+    # Trusted append-only score pages, committed atomically with the state.
+    notebook_pages: tuple[State, ...] = ()
 
 
 class ActivityModule(Protocol):
