@@ -27,7 +27,14 @@ def reconcile(hub, meeting):
     if space is None or getattr(meeting, "activity_space_mutating", False):
         return
     before = (set(space.joined), set(space.invited), space.predeal.revision)
-    space.reconcile({person.public_id for person in meeting.people.values()})
+    live = {person.public_id for person in meeting.people.values()}
+    retained = getattr(meeting, "realtime_scope", None)
+    if retained and retained[0] == space.activity_id:
+        # Preserve already joined human admission during transport loss. This
+        # does not make an absent UID live: HubPresence still uses connections.
+        # An explicit leave removes the ID from joined and cannot revive it here.
+        live.update(space.joined & retained[1])
+    space.reconcile(live)
     if (
         space.module.module_id == "preferans"
         and space.activity_id is None
