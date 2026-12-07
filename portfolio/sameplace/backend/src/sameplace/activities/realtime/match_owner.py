@@ -10,6 +10,7 @@ import json
 from threading import RLock
 
 from ...contracts.activity_runtime import ModuleRef
+from ...contracts.realtime import RealtimeInput, RealtimePlayerSnapshot, RealtimeSpectatorSnapshot
 from ...rooms import child_rooms
 from ...rooms.service import RoomError, require
 from .. import persistence as p
@@ -19,7 +20,7 @@ from .hub_access import SECOND, HubAccess, HubStartAuthorization, LiveGrant
 from .lifecycle import Fence, mark_terminal
 from .policy_guard import policy_state
 from .retirement import persist_retirement
-from .runtime import MAX_SEQ, Binding, RuntimeErrorCode
+from .runtime import Binding, RuntimeErrorCode
 
 MAX_FRAME_BYTES = 95_000
 MAX_INPUT_BYTES = 512
@@ -56,24 +57,16 @@ class StepReport:
 
 
 def parse_input(frame, fence):
-    if (
-        not isinstance(frame, dict)
-        or set(frame) != {"type", "activity_id", "epoch", "seq", "payload"}
-        or frame["type"] != "activity.realtime.input"
-        or frame["activity_id"] != fence.activity_id
-        or frame["epoch"] != fence.epoch
-        or type(frame["seq"]) is not int
-        or not 0 <= frame["seq"] <= MAX_SEQ
-        or not isinstance(frame["payload"], dict)
-    ):
-        raise RuntimeErrorCode("INVALID_FRAME")
     try:
         encoded = json.dumps(frame, allow_nan=False, separators=(",", ":"))
+        if len(encoded.encode("utf-8")) > MAX_INPUT_BYTES:
+            raise RuntimeErrorCode("INVALID_FRAME")
+        command = RealtimeInput.model_validate(frame)
     except (TypeError, ValueError, RecursionError) as exc:
         raise RuntimeErrorCode("INVALID_FRAME") from exc
-    if len(encoded.encode("utf-8")) > MAX_INPUT_BYTES:
+    if command.activity_id != fence.activity_id or command.epoch != fence.epoch:
         raise RuntimeErrorCode("INVALID_FRAME")
-    return frame["seq"], frame["payload"]
+    return command.seq, command.payload
 
 
 class MatchOwner:
@@ -412,7 +405,12 @@ class MatchOwner:
                 data["seat"] = detail
                 data["generation"] = grant.binding.generation
                 data["ack"] = session.ack(fence.epoch, grant.binding)
-            text = json.dumps(data, allow_nan=False, separators=(",", ":"))
+            try:
+                model = RealtimePlayerSnapshot if role == "player" else RealtimeSpectatorSnapshot
+                model.model_validate(data)
+                text = json.dumps(data, allow_nan=False, separators=(",", ":"))
+            except (TypeError, ValueError, RecursionError) as exc:
+                raise RuntimeErrorCode("INVALID_FRAME") from exc
             if len(text.encode("utf-8")) > MAX_FRAME_BYTES:
                 raise RuntimeErrorCode("SNAPSHOT_LIMIT")
             return SnapshotPacket(

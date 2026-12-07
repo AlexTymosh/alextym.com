@@ -197,6 +197,67 @@ export type PublicSeat = {
   controller: "human" | "bot" | "vacant";
 };
 
+export type RealtimeAttach = {
+  type: "activity.realtime.attach";
+  activity_id: string;
+};
+
+export type RealtimeError = {
+  type: "activity.realtime.error";
+  code: string;
+};
+
+export type RealtimeInput = {
+  type: "activity.realtime.input";
+  activity_id: string;
+  epoch: string;
+  seq: number;
+  payload: Record<string, JsonValue>;
+};
+
+export type RealtimePause = {
+  type: "activity.realtime.pause";
+  activity_id: string;
+  epoch: string;
+  paused: boolean;
+};
+
+export type RealtimePlayerSnapshot = {
+  type: "activity.realtime.snapshot";
+  activity_id: string;
+  epoch: string;
+  tick: number;
+  phase: "running" | "paused";
+  projection: Record<string, JsonValue>;
+  role: "player";
+  seat: number;
+  generation: number;
+  ack: number;
+};
+
+export type RealtimeSpectatorSnapshot = {
+  type: "activity.realtime.snapshot";
+  activity_id: string;
+  epoch: string;
+  tick: number;
+  phase: "running" | "paused";
+  projection: Record<string, JsonValue>;
+  role: "spectator";
+};
+
+export type RealtimeStart = {
+  type: "activity.realtime.start";
+  activity_id: string;
+  revision: number;
+  request_id: string;
+};
+
+export type RealtimeUnavailable = {
+  type: "activity.realtime.unavailable";
+  activity_id: string;
+  code: string;
+};
+
 export type Roles = {
   game_master: "none" | "optional_non_privileged" | "optional" | "required";
 };

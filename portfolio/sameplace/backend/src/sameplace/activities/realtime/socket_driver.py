@@ -10,10 +10,13 @@ from dataclasses import dataclass
 import logging
 from time import monotonic
 
+from pydantic import ValidationError
+
+from ...contracts.realtime import CONTROL_MODELS
 from ...rooms.service import RoomError
 from ..ports import ActivityError
 from .match_owner import MatchOwner
-from .runtime import MAX_SEQ, RuntimeErrorCode
+from .runtime import RuntimeErrorCode
 from .start_owner import StartOwner
 
 LOG = logging.getLogger(__name__)
@@ -53,37 +56,19 @@ def error_code(exc):
     return code if code in ERRORS else "ACTIVITY_UNAVAILABLE"
 
 
-def identifier(value):
-    return (
-        isinstance(value, str)
-        and 1 <= len(value) <= 128
-        and all(c.isascii() and (c.isalnum() or c in "_-") for c in value)
-    )
-
-
 def validate_control(frame):
-    """Explicit allowlist; all identities come from the authenticated socket."""
-    if not isinstance(frame, dict) or not identifier(frame.get("activity_id")):
+    """Explicit closed DTO allowlist; identity is derived from the socket."""
+    if not isinstance(frame, dict) or not isinstance(frame.get("type"), str):
         raise RuntimeErrorCode("INVALID_FRAME")
-    kind = frame.get("type")
-    base = {"type", "activity_id"}
-    if kind == PREFIX + "start":
-        if (
-            set(frame) == base | {"revision", "request_id"}
-            and type(frame["revision"]) is int
-            and 0 <= frame["revision"] <= MAX_SEQ
-            and identifier(frame["request_id"])
-        ):
-            return kind
-    elif kind == PREFIX + "attach" and set(frame) == base:
-        return kind
-    elif kind == PREFIX + "pause" and set(frame) == base | {"epoch", "paused"}:
-        if identifier(frame["epoch"]) and type(frame["paused"]) is bool:
-            return kind
-    elif kind == PREFIX + "input":
-        # MatchOwner validates the exact input envelope and module payload.
-        return kind
-    raise RuntimeErrorCode("INVALID_FRAME")
+    kind = frame["type"]
+    model = CONTROL_MODELS.get(kind)
+    if model is None:
+        raise RuntimeErrorCode("INVALID_FRAME")
+    try:
+        model.model_validate(frame)
+    except ValidationError as exc:
+        raise RuntimeErrorCode("INVALID_FRAME") from exc
+    return kind
 
 
 @dataclass

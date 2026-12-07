@@ -2,6 +2,8 @@
  * No socket, timers, storage, renderer or game-specific assumptions.
  * The room transport owns identity, connection and current scope.
  */
+import type {RealtimeAttach,RealtimeError,RealtimeInput,RealtimePause,RealtimePlayerSnapshot,RealtimeSpectatorSnapshot,RealtimeStart,RealtimeUnavailable} from "./wire.generated";
+
 export const REALTIME_PREFIX = "activity.realtime.";
 const MAX_FRAME_BYTES = 95_000;
 const MAX_INPUT_BYTES = 512;
@@ -10,14 +12,9 @@ const encoder = new TextEncoder();
 
 type ObjectValue = Record<string, unknown>;
 type Send = (frame: object) => boolean;
-type Common = {type: "activity.realtime.snapshot"; activity_id: string; epoch: string; tick: number; phase: "running" | "paused"; projection: ObjectValue};
-export type RealtimeSnapshot = Common & (
-  {role: "player"; seat: number; generation: number; ack: number} |
-  {role: "spectator"}
-);
-export type RealtimeFrame = RealtimeSnapshot |
-  {type: "activity.realtime.unavailable"; activity_id: string; code: string} |
-  {type: "activity.realtime.error"; code: string};
+export type RealtimeSnapshot = RealtimePlayerSnapshot | RealtimeSpectatorSnapshot;
+export type RealtimeFrame = RealtimeSnapshot | RealtimeUnavailable | RealtimeError;
+type ClientFrame = RealtimeStart | RealtimeAttach | RealtimePause | RealtimeInput;
 export type RealtimeScope = {
   room: string; meeting: string; connection: string; space: string; activity: string;
   roomRevision: number; activityRevision: number;
@@ -131,11 +128,11 @@ export class RealtimeChannel {
     if (this.disposed) return;
     this.disposed = true; this.scope = null; this.reset();
   }
-  private sendFrame(frame: object): boolean {
+  private sendFrame(frame: ClientFrame): boolean {
     if (this.disposed || !this.scope || !boundedJson(frame, MAX_INPUT_BYTES)) return false;
     try { return this.send(frame); } catch { return false; }
   }
-  private request(frame: object): boolean {
+  private request(frame: RealtimeStart | RealtimeAttach): boolean {
     if (!this.sendFrame(frame)) return false;
     this.requested = true;
     this.publish("attaching", null);
@@ -153,7 +150,7 @@ export class RealtimeChannel {
     return typeof paused === "boolean" && !!snapshot &&
       this.sendFrame({type: "activity.realtime.pause", activity_id: snapshot.activity_id, epoch: snapshot.epoch, paused});
   }
-  input(payload: ObjectValue): boolean {
+  input(payload: RealtimeInput["payload"]): boolean {
     const snapshot = this.state.snapshot;
     if (!snapshot || snapshot.role !== "player" || snapshot.phase !== "running" || !object(payload) || this.sequence >= Number.MAX_SAFE_INTEGER) return false;
     const now = this.clock();
