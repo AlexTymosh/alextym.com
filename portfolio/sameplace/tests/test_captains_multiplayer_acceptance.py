@@ -260,6 +260,47 @@ def test_full_roster_observer_and_two_rounds_in_same_room(monkeypatch, human_cou
                         await expect_error(peers[observer], "ACCESS_DENIED")
                         assert len(world.record(aid)["seats"]) == human_count
 
+                        if round_index == 0:
+                            # Stall only Bob's optional snapshot sends. The other
+                            # socket must still receive control and new game data.
+                            old_bob = peers["bob"]
+                            old_connection = connections["bob"]
+                            old_seat = deepcopy(world.record(aid)["seats"][1])
+                            old_bob.stall.clear()
+                            try:
+                                await asyncio.wait_for(old_bob.blocked.wait(), 3)
+                                await peers["alice"].send(steering(aid, epoch, 2))
+                                await peers["alice"].send({"type": "ping"})
+                                await peers["alice"].until(lambda f: f["type"] == "pong")
+                                advanced = await snapshot("alice", aid, lambda f: f.get("ack") == 2)
+                                assert advanced["tick"] > first["tick"]
+                            finally:
+                                old_bob.stall.set()
+                            await old_bob.close()
+
+                            # Reconnect through the real socket admission and rebind
+                            # transaction, not a direct mutation of the controller.
+                            peers["bob"] = Peer(app, hub, "bob")
+                            connections["bob"] = await peers["bob"].connect()
+                            assert connections["bob"] != old_connection
+                            await peers["bob"].send({"type": PREFIX + "attach", "activity_id": aid})
+                            rebound = await snapshot("bob", aid)
+                            assert rebound["epoch"] == epoch and rebound["seat"] == 1
+                            assert rebound["generation"] == old_seat["generation"] + 1
+                            assert rebound["ack"] == -1
+                            assert rebound["tick"] >= advanced["tick"]
+                            current_seat = world.record(aid)["seats"][1]
+                            assert current_seat["seat_id"] == old_seat["seat_id"]
+                            assert current_seat["connection"] == connections["bob"]
+                            assert world.store.records[p.lock_key("bob")] == p.lock_value(
+                                world.record(aid), current_seat
+                            )
+                            assert world.record(aid)["lifecycle"] == "running"
+                            await peers["bob"].send(steering(aid, epoch, 1))
+                            resumed = await snapshot("bob", aid, lambda f: f.get("ack") == 1)
+                            assert resumed["generation"] == rebound["generation"]
+                            assert len(resumed["projection"]["boats"]) == 8
+
                         finish_requested.set()
                         # Wait for the existing scheduler to commit the result and clear the cursor.
                         await peers["alice"].until(

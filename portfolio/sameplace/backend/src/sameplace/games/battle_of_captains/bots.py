@@ -1,8 +1,37 @@
 """Bounded deterministic baseline bots, using public board and the same controls."""
 
+from collections import deque
 from random import Random
 
 from .geometry import HEADINGS, LAND, UNIT
+
+
+def _recovery_heading(match, boat, start):
+    """First water waypoint on a shortest cardinal route to owned water.
+
+    No stored route survives a capture, and no hidden state or privileged
+    movement is used. The geometry is discrete; steering inertia still applies.
+    """
+    arena = match.arena
+    frontier = deque([start])
+    first = [-1] * arena.size
+    first[start] = start
+    owners = match.owners
+    adjacency = arena.adjacency
+    while frontier:
+        cell = frontier.popleft()
+        if owners[cell] == boat.seat:
+            tx, ty = arena.center(first[cell])
+            x, y = boat.position
+            return max(
+                range(len(HEADINGS)),
+                key=lambda h: (tx - x) * HEADINGS[h][0] + (ty - y) * HEADINGS[h][1],
+            )
+        for other in adjacency[cell]:
+            if first[other] == -1 and owners[other] != LAND:
+                first[other] = other if cell == start else first[cell]
+                frontier.append(other)
+    return None
 
 
 def choose_inputs(match):
@@ -12,6 +41,18 @@ def choose_inputs(match):
     result = {}
     for boat in match.boats:
         if boat.bot is None or boat.status != "alive":
+            continue
+        # Without an anchored net, only entering own water can enable a new
+        # capture. Recover instead of continuing the ordinary attack policy.
+        current = match.arena.cell(*boat.position)
+        if current is None or match.owners[current] == LAND:
+            continue
+        if not boat.path and match.owners[current] != boat.seat:
+            # Stagger the bounded search by seat to avoid a synchronized spike.
+            if (match.tick + boat.seat) % 3 == 0:
+                heading = _recovery_heading(match, boat, current)
+                if heading is not None:
+                    result[boat.seat] = Input(heading)
             continue
         interval = {"Easy": 15, "Normal": 9, "Hard": 6}[boat.bot]
         if match.tick % interval:
