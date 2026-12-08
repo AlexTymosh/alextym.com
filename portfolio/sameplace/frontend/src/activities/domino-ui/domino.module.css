@@ -389,3 +389,17 @@
 .scene .handPlaceholder{height:clamp(95px,15dvh,185px);min-width:0}
 .scene[data-animate=true] .board [data-ghost=false] .placedFace{animation:none}
 @media(max-width:560px){.scene .tableHeader .boardTools{min-width:0;grid-column:1/-1;justify-self:end}.scene .boardZoom button{min-height:24px;padding:2px 4px!important}.scene .handPlaceholder{height:85px}}
+
+/* DOMINO REALISM 2: game-specific chrome and optical tile treatment. */
+.scene .avatar .counterAlarm{width:34px!important;height:34px!important;min-width:34px!important;min-height:34px!important;max-width:34px!important;max-height:34px!important;aspect-ratio:1/1;box-sizing:border-box;flex:none;border-radius:50%!important;padding:6px!important}
+.scene .avatarCaption .avatarScore{display:flex;flex-direction:row;align-items:center;gap:5px;white-space:nowrap}
+.scene .avatarCaption .firstTile{order:-1;width:14px;height:28px;min-width:14px;padding:0!important;background:none!important;flex:0 0 14px;border-radius:2px}
+.scene .avatarCaption .firstTile svg{width:100%;height:100%;display:block}
+.scene .actionPrompt{display:grid;gap:5px;width:max-content;max-width:100%;align-items:start;justify-items:start}
+.scene .promptHeading{display:flex;align-items:center;gap:8px;justify-content:space-between;width:100%}
+.scene .promptHeading strong{font-size:clamp(.78rem,1.1cqw,1rem);font-weight:700}
+.scene .actionPrompt .cancelChoice{order:0;flex:none;min-width:26px;width:26px;height:26px;min-height:26px}
+.scene .promptActions{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.scene .table .boardViewport .board [data-ghost=false] .placedFace{filter:drop-shadow(0 .035px .055px #20150875) drop-shadow(.015px .012px .018px #2015084d)}
+.scene .table[data-mode=flat] .boardViewport .board [data-ghost=false] .placedFace{filter:drop-shadow(0 .02px .025px #20150840)}
+@media(max-width:560px){.scene .avatar .counterAlarm{width:27px!important;height:27px!important;min-width:27px!important;min-height:27px!important;max-width:27px!important;max-height:27px!important;padding:4px!important}.scene .avatarCaption .firstTile{width:11px;height:22px;min-width:11px;flex-basis:11px}.scene .promptActions{gap:4px}}
