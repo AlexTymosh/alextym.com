@@ -19,6 +19,8 @@ class ModuleSpec:
     default_publication: Literal["coming_soon", "published", "disabled"] = "coming_soon"
     default_availability: Literal["room_opt_in", "global"] = "room_opt_in"
     retained_factories: tuple[Callable, ...] = ()
+    # Restricted previews require a platform-owner room grant for new sessions.
+    requires_room_grant_for_new: bool = False
 
     @property
     def implemented(self):
@@ -75,6 +77,7 @@ SPECS = (
         "games.oligarch_description",
         _oligarch,
         ("oligarch_classic",),
+        requires_room_grant_for_new=True,
     ),
     ModuleSpec("chess", "games", "skill.game_chess", "games.chess_description"),
     ModuleSpec("quests", "quests", "catalogue.quests", "games.generic_description"),

@@ -144,7 +144,9 @@ try{
   for(const c of clients)await c.connect();await until("six lounge members",async()=>{const s=await Promise.all(clients.map(snap));return s.every(x=>x?.people.length===6&&x.people.every(p=>p.location==="lounge"));});await mediaGroups([clients],"room");
   const before=await owner.activityOk("status",{});assert.equal(before.catalogue.items.find(x=>x.id==="oligarch").can_launch,false);
   await owner.ok("/admin/activity_catalogue",key({revision:initial.revision,activity:"oligarch",policy:{publication:"published",availability:"room_opt_in",licensing:"free"}}));
-  const status=await owner.activityOk("status",{});assert.equal(status.catalogue.items.find(x=>x.id==="oligarch").can_launch,true);const m=status.modules.find(x=>x.module_id==="oligarch");assert.ok(m);module=Object.fromEntries(["module_id","module_version","contract_version","state_schema_version","rules_schema_version"].map(k=>[k,m[k]]));return {participants:6,players:count,localPublicationOnly:true};
+  const ungranted=await owner.activityOk("status",{});const denied=ungranted.catalogue.items.find(x=>x.id==="oligarch");assert.equal(denied.can_launch,false);assert.equal(denied.reason,"licence_required");assert.ok(!ungranted.modules.some(x=>x.module_id==="oligarch"));
+  await owner.ok("/admin/activity_licence",key({slug:"harness-room",activity:"oligarch",granted:true}));
+  const status=await owner.activityOk("status",{});assert.equal(status.catalogue.items.find(x=>x.id==="oligarch").can_launch,true);const m=status.modules.find(x=>x.module_id==="oligarch");assert.ok(m);module=Object.fromEntries(["module_id","module_version","contract_version","state_schema_version","rules_schema_version"].map(k=>[k,m[k]]));return {participants:6,players:count,localPublicationOnly:true,explicitRoomGrant:true,ungrantedLaunchDenied:true};
  });
  await scenario("invitation and consent before promotion",async()=>{
   const recipients=await Promise.all(clients.slice(1).map(async c=>self(await snap(c)).id));const r=await owner.activityOk("space",{action:"invite",module,recipients,isolate:true});spaceId=r.space.id;
