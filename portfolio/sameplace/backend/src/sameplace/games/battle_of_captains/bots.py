@@ -3,7 +3,7 @@
 from collections import deque
 from random import Random
 
-from .geometry import HEADINGS, LAND, UNIT
+from .geometry import HEADINGS, LAND, NEUTRAL, UNIT
 
 
 def _recovery_heading(match, boat, start):
@@ -83,6 +83,14 @@ def choose_inputs(match):
                 score += ((tx - x) * dx + (ty - y) * dy) // UNIT
             elif match.owners[cell] != boat.seat:
                 score += 100
+            # In guest mode foreign water suspends an active net rather than
+            # expanding it. Avoid that detour when a usable heading exists.
+            if (
+                match.rules.mode == "guest"
+                and not boat.suspended
+                and match.owners[cell] not in (NEUTRAL, boat.seat)
+            ):
+                score -= 600
             if cell in boat.path and not returning:
                 score -= 250
             if (
