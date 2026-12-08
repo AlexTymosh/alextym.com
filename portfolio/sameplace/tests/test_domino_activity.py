@@ -192,3 +192,31 @@ def test_domino_counter_host_deadline_replay_and_pause():
     )
     assert w.record(aid)["deadline_ms"] is None
     assert "counter" not in w.view(aid, "alice").view
+
+
+def test_remaining_stock_layout_and_first_player_projection():
+    m = DominoActivity()
+    # Two players, seven each: stock remains after dealing.
+    first = Viewer("player", "seat_1", organizer=True)
+    second = Viewer("player", "seat_2")
+    initial = m.create_state({"deal": "auto"}, ("seat_1", "seat_2"), "seed")
+    started = m.start(initial, CommandContext(first, 1, "seed")).state
+    a = m.project(started, first)
+    b = m.project(started, second)
+    assert len(a["stock_layout"]) == 14
+    assert a["stock_layout"] == b["stock_layout"]
+    board = m.project(started, Viewer("spectator", spectator_mode="public_board"))
+    summary = m.project(started, Viewer("spectator", spectator_mode="public_summary"))
+    assert board["stock_layout"] == a["stock_layout"]
+    assert "stock_slots" not in board and "hand" not in board
+    assert "stock_layout" not in summary and "first_player" not in summary
+    if a["phase"] == "opening":
+        actor = first if a["turn"] == "seat_1" else second
+        tile = m.project(started, actor)["opening_tile"]
+        placed = m.apply_command(
+            started,
+            "place",
+            {"placements": [{"tile": tile, "end": None}], "closed": False},
+            CommandContext(actor, 2, "seed"),
+        ).state
+        assert m.project(placed, first)["first_player"] == a["turn"]

@@ -225,3 +225,59 @@
 @media(max-width:560px){.scene .bottom{grid-template-columns:minmax(0,1fr) minmax(0,1fr);padding-top:8px}.scene .bottom>.avatar,.scene .bottom>.viewer{grid-column:2;grid-row:1;width:100%}.scene .handArea{grid-column:1/-1;grid-row:2}.scene .paper{position:static;order:0;align-self:flex-start;width:125px;margin-top:0}.scene .hand .tileButton{width:min(calc((100% - (var(--hand-count,7) - 1)*3px)/var(--hand-count,7)),calc(60px*var(--domino-scale)))}.scene .toolbar{grid-template-columns:1fr}.scene .toolbar nav{grid-row:2}.scene .thinkingBadge{font-size:.68rem}.scene .counterAlarm{width:25px;height:25px;padding:3px!important}.scene .counterAlarm svg{width:16px;height:16px}}
 @media(orientation:landscape) and (max-height:520px){.scene .hand .tileButton{width:min(calc((100% - (var(--hand-count,7) - 1)*3px)/var(--hand-count,7)),calc(46px*var(--domino-scale)))}.scene .gameStatus{padding:1px;font-size:.82rem}.scene .paper{width:12%;left:6px}.scene .hand{padding:5px 2px 12px}.scene .bottom .avatar{max-width:140px}}
 @media(prefers-reduced-motion:reduce){.scene .board [data-impact=true] .placedFace,.scene .board [data-bounce=true] .placedFace,.scene .closingFront,.scene .impactDust{animation:none!important}.scene .closingFront,.scene .impactDust{display:none}}
+
+/* Table-only presentation settings; transparency does not affect tiles, labels or actions. */
+.scene .table,.scene[data-seating=around] .table{background:none;isolation:isolate;width:90%;border-color:transparent;box-shadow:none;position:relative;overflow:hidden;--table-material:url('../preferans-ui/materials/pine.jpg');--table-pattern-size:75% auto;--table-tint:linear-gradient(120deg,#eec18b18,#6d351c12)}
+.scene .table[data-surface=spain2026]{--table-material:url('./spain-2026.webp');--table-pattern-size:cover;--table-tint:linear-gradient(#6d63542b,#6d63542b)}
+.scene .table[data-surface=felt]{--table-material:radial-gradient(ellipse at 50% 38%,#386b57,#255242 58%,#173c33);--table-pattern-size:cover;--table-tint:linear-gradient(transparent,transparent)}
+.scene .table::before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;border-radius:inherit;background-image:var(--table-tint),var(--table-material);background-size:auto,var(--table-pattern-size);background-position:center;background-repeat:no-repeat,repeat;box-shadow:inset 0 0 0 3px #98664299,inset 0 -5px 0 #624027aa,0 5px 15px #24180e66;opacity:var(--table-opacity,1)}
+.scene .tableHeader{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr) minmax(0,1fr);align-items:start;gap:7px;min-width:0;padding:2px 3px 7px;flex:none}
+.scene .tableHeader .gameStatus{grid-column:2;grid-row:1;display:grid;gap:5px;min-width:0;padding:4px 0;overflow-wrap:anywhere}
+.scene .tableHeader .gameStatus small{font-size:.76rem;font-weight:600;line-height:1.3;color:#fff6df}
+.scene .tableHeader .gameStatus .inline{display:flex;flex-wrap:wrap;justify-content:center;gap:4px}
+.scene .tableHeader .boardHead{display:contents}
+.scene .tableHeader .boardHead>span{grid-column:1;grid-row:1;align-self:start;padding:4px 0;overflow-wrap:anywhere}
+.scene .tableHeader .boardTools{grid-column:3;grid-row:1;justify-self:end;flex-wrap:wrap;justify-content:flex-end}
+.scene .boardTools .undoIcon{background:transparent!important;border:1px solid #f5dfb588!important;color:#fff5dc!important;box-shadow:none}
+.scene .table[data-surface=spain2026] .tableHeader{background:#322d24b8;border-radius:7px;padding:6px}
+.scene .boardScroll{height:clamp(257px,44.1dvh,651px);display:block;min-width:0;overflow:hidden;position:relative;flex:1 0 auto}
+.scene .board{display:block;min-width:0;min-height:0}
+.scene .boardScroll[data-stock-dock=true]{display:grid;grid-template-rows:minmax(0,1fr) auto;align-items:stretch}
+.scene .boardScroll[data-stock-dock=true]>.board{grid-row:1;align-self:stretch}
+.scene .dealBox[data-docked=true]{grid-row:2;position:relative;inset:auto;display:block;width:min(43%,270px);height:clamp(56px,10dvh,110px);min-height:0;margin:0 2px 0 auto;padding:2px;overflow:visible;pointer-events:none}
+.scene .dealBox[data-docked=true] .stock{position:relative;inset:auto;translate:none;height:100%;width:100%;max-width:none;overflow:visible}
+.scene .dealBox[data-docked=true] .stock button{width:clamp(13px,11%,36px);max-width:13%;pointer-events:auto}
+.scene .dealBox[data-docked=true] .dragTile{pointer-events:none}
+.scene .board [data-ghost=true]{filter:saturate(.5)}
+.scene .board [data-ghost=true] .placedFace,.scene .board [data-ghost=true] rect{outline:none!important}
+.scene .avatar .video{position:relative;overflow:hidden;aspect-ratio:16/9}
+.scene .avatar .avatarControls{position:absolute;z-index:8;left:50%;bottom:5px;transform:translateX(-50%);padding:0;background:transparent!important;min-height:0!important;max-width:calc(100% - 8px);width:max-content;gap:3px;pointer-events:auto}
+.scene .avatar .avatarControls:empty{display:none!important}
+.scene .avatar .avatarControls button{width:26px;height:26px;min-width:26px!important;min-height:26px!important;padding:3px!important;border-radius:6px!important;background:#192721df!important;border:1px solid #d4e0d35c!important}
+.scene .avatar .avatarControls button[aria-pressed=false]{background:#673836df!important}
+.scene .avatar .avatarControls [data-media-compact] small,.scene .avatar .avatarControls [data-media-compact] p{display:none}
+.scene .avatar .avatarControls [data-media-track-buttons]{flex-wrap:nowrap;gap:3px}
+.scene .thinkingBadge{display:contents}
+.scene .thinkingBadge [data-thinking-clock]{position:absolute;right:5px;top:5px;z-index:5;background:#182b22dd;color:#ffe3a0;padding:3px 5px;border-radius:5px;font-size:clamp(.62rem,.85cqw,.95rem);font-weight:700;text-align:right;white-space:nowrap;pointer-events:none;font-variant-numeric:tabular-nums}
+.scene .thinkingBadge [data-thinking-ring]{position:absolute;inset:0;width:100%;height:100%;z-index:4;pointer-events:none;overflow:hidden}
+.scene .avatar .counterAlarm{top:auto;bottom:5px;right:5px;z-index:9}
+.scene .firstHand{display:block;text-align:center;max-width:100%;padding:2px 5px;background:#f0d697;color:#302819;font-weight:700;font-size:clamp(11px,1.2cqw,15px);line-height:1.2}
+.scene .hand .tileButton{width:min(calc((100% - (var(--hand-count,7) - 1)*clamp(3px,.45cqw,8px))/var(--hand-count,7)),calc(clamp(46.2px,5.082cqw,99.75px)*var(--domino-scale)))}
+.scene .dealHint{padding:5px 12px 8px 16px;display:grid;gap:6px;color:#fff6df;font-size:clamp(.75rem,1.1cqw,1rem);text-shadow:0 1px 2px #20150b;justify-items:start}
+.scene .dealHint button{min-height:32px}
+.scene .sheetHeader .paperClose{background:transparent!important;color:#b52c29!important;border:0!important;box-shadow:none;font-weight:700}
+.scene .sheetHeader .paperClose svg{width:24px;height:24px;color:#b52c29}
+@media(min-width:1051px) and (min-height:521px){
+  .scene .bottom{--own-avatar:clamp(137.5px,20.9cqw,401.5px);--own-hand:min(51%,calc(clamp(315px,46.2cqw,934.5px)*var(--domino-scale)))}
+  .scene .avatar,.scene[data-seating=around] .opponents .avatar{width:min(100%,calc(clamp(176px,27.5cqw,429px)*var(--domino-scale)))}
+  .scene[data-seating=around] .playStage{grid-template-columns:minmax(0,22%) minmax(0,1fr) minmax(0,22%)}
+  .scene[data-seating=around] .table{width:96.5%}
+  .scene[data-seating=row] .table{width:min(100%,70.2%)}
+  .scene[data-seating=around][data-opponent-count="1"] .table{width:90%}
+  .scene[data-seating=around]:is([data-opponent-count="1"],[data-opponent-count="3"],[data-opponent-count="5"],[data-opponent-count="6"]) .boardScroll{height:clamp(226px,33.6dvh,478px)}
+}
+@media(max-width:1050px){.scene .tableHeader{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:4px}.scene .tableHeader .gameStatus{grid-column:1/-1;grid-row:2}.scene .tableHeader .boardTools{grid-column:2}.scene .boardScroll{height:clamp(226px,36.75dvh,410px)}.scene .hand .tileButton{width:min(calc((100% - (var(--hand-count,7) - 1)*4px)/var(--hand-count,7)),calc(67.2px*var(--domino-scale)))}}
+@media(max-width:560px){.scene .table,.scene[data-seating=around] .table{width:100%}.scene .hand .tileButton{width:min(calc((100% - (var(--hand-count,7) - 1)*3px)/var(--hand-count,7)),calc(63px*var(--domino-scale)))}.scene .boardScroll{height:clamp(215px,35.7dvh,400px)}.scene .dealBox[data-docked=true]{width:55%}.scene .avatar .avatarControls button{width:22px;height:22px;min-width:22px!important;min-height:22px!important}.scene .avatar .avatarControls button svg{width:14px;height:14px}}
+@media(orientation:landscape) and (max-height:520px){.scene .boardScroll{height:clamp(121px,35.7dvh,189px)}.scene .dealBox[data-docked=true]{height:40px}.scene .hand .tileButton{width:min(calc((100% - (var(--hand-count,7) - 1)*3px)/var(--hand-count,7)),calc(48.3px*var(--domino-scale)))}.scene .avatar .avatarControls button{width:20px;height:20px;min-width:20px!important;min-height:20px!important}.scene .avatar .avatarControls button svg{width:14px;height:14px}}
+.scene .avatar:has(.avatarControls:not(:empty)) .avatarCaption strong{margin-bottom:28px}
+.scene .board .clickableTile[data-ghost=true]:focus-visible{filter:saturate(.5) drop-shadow(0 0 .045px #fff0bc)}

@@ -62,3 +62,15 @@ export function remainingDoubleMoves<T extends {tile:string;end:string|null}>(le
 export function enlargeFrame(frame:readonly [number,number,number,number],factor:number):[number,number,number,number]{
   const [x,y,w,h]=frame,k=Math.max(1,factor);return [x-w*(k-1)/2,y-h*(k-1)/2,w*k,h*k];
 }
+
+/** Select opaque stock slots only; one batch, no tile faces or local dealing. */
+export function randomStock(slots:readonly string[],limit:number,random:()=>number=Math.random):string[]{
+  const pool=Array.from(new Set(slots));const n=Math.min(pool.length,Math.max(0,Math.floor(limit)));
+  for(let i=0;i<n;i++){const j=i+Math.min(pool.length-i-1,Math.max(0,Math.floor(random()*(pool.length-i))));[pool[i],pool[j]]=[pool[j],pool[i]];}
+  return pool.slice(0,n);
+}
+/** Distinct logical ports count as distinct moves. Bends are local geometry. */
+export function uniqueMove<T extends {end:string|null;bend:number;reflow:boolean}>(snaps:readonly T[]):T|null{
+  if(!snaps.length||new Set(snaps.map(s=>s.end)).size!==1)return null;
+  return snaps.find(s=>s.bend===0&&!s.reflow)??snaps.find(s=>!s.reflow)??snaps[0];
+}

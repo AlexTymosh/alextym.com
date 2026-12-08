@@ -5,7 +5,7 @@ export type Point = {x:number;y:number};
 export type Direction = 0|1|2|3;
 export type Bend = 0|1|-1;
 export type Placed = {row:BoardRow;near:Point;far:Point;direction:Direction;flow?:Direction;values:[number,number]};
-export type Port = {anchor:Point;direction:Direction;value:number};
+export type Port = {anchor:Point;direction:Direction;value:number;centeredSide?:boolean;bendOffset?:boolean};
 export type Layout = {tiles:Placed[];ports:Map<string,Port>;occupied:Set<string>};
 export const validTile=(v:unknown):v is Tile=>typeof v==="string"&&/^[0-6]:[0-6]$/.test(v)&&Number(v[0])<=Number(v[2]);
 export const values=(tile:Tile):[number,number]=>[Number(tile[0]),Number(tile[2])];
@@ -26,18 +26,23 @@ export function readBoard(raw:unknown):BoardRow[]{
 }
 function newPorts(p:Placed,root:boolean,topology:string):[string,Port][]{
   const v=p.values[1];if(p.row.closed)return [];
-  const make=(i:number,anchor:Point,d:Direction):[string,Port]=>[`${p.row.tile}/${i}`,{anchor,direction:d,value:v}];
-  if(root){const all=[make(0,p.near,2),make(1,p.far,0)];if(topology!=="two")all.push(make(2,p.near,3),make(3,p.far,1));return all;}
+  const make=(i:number,anchor:Point,d:Direction,centeredSide=false,bendOffset=false):[string,Port]=>[`${p.row.tile}/${i}`,{anchor,direction:d,value:v,centeredSide,bendOffset}];
+  if(root){const center={x:(p.near.x+p.far.x)/2,y:(p.near.y+p.far.y)/2};const all=[make(0,p.near,2),make(1,p.far,0)];if(topology!=="two")all.push(make(2,center,3,true),make(3,center,1,true));return all;}
   const flow=p.flow??p.direction;
   const center={x:(p.near.x+p.far.x)/2,y:(p.near.y+p.far.y)/2};
-  const all=[make(0,p.flow===undefined?p.far:center,flow)];
+  const all=[make(0,p.flow===undefined?p.far:center,flow,p.flow!==undefined,p.flow!==undefined)];
   if(topology==="all_doubles"&&p.values[0]===v)all.push(make(1,p.near,turn(flow,-1)),make(2,p.far,turn(flow,1)));
   return all;
 }
 export function candidate(port:Port,row:BoardRow,bend:Bend):Placed|null{
   const [a,b]=values(row.tile);if(a!==port.value&&b!==port.value)return null;
-  const d=turn(port.direction,bend),center=add(port.anchor,d);
-  if(a===b){
+  // A central side connects at its midpoint, never at an offset half.
+  if(port.centeredSide&&bend!==0&&!port.bendOffset)return null;
+  const d=turn(port.direction,bend),v=vector[d];
+  const anchor=port.bendOffset&&bend!==0?{x:port.anchor.x+v.x/2,y:port.anchor.y+v.y/2}:port.anchor;
+  const center=add(anchor,d);
+  // A double on a straight end is transverse (T); on a side bend it is longitudinal (L).
+  if(a===b&&bend===0&&!port.centeredSide){
     const axis=turn(d,1),v=vector[axis];
     const near={x:center.x-v.x/2,y:center.y-v.y/2},far=add(near,axis);
     return {row,near,far,direction:axis,flow:d,values:[a,b]};
