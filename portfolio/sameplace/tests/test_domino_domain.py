@@ -164,7 +164,13 @@ def test_group_close_and_undo():
     assert new["phase"] == "review" and new["last_round"]["fish"] == "a"
     assert new["scores"] == dict(a=1, b=9)
     new = step(new, "a", "undo_request")
+    refused = step(new, "b", "vote", {"approve": False})
+    assert refused["undo_feedback"]["actor"] == "a"
+    assert refused["undo_feedback"]["approved"] is False
+    assert refused["board"] == new["board"]
     new = step(new, "b", "vote", {"approve": True})
+    assert new["undo_feedback"]["actor"] == "a"
+    assert new["undo_feedback"]["approved"] is True
     assert new["hands"] == s["hands"] and new["board"] == s["board"]
     assert new["scores"] == s["scores"] and new["journal"][-1]["kind"] == "undo"
 

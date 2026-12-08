@@ -105,7 +105,17 @@ def validate_state(s):
         normalized.pop("counter_enabled")
     require(s["rules"] == normalized)
     # Old saved rounds did not record the first player. Never invent it.
-    require(set(s) | {"first_player"} == set(create(s["rules"], s["seats"])))
+    require((set(s) - {"undo_feedback"}) | {"first_player"} == set(create(s["rules"], s["seats"])))
+    feedback = s.get("undo_feedback")
+    if feedback is not None:
+        require(
+            isinstance(feedback, dict)
+            and set(feedback) == {"actor", "approved", "at_ms"}
+            and feedback["actor"] in s["seats"]
+            and type(feedback["approved"]) is bool
+            and type(feedback["at_ms"]) is int
+            and feedback["at_ms"] >= 0
+        )
     require(s.get("first_player") is None or s["first_player"] in s["seats"])
     require(len(s["active"]) == len(set(s["active"])) and set(s["active"]) <= set(s["seats"]))
     require(
@@ -548,6 +558,8 @@ def _pick(s, actor, payload, seed, *, dealing=False):
 
 
 def _request(s, kind, actor, eligible, **extra):
+    if kind == "undo_request":
+        s.pop("undo_feedback", None)
     s["vote"] = {"kind": kind, "actor": actor, "eligible": eligible, "accepted": [], **extra}
 
 
@@ -694,6 +706,8 @@ def apply(
         require(set(payload) == {"approve"} and type(payload["approve"]) is bool)
         vote = s["vote"]
         if not payload["approve"]:
+            if vote["kind"] == "undo_request":
+                s["undo_feedback"] = {"actor": vote["actor"], "approved": False, "at_ms": now}
             s["vote"] = None
         else:
             vote["accepted"].append(actor)
@@ -708,6 +722,7 @@ def apply(
                             s, "undo", vote["actor"], now, delta, reverses=s["journal"][-1]["id"]
                         )
                     s.update(deepcopy(saved), undo=None)
+                    s["undo_feedback"] = {"actor": vote["actor"], "approved": True, "at_ms": now}
                     if not s["board"]:
                         s["first_player"] = None
                 elif vote["kind"] == "redeal_request":

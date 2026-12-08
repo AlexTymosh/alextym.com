@@ -86,3 +86,23 @@ export function fixedBoardMetrics(width:number,height:number,extent:readonly [nu
   return {cell,width:canvasWidth,height:canvasHeight,frame:[.5-vw/2,.5-vh/2,vw,vh] as const};
 }
 export function dealSeconds(deadline:number,now:number):number{return Math.max(0,Math.ceil((deadline-now)/1000));}
+
+/** The passed view must already be fenced by the SDK. Never cache the hand here.
+ * A same-connection streamed revision gap is display-only; missing/error/recovery
+ * projections fail closed. Command dispatch still requires fresh authority. */
+export function canDisplayHand(fresh:boolean,streamed:boolean,recovering:boolean,connected:boolean,role:string,generation:number|null|undefined,hand:unknown):boolean{
+  return !recovering&&connected&&role==="player"&&generation!=null&&Array.isArray(hand)&&(fresh||streamed);
+}
+/** Home-rule shortcut: equal matching pip values are equivalent, even when the
+ * physical ports or parent tiles differ. Different matched values are a genuine
+ * choice. Evaluate ALL server-legal ends before looking at geometry, so clipping
+ * or a failed layout cannot turn ambiguity into a unique move. */
+export function resolveMatchingMove<T extends {end:string|null;bend:number;reflow:boolean}>(legal:readonly {end:string|null}[],snaps:readonly T[],ends:Readonly<Record<string,unknown>>):{kind:"none"|"ambiguous"|"unavailable"|"unique";snap:T|null}{
+  if(!legal.length)return {kind:"none",snap:null};
+  const matches=legal.map(move=>move.end===null?"opening":ends[move.end]);
+  if(matches.some(v=>v!=="opening"&&(typeof v!=="number"||!Number.isInteger(v)||v<0||v>6)))return {kind:"unavailable",snap:null};
+  if(new Set(matches).size!==1)return {kind:"ambiguous",snap:null};
+  const permitted=snaps.filter(s=>legal.some(m=>m.end===s.end));
+  const snap=[...permitted].sort((a,b)=>Number(a.reflow)-Number(b.reflow)||Number(a.bend!==0)-Number(b.bend!==0)||String(a.end).localeCompare(String(b.end))||a.bend-b.bend)[0]??null;
+  return {kind:snap?"unique":"unavailable",snap};
+}

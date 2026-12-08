@@ -13,7 +13,7 @@ after(()=>rmSync(out,{recursive:true,force:true}));
 const host=createRequire(resolve(root,"frontend/package.json"));
 const tsc=process.env.SAMEPLACE_TEST_TSC||host.resolve("typescript/bin/tsc");
 execFileSync(process.execPath,[tsc,"--strict","--target","ES5","--lib","ES2020,DOM","--module","commonjs","--outDir",out,source],{stdio:"inherit"});
-const {opponentPositions,activityScale,insideRect,pickPayload,stockPosition,stockRows,orderHand,displayHalves,mergeHandOrder,moveHandTile,remainingDoubleMoves,enlargeFrame,randomStock,uniqueMove,fixedBoardMetrics,dealSeconds}=createRequire(join(out,"entry.cjs"))("./scene-layout.js");
+const {opponentPositions,activityScale,insideRect,pickPayload,stockPosition,stockRows,orderHand,displayHalves,mergeHandOrder,moveHandTile,remainingDoubleMoves,enlargeFrame,randomStock,uniqueMove,fixedBoardMetrics,dealSeconds,resolveMatchingMove,canDisplayHand}=createRequire(join(out,"entry.cjs"))("./scene-layout.js");
 test("all opponent positions are unique, preserve left/right and opposing seat for four",()=>{
   for(let n=1;n<=6;n++){const positions=opponentPositions(n);assert.equal(positions.length,n);assert.equal(new Set(positions).size,n);}
   assert.deepEqual(opponentPositions(2),["leftTop","rightTop"]);
@@ -115,4 +115,27 @@ test("fixed cell scale grows only the virtual canvas and keeps a centred origin"
 });
 test("seven second countdown rounds up and expires without negatives",()=>{
   assert.equal(dealSeconds(7000,0),7);assert.equal(dealSeconds(7000,1),7);assert.equal(dealSeconds(7000,1000),6);assert.equal(dealSeconds(7000,7000),0);assert.equal(dealSeconds(7000,9000),0);
+});
+
+test("matching pip, not parent or physical bend, controls double-click",()=>{
+  const a={end:"1:1/0",bend:1,reflow:false},b={end:"1:4/0",bend:0,reflow:false},c={end:"1:1/1",bend:0,reflow:false};
+  assert.equal(resolveMatchingMove([a,b,c],[a,b,c],{"1:1/0":1,"1:4/0":1,"1:1/1":1}).kind,"unique");
+  assert.equal(resolveMatchingMove([a,b],[a,b],{"1:1/0":1,"1:4/0":1}).snap,b);
+  assert.equal(resolveMatchingMove([a,b],[a],{"1:1/0":2,"1:4/0":5}).kind,"ambiguous");
+  assert.equal(resolveMatchingMove([a,b],[a,b],{"1:1/0":2}).kind,"unavailable");
+  assert.equal(resolveMatchingMove([a],[b],{"1:1/0":1}).kind,"unavailable");
+  assert.equal(resolveMatchingMove([],[],{}).kind,"none");
+  assert.equal(resolveMatchingMove([{end:null}],[{end:null,bend:0,reflow:false}],{}).kind,"unique");
+});
+test("display-only hand requires the current scoped player packet",()=>{
+  const h=["1:6"];
+  assert.equal(canDisplayHand(true,true,false,true,"player",1,h),true);
+  assert.equal(canDisplayHand(false,true,false,true,"player",1,h),true);
+  assert.equal(canDisplayHand(false,false,false,true,"player",1,h),false);
+  assert.equal(canDisplayHand(false,true,true,true,"player",1,h),false);
+  assert.equal(canDisplayHand(false,true,false,false,"player",1,h),false);
+  assert.equal(canDisplayHand(false,true,false,true,"spectator",1,h),false);
+  assert.equal(canDisplayHand(true,true,false,true,"spectator",1,h),false);
+  assert.equal(canDisplayHand(false,true,false,true,"player",null,h),false);
+  assert.equal(canDisplayHand(false,true,false,true,"player",1,undefined),false);
 });
