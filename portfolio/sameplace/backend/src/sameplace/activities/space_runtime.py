@@ -500,6 +500,10 @@ def space_action(runtime, host, actor, slug, proof, body):
                         "exit" if action == "finish_exit" else "lounge",
                     )
                 space.leave(participant)
+                if action == "leave":
+                    from .realtime.departures import record_departure
+
+                    record_departure(meeting, participant)
             elif action == "watch":
                 space.watchers.add(participant)
             elif action == "close":

@@ -246,6 +246,20 @@ def test_catalogue_admission_lobby_and_realtime_start(monkeypatch, humans):
                         lambda f: f["type"] == PREFIX + "snapshot" and f["ack"] == 1
                     )
                     assert advanced["tick"] > first["tick"]
+                    if humans == 2:
+                        # The existing room API commits explicit departure. A
+                        # quick return to the same room does not restore control.
+                        await post("space", "bob", action="leave", space_id=space_id)
+                        await post("space", "bob", action="join", space_id=space_id)
+                        retired = await alice.until(
+                            lambda f: (
+                                f["type"] == PREFIX + "snapshot"
+                                and f["projection"]["boats"][1]["status"] == "dnf"
+                            )
+                        )
+                        assert retired["epoch"] == first["epoch"]
+                        assert retired["projection"]["boats"][0]["bot"] is None
+                        assert world.store.records[p.lock_key("bob")] == {"activity_id": None}
                 finally:
                     for peer in reversed(list(peers.values())):
                         await peer.close()

@@ -15,6 +15,7 @@ from ...rooms import child_rooms
 from ...rooms.service import RoomError, require
 from .. import persistence as p
 from .controller_rebind import rebind_controller
+from .departures import departed_participants
 from .host_lifecycle import _current, _module, _verify_result
 from .hub_access import SECOND, HubAccess, HubStartAuthorization, LiveGrant
 from .lifecycle import Fence, mark_terminal
@@ -24,6 +25,7 @@ from .runtime import Binding, RuntimeErrorCode
 
 MAX_FRAME_BYTES = 95_000
 MAX_INPUT_BYTES = 512
+MAX_SNAPSHOT_AGE_NS = SECOND // 10
 
 
 @dataclass
@@ -46,6 +48,8 @@ class SnapshotPacket:
     tick: int
     phase: str
     retired: frozenset[int]
+    created_ns: int
+    phase_revision: int
 
 
 @dataclass(frozen=True)
@@ -252,7 +256,7 @@ class MatchOwner:
             session.hold_clock(self.clock())
         return committed or terminal
 
-    def _current_local(self, match):
+    def _current_local(self, match, *, allow_departures=False):
         stamp = self._stamp(match)
         session = self.start_owner.session(match.fence)
         if (
@@ -262,6 +266,16 @@ class MatchOwner:
             or match.committed_retired != session.retired_indices()
         ):
             raise RuntimeErrorCode("RETRY_REALTIME")
+        if not allow_departures:
+            meeting = self.hub.meetings[match.authorization.stamp.slug]
+            departed = departed_participants(meeting, match.fence.activity_id)
+            if departed and any(
+                p.public_id(uid) in departed and not session.controllers[i].retired
+                for i, uid in enumerate(match.humans)
+            ):
+                # A leave followed by immediate reentry cannot restore a seat.
+                # Only the scheduler may settle pending retirement.
+                raise RuntimeErrorCode("RETRY_REALTIME")
 
     def authorize(self, actor, slug, connection, fence):
         """Socket admission/renewal; not a per-frame operation."""
@@ -271,6 +285,8 @@ class MatchOwner:
                 raise RuntimeErrorCode("SESSION_TERMINAL")
             if not self._refresh(match, session):
                 raise RuntimeErrorCode("RETRY_REALTIME")
+            with self.hub.lock:
+                self._current_local(match)
             grant = self.access.issue(actor, slug, connection, fence)
             with self.hub.lock:
                 self._current_local(match)
@@ -289,12 +305,17 @@ class MatchOwner:
     def _departures(self, match, session):
         slug = match.authorization.stamp.slug
         meeting = self.hub.meetings[slug]
+        departed = departed_participants(meeting, match.fence.activity_id)
         for i, uid in enumerate(match.humans):
             controller = session.controllers[i]
             if controller.retired or session.phase not in ("running", "paused"):
                 continue
             binding = controller.binding
-            if not self.hub.alive(slug, uid, binding.connection):
+            if p.public_id(uid) in departed:
+                # Confirmed scope departure wins even if the old tab died or
+                # the user has already rejoined the child room as an observer.
+                session.retire(match.fence.epoch, binding, self.clock())
+            elif not self.hub.alive(slug, uid, binding.connection):
                 # Policy changes have already been reauthorized by _refresh.
                 if controller.disconnected_until is None:
                     session.disconnect(match.fence.epoch, binding, self.clock())
@@ -318,7 +339,7 @@ class MatchOwner:
                     session.hold_clock(self.clock())
                     return None
                 with self.hub.lock:
-                    self._current_local(match)
+                    self._current_local(match, allow_departures=True)
                     if match.blocked:
                         session.hold_clock(self.clock())
                         match.blocked = False
@@ -349,6 +370,8 @@ class MatchOwner:
             match, session = self._match(fence)
             if not self._refresh(match, session):
                 raise RuntimeErrorCode("RETRY_REALTIME")
+            with self.hub.lock:
+                self._current_local(match)
             if actor.uid not in match.humans:
                 raise RuntimeErrorCode("ACCESS_DENIED")
             seat = match.humans.index(actor.uid)
@@ -392,6 +415,7 @@ class MatchOwner:
                 and session.ticks - last_tick < max(1, (session.hz + 9) // 10)
             ):
                 return None
+            created_ns = self.clock()
             data = {
                 "type": "activity.realtime.snapshot",
                 "activity_id": fence.activity_id,
@@ -414,7 +438,13 @@ class MatchOwner:
             if len(text.encode("utf-8")) > MAX_FRAME_BYTES:
                 raise RuntimeErrorCode("SNAPSHOT_LIMIT")
             return SnapshotPacket(
-                grant, text, session.ticks, session.phase, match.committed_retired
+                grant,
+                text,
+                session.ticks,
+                session.phase,
+                match.committed_retired,
+                created_ns,
+                session.phase_revision,
             )
 
     def deliverable(self, packet, fence):
@@ -428,7 +458,9 @@ class MatchOwner:
                 self.access.viewer(packet.grant, fence, session)
                 return (
                     packet.phase == session.phase
-                    and packet.tick == session.ticks
+                    and packet.phase_revision == session.phase_revision
+                    and 0 <= self.clock() - packet.created_ns <= MAX_SNAPSHOT_AGE_NS
+                    and 0 <= session.ticks - packet.tick <= max(1, (session.hz + 19) // 20)
                     and packet.retired == match.committed_retired
                 )
             except RuntimeErrorCode:

@@ -15,6 +15,7 @@ from pydantic import ValidationError
 from ...contracts.realtime import CONTROL_MODELS
 from ...rooms.service import RoomError
 from ..ports import ActivityError
+from .departures import reset_departures
 from .match_owner import MatchOwner
 from .runtime import RuntimeErrorCode
 from .start_owner import StartOwner
@@ -203,6 +204,7 @@ class SocketDriver:
                         fence.activity_id,
                         frozenset(map(p.public_id, match.humans)),
                     )
+                    reset_departures(meeting, fence.activity_id)
                     meeting.activity_session_active = True
                     meeting.activity_revision += 1
                     self.hub._touch(meeting)
@@ -303,6 +305,7 @@ class SocketDriver:
                     scope = getattr(meeting, "realtime_scope", None)
                     if scope and scope[0] in finalized and meeting.id == meetings.get(scope[0]):
                         meeting.realtime_scope = None
+                        reset_departures(meeting, None)
                         meeting.activity_session_active = False
                         meeting.activity_revision += 1
                         self.hub._touch(meeting)

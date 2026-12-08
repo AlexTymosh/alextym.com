@@ -112,6 +112,7 @@ class Session(Generic[State, Input]):
         self.engine = engine
         self.state = state
         self.phase = "running"
+        self.phase_revision = 0
         self.hz = hz
         self.max_catchup = max_catchup
         self.input_rate = input_rate
@@ -259,9 +260,11 @@ class Session(Generic[State, Input]):
     def retire(self, epoch: str, binding: Binding, now_ns: int):
         """Explicit host departure/revocation; no reconnect grace."""
         self._time(now_ns)
-        self._expire(now_ns)
+        # Validate the original binding before expiration. At the exact grace
+        # boundary expiration may already retire this same controller.
         controller = self._controller(epoch, binding)
-        if self.phase in ("running", "paused"):
+        self._expire(now_ns)
+        if not controller.retired and self.phase in ("running", "paused"):
             self._retire(controller.binding.seat)
 
     def pause(self, now_ns: int):
@@ -270,6 +273,7 @@ class Session(Generic[State, Input]):
         self._expire(now_ns)
         if self.phase == "running":
             self.phase = "paused"
+            self.phase_revision += 1
             self._clear_pending()
             self._credit = 0
             self._last_pump = now_ns
@@ -279,6 +283,7 @@ class Session(Generic[State, Input]):
         self._expire(now_ns)
         if self.phase == "paused":
             self.phase = "running"
+            self.phase_revision += 1
             self._last_pump = now_ns
             self._credit = 0
 
