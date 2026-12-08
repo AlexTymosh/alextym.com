@@ -7,7 +7,7 @@ from uuid import uuid4
 import pytest
 from sameplace.activities import persistence as p
 from sameplace.activities.catalogue import CatalogueService, project
-from sameplace.activities.catalogue_models import CatalogueChange, EntryPolicy
+from sameplace.activities.catalogue_models import CatalogueChange, EntryPolicy, LicenceChange
 from sameplace.activities.host import ActivityHost
 from sameplace.activities.ports import ActivityError
 from sameplace.activities.registry import module_ref
@@ -49,6 +49,7 @@ class ProductionWorld(OligarchWorld):
             self.room(slug, rid)
             room = self.store.records["room_" + rid]
             room["capacity"] = 6
+            room["version"] = 1
             room["activities"] = {"included": ["oligarch"]}
             for uid in PEOPLE[4:]:
                 room["members"][uid] = {"status": "active", "roles": []}
@@ -75,6 +76,12 @@ class ProductionWorld(OligarchWorld):
             ),
         )
 
+    def grant(self, slug="friday", *, granted=True):
+        CatalogueService(self.store).licence(
+            Actor(uid="alice", platform_owner=True),
+            LicenceChange(request_id=uuid4().hex, slug=slug, activity="oligarch", granted=granted),
+        )
+
     def start_players(self, count):
         aid = self.create(uids=PEOPLE[:count])
         self.ready(aid)
@@ -88,6 +95,12 @@ def test_production_policy_trade_and_recovery(count):
     with pytest.raises((RoomError, ActivityError), match="ACTIVITY_NOT_FOUND"):
         w.create(uids=PEOPLE[:count])
     w.publish("published")
+    with pytest.raises((RoomError, ActivityError), match="ACTIVITY_NOT_FOUND"):
+        w.create(uids=PEOPLE[:count])
+    w.grant()
+    # The grant belongs to one room, never to all rooms owned by this actor.
+    with pytest.raises((RoomError, ActivityError), match="ACTIVITY_NOT_FOUND"):
+        w.create("sunday", uids=PEOPLE[:count])
     aid = w.create(uids=PEOPLE[:count])
     with pytest.raises(RoomError, match="PLAYERS_NOT_READY"):
         w.intent(aid, "alice", "start")
@@ -137,10 +150,12 @@ def test_production_policy_trade_and_recovery(count):
     assert w.record(aid)["lifecycle"] == "paused"
     assert w.record(aid)["remaining_ms"] == budget
     assert w.timed(aid) == before
-    # Disable only new sessions, even in a room already opted in. Saved decoder remains.
+    # Grant the other room so this checks publication independently of entitlement.
+    w.grant("sunday")
     w.publish("disabled")
     with pytest.raises((RoomError, ActivityError), match="ACTIVITY_NOT_FOUND"):
         w.create("sunday", uids=PEOPLE[:count])
+    w.grant(granted=False)
     assert not w.view(aid, "alice").actions
     w.clock += 3_600_000
     w.ready(aid)
@@ -162,6 +177,7 @@ def test_production_policy_trade_and_recovery(count):
 def test_production_bankruptcy_releases_seat_then_completes_once():
     w = ProductionWorld(express_ms=None)
     w.publish("published")
+    w.grant()
     aid = w.start_players(3)
     ed = w.edition
     seats = ("seat_1", "seat_2", "seat_3")
@@ -208,3 +224,19 @@ def test_production_bankruptcy_releases_seat_then_completes_once():
     assert new_aid != aid
     assert all(p["cash"] == 150_000 for p in w.view(new_aid, "alice").view["players"])
     assert w.store.records["activity_result_" + aid] == result
+
+
+def test_production_revoked_grant_blocks_prepared_start():
+    w = ProductionWorld()
+    w.publish("published")
+    w.grant()
+    aid = w.create()
+    w.ready(aid)
+    before = deepcopy(w.record(aid))
+    w.grant(granted=False)
+    with pytest.raises((RoomError, ActivityError), match="ACTIVITY_NOT_FOUND"):
+        w.intent(aid, "alice", "start")
+    assert w.record(aid) == before
+    w.grant()
+    w.intent(aid, "alice", "start")
+    assert w.record(aid)["lifecycle"] == "running"
