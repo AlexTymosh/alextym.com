@@ -2,6 +2,7 @@
 
 from ...activities.registry import Registration
 from ...contracts.activity_runtime import PresentationDescriptor
+from ..oligarch.editions.reviewed import installed_editions
 from ..oligarch.editions.zaporizhzhia import edition
 from .adapter import OligarchActivity
 from .codec import EditionCatalog
@@ -43,4 +44,4 @@ def test_registration(catalog):
 def oligarch_registration():
     # Only reviewed developer-owned data; no request-derived edition or dynamic loader.
     # The draft edition must stay unpublished until the separate pilot gates pass.
-    return _registration(EditionCatalog((edition(),)), test_only=False)
+    return _registration(EditionCatalog(installed_editions()), test_only=False)

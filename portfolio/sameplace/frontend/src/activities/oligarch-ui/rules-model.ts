@@ -1,5 +1,5 @@
 /** Strict setup contract. The host validates the same frozen configuration again. */
-import {ZAPORIZHZHIA} from "./zaporizhzhia.generated";
+import {EDITIONS,findEdition,type EditionEntry} from "./edition-catalog";
 
 export type OligarchConfig = {
   edition_id:string;
@@ -11,11 +11,11 @@ export type OligarchConfig = {
   auction_ms:number;
   express_ms:number|null;
 };
-export function defaultConfig():OligarchConfig {
+export function defaultConfig(entry:EditionEntry=EDITIONS[0]):OligarchConfig {
   return {
-    edition_id:ZAPORIZHZHIA.edition_id,
-    edition_version:ZAPORIZHZHIA.edition_version,
-    edition_digest:ZAPORIZHZHIA.economic_digest,
+    edition_id:entry.city.edition_id,
+    edition_version:entry.city.edition_version,
+    edition_digest:entry.city.economic_digest,
     multiplier:100,
     full_group_with_mortgage:true,
     count_mortgaged_network:true,
@@ -33,10 +33,10 @@ export function readConfig(value:unknown):OligarchConfig|null {
   if(!value||typeof value!=="object"||Array.isArray(value))return null;
   const v=value as Record<string,unknown>;
   if(Object.keys(v).length!==keys.length||!keys.every(k=>Object.prototype.hasOwnProperty.call(v,k)))return null;
-  const d=defaultConfig();
-  if(v.edition_id!==d.edition_id||v.edition_version!==d.edition_version||v.edition_digest!==d.edition_digest||
-     !finite(v.multiplier)||typeof v.full_group_with_mortgage!=="boolean"||typeof v.count_mortgaged_network!=="boolean"||
+  const entry=findEdition(v.edition_id,v.edition_version,v.edition_digest);
+  if(!entry||!finite(v.multiplier)||typeof v.full_group_with_mortgage!=="boolean"||typeof v.count_mortgaged_network!=="boolean"||
      !finite(v.auction_ms)||!(v.express_ms===null||finite(v.express_ms)))return null;
+  const d=defaultConfig(entry);
   return {edition_id:d.edition_id,edition_version:d.edition_version,edition_digest:d.edition_digest,
     multiplier:v.multiplier,full_group_with_mortgage:v.full_group_with_mortgage,count_mortgaged_network:v.count_mortgaged_network,
     auction_ms:v.auction_ms,express_ms:v.express_ms};
