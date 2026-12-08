@@ -484,3 +484,18 @@
 @media(max-width:1250px){.scene .toolbar{grid-template-columns:minmax(0,1fr);gap:6px}.scene .toolbar>strong{grid-column:1;text-align:center}.scene .toolbar nav{grid-column:1;grid-row:2}.scene .toolbar nav button{font-size:.8rem}}
 @media(max-width:800px){.scene .toolbar{padding:6px}.scene .toolbar nav{gap:4px}.scene .toolbar nav button{padding:5px 7px;font-size:.72rem}.scene .avatar .avatarControls button{width:23px;height:23px;min-width:23px!important;min-height:23px!important;padding:3px!important}.scene .avatar .avatarControls,.scene .bottom .avatar .avatarControls{right:4px;bottom:4px;gap:2px}.scene .avatarCaption strong{max-width:calc(100% - 27px);padding:2px 4px}.scene .statusPill{padding:4px 8px}.scene .statusPill svg{width:14px;height:14px}}
 @media(prefers-reduced-motion:reduce){.scene .avatar{transition:none}}
+
+/* No below-hand result blocks. Drop area is lit only while dealing. */
+.scene .hand[data-empty=true]{outline:0!important;border:0!important;background:transparent!important;box-shadow:none!important}
+.scene .hand[data-dealing=true]{background:linear-gradient(120deg,#fff1d51a,#fff1d52d,#fff1d512)!important;border-radius:12px;outline:0!important;border:0!important;box-shadow:inset 0 0 18px #ffe6b214!important}
+.scene .handActions>.inline{display:flex;align-items:center;flex-wrap:wrap;gap:5px}
+.scene .votePrompt{display:grid;gap:5px;color:#ffe2ab;background:#2e1c12b0;border:1px solid #bd8e5266;border-radius:12px;padding:8px 12px;backdrop-filter:blur(8px)}
+.scene .votePrompt>div{display:flex;gap:7px;flex-wrap:wrap}.scene .undoFeedback{color:#ffdc83!important}
+.scene .finishOverlay{position:fixed;inset:0;z-index:70;display:grid;place-items:center;background:#190f0a78;backdrop-filter:blur(5px);padding:16px;box-sizing:border-box}
+.scene .finishCard{width:min(460px,100%);max-height:85dvh;overflow:auto;display:grid;gap:12px;padding:22px;box-sizing:border-box;background:linear-gradient(150deg,#49301fec,#2c1c13f7);border:1px solid #c3995b;box-shadow:0 12px 45px #160a06b0;border-radius:21px;color:#ffedcf;text-align:center}
+.scene .finishCard h2{font-family:Georgia,serif;margin:0;color:#ffe4aa;font-size:1.35rem}.scene .finishCard p{margin:0;line-height:1.35}.scene .finishCard ol{list-style:none;margin:0;padding:0;display:grid;gap:3px}.scene .finishCard li{display:flex;justify-content:space-between;gap:10px;border-bottom:1px solid #b9915355;padding:5px 3px;font-variant-numeric:tabular-nums}.scene .finishCard button{background:#624123c9;color:#fff0d1;border-color:#b98950;border-radius:999px;padding:8px 12px;min-height:35px}.scene .finishCard button:hover:not(:disabled){background:#946435aa}.scene .finishCard button:disabled{opacity:.5}.scene .finishCard>div{display:flex;flex-wrap:wrap;justify-content:center;gap:7px}.scene .finishCard ul{padding:0;list-style:none}
+
+/* The browser top layer traps focus; no keyboard actions can reach the board behind. */
+.scene dialog.finishCard{position:fixed;inset:0;margin:auto;max-width:calc(100vw - 32px);max-height:85dvh;z-index:70}
+.scene dialog.finishCard::backdrop{background:#190f0a78;backdrop-filter:blur(5px)}
+.scene dialog.finishCard:not([open]){display:none}
