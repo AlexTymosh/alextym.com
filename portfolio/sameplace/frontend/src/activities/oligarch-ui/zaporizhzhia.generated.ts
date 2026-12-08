@@ -1,0 +1,638 @@
+// Generated from sameplace.games.oligarch.editions.zaporizhzhia.presentation_manifest.
+// Draft only; do not edit labels here or infer live deck order.
+export const ZAPORIZHZHIA = {
+  "schema_version": 1,
+  "edition_id": "zaporizhzhia",
+  "edition_version": 1,
+  "economic_digest": "c90933b0bbfc215031b049ce72bb06d4e3aa2e556c0a1692f504b98f17fe224d",
+  "status": "draft",
+  "historical_period": "2021_visual_pre_2014_street_names",
+  "default_locale": "ru",
+  "titles": {
+    "ru": "\u041e\u043b\u0438\u0433\u0430\u0440\u0445: \u0417\u0430\u043f\u043e\u0440\u043e\u0436\u044c\u0435",
+    "uk": "\u041e\u043b\u0456\u0433\u0430\u0440\u0445: \u0417\u0430\u043f\u043e\u0440\u0456\u0436\u0436\u044f",
+    "en": "Oligarch: Zaporizhzhia"
+  },
+  "cells": [
+    {
+      "id": "start",
+      "kind": "start",
+      "labels": {
+        "ru": "\u0421\u0442\u0430\u0440\u0442 — \u043d\u043e\u0432\u044b\u0439 \u0434\u0435\u043b\u043e\u0432\u043e\u0439 \u043a\u0440\u0443\u0433",
+        "uk": "\u0421\u0442\u0430\u0440\u0442 — \u043d\u043e\u0432\u0435 \u0434\u0456\u043b\u043e\u0432\u0435 \u043a\u043e\u043b\u043e",
+        "en": "Start — a new business round"
+      }
+    },
+    {
+      "id": "kosmichesky",
+      "kind": "property",
+      "labels": {
+        "ru": "\u041a\u043e\u0441\u043c\u0438\u0447\u0435\u0441\u043a\u0438\u0439 \u043c\u0438\u043a\u0440\u043e\u0440\u0430\u0439\u043e\u043d",
+        "uk": "\u041a\u043e\u0441\u043c\u0456\u0447\u043d\u0438\u0439 \u043c\u0456\u043a\u0440\u043e\u0440\u0430\u0439\u043e\u043d",
+        "en": "Kosmichnyi neighbourhood"
+      }
+    },
+    {
+      "id": "city_1",
+      "kind": "deck",
+      "labels": {
+        "ru": "\u0413\u043e\u0440\u043e\u0434\u0441\u043a\u0438\u0435 \u0431\u0443\u0434\u043d\u0438",
+        "uk": "\u041c\u0456\u0441\u044c\u043a\u0456 \u0431\u0443\u0434\u043d\u0456",
+        "en": "City life"
+      }
+    },
+    {
+      "id": "shevchenkovsky",
+      "kind": "property",
+      "labels": {
+        "ru": "\u0428\u0435\u0432\u0447\u0435\u043d\u043a\u043e\u0432\u0441\u043a\u0438\u0439 \u0440\u0430\u0439\u043e\u043d",
+        "uk": "\u0428\u0435\u0432\u0447\u0435\u043d\u043a\u0456\u0432\u0441\u044c\u043a\u0438\u0439 \u0440\u0430\u0439\u043e\u043d",
+        "en": "Shevchenkivskyi district"
+      }
+    },
+    {
+      "id": "income_tax",
+      "kind": "tax",
+      "labels": {
+        "ru": "\u041f\u043e\u0434\u043e\u0445\u043e\u0434\u043d\u044b\u0439 \u043d\u0430\u043b\u043e\u0433",
+        "uk": "\u041f\u0440\u0438\u0431\u0443\u0442\u043a\u043e\u0432\u0438\u0439 \u043f\u043e\u0434\u0430\u0442\u043e\u043a",
+        "en": "Income tax"
+      }
+    },
+    {
+      "id": "old_dnieper_bridge",
+      "kind": "transport",
+      "labels": {
+        "ru": "\u041c\u043e\u0441\u0442 \u041f\u0440\u0435\u043e\u0431\u0440\u0430\u0436\u0435\u043d\u0441\u043a\u043e\u0433\u043e \u0447\u0435\u0440\u0435\u0437 \u0421\u0442\u0430\u0440\u044b\u0439 \u0414\u043d\u0435\u043f\u0440",
+        "uk": "\u041c\u0456\u0441\u0442 \u041f\u0440\u0435\u043e\u0431\u0440\u0430\u0436\u0435\u043d\u0441\u044c\u043a\u043e\u0433\u043e \u0447\u0435\u0440\u0435\u0437 \u0421\u0442\u0430\u0440\u0438\u0439 \u0414\u043d\u0456\u043f\u0440\u043e",
+        "en": "Preobrazhensky Bridge over the Old Dnipro"
+      }
+    },
+    {
+      "id": "baburka",
+      "kind": "property",
+      "labels": {
+        "ru": "\u0411\u0430\u0431\u0443\u0440\u043a\u0430",
+        "uk": "\u0411\u0430\u0431\u0443\u0440\u043a\u0430",
+        "en": "Baburka"
+      }
+    },
+    {
+      "id": "fortune_1",
+      "kind": "deck",
+      "labels": {
+        "ru": "\u0424\u043e\u0440\u0442\u0443\u043d\u0430",
+        "uk": "\u0424\u043e\u0440\u0442\u0443\u043d\u0430",
+        "en": "Fortune"
+      }
+    },
+    {
+      "id": "osipenkovsky",
+      "kind": "property",
+      "labels": {
+        "ru": "\u041e\u0441\u0438\u043f\u0435\u043d\u043a\u043e\u0432\u0441\u043a\u0438\u0439",
+        "uk": "\u041e\u0441\u0438\u043f\u0435\u043d\u043a\u0456\u0432\u0441\u044c\u043a\u0438\u0439",
+        "en": "Osypenkivskyi"
+      }
+    },
+    {
+      "id": "borodinsky",
+      "kind": "property",
+      "labels": {
+        "ru": "\u0411\u043e\u0440\u043e\u0434\u0438\u043d\u0441\u043a\u0438\u0439",
+        "uk": "\u0411\u043e\u0440\u043e\u0434\u0438\u043d\u0441\u044c\u043a\u0438\u0439",
+        "en": "Borodynskyi"
+      }
+    },
+    {
+      "id": "jail",
+      "kind": "jail_visit",
+      "labels": {
+        "ru": "\u0422\u044e\u0440\u044c\u043c\u0430 \u043d\u0430 \u041a\u0440\u0430\u0441\u043d\u043e\u0433\u0432\u0430\u0440\u0434\u0435\u0439\u0441\u043a\u043e\u0439",
+        "uk": "\u0412'\u044f\u0437\u043d\u0438\u0446\u044f \u043d\u0430 \u041a\u0440\u0430\u0441\u043d\u043e\u0433\u0432\u0430\u0440\u0434\u0456\u0439\u0441\u044c\u043a\u0456\u0439",
+        "en": "Prison on Krasnohvardiiska Street"
+      }
+    },
+    {
+      "id": "peski",
+      "kind": "property",
+      "labels": {
+        "ru": "\u041f\u0435\u0441\u043a\u0438",
+        "uk": "\u041f\u0456\u0441\u043a\u0438",
+        "en": "Pisky"
+      }
+    },
+    {
+      "id": "dniprohes",
+      "kind": "utility",
+      "labels": {
+        "ru": "\u0414\u043d\u0435\u043f\u0440\u043e\u0413\u042d\u0421",
+        "uk": "\u0414\u043d\u0456\u043f\u0440\u043e\u0413\u0415\u0421",
+        "en": "Dnipro Hydroelectric Station"
+      }
+    },
+    {
+      "id": "angolenko",
+      "kind": "property",
+      "labels": {
+        "ru": "\u0410\u043d\u0433\u043e\u043b\u0435\u043d\u043a\u043e",
+        "uk": "\u0410\u043d\u0433\u043e\u043b\u0435\u043d\u043a\u0430",
+        "en": "Anholenko"
+      }
+    },
+    {
+      "id": "small_market",
+      "kind": "property",
+      "labels": {
+        "ru": "\u041c\u0430\u043b\u044b\u0439 \u0440\u044b\u043d\u043e\u043a",
+        "uk": "\u041c\u0430\u043b\u0438\u0439 \u0440\u0438\u043d\u043e\u043a",
+        "en": "Small Market"
+      }
+    },
+    {
+      "id": "arch_bridge",
+      "kind": "transport",
+      "labels": {
+        "ru": "\u0410\u0440\u043e\u0447\u043d\u044b\u0439 \u043c\u043e\u0441\u0442",
+        "uk": "\u0410\u0440\u043a\u043e\u0432\u0438\u0439 \u043c\u0456\u0441\u0442",
+        "en": "Arch Bridge"
+      }
+    },
+    {
+      "id": "metallurgov",
+      "kind": "property",
+      "labels": {
+        "ru": "\u041f\u0440\u043e\u0441\u043f\u0435\u043a\u0442 \u041c\u0435\u0442\u0430\u043b\u043b\u0443\u0440\u0433\u043e\u0432",
+        "uk": "\u041f\u0440\u043e\u0441\u043f\u0435\u043a\u0442 \u041c\u0435\u0442\u0430\u043b\u0443\u0440\u0433\u0456\u0432",
+        "en": "Metallurgists Avenue"
+      }
+    },
+    {
+      "id": "city_2",
+      "kind": "deck",
+      "labels": {
+        "ru": "\u0413\u043e\u0440\u043e\u0434\u0441\u043a\u0438\u0435 \u0431\u0443\u0434\u043d\u0438",
+        "uk": "\u041c\u0456\u0441\u044c\u043a\u0456 \u0431\u0443\u0434\u043d\u0456",
+        "en": "City life"
+      }
+    },
+    {
+      "id": "socgorod",
+      "kind": "property",
+      "labels": {
+        "ru": "\u0421\u043e\u0446\u0433\u043e\u0440\u043e\u0434",
+        "uk": "\u0421\u043e\u0446\u043c\u0456\u0441\u0442\u043e",
+        "en": "Sotsmisto"
+      }
+    },
+    {
+      "id": "polyak_square",
+      "kind": "property",
+      "labels": {
+        "ru": "\u041f\u043b\u043e\u0449\u0430\u0434\u044c \u041f\u043e\u043b\u044f\u043a\u0430",
+        "uk": "\u041f\u043b\u043e\u0449\u0430 \u041f\u043e\u043b\u044f\u043a\u0430",
+        "en": "Poliak Square"
+      }
+    },
+    {
+      "id": "khortytsia",
+      "kind": "rest",
+      "labels": {
+        "ru": "\u0425\u043e\u0440\u0442\u0438\u0446\u0430",
+        "uk": "\u0425\u043e\u0440\u0442\u0438\u0446\u044f",
+        "en": "Khortytsia"
+      }
+    },
+    {
+      "id": "oak_grove",
+      "kind": "property",
+      "labels": {
+        "ru": "\u0414\u0443\u0431\u043e\u0432\u0430\u044f \u0440\u043e\u0449\u0430",
+        "uk": "\u0414\u0443\u0431\u043e\u0432\u0438\u0439 \u0433\u0430\u0439",
+        "en": "Oak Grove"
+      }
+    },
+    {
+      "id": "fortune_2",
+      "kind": "deck",
+      "labels": {
+        "ru": "\u0424\u043e\u0440\u0442\u0443\u043d\u0430",
+        "uk": "\u0424\u043e\u0440\u0442\u0443\u043d\u0430",
+        "en": "Fortune"
+      }
+    },
+    {
+      "id": "shevchenko_boulevard",
+      "kind": "property",
+      "labels": {
+        "ru": "\u0411\u0443\u043b\u044c\u0432\u0430\u0440 \u0428\u0435\u0432\u0447\u0435\u043d\u043a\u043e",
+        "uk": "\u0411\u0443\u043b\u044c\u0432\u0430\u0440 \u0428\u0435\u0432\u0447\u0435\u043d\u043a\u0430",
+        "en": "Shevchenko Boulevard"
+      }
+    },
+    {
+      "id": "embankment",
+      "kind": "property",
+      "labels": {
+        "ru": "\u041d\u0430\u0431\u0435\u0440\u0435\u0436\u043d\u0430\u044f",
+        "uk": "\u041d\u0430\u0431\u0435\u0440\u0435\u0436\u043d\u0430",
+        "en": "Embankment"
+      }
+    },
+    {
+      "id": "new_dnieper_bridge",
+      "kind": "transport",
+      "labels": {
+        "ru": "\u041c\u043e\u0441\u0442 \u041f\u0440\u0435\u043e\u0431\u0440\u0430\u0436\u0435\u043d\u0441\u043a\u043e\u0433\u043e \u0447\u0435\u0440\u0435\u0437 \u041d\u043e\u0432\u044b\u0439 \u0414\u043d\u0435\u043f\u0440",
+        "uk": "\u041c\u0456\u0441\u0442 \u041f\u0440\u0435\u043e\u0431\u0440\u0430\u0436\u0435\u043d\u0441\u044c\u043a\u043e\u0433\u043e \u0447\u0435\u0440\u0435\u0437 \u041d\u043e\u0432\u0438\u0439 \u0414\u043d\u0456\u043f\u0440\u043e",
+        "en": "Preobrazhensky Bridge over the New Dnipro"
+      }
+    },
+    {
+      "id": "autozaz",
+      "kind": "property",
+      "labels": {
+        "ru": "\u0410\u0432\u0442\u043e\u0417\u0410\u0417",
+        "uk": "\u0410\u0432\u0442\u043e\u0417\u0410\u0417",
+        "en": "AvtoZAZ"
+      }
+    },
+    {
+      "id": "dniprospetsstal",
+      "kind": "property",
+      "labels": {
+        "ru": "\u0414\u043d\u0435\u043f\u0440\u043e\u0441\u043f\u0435\u0446\u0441\u0442\u0430\u043b\u044c",
+        "uk": "\u0414\u043d\u0456\u043f\u0440\u043e\u0441\u043f\u0435\u0446\u0441\u0442\u0430\u043b\u044c",
+        "en": "Dniprospetsstal"
+      }
+    },
+    {
+      "id": "vodokanal",
+      "kind": "utility",
+      "labels": {
+        "ru": "\u0412\u043e\u0434\u043e\u043a\u0430\u043d\u0430\u043b",
+        "uk": "\u0412\u043e\u0434\u043e\u043a\u0430\u043d\u0430\u043b",
+        "en": "Vodokanal"
+      }
+    },
+    {
+      "id": "ferroalloy",
+      "kind": "property",
+      "labels": {
+        "ru": "\u0417\u0430\u043f\u043e\u0440\u043e\u0436\u0444\u0435\u0440\u0440\u043e\u0441\u043f\u043b\u0430\u0432",
+        "uk": "\u0417\u0430\u043f\u043e\u0440\u0456\u0436\u0444\u0435\u0440\u043e\u0441\u043f\u043b\u0430\u0432",
+        "en": "Zaporizhzhia Ferroalloy Plant"
+      }
+    },
+    {
+      "id": "go_to_jail",
+      "kind": "go_to_jail",
+      "labels": {
+        "ru": "\u041e\u0442\u043f\u0440\u0430\u0432\u043b\u044f\u0439\u0441\u044f \u0432 \u0442\u044e\u0440\u044c\u043c\u0443",
+        "uk": "\u0412\u0438\u0440\u0443\u0448\u0430\u0439 \u0434\u043e \u0432'\u044f\u0437\u043d\u0438\u0446\u0456",
+        "en": "Go to jail"
+      }
+    },
+    {
+      "id": "ukraine_mall",
+      "kind": "property",
+      "labels": {
+        "ru": "\u0422\u0426 «\u0423\u043a\u0440\u0430\u0438\u043d\u0430»",
+        "uk": "\u0422\u0426 «\u0423\u043a\u0440\u0430\u0457\u043d\u0430»",
+        "en": "Ukraine Shopping Centre"
+      }
+    },
+    {
+      "id": "lenin_avenue",
+      "kind": "property",
+      "labels": {
+        "ru": "\u041f\u0440\u043e\u0441\u043f\u0435\u043a\u0442 \u041b\u0435\u043d\u0438\u043d\u0430",
+        "uk": "\u041f\u0440\u043e\u0441\u043f\u0435\u043a\u0442 \u041b\u0435\u043d\u0456\u043d\u0430",
+        "en": "Lenin Avenue"
+      }
+    },
+    {
+      "id": "city_3",
+      "kind": "deck",
+      "labels": {
+        "ru": "\u0413\u043e\u0440\u043e\u0434\u0441\u043a\u0438\u0435 \u0431\u0443\u0434\u043d\u0438",
+        "uk": "\u041c\u0456\u0441\u044c\u043a\u0456 \u0431\u0443\u0434\u043d\u0456",
+        "en": "City life"
+      }
+    },
+    {
+      "id": "festival_square",
+      "kind": "property",
+      "labels": {
+        "ru": "\u041f\u043b\u043e\u0449\u0430\u0434\u044c \u0424\u0435\u0441\u0442\u0438\u0432\u0430\u043b\u044c\u043d\u0430\u044f",
+        "uk": "\u041f\u043b\u043e\u0449\u0430 \u0424\u0435\u0441\u0442\u0438\u0432\u0430\u043b\u044c\u043d\u0430",
+        "en": "Festival Square"
+      }
+    },
+    {
+      "id": "zaporizhzhia_station",
+      "kind": "transport",
+      "labels": {
+        "ru": "\u0412\u043e\u043a\u0437\u0430\u043b \u0417\u0430\u043f\u043e\u0440\u043e\u0436\u044c\u0435-1",
+        "uk": "\u0412\u043e\u043a\u0437\u0430\u043b \u0417\u0430\u043f\u043e\u0440\u0456\u0436\u0436\u044f-1",
+        "en": "Zaporizhzhia-1 Station"
+      }
+    },
+    {
+      "id": "fortune_3",
+      "kind": "deck",
+      "labels": {
+        "ru": "\u0424\u043e\u0440\u0442\u0443\u043d\u0430",
+        "uk": "\u0424\u043e\u0440\u0442\u0443\u043d\u0430",
+        "en": "Fortune"
+      }
+    },
+    {
+      "id": "motor_sich",
+      "kind": "property",
+      "labels": {
+        "ru": "\u041c\u043e\u0442\u043e\u0440 \u0421\u0438\u0447",
+        "uk": "\u041c\u043e\u0442\u043e\u0440 \u0421\u0456\u0447",
+        "en": "Motor Sich"
+      }
+    },
+    {
+      "id": "luxury_tax",
+      "kind": "tax",
+      "labels": {
+        "ru": "\u041d\u0430\u043b\u043e\u0433 \u043d\u0430 \u0440\u043e\u0441\u043a\u043e\u0448\u044c",
+        "uk": "\u041f\u043e\u0434\u0430\u0442\u043e\u043a \u043d\u0430 \u0440\u043e\u0437\u043a\u0456\u0448",
+        "en": "Luxury tax"
+      }
+    },
+    {
+      "id": "zaporizhstal",
+      "kind": "property",
+      "labels": {
+        "ru": "\u0417\u0430\u043f\u043e\u0440\u043e\u0436\u0441\u0442\u0430\u043b\u044c",
+        "uk": "\u0417\u0430\u043f\u043e\u0440\u0456\u0436\u0441\u0442\u0430\u043b\u044c",
+        "en": "Zaporizhstal"
+      }
+    }
+  ],
+  "cards": [
+    {
+      "id": "f01",
+      "labels": {
+        "ru": "\u0423\u0434\u0430\u0447\u043d\u0430\u044f \u0441\u0434\u0435\u043b\u043a\u0430 \u043d\u0430 \u0431\u0435\u0440\u0435\u0433\u0443 \u0414\u043d\u0435\u043f\u0440\u0430.",
+        "uk": "\u0412\u0434\u0430\u043b\u0430 \u0443\u0433\u043e\u0434\u0430 \u043d\u0430 \u0431\u0435\u0440\u0435\u0437\u0456 \u0414\u043d\u0456\u043f\u0440\u0430.",
+        "en": "A successful deal on the banks of the Dnipro."
+      }
+    },
+    {
+      "id": "f02",
+      "labels": {
+        "ru": "\u041a\u043e\u043d\u0442\u0440\u0430\u043a\u0442 \u0441 \u043a\u0440\u0443\u043f\u043d\u044b\u043c \u043f\u0440\u043e\u0438\u0437\u0432\u043e\u0434\u0441\u0442\u0432\u043e\u043c. \u041f\u043e\u0440\u0430 \u043d\u0430 \u0417\u0430\u043f\u043e\u0440\u043e\u0436\u0441\u0442\u0430\u043b\u044c.",
+        "uk": "\u041a\u043e\u043d\u0442\u0440\u0430\u043a\u0442 \u0456\u0437 \u0432\u0435\u043b\u0438\u043a\u0438\u043c \u0432\u0438\u0440\u043e\u0431\u043d\u0438\u0446\u0442\u0432\u043e\u043c. \u0427\u0430\u0441 \u043d\u0430 \u0417\u0430\u043f\u043e\u0440\u0456\u0436\u0441\u0442\u0430\u043b\u044c.",
+        "en": "A contract with a major manufacturer. Time to visit Zaporizhstal."
+      }
+    },
+    {
+      "id": "f03",
+      "labels": {
+        "ru": "\u0414\u0435\u043b\u043e\u0432\u0430\u044f \u0432\u0441\u0442\u0440\u0435\u0447\u0430 \u043d\u0430 \u043f\u0440\u043e\u0441\u043f\u0435\u043a\u0442\u0435 \u041c\u0435\u0442\u0430\u043b\u043b\u0443\u0440\u0433\u043e\u0432.",
+        "uk": "\u0414\u0456\u043b\u043e\u0432\u0430 \u0437\u0443\u0441\u0442\u0440\u0456\u0447 \u043d\u0430 \u043f\u0440\u043e\u0441\u043f\u0435\u043a\u0442\u0456 \u041c\u0435\u0442\u0430\u043b\u0443\u0440\u0433\u0456\u0432.",
+        "en": "A business meeting on Metallurgists Avenue."
+      }
+    },
+    {
+      "id": "f04",
+      "labels": {
+        "ru": "\u041e\u0442\u043a\u0440\u044b\u043b\u0441\u044f \u043d\u043e\u0432\u044b\u0439 \u043c\u0430\u0440\u0448\u0440\u0443\u0442. \u0411\u043b\u0438\u0436\u0430\u0439\u0448\u0438\u0439 \u0442\u0440\u0430\u043d\u0441\u043f\u043e\u0440\u0442\u043d\u044b\u0439 \u0443\u0437\u0435\u043b \u0436\u0434\u0451\u0442.",
+        "uk": "\u0412\u0456\u0434\u043a\u0440\u0438\u0432\u0441\u044f \u043d\u043e\u0432\u0438\u0439 \u043c\u0430\u0440\u0448\u0440\u0443\u0442. \u041d\u0430\u0439\u0431\u043b\u0438\u0436\u0447\u0438\u0439 \u0442\u0440\u0430\u043d\u0441\u043f\u043e\u0440\u0442\u043d\u0438\u0439 \u0432\u0443\u0437\u043e\u043b \u0447\u0435\u043a\u0430\u0454.",
+        "en": "A new route has opened. The nearest transport hub awaits."
+      }
+    },
+    {
+      "id": "f05",
+      "labels": {
+        "ru": "\u041d\u0443\u0436\u043d\u043e \u0441\u0440\u043e\u0447\u043d\u043e \u0434\u043e\u0441\u0442\u0430\u0432\u0438\u0442\u044c \u0437\u0430\u043a\u0430\u0437 \u0447\u0435\u0440\u0435\u0437 \u0414\u043d\u0435\u043f\u0440.",
+        "uk": "\u041f\u043e\u0442\u0440\u0456\u0431\u043d\u043e \u0442\u0435\u0440\u043c\u0456\u043d\u043e\u0432\u043e \u0434\u043e\u0441\u0442\u0430\u0432\u0438\u0442\u0438 \u0437\u0430\u043c\u043e\u0432\u043b\u0435\u043d\u043d\u044f \u0447\u0435\u0440\u0435\u0437 \u0414\u043d\u0456\u043f\u0440\u043e.",
+        "en": "An urgent delivery across the Dnipro."
+      }
+    },
+    {
+      "id": "f06",
+      "labels": {
+        "ru": "\u041f\u0440\u043e\u0432\u0435\u0440\u043a\u0430 \u043a\u043e\u043c\u043c\u0443\u043d\u0430\u043b\u044c\u043d\u043e\u0433\u043e \u0434\u043e\u0433\u043e\u0432\u043e\u0440\u0430.",
+        "uk": "\u041f\u0435\u0440\u0435\u0432\u0456\u0440\u043a\u0430 \u043a\u043e\u043c\u0443\u043d\u0430\u043b\u044c\u043d\u043e\u0433\u043e \u0434\u043e\u0433\u043e\u0432\u043e\u0440\u0443.",
+        "en": "A utility contract inspection."
+      }
+    },
+    {
+      "id": "f07",
+      "labels": {
+        "ru": "\u041d\u0430 \u0440\u0430\u0431\u043e\u0442\u0443 \u0447\u0435\u0440\u0435\u0437 \u043c\u043e\u0441\u0442: \u043f\u043e\u0440\u0430 \u043d\u0430\u0447\u0438\u043d\u0430\u0442\u044c \u043d\u043e\u0432\u044b\u0439 \u043a\u0440\u0443\u0433.",
+        "uk": "\u041d\u0430 \u0440\u043e\u0431\u043e\u0442\u0443 \u0447\u0435\u0440\u0435\u0437 \u043c\u0456\u0441\u0442: \u0447\u0430\u0441 \u043f\u043e\u0447\u0438\u043d\u0430\u0442\u0438 \u043d\u043e\u0432\u0435 \u043a\u043e\u043b\u043e.",
+        "en": "Off to work across the bridge: time for a new round."
+      }
+    },
+    {
+      "id": "f08",
+      "labels": {
+        "ru": "\u041f\u043e\u0435\u0445\u0430\u043b\u0438 \u043d\u0435 \u0442\u0443\u0434\u0430. \u0412\u0435\u0440\u043d\u0438\u0441\u044c \u043d\u0430 \u0442\u0440\u0438 \u043a\u043b\u0435\u0442\u043a\u0438.",
+        "uk": "\u041f\u043e\u0457\u0445\u0430\u043b\u0438 \u043d\u0435 \u0442\u0443\u0434\u0438. \u041f\u043e\u0432\u0435\u0440\u043d\u0438\u0441\u044f \u043d\u0430 \u0442\u0440\u0438 \u043a\u043b\u0456\u0442\u0438\u043d\u043a\u0438.",
+        "en": "Wrong turn. Go back three spaces."
+      }
+    },
+    {
+      "id": "f09",
+      "labels": {
+        "ru": "\u0414\u0440\u0443\u0437\u044c\u044f \u0437\u043e\u0432\u0443\u0442 \u043d\u0430 \u0425\u043e\u0440\u0442\u0438\u0446\u0443.",
+        "uk": "\u0414\u0440\u0443\u0437\u0456 \u043a\u043b\u0438\u0447\u0443\u0442\u044c \u043d\u0430 \u0425\u043e\u0440\u0442\u0438\u0446\u044e.",
+        "en": "Friends are calling you to Khortytsia."
+      }
+    },
+    {
+      "id": "f10",
+      "labels": {
+        "ru": "\u0414\u0438\u0432\u0438\u0434\u0435\u043d\u0434\u044b \u043e\u0442 \u0443\u0434\u0430\u0447\u043d\u043e\u0433\u043e \u043f\u0440\u043e\u0435\u043a\u0442\u0430.",
+        "uk": "\u0414\u0438\u0432\u0456\u0434\u0435\u043d\u0434\u0438 \u0432\u0456\u0434 \u0432\u0434\u0430\u043b\u043e\u0433\u043e \u043f\u0440\u043e\u0454\u043a\u0442\u0443.",
+        "en": "Dividends from a successful project."
+      }
+    },
+    {
+      "id": "f11",
+      "labels": {
+        "ru": "\u041f\u0440\u0435\u0434\u043f\u0440\u0438\u043d\u0438\u043c\u0430\u0442\u0435\u043b\u044c\u0441\u043a\u0430\u044f \u043f\u0440\u0435\u043c\u0438\u044f.",
+        "uk": "\u041f\u0456\u0434\u043f\u0440\u0438\u0454\u043c\u043d\u0438\u0446\u044c\u043a\u0430 \u043f\u0440\u0435\u043c\u0456\u044f.",
+        "en": "An entrepreneurial bonus."
+      }
+    },
+    {
+      "id": "f12",
+      "labels": {
+        "ru": "\u041f\u0435\u0440\u0435\u043f\u0443\u0442\u0430\u043b \u0434\u043e\u043a\u0443\u043c\u0435\u043d\u0442\u044b. \u0428\u0442\u0440\u0430\u0444 \u0437\u0430 \u043f\u0430\u0440\u043a\u043e\u0432\u043a\u0443.",
+        "uk": "\u041f\u0435\u0440\u0435\u043f\u043b\u0443\u0442\u0430\u0432 \u0434\u043e\u043a\u0443\u043c\u0435\u043d\u0442\u0438. \u0428\u0442\u0440\u0430\u0444 \u0437\u0430 \u043f\u0430\u0440\u043a\u0443\u0432\u0430\u043d\u043d\u044f.",
+        "en": "Mixed-up paperwork. A parking fine."
+      }
+    },
+    {
+      "id": "f13",
+      "labels": {
+        "ru": "\u0413\u043e\u0440\u043e\u0434\u0441\u043a\u043e\u0435 \u043e\u0431\u0441\u043b\u0435\u0434\u043e\u0432\u0430\u043d\u0438\u0435 \u0437\u0434\u0430\u043d\u0438\u0439.",
+        "uk": "\u041c\u0456\u0441\u044c\u043a\u0435 \u043e\u0431\u0441\u0442\u0435\u0436\u0435\u043d\u043d\u044f \u0431\u0443\u0434\u0456\u0432\u0435\u043b\u044c.",
+        "en": "A city building inspection."
+      }
+    },
+    {
+      "id": "f14",
+      "labels": {
+        "ru": "\u041f\u0440\u0438\u0433\u043b\u0430\u0441\u0438\u043b \u0434\u0440\u0443\u0437\u0435\u0439 \u043e\u0442\u043c\u0435\u0442\u0438\u0442\u044c \u0441\u0434\u0435\u043b\u043a\u0443.",
+        "uk": "\u0417\u0430\u043f\u0440\u043e\u0441\u0438\u0432 \u0434\u0440\u0443\u0437\u0456\u0432 \u0432\u0456\u0434\u0441\u0432\u044f\u0442\u043a\u0443\u0432\u0430\u0442\u0438 \u0443\u0433\u043e\u0434\u0443.",
+        "en": "You invited friends to celebrate a deal."
+      }
+    },
+    {
+      "id": "f15",
+      "labels": {
+        "ru": "\u0417\u0430\u0434\u0435\u0440\u0436\u0430\u043d\u0438\u0435 \u043f\u043e \u0438\u0433\u0440\u043e\u0432\u043e\u043c\u0443 \u0441\u0446\u0435\u043d\u0430\u0440\u0438\u044e.",
+        "uk": "\u0417\u0430\u0442\u0440\u0438\u043c\u0430\u043d\u043d\u044f \u0437\u0430 \u0456\u0433\u0440\u043e\u0432\u0438\u043c \u0441\u0446\u0435\u043d\u0430\u0440\u0456\u0454\u043c.",
+        "en": "Detained under the game scenario."
+      }
+    },
+    {
+      "id": "f16",
+      "labels": {
+        "ru": "\u0425\u043e\u0440\u043e\u0448\u0438\u0439 \u0430\u0434\u0432\u043e\u043a\u0430\u0442. \u0421\u043e\u0445\u0440\u0430\u043d\u0438 \u043d\u0430 \u0431\u0443\u0434\u0443\u0449\u0435\u0435.",
+        "uk": "\u0425\u043e\u0440\u043e\u0448\u0438\u0439 \u0430\u0434\u0432\u043e\u043a\u0430\u0442. \u0417\u0431\u0435\u0440\u0435\u0436\u0438 \u043d\u0430 \u043c\u0430\u0439\u0431\u0443\u0442\u043d\u0454.",
+        "en": "A good lawyer. Keep this for later."
+      }
+    },
+    {
+      "id": "b01",
+      "labels": {
+        "ru": "\u041a \u0442\u0435\u0431\u0435 \u0437\u0430\u0448\u0451\u043b {guest}, \u0441\u044a\u0435\u043b \u0432\u0441\u0435 \u0437\u0430\u043f\u0430\u0441\u044b \u0438 \u0432\u044b\u043f\u0438\u043b \u0432\u0441\u0451 \u043f\u0438\u0432\u043e. \u041f\u043e\u043f\u043e\u043b\u043d\u0438 \u0445\u043e\u043b\u043e\u0434\u0438\u043b\u044c\u043d\u0438\u043a.",
+        "uk": "\u0414\u043e \u0442\u0435\u0431\u0435 \u0437\u0430\u0439\u0448\u043e\u0432 {guest}, \u0437'\u0457\u0432 \u0443\u0441\u0456 \u0437\u0430\u043f\u0430\u0441\u0438 \u0442\u0430 \u0432\u0438\u043f\u0438\u0432 \u0443\u0441\u0435 \u043f\u0438\u0432\u043e. \u041f\u043e\u043f\u043e\u0432\u043d\u0438 \u0445\u043e\u043b\u043e\u0434\u0438\u043b\u044c\u043d\u0438\u043a.",
+        "en": "{guest} came over, ate all the supplies and drank all the beer. Restock the fridge."
+      }
+    },
+    {
+      "id": "b02",
+      "labels": {
+        "ru": "\u0423\u0434\u0430\u0447\u043d\u043e \u0432\u0435\u0440\u043d\u0443\u043b\u0438 \u043f\u0435\u0440\u0435\u043f\u043b\u0430\u0442\u0443 \u0437\u0430 \u043a\u043e\u043c\u043c\u0443\u043d\u0430\u043b\u044c\u043d\u044b\u0435 \u0443\u0441\u043b\u0443\u0433\u0438.",
+        "uk": "\u0412\u0434\u0430\u043b\u043e \u043f\u043e\u0432\u0435\u0440\u043d\u0443\u043b\u0438 \u043f\u0435\u0440\u0435\u043f\u043b\u0430\u0442\u0443 \u0437\u0430 \u043a\u043e\u043c\u0443\u043d\u0430\u043b\u044c\u043d\u0456 \u043f\u043e\u0441\u043b\u0443\u0433\u0438.",
+        "en": "A utility overpayment has been refunded."
+      }
+    },
+    {
+      "id": "b03",
+      "labels": {
+        "ru": "\u0414\u0435\u043d\u044c \u0440\u043e\u0436\u0434\u0435\u043d\u0438\u044f: \u0434\u0440\u0443\u0437\u044c\u044f \u0432\u0441\u0451-\u0442\u0430\u043a\u0438 \u043f\u0440\u0438\u043d\u0435\u0441\u043b\u0438 \u043f\u043e\u0434\u0430\u0440\u043a\u0438.",
+        "uk": "\u0414\u0435\u043d\u044c \u043d\u0430\u0440\u043e\u0434\u0436\u0435\u043d\u043d\u044f: \u0434\u0440\u0443\u0437\u0456 \u0442\u0430\u043a\u0438 \u043f\u0440\u0438\u043d\u0435\u0441\u043b\u0438 \u043f\u043e\u0434\u0430\u0440\u0443\u043d\u043a\u0438.",
+        "en": "Birthday: your friends actually brought presents."
+      }
+    },
+    {
+      "id": "b04",
+      "labels": {
+        "ru": "\u0420\u0435\u043c\u043e\u043d\u0442 \u043c\u0430\u0448\u0438\u043d\u044b \u043f\u043e\u0441\u043b\u0435 \u043f\u043e\u0435\u0437\u0434\u043a\u0438 \u0441 {guest}.",
+        "uk": "\u0420\u0435\u043c\u043e\u043d\u0442 \u043c\u0430\u0448\u0438\u043d\u0438 \u043f\u0456\u0441\u043b\u044f \u043f\u043e\u0457\u0437\u0434\u043a\u0438 \u0437 {guest}.",
+        "en": "Car repairs after a trip with {guest}."
+      }
+    },
+    {
+      "id": "b05",
+      "labels": {
+        "ru": "\u041f\u0440\u0435\u043c\u0438\u044f \u0437\u0430 \u0445\u043e\u0440\u043e\u0448\u0438\u0439 \u0444\u0438\u043d\u0430\u043d\u0441\u043e\u0432\u044b\u0439 \u0433\u043e\u0434.",
+        "uk": "\u041f\u0440\u0435\u043c\u0456\u044f \u0437\u0430 \u0432\u0434\u0430\u043b\u0438\u0439 \u0444\u0456\u043d\u0430\u043d\u0441\u043e\u0432\u0438\u0439 \u0440\u0456\u043a.",
+        "en": "A bonus for a successful financial year."
+      }
+    },
+    {
+      "id": "b06",
+      "labels": {
+        "ru": "\u041f\u043e\u043a\u0443\u043f\u0430\u0442\u0435\u043b\u044c \u0432\u0435\u0440\u043d\u0443\u043b \u0441\u0442\u0430\u0440\u044b\u0439 \u0434\u043e\u043b\u0433.",
+        "uk": "\u041f\u043e\u043a\u0443\u043f\u0435\u0446\u044c \u043f\u043e\u0432\u0435\u0440\u043d\u0443\u0432 \u0441\u0442\u0430\u0440\u0438\u0439 \u0431\u043e\u0440\u0433.",
+        "en": "A customer repaid an old debt."
+      }
+    },
+    {
+      "id": "b07",
+      "labels": {
+        "ru": "\u0412\u044b\u0438\u0433\u0440\u0430\u043b \u0433\u043e\u0440\u043e\u0434\u0441\u043a\u043e\u0439 \u043a\u043e\u043d\u043a\u0443\u0440\u0441 \u043f\u0440\u0435\u0434\u043f\u0440\u0438\u043d\u0438\u043c\u0430\u0442\u0435\u043b\u0435\u0439.",
+        "uk": "\u0412\u0438\u0433\u0440\u0430\u0432 \u043c\u0456\u0441\u044c\u043a\u0438\u0439 \u043a\u043e\u043d\u043a\u0443\u0440\u0441 \u043f\u0456\u0434\u043f\u0440\u0438\u0454\u043c\u0446\u0456\u0432.",
+        "en": "You won a city business competition."
+      }
+    },
+    {
+      "id": "b08",
+      "labels": {
+        "ru": "\u0421\u0442\u043e\u043c\u0430\u0442\u043e\u043b\u043e\u0433 \u043e\u043a\u0430\u0437\u0430\u043b\u0441\u044f \u0434\u043e\u0440\u043e\u0436\u0435, \u0447\u0435\u043c \u043e\u0436\u0438\u0434\u0430\u043b\u043e\u0441\u044c.",
+        "uk": "\u0421\u0442\u043e\u043c\u0430\u0442\u043e\u043b\u043e\u0433 \u0432\u0438\u044f\u0432\u0438\u0432\u0441\u044f \u0434\u043e\u0440\u043e\u0436\u0447\u0438\u043c, \u043d\u0456\u0436 \u043e\u0447\u0456\u043a\u0443\u0432\u0430\u043b\u043e\u0441\u044f.",
+        "en": "The dentist cost more than expected."
+      }
+    },
+    {
+      "id": "b09",
+      "labels": {
+        "ru": "\u0413\u043e\u0434\u043e\u0432\u0430\u044f \u0441\u0442\u0440\u0430\u0445\u043e\u0432\u043a\u0430 \u043e\u0444\u0438\u0441\u0430.",
+        "uk": "\u0420\u0456\u0447\u043d\u0430 \u0441\u0442\u0440\u0430\u0445\u043e\u0432\u043a\u0430 \u043e\u0444\u0456\u0441\u0443.",
+        "en": "Annual office insurance."
+      }
+    },
+    {
+      "id": "b10",
+      "labels": {
+        "ru": "\u0421\u043e\u0441\u0435\u0434\u0438 \u043f\u043e\u043c\u043e\u0433\u043b\u0438 \u0441 \u0440\u0435\u043c\u043e\u043d\u0442\u043e\u043c. \u0421\u044d\u043a\u043e\u043d\u043e\u043c\u0438\u043b.",
+        "uk": "\u0421\u0443\u0441\u0456\u0434\u0438 \u0434\u043e\u043f\u043e\u043c\u043e\u0433\u043b\u0438 \u0437 \u0440\u0435\u043c\u043e\u043d\u0442\u043e\u043c. \u0417\u0430\u043e\u0449\u0430\u0434\u0438\u0432.",
+        "en": "Neighbours helped with repairs. You saved money."
+      }
+    },
+    {
+      "id": "b11",
+      "labels": {
+        "ru": "\u0421\u0440\u043e\u0447\u043d\u0430\u044f \u0437\u0430\u043c\u0435\u043d\u0430 \u0442\u0440\u0443\u0431 \u0432\u043e \u0432\u0441\u0435\u0445 \u0442\u0432\u043e\u0438\u0445 \u0437\u0434\u0430\u043d\u0438\u044f\u0445.",
+        "uk": "\u0422\u0435\u0440\u043c\u0456\u043d\u043e\u0432\u0430 \u0437\u0430\u043c\u0456\u043d\u0430 \u0442\u0440\u0443\u0431 \u0443 \u0432\u0441\u0456\u0445 \u0442\u0432\u043e\u0457\u0445 \u0431\u0443\u0434\u0456\u0432\u043b\u044f\u0445.",
+        "en": "Urgent pipe replacement in all your buildings."
+      }
+    },
+    {
+      "id": "b12",
+      "labels": {
+        "ru": "\u0421\u0434\u0435\u043b\u0430\u043b \u0443\u0434\u0430\u0447\u043d\u0443\u044e \u043f\u0440\u043e\u0434\u0430\u0436\u0443 \u043d\u0430 \u0410\u043d\u0433\u043e\u043b\u0435\u043d\u043a\u043e.",
+        "uk": "\u0417\u0440\u043e\u0431\u0438\u0432 \u0432\u0434\u0430\u043b\u0438\u0439 \u043f\u0440\u043e\u0434\u0430\u0436 \u043d\u0430 \u0410\u043d\u0433\u043e\u043b\u0435\u043d\u043a\u0430.",
+        "en": "A successful sale at Anholenko."
+      }
+    },
+    {
+      "id": "b13",
+      "labels": {
+        "ru": "\u041f\u0435\u0440\u0435\u043f\u043b\u0430\u0442\u0430 \u043f\u043e \u043d\u0430\u043b\u043e\u0433\u0443 \u0432\u0435\u0440\u043d\u0443\u043b\u0430\u0441\u044c \u043d\u0430 \u0441\u0447\u0451\u0442.",
+        "uk": "\u041f\u0435\u0440\u0435\u043f\u043b\u0430\u0442\u0430 \u043f\u043e\u0434\u0430\u0442\u043a\u0443 \u043f\u043e\u0432\u0435\u0440\u043d\u0443\u043b\u0430\u0441\u044f \u043d\u0430 \u0440\u0430\u0445\u0443\u043d\u043e\u043a.",
+        "en": "A tax overpayment has been refunded."
+      }
+    },
+    {
+      "id": "b14",
+      "labels": {
+        "ru": "\u041d\u043e\u0432\u044b\u0439 \u0434\u0435\u043b\u043e\u0432\u043e\u0439 \u043a\u0440\u0443\u0433.",
+        "uk": "\u041d\u043e\u0432\u0435 \u0434\u0456\u043b\u043e\u0432\u0435 \u043a\u043e\u043b\u043e.",
+        "en": "A new business round."
+      }
+    },
+    {
+      "id": "b15",
+      "labels": {
+        "ru": "\u041d\u0435 \u043f\u043e\u0432\u0435\u0437\u043b\u043e \u0441 \u0434\u043e\u043a\u0443\u043c\u0435\u043d\u0442\u0430\u043c\u0438: \u0437\u0430\u0434\u0435\u0440\u0436\u0430\u043d\u0438\u0435.",
+        "uk": "\u041d\u0435 \u043f\u043e\u0449\u0430\u0441\u0442\u0438\u043b\u043e \u0437 \u0434\u043e\u043a\u0443\u043c\u0435\u043d\u0442\u0430\u043c\u0438: \u0437\u0430\u0442\u0440\u0438\u043c\u0430\u043d\u043d\u044f.",
+        "en": "Bad luck with paperwork: detained."
+      }
+    },
+    {
+      "id": "b16",
+      "labels": {
+        "ru": "\u0420\u0430\u0437\u0440\u0435\u0448\u0435\u043d\u0438\u0435 \u043d\u0430 \u043e\u0441\u0432\u043e\u0431\u043e\u0436\u0434\u0435\u043d\u0438\u0435. \u041d\u0435 \u043f\u043e\u0442\u0435\u0440\u044f\u0439.",
+        "uk": "\u0414\u043e\u0437\u0432\u0456\u043b \u043d\u0430 \u0437\u0432\u0456\u043b\u044c\u043d\u0435\u043d\u043d\u044f. \u041d\u0435 \u0437\u0430\u0433\u0443\u0431\u0438.",
+        "en": "A release permit. Don't lose it."
+      }
+    }
+  ],
+  "artwork": [],
+  "content_hash": "5866bbb0c0e35ca7310f49df260a9bbf13485eda98b87e7b97e2f1c476d21efd"
+} as const;

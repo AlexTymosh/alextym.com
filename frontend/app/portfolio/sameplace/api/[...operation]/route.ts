@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { roomOperation } from "@sameplace";
+import { roomOperation, roomJsonLimit } from "@sameplace";
 import { getLabAdminAuth, isLabEnabled, LAB_SESSION_COOKIE, LAB_SESSION_MAX_AGE_MS } from "../../../../../lib/portfolio-lab/firebase-server";
 import { hasSameOrigin } from "../../../../../lib/portfolio-lab/session-origin";
 import { hasLabJsonContent, readLabJson } from "../../../../../lib/portfolio-lab/request-json";
@@ -51,7 +51,7 @@ async function handle(request: NextRequest, context: Context) {
   if (request.method === "POST") {
     if (!hasSameOrigin(request)) return reply(403, {detail:"ACCESS_DENIED"});
     if (!hasLabJsonContent(request)) return reply(415, {detail:"INVALID_CONTENT_TYPE"});
-    const body = await readLabJson(request, 16384);
+    const body = await readLabJson(request, roomJsonLimit(path));
     if (body === "too_large") return reply(413, {detail:"REQUEST_TOO_LARGE"});
     if (!body) return reply(422, {detail:"INVALID_REQUEST"});
     payload = body;

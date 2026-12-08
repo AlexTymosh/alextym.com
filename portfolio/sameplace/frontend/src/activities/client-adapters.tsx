@@ -11,6 +11,8 @@ import {PreferansRules} from "./PreferansRules";
 import {DominoRules,DominoRulesReview,forPlayerCount} from "./domino-ui/DominoRules.ru";
 import {DominoConsent} from "./domino-ui/DominoConsent.ru";
 import {readTemplate,validateRules} from "./domino-ui/rules-model";
+import {OligarchRules,OligarchRulesReview,validateOligarchRules} from "./oligarch-ui/OligarchRules.ru";
+import {oligarchActiveSeats} from "./oligarch-ui/lifecycle-model";
 import type {ActivityManifest,AuthorizedView,JsonValue,ModuleRef,PresentationDescriptor,PresentationEvent,SessionSummary} from "./wire.generated";
 
 type WaitingProps={slug:string;connection:string;session:SessionSummary;workspace:WorkspaceMedia;message:string};
@@ -24,6 +26,7 @@ export type ClientAdapter={
   Surface:ComponentType<SurfaceProps>;Waiting?:ComponentType<WaitingProps>;requiresWorkspace?:boolean;
   Rules:ComponentType<RuleProps>;Review?:ComponentType<RuleReviewProps>;Consent?:ComponentType<ConsentProps>;
   preferredCount?:number;confirmConfig?:boolean;organizerMustPlay?:boolean;ownsGameChrome?:boolean;
+  activeSeats?:(view:AuthorizedView,session:SessionSummary)=>readonly string[]|undefined;
   resizeRules?:(raw:string,count:number)=>string;
   validateRules?:(config:Config,count:number)=>string|null;
   readTemplate?:typeof readTemplate;
@@ -34,6 +37,7 @@ let loadingPreferans:Promise<typeof import("./PreferansSurface.ru")>|undefined;
 const loadPreferans=()=>loadingPreferans??=(import("./PreferansSurface.ru").then(value=>{loadedPreferans=value;return value;},error=>{loadingPreferans=undefined;throw error;}));
 const LazyPreferans=lazy(loadPreferans);
 const LazyDomino=lazy(()=>import("./domino-ui/DominoSurface.ru"));
+const LazyOligarch=lazy(()=>import("./oligarch-ui/OligarchSurface.ru"));
 export function preloadPreferansSurface(){return loadPreferans().then(()=>true,()=>false);}
 
 function PreferansWaiting({slug,connection,session,workspace,message}:WaitingProps){
@@ -51,10 +55,15 @@ function DominoAdapter({view,session,fresh,slug,connection,onRefresh,workspace,s
   return <Suspense fallback={<p role="status">{t("activity.loading_view")}</p>}><LazyDomino key={`${slug}:${connection}:${session.activity_id}:${view.role}:${view.viewer_seat_id??""}:${view.controller_generation??""}`} view={view} session={session} fresh={fresh} slug={slug} connection={connection} onRefresh={onRefresh} workspace={workspace} streamed={streamed}/></Suspense>;
 }
 
+function OligarchAdapter({view,session,fresh,slug,connection,onRefresh,workspace,events}:SurfaceProps){
+  return <Suspense fallback={<p role="status">{t("activity.loading_view")}</p>}><LazyOligarch view={view} session={session} fresh={fresh} slug={slug} connection={connection} onRefresh={onRefresh} workspace={workspace} events={events}/></Suspense>;
+}
+
 // Static local code only. Never import a URL or execute a loader name supplied by the API.
 export const CLIENT_ADAPTERS:Readonly<Record<string,ClientAdapter>>=Object.freeze({
   preferans:{moduleVersion:"0.2.0",loaderKey:"preferans_classic",label:"skill.game_preferans",description:"games.preferans_description",art:["\u2660","\u2665","\u2663"],Surface:PreferansAdapter,Waiting:PreferansWaiting,requiresWorkspace:true,Rules:PreferansRules},
   domino:{moduleVersion:"0.1.0",loaderKey:"domino_classic",label:"skill.game_domino",description:"games.domino_description",art:["\u2683","\u2685"],Surface:DominoAdapter,Rules:DominoRules,Review:DominoRulesReview,Consent:DominoConsent,preferredCount:4,confirmConfig:true,organizerMustPlay:true,ownsGameChrome:true,resizeRules:forPlayerCount,validateRules,readTemplate},
+  oligarch:{moduleVersion:"0.1.0",loaderKey:"oligarch_classic",label:"activities.oligarch.name",description:"games.oligarch_description",art:["\u265c","\u25a3"],Surface:OligarchAdapter,Rules:OligarchRules,Review:OligarchRulesReview,preferredCount:4,confirmConfig:true,organizerMustPlay:true,requiresWorkspace:true,validateRules:validateOligarchRules,activeSeats:oligarchActiveSeats},
 });
 export function adapterForId(id:string):ClientAdapter|undefined{
   return Object.prototype.hasOwnProperty.call(CLIENT_ADAPTERS,id)?CLIENT_ADAPTERS[id]:undefined;

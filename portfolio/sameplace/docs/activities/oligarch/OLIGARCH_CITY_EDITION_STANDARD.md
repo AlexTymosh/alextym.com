@@ -1,0 +1,27 @@
+# Oligarch city edition standard — proposed v1
+
+An edition is data, not an executable activity. Module ID `oligarch` stays constant. City/country differences do not alter engine imports, registry or room membership. Built-in Zaporizhzhia first; a second synthetic country edition proves reuse before public editor. No dynamic script, HTML, network URL or untrusted runtime import. User-published content follows authorization, moderation and licensing.
+
+## Manifest and validation
+
+| Field | Meaning |
+|---|---|
+| `edition_id`, `edition_version`, `schema_version`, `content_hash` | immutable exact content identity; canonical hash excludes the hash field itself; separate asset hashes |
+| `locale_names`, `locale_strings`, `historical_period` | localizable title, cell and card labels, history labels; explicit locale fallback |
+| `currency` | symbol/code, localized compact thousands, base multiplier and bounds; display only, no real money |
+| `board` | ordered stable cell IDs, kind, group ID, data refs, logical path; no positions that change with CSS |
+| `groups`, `economy` | group membership, property price, 6 rent entries (0..5), cost per development, transport/utility tariffs, mortgage, tax, initial cash, start salary, inventory |
+| `decks` | stable IDs, card records, safe effect and parameters, localized original templates, optional held card |
+| `presentation` | renderer profile, route anchors by stable cell ID, category models, photos, token assets, light/audio presets, safe attribution refs |
+| `licenses` | original/third-party source URL, creator, exact license/version, attribution, permitted use/derivative, date checked, checksum |
+| `compatibility` | minimum engine/rules/schema versions, tested player counts, validated economic profiles |
+
+Kinds: start, property, transport, utility, tax, deck, jail_visit, go_to_jail, rest; future kinds via engine version not edition-supplied code. Effects whitelist: cash from/to bank, move absolute/relative/next tagged type, send to jail, held release card, pay per building, collect/pay per active opponent, bounded compound only if typed/validated; explicit salary/rent modifiers and dice semantics. No free text deciding economics. Personalized template placeholders limited to safe names/amounts/object display keys; fallback when no eligible target. Names are data, never format string evaluation. Validate unique IDs, references, one start and jail pair as required, contiguous path, groups match, valid prices/rents and ratios, nonnegative integer safe bounds, card deck conservation, no circular forced chains (max chain steps + failure policy), max asset counts/bytes/text/depth, locale placeholders match, category models and anchors exist, SVG sanitization/no external script, file MIME from bytes. Suggested v1 40–80 cells as separate profile, but do not promise arbitrary unbounded board; hard limits chosen from actual envelope and simulations. 40 cells and classic group structure approved for first edition. Reject invalid revisions, never silently fix a published package.
+
+## Versioned resolution and storage
+
+Current SDK `Roster.config` max 512 JSON nodes and 8192 text bytes, so store only `{edition_id, edition_version, content_hash, rules_version, multiplier, mode, express_ms, auction_ms, counter_ms, home_rules}`. The exact edition snapshot must remain resolvable across deploy/restart. Built-in immutable resources bundled in backend + frontend content manifest; never load untrusted URLs or write assets in Firestore state. Static prices and strings cached by exact immutable hash; current access and template publication always rechecked, not cached auth. Resolve verified data before pure transition and without external provider calls inside Firestore retry; actual extension design may choose a bounded server-side resource port/hydration within existing Store and immutable cache. Tests prove wrong/missing hash denies start/resume without deleting saved game. A changed edition cannot change a running/paused result, even if asset bundle superseded. Keep compatible versions or explicit safe migration fixture; never mutate exact edition ID/version. User upload separate from per-move state, server-enforced per-account caps and file size, upload sanitation/licensing, actual storage cost approval. No new paid infrastructure. First release developer-authored packages and rule templates; browser visual editor, custom image upload, sharing/publishing follow a later phase.
+
+## Publishing workflow
+
+Draft → validate structure → verify licensed assets/attributions → run economy checks for every supported count/rules profile → review/moderate public text/images → publish immutable version. Private drafts scoped to creator/authorized room; export portable data manifest, not account IDs/grants/session IDs, never expose other user's private library. Import copies into new ownership; validate again; explicit publication. Public/privately shared edition selection does not confer room seat/entitlement. Existing TemplateLibrary limits (12 templates/20 versions) remain for rules; edition library/content lifetime a distinct bounded policy. User can create private historical/nostalgic locations, event text including political/war context within safety/legal rules; public moderation before publication; default peaceful city. Require Owner consent for branding/public monetization; no new provider billing. Asset sources and exact rights recorded in repository `docs/ASSET_LICENSES.md` or linked edition register when actual assets added.

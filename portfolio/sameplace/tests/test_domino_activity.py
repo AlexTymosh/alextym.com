@@ -4,6 +4,7 @@ from copy import deepcopy
 
 import pytest
 from sameplace.activities.host import ActivityHost
+from sameplace.activities.module_catalog import SPECS
 from sameplace.activities.ports import ActivityError, CommandContext, Viewer
 from sameplace.activities.registry import Access, Registry, module_ref
 from sameplace.games.domino_activity.adapter import DominoActivity
@@ -20,7 +21,8 @@ def test_trusted_production_registration_and_test_only_isolation():
         Registry((entry,), trusted_loaders=frozenset({"domino_classic"}))
     production, _ = production_configuration()
     access = Access(True, True, True, False)
-    assert {m.module_id for m in production.catalogue(lambda _: access)} == {"preferans", "domino"}
+    expected = {spec.module_id for spec in SPECS if spec.implemented}
+    assert {m.module_id for m in production.catalogue(lambda _: access)} == expected
 
 
 def test_adapter_private_views_and_serialization():

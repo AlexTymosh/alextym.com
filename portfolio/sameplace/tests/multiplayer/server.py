@@ -8,7 +8,7 @@ from pathlib import Path
 from threading import RLock
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, Response
 import uvicorn
 
 # Reuse the repository's existing test SDK adapter, not a second room implementation.
@@ -17,6 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "backend" / "src"))
 from test_sameplace_room_storage import Database  # noqa: E402
 from sameplace.social.composition import make_room_router  # noqa: E402
+from sameplace.rooms.storage_metrics import storage_metrics  # noqa: E402
 
 
 class LocalDatabase(Database):
@@ -86,6 +87,13 @@ def make_app(port, nonce, checkpoint):
             raise HTTPException(404)
         with database.lock:
             return {"transactions": database.transactions, "writes": database.writes}
+
+    @app.get("/__harness/game-metrics")
+    def game_metrics(request: Request):
+        if request.headers.get("x-harness-nonce") != nonce:
+            raise HTTPException(404)
+        # Existing global and game counters; no provider read or new metric family.
+        return Response(content=storage_metrics.payload(), media_type="text/plain")
 
     @app.get("/", response_class=HTMLResponse)
     def browser_client():

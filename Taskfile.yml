@@ -455,6 +455,20 @@ tasks:
     desc: Verify project-local SamePlace translation contracts.
     cmds:
       - node --test portfolio/sameplace/tests/localization.test.mjs portfolio/sameplace/tests/calendar-view.test.mjs portfolio/sameplace/tests/experience.test.mjs portfolio/sameplace/tests/firestore-shared-reads.test.mjs portfolio/sameplace/tests/preferans-direct-entry.test.mjs portfolio/sameplace/tests/preferans-lifecycle.test.mjs portfolio/sameplace/tests/multiplayer/policy.test.mjs portfolio/sameplace/tests/reliable-command.test.mjs portfolio/sameplace/tests/domino-geometry.test.mjs portfolio/sameplace/tests/domino-interaction.test.mjs portfolio/sameplace/tests/catalogue-availability.test.mjs portfolio/sameplace/tests/preparation-model.test.mjs portfolio/sameplace/tests/domino-scene-layout.test.mjs portfolio/sameplace/tests/domino-flow.test.mjs portfolio/sameplace/tests/domino-presentation.test.mjs portfolio/sameplace/tests/activity-reentry.test.mjs
+      - >-
+        node --test
+        portfolio/sameplace/tests/oligarch-board.test.mjs
+        portfolio/sameplace/tests/oligarch-camera.test.mjs
+        portfolio/sameplace/tests/oligarch-city.test.mjs
+        portfolio/sameplace/tests/oligarch-finance.test.mjs
+        portfolio/sameplace/tests/oligarch-localization.test.mjs
+        portfolio/sameplace/tests/oligarch-rules.test.mjs
+        portfolio/sameplace/tests/oligarch-authoring.test.mjs
+        portfolio/sameplace/tests/oligarch-edition-library.test.mjs
+        portfolio/sameplace/tests/oligarch-scene.test.mjs
+        portfolio/sameplace/tests/multiplayer/oligarch-policy.test.mjs
+        portfolio/sameplace/tests/multiplayer/oligarch-load-policy.test.mjs
+        portfolio/sameplace/tests/browser/oligarch/policy.test.mjs
       - node portfolio/sameplace/tests/lint-frontend.mjs
 
   sameplace:multiplayer:

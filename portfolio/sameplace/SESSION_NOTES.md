@@ -1,5 +1,29 @@
 # SamePlace — Session notes and implementation roadmap
 
+> Oligarch OLI04.1A (2026-12-07): [CI repair and production-host lifecycle gates](docs/activities/oligarch/OLI04_CHECKPOINT_1A.md). OLI03.7 CI backend/frontend failed; CodeQL green. Correct module-specific catalogue assertions and ES5 iteration; 38 isolated Node and 182 domain Python checks passed. Three new production-host cases require full checkout. Publication remains off.
+
+> Oligarch OLI03.7 (2026-12-07): [rules and ADR 0016 registration candidate](docs/activities/oligarch/OLI03_CHECKPOINT_7.md). OLI03.6 CI/CodeQL green. Static module, exact rule form, active-seat UI adapter, default coming_soon/room_opt_in/free. 38 isolated Node and 182 domain Python checks passed; full production composition tests and browser acceptance pending. Do not publish.
+
+> Oligarch OLI03.6 (2026-12-07): [localization and personal presentation preferences](docs/activities/oligarch/OLI03_CHECKPOINT_6.md). Three module-owned languages; bounded identity-scoped local settings; 33 isolated Node checks passed. OLI03.5 remote CodeQL startup_failure, full CI not confirmed. Full host lint/typecheck, browser and registry gates remain open. No production registration/publication.
+
+> Oligarch OLI03.5 (2026-12-07): [local camera and schematic diorama](docs/activities/oligarch/OLI03_CHECKPOINT_5.md). Owner reports OLI03.4 local checks passed; remote CodeQL startup_failure (no jobs), full CI not confirmed. One authoritative board, two local cameras, local zoom, development indicators; 26 isolated Node checks and static Chromium hit-testing passed. Final art, localization, real AV and publication gates remain open.
+
+> Oligarch OLI03.4 (2026-12-07): [AV seating and committed-event motion](docs/activities/oligarch/OLI03_CHECKPOINT_4.md). OLI03.3 CI and CodeQL green. Existing workspace media and revision/ordinal effects, 21 isolated Node tests passed; full React and real AV acceptance pending. No production registration/publication.
+
+> Oligarch OLI03.3 (2026-12-07): [finance controls and notebook](docs/activities/oligarch/OLI03_CHECKPOINT_3.md). Private bilateral trade composer, mortgage terms, local asset control hints and explicit revision-fenced ledger pages. 307 isolated Python and 13 Node checks passed. OLI03.2 backend/frontend/Docker/RAG and CodeQL green; project raw-Cyrillic gate failed, guarded content-preserving fix included. Full CI and browser acceptance pending; no publication.
+
+> Oligarch OLI03.2 (2026-12-07): [Zaporizhzhia draft edition](docs/activities/oligarch/OLI03_CHECKPOINT_2.md). Versioned 40-cell/32-card content, exact local label resolver, 306 isolated Python and six Node tests passed; ten economic simulation samples, no errors. OLI03.1 CI and CodeQL green. Content review, complete interaction, artwork and publication gates remain open.
+
+> Oligarch OLI03.1 (2026-12-07): [2D board contract and presentation candidate](docs/activities/oligarch/OLI03_CHECKPOINT_1.md). OLI02.4B CI green; Owner reports four local emulator tests passed. Public compact topology, local board geometry, isolated first command surface. No installed module or publication; city edition, complete UX and hosted gates pending.
+
+> Oligarch OLI02.4B (2026-12-07): [bounded projections and emulator acceptance](docs/activities/oligarch/OLI02_CHECKPOINT_4B.md). Lossless compact private offers; 293 isolated tests passed. Four opt-in real-provider cases await local emulator execution. No production registration/publication.
+
+> Oligarch OLI02.4A (2026-12-07): [financial archive and wire-budget acceptance candidate](docs/activities/oligarch/OLI02_CHECKPOINT_4A.md). Cumulative with 3B; 290 isolated tests passed. Full ActivityHost, emulator and hosted gates pending. No production publication.
+
+> Oligarch OLI02.3B (2026-12-07): [shared handoff adoption](docs/activities/oligarch/OLI02_CHECKPOINT_3B.md). ADR 0018 merged in #375; adapter preserves clock mode and economic state, clears predecessor-private offers. 285 isolated checks passed; full checkout, emulator and browser gates remain pending. No production registration/publication.
+
+> Oligarch OLI02.3A (2026-12-07): [retirement, history ACL and ADR 0016 adoption](docs/activities/oligarch/OLI02_CHECKPOINT_3A.md). Read-only retired-seat notebook hook; safe handoff preparation only. Actual host tests, locked Ruff and new CI pending; no installed module, publication or shared realtime changes.
+
 > Shared active-seat lifecycle candidate (2026-12-07): [ADR 0018](docs/adr/0018-active-seat-lifecycle.md). Independent shared SDK PR: monotone retirement and consented active-seat handoff, scoped admission and optional absent-controller policy. Direct policy checks passed; full checkout, emulator and browser acceptance pending. No game publication or production change.
 
 > Reliable command delivery candidate (2026-12-06): [design and acceptance](docs/RELIABLE_GAME_COMMANDS.md). Extend PR #358 rather than create a duplicate harness. Bounded exact-ID retry in the two production command paths; real browser dispatcher and automatic reentry checks in the existing synthetic protocol harness. Grafana dashboard is importable, not yet installed in Cloud. Full checkout CI and six-client run remain required.
