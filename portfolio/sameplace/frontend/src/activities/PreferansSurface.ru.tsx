@@ -76,7 +76,7 @@ export function legacyView(v:AuthorizedView,s:SessionSummary,fresh:boolean):Room
   // Display authoritative totals without claiming full historical parity.
   return r;
 }
-export type WorkspaceMedia={moderateMic?:ModerateMic;recovering?:boolean;showFps?:boolean;tableColor?:string|null;hints?:HintProjection;hintSend?:(frame:object)=>boolean;scale?:number;serverNowMs?:number;media:MediaView;people:Person[];profiles:RoomPerson[];controls?:ReactNode;menu?:ReactNode;leave?:()=>void;exitHref?:string;onExitIntent?:()=>void;review?:()=>void};
+export type WorkspaceMedia={moderateMic?:ModerateMic;recovering?:boolean;showFps?:boolean;tableColor?:string|null;hints?:HintProjection;hintSend?:(frame:object)=>boolean;scale?:number;serverNowMs?:number;media:MediaView;people:Person[];profiles:RoomPerson[];controls?:ReactNode;menu?:ReactNode;leave?:()=>void;exit?:()=>void;exitHref?:string;onExitIntent?:()=>void;review?:()=>void};
 export default function PreferansSurface({view,session,fresh,slug,connection,onRefresh,workspace,events,retainScene=false}:{view:AuthorizedView;session:SessionSummary;fresh:boolean;slug:string;connection:string;onRefresh:()=>void;workspace:WorkspaceMedia;events?:PresentationEvent[];retainScene?:boolean}){
   const root=useRef<HTMLDivElement>(null),running=useRef(false),drag=useRef<{id:string;owner:number;revision:number;kind:"hand"|"discard"}|null>(null);
   const [busy,setBusy]=useState(false),[error,setError]=useState(""),[manual,setManual]=useState<{round:string|null;sort:SortMode;keys:string[]}|null>(null),[chosen,setChosen]=useState<string[]>([]),[pendingRevision,setPendingRevision]=useState<number|null>(null);
