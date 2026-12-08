@@ -14,22 +14,37 @@ const host=createRequire(resolve(root,"frontend/package.json"));
 const tsc=process.env.SAMEPLACE_TEST_TSC||host.resolve("typescript/bin/tsc");
 execFileSync(process.execPath,[tsc,"--strict","--target","ES2020","--lib","ES2020,DOM","--module","commonjs","--rootDir",src,"--outDir",out,resolve(src,"room-transport.ts"),resolve(src,"activities/oligarch-ui/edition-library-model.ts")],{stdio:"inherit"});
 const local=createRequire(join(out,"entry.cjs"));
-const {roomOperation,roomJsonLimit}=local("./room-transport.js");
+const {roomOperation,roomJsonLimit,OLIGARCH_AUTHORING_ENABLED}=local("./room-transport.js");
 const {bytes,editDraft,moveItem,packageText,savePayload,saveFingerprint,MAX_PACKAGE_BYTES}=local("./activities/oligarch-ui/edition-library-model.js");
 
-test("authoring transport admits only five exact POST operations",()=>{
+test("Private Alpha blocks all hosted authoring paths by default",()=>{
+  assert.equal(OLIGARCH_AUTHORING_ENABLED,false);
   for(const action of ["list","seed","read","validate","save"]){
     const parts=["rooms","friday","oligarch",action];
+    for(const method of ["POST","GET","PUT","DELETE"])assert.equal(roomOperation(method,parts),null);
+    assert.equal(roomJsonLimit(parts.join("/")),16384);
+  }
+  for(const action of ["create","intent","command","view","status","template_list","template_create","template_revise","template_read"]){
+    const parts=["rooms","friday","activity",action];
     assert.equal(roomOperation("POST",parts),parts.join("/"));
-    for(const method of ["GET","PUT","DELETE"])assert.equal(roomOperation(method,parts),null);
-    assert.equal(roomOperation("POST",[...parts,"extra"]),null);
-    assert.equal(roomOperation("POST",["rooms","../friday","oligarch",action]),null);
-    assert.equal(roomJsonLimit(parts.join("/")),["validate","save"].includes(action)?2*MAX_PACKAGE_BYTES+4096:16384);
+    assert.equal(roomJsonLimit(parts.join("/")),16384);
+  }
+  assert.equal(roomOperation("POST",["admin","activity_licence"]),"admin/activity_licence");
+});
+
+test("explicit test opt-in admits only five exact POST operations",()=>{
+  for(const action of ["list","seed","read","validate","save"]){
+    const parts=["rooms","friday","oligarch",action];
+    assert.equal(roomOperation("POST",parts,true),parts.join("/"));
+    for(const method of ["GET","PUT","DELETE"])assert.equal(roomOperation(method,parts,true),null);
+    assert.equal(roomOperation("POST",[...parts,"extra"],true),null);
+    assert.equal(roomOperation("POST",["rooms","../friday","oligarch",action],true),null);
+    assert.equal(roomJsonLimit(parts.join("/"),true),["validate","save"].includes(action)?2*MAX_PACKAGE_BYTES+4096:16384);
   }
   for(const path of [null,"rooms/friday/activity/command","rooms/friday/oligarch/upload","rooms/friday/oligarch/save/extra","rooms/../oligarch/save","session"]){
-    assert.equal(roomJsonLimit(path),16384);
+    assert.equal(roomJsonLimit(path,true),16384);
   }
-  for(const name of ["publish","upload","delete","share","launch","constructor"])assert.equal(roomOperation("POST",["rooms","friday","oligarch",name]),null);
+  for(const name of ["publish","upload","delete","share","launch","constructor"])assert.equal(roomOperation("POST",["rooms","friday","oligarch",name],true),null);
 });
 
 test("editing is detached and invalidates the old checksum; reordering is bounded",()=>{

@@ -1,7 +1,9 @@
 export const ROOM_ROOT = "/portfolio/sameplace";
+// Private Alpha: built-in games remain available, hosted authoring is dormant.
+export const OLIGARCH_AUTHORING_ENABLED: boolean = false;
 const slug = /^[a-z0-9][a-z0-9-]{1,46}[a-z0-9]$/;
 const actions = new Set(["update", "design", "archive", "restore", "roles", "block", "remove", "unblock", "invite", "revoke_invite", "propose_transfer", "cancel_transfer", "accept_transfer"]);
-export function roomOperation(method: string, parts: string[]): string | null {
+export function roomOperation(method: string, parts: string[], authoringEnabled = OLIGARCH_AUTHORING_ENABLED): string | null {
   if (method === "GET" && parts.length === 2 && parts[0] === "activities" && parts[1] === "catalogue") return parts.join("/");
   if (method === "GET" && parts.length === 1 && ["identity", "rooms"].includes(parts[0])) return parts[0];
   if (method === "POST" && parts.length === 1 && ["rooms", "redeem"].includes(parts[0])) return parts[0];
@@ -24,7 +26,7 @@ export function roomOperation(method: string, parts: string[]): string | null {
   }
   if (parts[0] !== "rooms" || !slug.test(parts[1] ?? "")) return null;
   if (method === "GET" && parts.length === 2) return parts.join("/");
-  if (method === "POST" && parts.length === 4 && parts[2] === "oligarch" && ["list", "seed", "read", "validate", "save"].includes(parts[3])) return parts.join("/");
+  if (authoringEnabled && method === "POST" && parts.length === 4 && parts[2] === "oligarch" && ["list", "seed", "read", "validate", "save"].includes(parts[3])) return parts.join("/");
   if (method === "POST" && parts.length === 4 && parts[2] === "activity" && ["create", "intent", "command", "view", "list", "lobby", "space", "catalogue", "status", "result", "presentations", "template_list", "template_create", "template_revise", "template_read"].includes(parts[3])) return parts.join("/");
   if (method === "GET" && parts.length === 3 && ["chat", "recipients", "decor", "people_profiles"].includes(parts[2])) return parts.join("/");
   if (method === "POST" && parts.length === 3 && (actions.has(parts[2]) || ["favourite", "ping", "ticket", "invite_friend", "assistant", "assistant_consent", "book", "place", "video_preferences"].includes(parts[2]))) return parts.join("/");
@@ -36,7 +38,7 @@ export function validRoomSlug(value: string): boolean { return slug.test(value);
 export function validInviteToken(value: string): boolean { return /^[a-f0-9]{32}\.[A-Za-z0-9_-]{43}$/.test(value); }
 
 /** Dedicated data-only package writes; all existing API limits stay unchanged. */
-export function roomJsonLimit(path: string | null): number {
+export function roomJsonLimit(path: string | null, authoringEnabled = OLIGARCH_AUTHORING_ENABLED): number {
   const parts=path?.split("/")??[];
-  return parts.length===4&&parts[0]==="rooms"&&slug.test(parts[1])&&parts[2]==="oligarch"&&["validate","save"].includes(parts[3])?2*128*1024+4096:16384;
+  return authoringEnabled&&parts.length===4&&parts[0]==="rooms"&&slug.test(parts[1])&&parts[2]==="oligarch"&&["validate","save"].includes(parts[3])?2*128*1024+4096:16384;
 }
