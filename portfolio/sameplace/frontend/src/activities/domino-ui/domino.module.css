@@ -403,3 +403,19 @@
 .scene .table .boardViewport .board [data-ghost=false] .placedFace{filter:drop-shadow(0 .035px .055px #20150875) drop-shadow(.015px .012px .018px #2015084d)}
 .scene .table[data-mode=flat] .boardViewport .board [data-ghost=false] .placedFace{filter:drop-shadow(0 .02px .025px #20150840)}
 @media(max-width:560px){.scene .avatar .counterAlarm{width:27px!important;height:27px!important;min-width:27px!important;min-height:27px!important;max-width:27px!important;max-height:27px!important;padding:4px!important}.scene .avatarCaption .firstTile{width:11px;height:22px;min-width:11px;flex-basis:11px}.scene .promptActions{gap:4px}}
+
+/* DOMINO REALISM 3: local motion, real pile movement and trophy. */
+.scene .flightLayer{position:fixed;inset:0;z-index:30;pointer-events:none;overflow:visible}
+.scene .flightLayer svg{pointer-events:none}
+.scene .board [data-magnet=true]{filter:drop-shadow(0 .025px .04px #f9e1ac80);pointer-events:none}
+.scene .avatar .goatTrophy{position:absolute;right:5px;bottom:31px;width:clamp(30px,5cqw,72px);height:clamp(38px,6cqw,86px);background:url('./goat-trophy.webp') center/contain no-repeat;filter:drop-shadow(0 2px 4px #1c1207bb);z-index:5;cursor:help}
+.scene .shuffleHand{animation:domino-hand-orbit 2.25s cubic-bezier(.3,.62,.4,1) both}
+.scene .shuffleHand .shuffleFingers{animation:domino-finger-flex .56s ease-in-out 4}
+@keyframes domino-hand-orbit{0%{opacity:0;transform:translate(58%,-22%) rotate(-25deg)}10%{opacity:1;transform:translate(0%,-66%) rotate(-26deg)}28%{transform:translate(-72%,-74%) rotate(3deg)}47%{transform:translate(-91%,-6%) rotate(36deg)}66%{transform:translate(-31%,39%) rotate(62deg)}82%{transform:translate(20%,-4%) rotate(8deg)}93%{opacity:1;transform:translate(-5%,-37%) rotate(-18deg)}100%{opacity:0;transform:translate(70%,25%) rotate(-22deg);visibility:hidden}}
+.scene[data-animate=true] .stock[data-shuffle=true]>button{animation:domino-pile-orbit 2.25s cubic-bezier(.38,.05,.62,.95) both!important;animation-delay:calc(var(--shuffle-delay,0)*.45ms)!important}
+@keyframes domino-pile-orbit{0%{left:var(--stock-x);top:var(--stock-y);rotate:var(--stock-angle)}20%{left:var(--mix-x0);top:var(--mix-y0);rotate:var(--mix-a0)}40%{left:var(--mix-x1);top:var(--mix-y1);rotate:var(--mix-a1)}60%{left:var(--mix-x2);top:var(--mix-y2);rotate:var(--mix-a2)}80%{left:var(--mix-x3);top:var(--mix-y3);rotate:var(--mix-a3)}100%{left:var(--stock-x);top:var(--stock-y);rotate:var(--stock-angle)}}
+/* The landing of the closed double precedes the table impact. */
+.scene[data-animate=true] .board [data-impact=true] .placedFace,.scene[data-animate=true] .board [data-bounce=true] .placedFace,.scene[data-animate=true] .board .closingFront,.scene[data-animate=true] .board .impactDust{animation-delay:.76s!important}
+/* A new tile flies only once; never replay the entry animation of an old tile. */
+.scene .board [data-ghost=false] .placedFace{animation:none}
+@media(prefers-reduced-motion:reduce){.scene[data-animate=true] .stock[data-shuffle=true]>button{animation:none!important}.scene .shuffleHand{display:none!important}}

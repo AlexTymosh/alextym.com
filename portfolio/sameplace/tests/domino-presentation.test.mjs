@@ -30,3 +30,15 @@ test("tile patina is deterministic and tiny; shuffle follows four distinct posit
  for(let a=0;a<=6;a++)for(let b=a;b<=6;b++){const x=tilePatina(`${a}:${b}`);assert.deepEqual(x,tilePatina(`${a}:${b}`));assert.ok(Math.abs(x.angle)<=.8&&Math.abs(x.x)<=.01&&Math.abs(x.y)<=.01);}
  for(let i=0;i<28;i++){const p=shuffleOrbit(String(i),2);assert.deepEqual(p,shuffleOrbit(String(i),2));assert.equal(new Set([0,1,2,3].map(n=>p[`--mix-x${n}`]+p[`--mix-y${n}`])).size,4);for(let n=0;n<4;n++){assert.ok(parseFloat(p[`--mix-x${n}`])>0&&parseFloat(p[`--mix-x${n}`])<100);assert.ok(parseFloat(p[`--mix-y${n}`])>0&&parseFloat(p[`--mix-y${n}`])<100);}}
 });
+
+// This module is pure apart from the browser-specific class, which is not invoked here.
+const animationSource=resolve(ui,"board-animation.ts");
+execFileSync(process.execPath,[tsc,"--strict","--target","ES5","--lib","ES2020,DOM","--module","commonjs","--outDir",out,animationSource],{stdio:"inherit"});
+const {arrivalTiles}=createRequire(join(out,"entry.cjs"))("./board-animation.js");
+test("only a verified append from the previous turn is animated",()=>{
+ const a={tile:"1:1",parent:null,closed:false},b={tile:"1:2",parent:"1:1/1",closed:false};
+ const prev={round:"1:1",revision:10,board:[a],turn:"seat_2"};const next={round:"1:1",revision:11,board:[a,b],turn:"seat_3"};
+ assert.deepEqual(arrivalTiles(prev,next,"seat_2"),[b]);assert.deepEqual(arrivalTiles(prev,next,"seat_1"),[]);
+ assert.deepEqual(arrivalTiles(prev,{...next,revision:12},"seat_2"),[]);assert.deepEqual(arrivalTiles(prev,{...next,round:"1:2"},"seat_2"),[]);
+ assert.deepEqual(arrivalTiles(null,next,"seat_2"),[]);
+});
