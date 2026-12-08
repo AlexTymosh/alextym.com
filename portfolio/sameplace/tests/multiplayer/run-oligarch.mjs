@@ -10,6 +10,8 @@ import {join,resolve} from "node:path";
 import {fileURLToPath} from "node:url";
 import {createServer} from "node:net";
 import {randomUUID} from "node:crypto";
+import {performance} from "node:perf_hooks";
+import {parseGameMetrics,parseGlobalMetrics,delta,assertQuietIdle,latencySummary} from "./oligarch-load-policy.mjs";
 import {setTimeout as sleep} from "node:timers/promises";
 import {BrowserClient,until,code} from "./browser-client.mjs";
 import {assertOligarchPackets,economicSnapshot,chooseOligarchMove,permits} from "./oligarch-policy.mjs";
@@ -17,28 +19,29 @@ import {assertOligarchPackets,economicSnapshot,chooseOligarchMove,permits} from 
 const root=fileURLToPath(new URL("../../../../",import.meta.url));
 const here=fileURLToPath(new URL(".",import.meta.url));
 const args=process.argv.slice(2);
-const values={"--players":"6","--moves":"12","--soak-seconds":"0"};
+const values={"--players":"6","--moves":"12","--soak-seconds":"0","--strict-idle-seconds":"0"};
 const switches=new Set();
 if(args.includes("--help")){
-  console.log("Run in backend with uv run --locked --extra dev node ../portfolio/sameplace/tests/multiplayer/run-oligarch.mjs [--players 2|6] [--moves 12] [--soak-seconds 0] [--headed] [--no-restart] [--express-finish] [--fresh-race-window]");process.exit(0);
+  console.log("Run in backend with uv run --locked --extra dev node ../portfolio/sameplace/tests/multiplayer/run-oligarch.mjs [--players 2|6] [--moves 12] [--soak-seconds 0] [--headed] [--no-restart] [--express-finish] [--fresh-race-window] [--strict-idle-seconds 120]");process.exit(0);
 }
 for(let i=0;i<args.length;i++){
   const a=args[i];if(Object.hasOwn(values,a)){if(i+1>=args.length)throw Error(`Missing ${a}`);values[a]=args[++i];}
   else if(["--headed","--no-restart","--express-finish","--fresh-race-window"].includes(a))switches.add(a);
   else throw Error(`Unknown option: ${a}`);
 }
-const count=Number(values["--players"]), moves=Number(values["--moves"]), soak=Number(values["--soak-seconds"]);
+const count=Number(values["--players"]), moves=Number(values["--moves"]), soak=Number(values["--soak-seconds"]), strictIdle=Number(values["--strict-idle-seconds"]);
 const express=switches.has("--express-finish"), restart=!switches.has("--no-restart"), freshRaceWindow=switches.has("--fresh-race-window");
 assert.ok(!express||!freshRaceWindow,"Fresh race window is a classic-profile diagnostic only");
 assert.ok([2,6].includes(count)&&Number.isInteger(moves)&&moves>=1&&moves<=120&&Number.isInteger(soak)&&soak>=0&&soak<=18000);
-assert.ok(!express||soak===0,"Express finish is a separate short scenario, not a soak");
+assert.ok(Number.isInteger(strictIdle)&&strictIdle>=0&&strictIdle<=18000);
+assert.ok(!express||(soak===0&&strictIdle===0),"Express finish is a separate short scenario, not a soak");
 const temp=mkdtempSync(join(tmpdir(),"sameplace-multiplayer-"));
 const nonce=randomUUID().replaceAll("-","");
 const reportDir=resolve(root,".tmp/sameplace-multiplayer");mkdirSync(reportDir,{recursive:true});
 const reportPath=join(reportDir,`oligarch-${count}-${new Date().toISOString().replace(/[:.]/g,"-")}.json`);
 let commit="unknown",dirty=null;
 try{commit=execFileSync("git",["rev-parse","HEAD"],{cwd:root,encoding:"utf8"}).trim();dirty=Boolean(execFileSync("git",["status","--porcelain"],{cwd:root,encoding:"utf8"}).trim());}catch{/* report records unknown provenance */}
-const report={version:2,module:"oligarch",commit,dirty,started:new Date().toISOString(),mode:"real-asgi-browser-protocol-synthetic-store",clients:6,options:{count,moves,soak,express,restart,freshRaceWindow},scenarios:[],limitations:["Protocol browser client, not Next.js/React rendering, not actual RTP video/audio.","Synthetic file-backed store; no cloud Firebase, billing, provider retry, or actual Firestore reads/writes.","No injected economic state, no natural bankruptcy guarantee. Explicit bankruptcy/replacement tests remain separate.","No physical network latency or FPS measurements."]};
+const report={version:4,module:"oligarch",commit,dirty,started:new Date().toISOString(),mode:"real-asgi-browser-protocol-synthetic-store",clients:6,options:{count,moves,soak,express,restart,freshRaceWindow,strictIdle},scenarios:[],storageWindows:[],http429:[],limitations:["Protocol browser client, not Next.js/React rendering, not actual RTP video/audio.","Synthetic file-backed store; no cloud Firebase, billing, provider retry, or actual Firestore reads/writes.","No injected economic state, no natural bankruptcy guarantee. Explicit bankruptcy/replacement tests remain separate.","No physical network latency or FPS measurements.","Game-attributed metrics use the real store instrumentation with a synthetic provider. Counters are not billing. Snapshot endpoints are sequential, not atomic."]};
 let browser,child,childDone,origin,port,stage="bootstrap",clients=[],group=[],players=[],outsider,owner,aid,spaceId,module;
 const key=fields=>({request_id:randomUUID().replaceAll("-",""),...fields});
 const snap=async c=>(await c.state()).snapshot;
@@ -47,8 +50,15 @@ const self=s=>s?.people.find(p=>p.self);
 // Browser POST counts are rolling upper bounds, not internal limiter counters.
 // No body, URL parameters, token, or account identity is retained.
 const postTimes=new Map();
+let processEpoch=0;
 function observePosts(client){
  const history=[];postTimes.set(client.number,history);
+ client.context.on("response",response=>{
+  if(response.status()!==429||!response.url().startsWith(`${origin}/api/sameplace/`))return;
+  // Bounded and anonymous. Do not store URL, payload, account or token.
+  if(report.http429.length<200)report.http429.push({stage,client:client.number,epoch:processEpoch});
+  else report.http429Overflow=(report.http429Overflow??0)+1;
+ });
  client.context.on("request",request=>{
   if(request.method()!=="POST"||!request.url().startsWith(`${origin}/api/sameplace/`))return;
   const now=Date.now();while(history.length&&history[0]<=now-60000)history.shift();history.push(now);
@@ -60,7 +70,20 @@ function postBudget(){
  return {clients:rows,total:rows.reduce((n,row)=>n+row.postsLast60s,0)};
 }
 const safeError=e=>String(e?.message??e).split("\n",1)[0].slice(0,220);
-async function scenario(name,fn){stage=name;const start=Date.now();console.log(`RUN  ${name}`);try{const evidence=await fn();report.scenarios.push({name,status:"passed",ms:Date.now()-start,evidence:evidence??{}});console.log(`PASS ${name}`);}catch(e){report.scenarios.push({name,status:"failed",ms:Date.now()-start,message:safeError(e)});throw e;}}
+async function scenario(name,fn){
+ stage=name;const start=performance.now();console.log(`RUN  ${name}`);
+ let before=null,after=null;
+ try{
+  before=await metricSnapshot();
+  const evidence=await fn();const ms=Math.round(performance.now()-start);
+  after=await metricSnapshot();
+  report.storageWindows.push({stage:name,before,after,change:before.epoch===after.epoch?delta(before,after):null});
+  report.scenarios.push({name,status:"passed",ms,evidence:evidence??{}});console.log(`PASS ${name}`);
+ }catch(e){
+  if(before){try{after=await metricSnapshot();}catch{/* preserve original failure */}report.storageWindows.push({stage:name,before,after,change:null});}
+  report.scenarios.push({name,status:"failed",ms:Math.round(performance.now()-start),message:safeError(e)});throw e;
+ }
+}
 function skip(name,reason){report.scenarios.push({name,status:"skipped",reason});}
 async function freePort(){const s=createServer();await new Promise((ok,fail)=>{s.once("error",fail);s.listen(0,"127.0.0.1",ok);});const p=s.address().port;await new Promise(ok=>s.close(ok));return p;}
 async function startServer(){
@@ -69,9 +92,17 @@ async function startServer(){
  child=spawn(process.platform==="win32"?"python.exe":"python",[join(here,"server.py"),"--port",String(port),"--nonce",nonce,"--checkpoint",join(temp,"synthetic-store.json")],{cwd:join(root,"backend"),env,stdio:["ignore","ignore","inherit"],windowsHide:true});
  let failed=false;childDone=new Promise(done=>{child.once("exit",done);child.once("error",()=>{failed=true;done();});});
  await until("isolated ASGI server identity",async()=>{if(failed||child.exitCode!==null||child.signalCode!==null)throw Error("ASGI server exited; use locked backend environment");try{const r=await fetch(`${origin}/__harness/health`,{headers:{"x-harness-nonce":nonce},signal:AbortSignal.timeout(1000)}),b=await r.json();return r.ok&&b.nonce===nonce&&b.kind==="sameplace-local-harness";}catch{return false;}},30000);
+ processEpoch++;
 }
 async function stopServer(force=false){if(!child)return;const p=child,done=childDone;child=null;if(!p.pid)return;if(p.exitCode===null&&p.signalCode===null)p.kill(force?"SIGKILL":"SIGTERM");await Promise.race([done,sleep(6000)]);if(p.exitCode===null&&p.signalCode===null){p.kill("SIGKILL");await Promise.race([done,sleep(3000)]);}assert.ok(p.exitCode!==null||p.signalCode!==null,"Test server did not stop");}
 async function stats(){const r=await fetch(`${origin}/__harness/stats`,{headers:{"x-harness-nonce":nonce},signal:AbortSignal.timeout(5000)});assert.ok(r.ok);return r.json();}
+async function metricSnapshot(){
+ const counts=await stats();
+ const r=await fetch(`${origin}/__harness/game-metrics`,{headers:{"x-harness-nonce":nonce},signal:AbortSignal.timeout(5000)});
+ assert.ok(r.ok,"Game metrics endpoint unavailable");
+ const raw=await r.text();
+ return {epoch:processEpoch,transactions:counts.transactions,writes:counts.writes,game:parseGameMetrics(raw),global:parseGlobalMetrics(raw)};
+}
 async function packets(members=group,min=0,phase=null){
  try{return await until(`common fenced revision >= ${min} (${phase??"any"})`,async()=>{const p=await Promise.all(members.map(c=>c.fresh()));if(p.some(x=>!x||x.activity_id!==aid||x.view.revision<min||(phase&&x.view.lifecycle!==phase)))return false;return p.every(x=>x.view.revision===p[0].view.revision&&x.view.lifecycle===p[0].view.lifecycle)?p:false;});}
  catch(e){report.projectionTimeout=await Promise.all(members.map(async c=>{try{const s=await c.state(),v=s.packet?.view;return {client:c.number,socket:s.socketState,lifecycle:v?.lifecycle??null,revision:v?.revision??null,code:s.packet?.code??null,scopeMatches:s.snapshot?.activity_runtime?.space?.activity_id===aid,updates:s.updates};}catch{return {client:c.number,unavailable:true};}}));throw e;}
@@ -143,6 +174,27 @@ try{
    if(count===2){const noHistory=await group[2].activity("view",{activity_id:aid,notebook_offset:0,notebook_revision:p[0].view.revision});assert.ok([403,404].includes(noHistory.status));}
    const cmd=command(p[1],"trade_accept",{offer_id:offer.id});const receipt=await group[1].activityOk("command",{command:cmd});assert.deepEqual(await group[1].activityOk("command",{command:cmd}),receipt);const after=await packets(group,receipt.revision,"running");assertOligarchPackets(after,count);assert.equal(after[0].view.revision,p[0].view.revision+1);const cash=Object.fromEntries(after[0].view.view.players.map(x=>[x.seat,x.cash]));assert.equal(cash[a],149900);assert.equal(cash[b],150100);assert.ok(after.every(x=>!x.view.view.offers?.length));return {transfer:100,exactReceipt:true,revision:receipt.revision};
   });
+  if(strictIdle)await scenario("strict timer-free idle with authorization-only storage",async()=>{
+   const before=await packets(group,0,"running");
+   assert.equal(before[0].view.view.phase,"await_roll");
+   assert.equal(before[0].view.view.remaining_ms,null,"Idle test requires no game deadline");
+   const revision=before[0].view.revision, economic=economicSnapshot(before[0]);
+   // Let already-enqueued projection notifications settle before measurement.
+   await sleep(2000);
+   const initial=await packets(group,revision,"running");assert.equal(initial[0].view.revision,revision);
+   const initialPosts=postBudget(), start=await metricSnapshot(), startTime=performance.now();
+   const end=startTime+strictIdle*1000;let samples=0;
+   while(performance.now()<end){
+    await sleep(Math.min(10000,Math.max(0,end-performance.now())));
+    const p=await packets(group,revision,"running");assertOligarchPackets(p,count);
+    assert.equal(p[0].view.revision,revision,"Idle revision changed");
+    assert.equal(p[0].view.view.remaining_ms,null);assert.deepEqual(economicSnapshot(p[0]),economic);samples++;
+   }
+   const change=delta(start,await metricSnapshot());
+   report.strictIdleEvidence={samples,seconds:strictIdle,elapsedMs:Math.round(performance.now()-startTime),revision,change,initialPosts,finalPosts:postBudget()};
+   report.strictIdleEvidence.authorization=assertQuietIdle(change,{connections:clients.length,elapsedMs:report.strictIdleEvidence.elapsedMs});
+   return report.strictIdleEvidence;
+  });else skip("strict timer-free idle","--strict-idle-seconds 0");
   await scenario("same revision race and lost HTTP response using production dispatcher",async()=>{
    // Keep the natural dice-dependent scenario and its original assertions. Record
    // only bounded protocol diagnostics, never request bodies, tokens or private views.
@@ -221,11 +273,11 @@ try{
    const after=await resumeIfPaused();equalAfterRecovery(before,after);assert.ok(after[0].view.view.remaining_ms>0&&after[0].view.view.remaining_ms<=budget);const stale=command(after[1],"roll");stale.controller_generation=before[1].view.controller_generation;const refused=await c.activity("command",{command:stale});assert.equal(refused.status,409);assert.equal(code(refused),"CONTROLLER_STALE");await mediaGroups(outsider?[group,[outsider]]:[group],"location");return {automaticReentry:true,remainingBudgetMs:budget,oldControllerRejected:true};
   });
   if(restart)await scenario("backend restart with preserved synthetic state and no repeated charge",async()=>{
-   const before=await packets();const previous=await stats();await stopServer(true);await Promise.all(clients.map(c=>c.closeSocket()));await startServer();for(const c of clients){await c.openPage();await c.connect();}for(const c of group)await c.activityOk("space",{action:"join",space_id:spaceId,existing_only:true});const after=await resumeIfPaused();equalAfterRecovery(before,after);await outsiderCheck();await mediaGroups(outsider?[group,[outsider]]:[group],"location");return {sameActivity:true,previousProcess:previous,revision:after[0].view.revision};
+   const before=await packets();const previous=await stats();report.restartMetrics={beforeStop:await metricSnapshot()};await stopServer(true);await Promise.all(clients.map(c=>c.closeSocket()));await startServer();report.restartMetrics.afterStart=await metricSnapshot();for(const c of clients){await c.openPage();await c.connect();}for(const c of group)await c.activityOk("space",{action:"join",space_id:spaceId,existing_only:true});const after=await resumeIfPaused();equalAfterRecovery(before,after);await outsiderCheck();await mediaGroups(outsider?[group,[outsider]]:[group],"location");return {sameActivity:true,previousProcess:previous,revision:after[0].view.revision};
   });else skip("backend restart","--no-restart");
-  await scenario("bounded legal progression with per-revision economics",async()=>{let p=await packets(),n=0,waits=0;while(n<moves){assertOligarchPackets(p,count);if(p[0].view.lifecycle==="completed")break;const m=chooseOligarchMove(p);if(!m){assert.equal(p[0].view.view.phase,"auction","No supported progression action; inspect report");assert.ok(++waits<=moves*2,"Too many deadline waits");p=await packets(group,p[0].view.revision+1);continue;}const r=await send(group[m.index],p[m.index],m.action,m.payload);p=await packets(group,r.revision);n++;}assertOligarchPackets(p,count);return {commands:n,deadlineWaits:waits,revision:p[0].view.revision};});
+  await scenario("bounded legal progression with per-revision economics",async()=>{let p=await packets(),n=0,waits=0;const latencies=[];while(n<moves){assertOligarchPackets(p,count);if(p[0].view.lifecycle==="completed")break;const m=chooseOligarchMove(p);if(!m){assert.equal(p[0].view.view.phase,"auction","No supported progression action; inspect report");assert.ok(++waits<=moves*2,"Too many deadline waits");p=await packets(group,p[0].view.revision+1);continue;}const started=performance.now();const r=await send(group[m.index],p[m.index],m.action,m.payload);p=await packets(group,r.revision);latencies.push(performance.now()-started);n++;}assertOligarchPackets(p,count);return {commands:n,deadlineWaits:waits,revision:p[0].view.revision,commandToCommonProjectionMs:latencySummary(latencies)};});
   if(soak)await scenario("bounded idle soak and projection consistency",async()=>{const start=await stats(),end=Date.now()+soak*1000;let samples=0;while(Date.now()<end){const p=await packets();assertOligarchPackets(p,count);samples++;await sleep(Math.min(10000,Math.max(0,end-Date.now())));}const after=await stats();return {samples,seconds:soak,transactions:after.transactions-start.transactions,syntheticWrites:after.writes-start.writes};});else skip("idle soak","--soak-seconds 0");
  }
- report.storage=await stats();report.status="passed";
+ report.storage=await stats();report.finalMetrics=await metricSnapshot();report.status="passed";
 }catch(e){report.status="failed";report.failedStage=stage;report.error=safeError(e);console.error(`FAIL ${stage}: ${report.error}`);process.exitCode=1;}
 finally{if(browser)await browser.close().catch(()=>{});try{await stopServer();}catch(e){report.status="failed";report.cleanupError=safeError(e);process.exitCode=1;}if(!report.cleanupError)rmSync(temp,{recursive:true,force:true});report.finished=new Date().toISOString();writeFileSync(reportPath,JSON.stringify(report,null,2)+"\n");console.log(`Report: ${reportPath}`);}
