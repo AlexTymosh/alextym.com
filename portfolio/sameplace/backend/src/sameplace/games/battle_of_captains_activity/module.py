@@ -14,6 +14,7 @@ from ...contracts.activity import ActivityManifest
 from ...contracts.activity_runtime import PresentationDescriptor
 from ..battle_of_captains import game
 from ..battle_of_captains.maps import tropical
+from .results import project_result
 from .runtime_adapter import create_session
 
 LOADER = "captains_classic"
@@ -106,6 +107,9 @@ class CaptainsActivity:
             Binding(i, seat["connection"], seat["generation"]) for i, seat in enumerate(seats)
         )
         return create_session(activity_id, epoch, state, bindings, now_ns)
+
+    def project_result(self, result):
+        return project_result(result)
 
     def rule_excerpt(self, config):
         return (

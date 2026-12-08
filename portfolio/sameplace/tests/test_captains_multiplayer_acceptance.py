@@ -1,0 +1,302 @@
+"""Production-registry room/HTTP/ASGI integration at six and eight humans.
+
+No provider, browser, real network or AV. Only the deadline trigger is
+accelerated after live steering has been acknowledged. The actual game result,
+SDK finish transaction, room reset, readiness and socket paths remain real.
+"""
+
+import asyncio
+import json
+from copy import deepcopy
+from threading import Event
+from uuid import uuid4
+
+import httpx
+import pytest
+from fastapi import FastAPI, HTTPException
+from sameplace.activities import persistence as p
+from sameplace.activities.registry import Access, module_ref
+from sameplace.activities.runtime import ActivityRuntime
+from sameplace.games.battle_of_captains import game
+from sameplace.games.battle_of_captains_activity.runtime_adapter import CaptainsEngine
+from sameplace.games.registration import production_configuration
+from sameplace.rooms.quota import QuotaCircuit
+from sameplace.rooms.rate_limit import RequestLimiter
+from sameplace.social import api
+from sameplace.social.hub import Hub
+
+from test_activity_host import World
+from test_captains_catalogue_launch import MODULE, opt_in, publish
+from test_realtime_asgi import ORIGIN, PREFIX, Peer
+
+
+async def expect_error(peer, code):
+    async def read():
+        while True:
+            message = await peer.outbox.get()
+            assert message["type"] == "websocket.send", message
+            frame = json.loads(message["text"])
+            if frame["type"] == PREFIX + "error":
+                assert frame["code"] == code, frame
+                return
+            assert frame["type"] != "error", frame
+
+    await asyncio.wait_for(read(), 10)
+
+
+@pytest.mark.parametrize("human_count,bots", [(6, ["Normal", "Hard"]), (8, [])])
+def test_full_roster_observer_and_two_rounds_in_same_room(monkeypatch, human_count, bots):
+    async def exercise():
+        world = World()
+        humans = ("alice", "bob", *(f"captain_{i}" for i in range(2, human_count)))
+        observer = "observer"
+        uids = (*humans, observer)
+        rid = world.store.records["slug_friday"]["id"]
+        room = world.store.records["room_" + rid]
+        # Synthetic room only. Stay within the existing ten-person ceiling.
+        room["capacity"] = len(uids)
+        for uid in uids:
+            room["members"].setdefault(uid, {"status": "active", "roles": []})
+        publish(world.store)
+        opt_in(world)
+        registry, access = production_configuration()
+        hub = Hub()
+        runtime = ActivityRuntime(hub, registry, access, targeted=True, spaces=True)
+        monkeypatch.setattr(api, "FirestoreStore", lambda *_: world.store)
+        finish_requested = Event()
+        original_advance = CaptainsEngine.advance
+
+        def advance(self, state, inputs):
+            original_advance(self, state, inputs)
+            if finish_requested.is_set():
+                finish_requested.clear()
+                game._check_finish(state, deadline=True)
+
+        monkeypatch.setattr(CaptainsEngine, "advance", advance)
+
+        def identify(request):
+            uid = request.headers.get("authorization")
+            if uid not in uids:
+                raise HTTPException(401, "AUTH_REQUIRED")
+            return {"uid": uid, "platform_owner": uid == "alice"}
+
+        app = FastAPI()
+        app.include_router(
+            api.make_social_router(
+                identify,
+                lambda: (None, None),
+                lambda: True,
+                lambda: True,
+                lambda origin: origin == ORIGIN,
+                hub,
+                QuotaCircuit(),
+                RequestLimiter(),
+                media_enabled=lambda: False,
+                activity_runtime=runtime,
+            )
+        )
+        peers = {uid: Peer(app, hub, uid) for uid in uids}
+        manifest = next(
+            m
+            for m in registry.catalogue(lambda _: Access(True, True, True, False))
+            if m.module_id == MODULE
+        )
+        ref = module_ref(manifest).model_dump(mode="json")
+
+        async with app.router.lifespan_context(app):
+            async with httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=app), base_url="http://testserver"
+            ) as client:
+                try:
+                    connections = {uid: await peers[uid].connect() for uid in uids}
+
+                    async def post(path, uid="alice", **body):
+                        response = await client.post(
+                            "/sameplace/rooms/friday/activity/" + path,
+                            headers={"Authorization": uid},
+                            json={"connection_id": connections[uid], **body},
+                        )
+                        assert response.status_code == 200, response.text
+                        return response.json()
+
+                    async def snapshot(uid, aid, predicate=lambda _: True):
+                        return await peers[uid].until(
+                            lambda frame: (
+                                frame["type"] == PREFIX + "snapshot"
+                                and frame["activity_id"] == aid
+                                and predicate(frame)
+                            ),
+                            timeout=10,
+                        )
+
+                    invited = await post(
+                        "space",
+                        action="invite",
+                        module=ref,
+                        recipients=[p.public_id(uid) for uid in uids[1:]],
+                        isolate=True,
+                    )
+                    space_id = invited["space"]["id"]
+                    for uid in humans:
+                        await post("space", uid, action="answer", space_id=space_id, accept=True)
+                    old_aid, old_epoch, old_result = None, None, None
+
+                    for round_index in range(2):
+                        current = await post("status")
+                        revision = current["lobby"]["revision"]
+
+                        async def lobby(action, uid="alice", **fields):
+                            nonlocal revision
+                            result = await post(
+                                "lobby", uid, action=action, expected_revision=revision, **fields
+                            )
+                            revision = result["lobby"]["revision"]
+                            return result
+
+                        await lobby(
+                            "configure",
+                            configuration={
+                                "module": ref,
+                                "player_count": human_count,
+                                "config": {"bots": bots, "early_percent": None},
+                                "spectator_mode": "public_board",
+                                "game_master": None,
+                            },
+                        )
+                        for uid in humans:
+                            await lobby("intent", uid, intent="play")
+                        await lobby("select", selected=[p.public_id(uid) for uid in humans])
+                        await lobby("promote")
+                        current = await post("status")
+                        preparing = next(
+                            s
+                            for s in current["session_page"]["sessions"]
+                            if s["module"]["module_id"] == MODULE
+                            and s["lifecycle"] == "configuring"
+                        )
+                        aid = preparing["activity_id"]
+                        assert aid and aid != old_aid
+                        record = world.record(aid)
+                        assert record["lifecycle"] == "configuring"
+                        assert not any(seat["ready"] for seat in record["seats"])
+                        assert tuple(seat["uid"] for seat in record["seats"]) == humans
+                        for uid in humans:
+                            await post(
+                                "intent",
+                                uid,
+                                command={
+                                    "request_id": uuid4().hex,
+                                    "activity_id": aid,
+                                    "expected_revision": world.record(aid)["revision"],
+                                    "action": "ready",
+                                },
+                            )
+                        assert world.record(aid)["lifecycle"] == "ready"
+                        await peers["alice"].send(
+                            {
+                                "type": PREFIX + "start",
+                                "activity_id": aid,
+                                "revision": world.record(aid)["revision"],
+                                "request_id": uuid4().hex,
+                            }
+                        )
+                        first = await snapshot("alice", aid)
+                        epoch = first["epoch"]
+                        assert epoch != old_epoch
+                        assert first["role"] == "player" and first["seat"] == 0
+                        assert len(first["projection"]["boats"]) == 8
+                        assert [b["bot"] for b in first["projection"]["boats"]] == [
+                            None
+                        ] * human_count + bots
+                        for uid in humans[1:]:
+                            await peers[uid].send({"type": PREFIX + "attach", "activity_id": aid})
+                        for seat, uid in enumerate(humans[1:], 1):
+                            frame = await snapshot(uid, aid)
+                            assert frame["epoch"] == epoch and frame["seat"] == seat
+                            assert frame["role"] == "player"
+                        assert world.record(aid)["state_revision"] is None
+                        assert all(
+                            world.store.records[p.lock_key(uid)]["activity_id"] == aid
+                            for uid in humans
+                        )
+                        assert world.store.records.get(
+                            p.lock_key(observer), {"activity_id": None}
+                        ) == {"activity_id": None}
+
+                        def steering(activity_id, match_epoch, seq):
+                            return {
+                                "type": PREFIX + "input",
+                                "activity_id": activity_id,
+                                "epoch": match_epoch,
+                                "seq": seq,
+                                "payload": {"heading": 4, "boost": False},
+                            }
+
+                        if old_aid is not None:
+                            await peers["alice"].send(steering(old_aid, old_epoch, 50))
+                            await expect_error(peers["alice"], "STALE_FENCE")
+                        for uid in humans:
+                            await peers[uid].send(steering(aid, epoch, 1))
+                        for uid in humans:
+                            accepted = await snapshot(uid, aid, lambda f: f.get("ack") == 1)
+                            assert accepted["tick"] >= first["tick"]
+
+                        if round_index == 0:
+                            # Late acceptance of the invitation after start is observation only.
+                            await post(
+                                "space", observer, action="answer", space_id=space_id, accept=True
+                            )
+                        await peers[observer].send({"type": PREFIX + "attach", "activity_id": aid})
+                        watching = await snapshot(observer, aid)
+                        assert watching["role"] == "spectator" and watching["epoch"] == epoch
+                        assert "seat" not in watching and "generation" not in watching
+                        assert len(watching["projection"]["boats"]) == 8
+                        await peers[observer].send(steering(aid, epoch, 1))
+                        await expect_error(peers[observer], "ACCESS_DENIED")
+                        assert len(world.record(aid)["seats"]) == human_count
+
+                        finish_requested.set()
+                        # Wait for the existing scheduler to commit the result and clear the cursor.
+                        await peers["alice"].until(
+                            lambda f: (
+                                f["type"] == PREFIX + "unavailable"
+                                and f["activity_id"] == aid
+                                and f["code"] == "SESSION_TERMINAL"
+                            ),
+                            timeout=10,
+                        )
+                        assert world.record(aid)["lifecycle"] == "completed"
+                        saved = deepcopy(world.store.records["activity_result_" + aid])
+                        assert all(
+                            world.store.records[p.lock_key(uid)] == {"activity_id": None}
+                            for uid in humans
+                        )
+                        for uid in ("alice", observer):
+                            result = await post("result", uid, activity_id=aid)
+                            assert result["result"] == json.loads(saved["result_json"])
+                            assert len(result["result"]["players"]) == 8
+                            assert result["result"]["category"] == (
+                                "mixed" if bots else "human_only"
+                            )
+                        if old_aid is not None:
+                            assert world.store.records["activity_result_" + old_aid] == old_result
+                        assert not any(
+                            key.startswith("activity_rank_") for key in world.store.records
+                        )
+                        old_aid, old_epoch, old_result = aid, epoch, saved
+                        if round_index == 0:
+                            restarted = await post(
+                                "space",
+                                action="restart",
+                                space_id=space_id,
+                                expected_activity_id=aid,
+                            )
+                            assert restarted["space"]["id"] == space_id
+                            assert restarted["space"]["activity_id"] is None
+                finally:
+                    for peer in reversed(list(peers.values())):
+                        await peer.close()
+        assert len([k for k in world.store.records if k.startswith("activity_result_")]) == 2
+        assert all(world.store.records[p.lock_key(uid)] == {"activity_id": None} for uid in humans)
+
+    asyncio.run(exercise())
