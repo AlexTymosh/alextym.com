@@ -145,9 +145,15 @@ def trade_command(edition, game, aggressive):
     return None
 
 
-def simulate(index, max_commands=2000, express_ms=1_800_000, trades=False):
+def simulate(
+    index, max_commands=2000, express_ms=1_800_000, trades=False, *, edition_override=None
+):
     rng = Random(index)
-    edition = (zaporizhzhia if index % 2 == 0 else country)()
+    edition = (
+        edition_override
+        if edition_override is not None
+        else (zaporizhzhia if index % 2 == 0 else country)()
+    )
     seats = tuple(f"p{i}" for i in range(2 + (index // 2) % 5))
     mode = "classic" if (index // 10) % 2 == 0 else "express"
     aggressive = (index // 20) % 2 == 0
@@ -186,9 +192,13 @@ def simulate(index, max_commands=2000, express_ms=1_800_000, trades=False):
                 if command is None:
                     command = choose(edition, game, rng, aggressive)
                 if command is None:
-                    assert deadline and deadline.kind == "auction"
+                    # No affordable bids: dispatch the earliest trusted deadline.
+                    # Express may expire before the open auction is settled.
+                    assert game.phase == "auction" and deadline is not None, (
+                        "No policy command outside a scheduled auction"
+                    )
                     now = deadline.wall_ms
-                    command = ("scheduler", "auction", {})
+                    command = ("scheduler", deadline.kind, {})
                     out = c.expire(edition, state, deadline, now_ms=now)
                 else:
                     seat, action, payload = command
