@@ -224,3 +224,26 @@ def test_remaining_stock_layout_and_first_player_projection():
             CommandContext(actor, 2, "seed"),
         ).state
         assert m.project(placed, first)["first_player"] == a["turn"]
+
+
+def test_undo_feedback_is_visible_only_to_requester_and_old_state_reads():
+    import json
+
+    m = DominoActivity()
+    a = Viewer("player", "seat_1", organizer=True)
+    b = Viewer("player", "seat_2")
+    state = m.start(
+        m.create_state({"deal": "auto"}, ("seat_1", "seat_2"), "seed"), CommandContext(a, 1, "seed")
+    ).state
+    raw = json.loads(state["domino_json"])
+    raw.pop("undo_feedback", None)
+    old = {**state, "domino_json": json.dumps(raw)}
+    assert "undo_feedback" not in m.project(old, a)
+    raw["undo_feedback"] = {"actor": "seat_1", "approved": False, "at_ms": 10}
+    updated = {**state, "domino_json": json.dumps(raw)}
+    assert m.project(updated, a)["undo_feedback"]["approved"] is False
+    assert "undo_feedback" not in m.project(updated, b)
+    assert "undo_feedback" not in m.project(updated, Viewer("game_master"))
+    assert "undo_feedback" not in m.project(
+        updated, Viewer("spectator", spectator_mode="public_board")
+    )

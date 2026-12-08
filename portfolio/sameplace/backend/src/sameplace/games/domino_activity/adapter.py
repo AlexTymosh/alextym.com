@@ -283,6 +283,9 @@ class DominoActivity:
             )
             if player:
                 p = viewer.seat_id
+                feedback = s.get("undo_feedback")
+                if feedback and feedback["actor"] == p:
+                    public["undo_feedback"] = feedback
                 public.update(
                     hand=s["hands"][p] if p in s["active"] else [],
                     opening_tile=s["opening_tile"]

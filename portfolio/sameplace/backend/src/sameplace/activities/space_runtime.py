@@ -367,7 +367,7 @@ def space_action(runtime, host, actor, slug, proof, body):
                 aid == body.expected_activity_id
                 and record
                 and record["lifecycle"] == "completed"
-                and record["module"]["module_id"] == "preferans"
+                and record["module"]["module_id"] in {"preferans", "domino"}
                 and participant in row["grants"],
                 409,
                 "INVALID_ACTIVITY_PHASE",
@@ -466,12 +466,12 @@ def space_action(runtime, host, actor, slug, proof, body):
                     space.predeal.configure_dealer(space.setup["config"].get("dealer", 2))
             elif action == "again":
                 space.rematch.add(participant)
-                if space.module.module_id == "preferans":
+                if space.module.module_id in {"preferans", "domino"}:
                     space.record_finish_choice(
                         participant, meeting.people[actor.uid].nickname, "again"
                     )
             elif action == "restart":
-                if space.module.module_id == "preferans":
+                if space.module.module_id in {"preferans", "domino"}:
                     space.record_finish_choice(
                         participant, meeting.people[actor.uid].nickname, "again"
                     )

@@ -16,3 +16,8 @@
 /* Activity notices overlay the surface instead of consuming flex space. */
 .quality[data-overlay=true]{position:absolute;inset:12px 8px auto;z-index:60;display:flex;flex-direction:column;align-items:center;background:transparent;padding:0;pointer-events:none;gap:4px}
 .quality[data-overlay=true]>.warning{pointer-events:auto;max-width:min(90%,560px);box-shadow:0 4px 15px #0003}
+
+/* SamePlace Domino: non-disruptive red glass quality toast. */
+.quality[data-overlay=true]{inset:68px 8px auto;z-index:60}
+.quality[data-overlay=true]>.warning{display:flex;align-items:center;gap:9px;flex-wrap:wrap;padding:9px 13px;background:linear-gradient(110deg,#782f34e8,#9b4144c9);border:1px solid #f2928a;color:#fff5ee;border-radius:17px;box-shadow:0 3px 14px #200d0b66;backdrop-filter:blur(8px);font-size:.88rem;text-align:left}
+.quality[data-overlay=true]>.warning strong{flex:1 1 auto}.quality[data-overlay=true]>.warning p{flex-basis:100%;font-size:.78rem}.quality[data-overlay=true] .closeWarning{position:static;border:0;background:transparent;color:#fff;font-size:1.2rem;line-height:1;cursor:pointer}
