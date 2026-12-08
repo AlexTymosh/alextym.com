@@ -7,6 +7,7 @@ import type {ActivityManifest,JsonValue,LobbyConfiguration,ModuleRef,TemplateDra
 import styles from "../social/social.module.css";
 import preparationStyles from "./preparation.module.css";
 import {adapterFor,preferredPlayerCount} from "./client-adapters";
+import {EditionWorkshop} from "./oligarch-ui/EditionWorkshop.ru";
 
 type Guest = {id:string;name:string};
 type SavedTemplate = {template_id:string;revision:number;name:string;module:ModuleRef;player_count:number;config:Record<string,JsonValue>};
@@ -91,6 +92,7 @@ export function RulesEditor({slug,connection,modules,people,capacity,configurati
       {!!selectedManifest?.spectator_modes.length&&<label>{t("activity.spectators")} <select value={spectators??""} onChange={e=>setSpectators((e.target.value||null) as LobbyConfiguration["spectator_mode"])}><option value="">{t("activity.mode_social_only")}</option>{selectedManifest.spectator_modes.map(item=><option key={item} value={item}>{t(`activity.mode_${item}`)}</option>)}</select></label>}
       </div>
       {RuleForm?<RuleForm raw={raw} onChange={setRaw} count={count}/>:<label>{t("activity.configuration_json")}<textarea rows={6} maxLength={8192} value={raw} onChange={e=>setRaw(e.target.value)}/></label>}
+      {moduleId==="oligarch"&&<EditionWorkshop key={`${slug}:${connection}`} slug={slug}/>}
       <div className={compact?preparationStyles.editorConfirm:undefined}>
       {editor?.confirmConfig&&<label><input type="checkbox" checked={confirmed===confirmationKey} onChange={e=>setConfirmed(e.target.checked?confirmationKey:null)}/>{"\u041f\u043e\u0434\u0442\u0432\u0435\u0440\u0436\u0434\u0430\u044e \u0441\u043f\u043e\u0441\u043e\u0431 \u0437\u0430\u0432\u0435\u0440\u0448\u0435\u043d\u0438\u044f \u0438 \u043f\u0440\u0430\u0432\u0438\u043b\u0430 \u0434\u043b\u044f \u044d\u0442\u043e\u0439 \u043f\u0430\u0440\u0442\u0438\u0438"}</label>}
       <button type="button" disabled={!valid||editor?.confirmConfig&&confirmed!==confirmationKey} onClick={()=>{const config=value();if(config)onConfigure(config);}}>{submitLabel??t("activity.configure")}</button>

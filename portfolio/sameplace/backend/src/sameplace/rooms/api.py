@@ -20,6 +20,7 @@ SlugPath = Annotated[
 
 
 class PrivateRoute(APIRoute):
+    max_body_bytes = 16384
     feature_enabled = staticmethod(lambda: True)
 
     def get_route_handler(self):
@@ -40,7 +41,7 @@ class PrivateRoute(APIRoute):
                     chunks = []
                     async for chunk in request.stream():
                         size += len(chunk)
-                        if size > 16384:
+                        if size > self.max_body_bytes:
                             raise HTTPException(413, "REQUEST_TOO_LARGE")
                         chunks.append(chunk)
                     body = b"".join(chunks)
@@ -152,6 +153,15 @@ def make_room_router(
                 "catalogue" if command.uid is not None else "activity_licence", result, command
             )
         return result
+
+    # Keep the ordinary 16 KiB limit; only data-only package writes use a larger route.
+    from ..activities.edition_api import register_edition_routes
+    from ..activities.edition_library import MAX_WIRE_BYTES
+
+    class EditionWriteRoute(EnabledRoute):
+        max_body_bytes = MAX_WIRE_BYTES
+
+    register_edition_routes(router, actor, service, run, EditionWriteRoute)
 
     @router.get("/identity")
     def identity(current=Depends(actor), rooms=Depends(service)):

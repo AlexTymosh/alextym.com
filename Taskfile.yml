@@ -464,6 +464,7 @@ tasks:
         portfolio/sameplace/tests/oligarch-localization.test.mjs
         portfolio/sameplace/tests/oligarch-rules.test.mjs
         portfolio/sameplace/tests/oligarch-authoring.test.mjs
+        portfolio/sameplace/tests/oligarch-edition-library.test.mjs
         portfolio/sameplace/tests/oligarch-scene.test.mjs
         portfolio/sameplace/tests/multiplayer/oligarch-policy.test.mjs
         portfolio/sameplace/tests/multiplayer/oligarch-load-policy.test.mjs
