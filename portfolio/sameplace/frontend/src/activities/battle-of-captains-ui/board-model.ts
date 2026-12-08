@@ -39,7 +39,7 @@ const KEYS:Readonly<Record<string,readonly [number,number]>>={ArrowRight:[1,0],K
 export function directionKey(code:string):boolean {return Object.prototype.hasOwnProperty.call(KEYS,code);}
 export function keyHeading(keys:ReadonlySet<string>):number|null {
   let left=false,right=false,up=false,down=false;
-  for(const code of keys){if(!directionKey(code))continue;const [x,y]=KEYS[code];left||=x<0;right||=x>0;up||=y<0;down||=y>0;}
+  for(const code of Array.from(keys)){if(!directionKey(code))continue;const [x,y]=KEYS[code];left||=x<0;right||=x>0;up||=y<0;down||=y>0;}
   return heading(Number(right)-Number(left),Number(down)-Number(up));
 }
 export type Rect = {left:number;top:number;width:number;height:number};

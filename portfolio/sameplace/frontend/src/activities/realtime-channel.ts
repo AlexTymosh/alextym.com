@@ -120,7 +120,7 @@ export class RealtimeChannel {
   private publish(phase: RealtimeState["phase"], snapshot: RealtimeSnapshot | null, error: string | null = null) {
     this.stateValue = {phase, snapshot, code: error};
     this.changed(this.stateValue);
-    for (const listener of [...this.listeners]) listener();
+    Array.from(this.listeners).forEach(listener => listener());
   }
   private reset() {
     this.requested = false; this.epoch = null; this.tick = -1; this.generation = 0;

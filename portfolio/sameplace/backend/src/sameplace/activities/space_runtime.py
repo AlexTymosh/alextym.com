@@ -244,7 +244,14 @@ def space_action(runtime, host, actor, slug, proof, body):
                 require(access.permits(), 404, "ACTIVITY_NOT_FOUND")
                 runtime.registry.resolve_saved(ref)
             else:
-                runtime.registry.activate(ref, access)
+                module = runtime.registry.activate(ref, access)
+                if not body.recipients:
+                    manifest = module.manifest()
+                    require(
+                        manifest.kind == "realtime" and 1 in manifest.players.allowed,
+                        422,
+                        "INVALID_ROSTER",
+                    )
             eligible = invitation_people(
                 unit, actor.uid, [u for u, _ in proof.connections if member(room, u)]
             )

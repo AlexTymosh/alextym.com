@@ -1,5 +1,6 @@
 "use client";
-import {DIFFICULTIES,defaults,maxBots,parseRules,type CaptainsRules,type Difficulty} from "./rules-model";
+import {DIFFICULTIES,defaults,maxBots,parseRules,readRules,type CaptainsRules,type Difficulty} from "./rules-model";
+import type {JsonValue} from "../wire.generated";
 const labels:Record<Difficulty,string>={Easy:"Лёгкий",Normal:"Обычный",Hard:"Сложный"};
 export function CaptainsRules({raw,onChange,count}:{raw:string;onChange:(value:string)=>void;count:number}){
   const rules=parseRules(raw,count);
@@ -16,4 +17,20 @@ export function CaptainsRules({raw,onChange,count}:{raw:string;onChange:(value:s
     <label>Боты <select value={rules.bots.length} onChange={e=>{const n=Number(e.target.value);update({bots:Array.from({length:n},(_,i)=>rules.bots[i]??"Normal")});}}>{Array.from({length:maxBots(count)+1},(_,i)=><option key={i} value={i}>{i}</option>)}</select></label>
     {rules.bots.map((bot,i)=><label key={i}>Бот {i+1} <select value={bot} onChange={e=>{const next=e.target.value as Difficulty;if(DIFFICULTIES.includes(next))update({bots:rules.bots.map((b,j)=>i===j?next:b)});}}>{DIFFICULTIES.map(level=><option key={level} value={level}>{labels[level]}</option>)}</select></label>)}
   </fieldset>;
+}
+
+/** Frozen rules are reviewed before the existing explicit readiness action. */
+export function CaptainsRulesReview({config,expanded=false}:{config:Record<string,JsonValue>;expanded?:boolean}){
+  const rules=readRules(config,1);
+  if(!rules)return <p role="alert">Не удалось прочитать правила партии.</p>;
+  return <details open={expanded||undefined}><summary>Правила партии</summary>
+    <dl>
+      <dt>Длительность</dt><dd>{rules.duration} сек.</dd>
+      <dt>Досрочная победа</dt><dd>{rules.early_percent===null?"Отключена":`Более ${rules.early_percent}% акватории`}</dd>
+      <dt>Чужая территория</dt><dd>{rules.mode==="aggressive"?"Захват разрешён":"Гостевой режим"}</dd>
+      <dt>Жизни</dt><dd>{rules.lives??"Без ограничений"}</dd>
+      <dt>Скорость</dt><dd>{rules.speed}</dd>
+      <dt>Боты</dt><dd>{rules.bots.length?rules.bots.map(bot=>labels[bot]).join(", "):"Нет"}</dd>
+    </dl>
+  </details>;
 }

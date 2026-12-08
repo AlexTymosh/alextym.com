@@ -9,7 +9,7 @@ import {createRequire} from "node:module";
 const root=fileURLToPath(new URL("../../../",import.meta.url)),src=resolve(root,"portfolio/sameplace/frontend/src"),host=createRequire(resolve(root,"frontend/package.json")),out=mkdtempSync(join(tmpdir(),"sameplace-realtime-party-"));
 let RealtimeChannel,partyPolicy,StartRequest;
 try{
-  execFileSync(process.execPath,[process.env.SAMEPLACE_TEST_TSC||host.resolve("typescript/bin/tsc"),"--strict","--target","ES2020","--module","commonjs","--lib","ES2020,DOM","--rootDir",src,"--outDir",out,join(src,"activities/realtime-party-model.ts"),join(src,"activities/realtime-channel.ts")]);
+  execFileSync(process.execPath,[process.env.SAMEPLACE_TEST_TSC||host.resolve("typescript/bin/tsc"),"--strict","--target","ES5","--module","commonjs","--lib","ES2020,DOM","--rootDir",src,"--outDir",out,join(src,"activities/realtime-party-model.ts"),join(src,"activities/realtime-channel.ts")]);
   const req=createRequire(import.meta.url);({RealtimeChannel}=req(join(out,"activities/realtime-channel.js")));({partyPolicy,StartRequest}=req(join(out,"activities/realtime-party-model.js")));
 }finally{rmSync(out,{recursive:true,force:true});}
 const scope={room:"room",meeting:"meeting",connection:"conn",space:"space",activity:"activity",roomRevision:1,activityRevision:1};

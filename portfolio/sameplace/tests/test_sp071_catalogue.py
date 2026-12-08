@@ -10,6 +10,7 @@ from sameplace.activities.catalogue_models import (
     LicenceChange,
     RoomActivities,
 )
+from sameplace.activities.module_catalog import SPECS
 from sameplace.rooms.models import Actor
 from sameplace.rooms.service import RoomError, room_key
 from sameplace.rooms.store import MemoryStore
@@ -50,7 +51,9 @@ def test_legacy_rooms_inherit_published_free_and_membership():
     assert not access(store, {**ROOM, "activities": {"excluded": ["preferans"]}}).allows_new()
     assert access(store, {**ROOM, "activities": {"excluded": ["preferans"]}}).permits()
     assert not access(store, {**ROOM, "activities": {"inherit_global": False}}).allows_new()
-    assert len(store.run(project)["items"]) == 5
+    assert {item["id"] for item in store.run(project)["items"]} == {
+        spec.module_id for spec in SPECS
+    }
 
 
 def test_policy_and_entitlement_are_independent():

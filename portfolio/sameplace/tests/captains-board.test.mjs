@@ -10,7 +10,7 @@ const root=fileURLToPath(new URL("../../../",import.meta.url)),src=resolve(root,
 const host=createRequire(resolve(root,"frontend/package.json")),out=mkdtempSync(join(tmpdir(),"sameplace-captains-board-"));
 let model,channelModule;
 try{
-  execFileSync(process.execPath,[process.env.SAMEPLACE_TEST_TSC||host.resolve("typescript/bin/tsc"),"--strict","--target","ES2020","--module","commonjs","--lib","ES2020,DOM","--rootDir",src,"--outDir",out,join(src,"activities/battle-of-captains-ui/board-view.ts"),join(src,"activities/realtime-channel.ts")]);
+  execFileSync(process.execPath,[process.env.SAMEPLACE_TEST_TSC||host.resolve("typescript/bin/tsc"),"--strict","--target","ES5","--module","commonjs","--lib","ES2020,DOM","--rootDir",src,"--outDir",out,join(src,"activities/battle-of-captains-ui/board-view.ts"),join(src,"activities/realtime-channel.ts")]);
   const req=createRequire(import.meta.url);model=req(join(out,"activities/battle-of-captains-ui/board-model.js"));channelModule=req(join(out,"activities/realtime-channel.js"));
 }finally{rmSync(out,{recursive:true,force:true});}
 const {boardFrame,activeSeat,authority,heading,keyHeading,fit,pointerHeading,waterArea,SteeringInput,SEAT_COLORS}=model;

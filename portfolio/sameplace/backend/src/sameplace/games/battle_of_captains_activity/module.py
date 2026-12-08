@@ -1,7 +1,7 @@
 """Captains module metadata and the pure construction seam for realtime sessions.
 
-The ordinary tabletop commands deliberately fail closed. This candidate is not
-registered in production; the owner must use the realtime start path.
+The ordinary tabletop commands deliberately fail closed. Publication is governed
+by the shared catalogue; the owner must use the realtime start path.
 """
 
 from dataclasses import asdict
@@ -125,8 +125,8 @@ class CaptainsActivity:
     pause = resume = bot_action = _tabletop_disabled
 
 
-def candidate_registration():
-    """Only an explicit test registry can load this not-yet-playable presentation."""
+def captains_registration(*, test_only=False):
+    """One factory for the static production catalogue and isolated tests."""
     module = CaptainsActivity()
     presentation = PresentationDescriptor(
         presentation_id=LOADER,
@@ -137,4 +137,9 @@ def candidate_registration():
         layout_profiles=["captains_board"],
         scene_surfaces=["table"],
     )
-    return Registration(module, (presentation,), test_only=True)
+    return Registration(module, (presentation,), test_only=test_only)
+
+
+def candidate_registration():
+    """Explicit test registry; never changes the production publication policy."""
+    return captains_registration(test_only=True)

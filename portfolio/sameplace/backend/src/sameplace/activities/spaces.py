@@ -36,7 +36,7 @@ class SpaceRequest(Contract):
     ]
     space_id: OpaqueId | None = None
     module: ModuleRef | None = None
-    recipients: Annotated[list[OpaqueId], Field(min_length=1, max_length=10)] | None = None
+    recipients: Annotated[list[OpaqueId], Field(max_length=10)] | None = None
     isolate: bool | None = None
     accept: bool | None = None
     resume_id: OpaqueId | None = None
@@ -62,7 +62,8 @@ class SpaceRequest(Contract):
             if (
                 self.space_id is not None
                 or self.module is None
-                or not self.recipients
+                or self.recipients is None
+                or (not self.recipients and self.resume_id is not None)
                 or self.isolate is None
                 or self.accept is not None
                 or self.configuration is not None

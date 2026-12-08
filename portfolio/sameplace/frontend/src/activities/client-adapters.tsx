@@ -9,6 +9,7 @@ import PreferansLobby from "./PreferansLobby.ru";
 import {publicPreferansProjection} from "./live-projection";
 import {retainAuthorizedPresentation} from "./entry-policy";
 import {PreferansRules} from "./PreferansRules";
+import {captainsPresentation} from "./battle-of-captains-ui/candidate-adapter";
 import {DominoRules,DominoRulesReview,forPlayerCount} from "./domino-ui/DominoRules.ru";
 import {DominoConsent} from "./domino-ui/DominoConsent.ru";
 import {readTemplate,validateRules} from "./domino-ui/rules-model";
@@ -57,6 +58,7 @@ function DominoAdapter({view,session,fresh,slug,connection,onRefresh,workspace,s
 export const CLIENT_ADAPTERS:Readonly<Record<string,ClientAdapter>>=Object.freeze({
   preferans:{moduleVersion:"0.2.0",loaderKey:"preferans_classic",label:"skill.game_preferans",description:"games.preferans_description",art:["\u2660","\u2665","\u2663"],Surface:PreferansAdapter,Waiting:PreferansWaiting,requiresWorkspace:true,Rules:PreferansRules},
   domino:{moduleVersion:"0.1.0",loaderKey:"domino_classic",label:"skill.game_domino",description:"games.domino_description",art:["\u2683","\u2685"],Surface:DominoAdapter,Rules:DominoRules,Review:DominoRulesReview,Consent:DominoConsent,preferredCount:4,confirmConfig:true,organizerMustPlay:true,ownsGameChrome:true,resizeRules:forPlayerCount,validateRules,readTemplate},
+  battle_of_captains:{moduleVersion:"0.1.0",loaderKey:"captains_classic",...captainsPresentation},
 });
 export function adapterForId(id:string):ClientAdapter|undefined{
   return Object.prototype.hasOwnProperty.call(CLIENT_ADAPTERS,id)?CLIENT_ADAPTERS[id]:undefined;
