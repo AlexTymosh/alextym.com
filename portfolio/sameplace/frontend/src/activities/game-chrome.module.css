@@ -50,3 +50,12 @@
 .dominoTheme .drawer fieldset,.dominoTheme .drawer details{background:#39261d;color:#f2e6d2;border-color:#8e6a49}
 .dominoTheme .drawer article{border-color:#8e6a49}
 .dominoTheme .exit{background:#4e3326;color:#ffb4a9!important;border-color:#ab665a}
+
+/* Spain-2023 amber glass. Opt-in scope: no changes to Preferans chrome. */
+.dominoTheme .menu{background:transparent;border:0;padding:0;gap:8px;justify-content:center;align-items:center}
+.dominoTheme .menu .button,.dominoTheme .menu button,.dominoTheme .exit{border-radius:999px;background:#3b24168c;border:1px solid #b47f438c;color:#f7e4bf;backdrop-filter:blur(8px);box-shadow:inset 0 1px 1px #f6cd9030;padding:8px 12px}
+.dominoTheme .menu .button[aria-expanded=true],.dominoTheme .menu button:hover:not(:disabled){background:#a9753b44;border-color:#d5ab69;color:#fff1d0}
+.dominoTheme .menuItem:first-child .drawer,.dominoTheme .menuItem:last-child .drawer,.dominoTheme .drawer{left:50%;right:auto;transform:translateX(-50%);background:linear-gradient(145deg,#342317f5,#50321bef);border:1px solid #bb8b4d88;border-radius:18px;padding:14px;box-shadow:0 12px 36px #140c08aa;backdrop-filter:blur(14px)}
+.dominoTheme .drawer button,.dominoTheme .drawer summary{border-radius:12px;background:#6240218f;color:#fff0d1}
+.dominoTheme .exit{color:#ff9994!important;border-color:#b9554f99;background:#59241d44}
+@media(max-width:800px){.dominoTheme .menu{gap:5px}.dominoTheme .menu .button,.dominoTheme .menu button,.dominoTheme .exit{padding:6px 8px;font-size:.75rem}.dominoTheme .menuItem:first-child .drawer,.dominoTheme .menuItem:last-child .drawer,.dominoTheme .drawer{position:fixed;top:clamp(60px,15dvh,120px);left:50%;right:auto;width:min(350px,88vw);transform:translateX(-50%)}}

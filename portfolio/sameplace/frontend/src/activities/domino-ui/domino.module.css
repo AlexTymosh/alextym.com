@@ -419,3 +419,83 @@
 /* A new tile flies only once; never replay the entry animation of an old tile. */
 .scene .board [data-ghost=false] .placedFace{animation:none}
 @media(prefers-reduced-motion:reduce){.scene[data-animate=true] .stock[data-shuffle=true]>button{animation:none!important}.scene .shuffleHand{display:none!important}}
+
+/* Revision continuity: input authority changes must not change media or tile pixels. */
+.scene .handArea{position:relative;justify-content:flex-end;min-height:clamp(95px,15dvh,185px)}
+.scene .handArea .handActions{position:absolute;bottom:100%;left:0;right:0;z-index:12;display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding:0 4px 5px;pointer-events:none}
+.scene .handArea .handActions>*{pointer-events:auto;max-width:100%}
+.scene .handArea .handActions:empty{display:none}
+.scene .handArea .handActions>.inline:empty,.scene .handArea .handActions>.handTools:empty{display:none}
+.scene .handArea .handActions>.inline,.scene .handArea .handActions>.redealNotice{background:transparent;box-shadow:none;border:0}
+.scene .handArea[data-hand-syncing=true] .tileButton:disabled{opacity:1;cursor:default}
+.scene .handArea[data-hand-syncing=true] .tileButton[data-staged=true]{opacity:.28}
+.scene .avatar .counterAlarm:disabled{opacity:1;cursor:default}
+/* Lift the artwork, not the hit target: a real double click remains on the same button. */
+.scene .hand .tileButton[aria-pressed=true]{transform:none!important;translate:none!important}
+.scene .hand .tileButton>.tileFront,.scene .hand .tileButton>.tileBack{transition:translate .18s ease}
+.scene .hand .tileButton[aria-pressed=true]>.tileFront,.scene .hand .tileButton[aria-pressed=true]>.tileBack{translate:0 -25%}
+@media(max-width:800px){.scene .handArea .handActions{position:relative;bottom:auto;min-height:46px;padding:2px;z-index:8}.scene .handArea .handActions:empty{display:flex}}
+@media(prefers-reduced-motion:reduce){.scene .hand .tileButton>.tileFront,.scene .hand .tileButton>.tileBack{transition:none}}
+
+/* Reserve an action rail, avoiding movement of the board when authority changes. */
+.scene .handArea .handActions{position:relative;bottom:auto;min-height:64px;height:clamp(64px,9dvh,96px);max-height:clamp(64px,9dvh,96px);flex:none;overflow-y:auto;overflow-x:hidden;justify-content:safe flex-end;scrollbar-width:thin;pointer-events:auto}
+.scene .handArea .handActions:empty{display:flex}
+.scene .paperMini:disabled{opacity:1}
+@media(max-width:800px){.scene .handArea .handActions{height:74px;min-height:74px;max-height:74px}}
+
+
+/* Preferred theme: Spain-2023 amber glass. Reference captured in DOMINO_GLASS_AMBER.md. */
+.scene[data-theme=spain2023_glass_amber]{background:#302118;--glass-text:#fff0d0;--glass-edge:#ba8a4e99;--glass-bg:#332116a6;--paper-ink:#224c97;--glow:#f4c45d}
+.scene[data-theme=spain2023_glass_amber]::before{content:"";position:absolute;inset:-4px;z-index:-2;background:linear-gradient(rgb(0 0 0 / var(--kitchen-dim,.75)),rgb(0 0 0 / var(--kitchen-dim,.75))),#4f3826 url('./kitchen.webp') center/cover no-repeat;filter:blur(3px);pointer-events:none}
+.scene .toolbar{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;background:linear-gradient(90deg,#2b1a12de,#43291be0,#2b1a12cf);border:1px solid #b07b4377;border-radius:15px;backdrop-filter:blur(10px);padding:8px 15px;box-shadow:0 3px 18px #170b0659;color:var(--glass-text)}
+.scene .toolbar>strong{font-family:Georgia,'Times New Roman',serif;font-size:clamp(.94rem,1.4cqw,1.4rem);line-height:1.2;grid-column:1;grid-row:1}
+.scene .toolbar nav{grid-column:2;grid-row:1;background:transparent;border:0;justify-content:center;padding:0;gap:7px;max-width:100%;min-width:0}
+.scene .toolbar nav button{background:#3b24168c;color:var(--glass-text);border-radius:999px;border-color:var(--glass-edge);padding:7px 11px;backdrop-filter:blur(8px)}
+.scene .toolbar nav button:hover:not(:disabled),.scene .toolbar nav button[aria-expanded=true]{background:#9d6b3d55;color:#fff2d6;border-color:#dfb275}
+.scene .table{border-radius:21px;border-color:#a0693d77;box-shadow:0 12px 24px #170d0788,inset 0 1px 0 #d4a16a77}
+.scene .table[data-surface=pine]::before{box-shadow:inset 0 0 0 1px #daa16c88,inset 0 -4px 0 #52331caa,inset 0 0 22px #26170d40}
+/* Tile material grain is twice as fine, with both axes retaining aspect ratio. */
+.scene .table[data-surface=slate],.scene .table[data-surface=leather]{--table-pattern-size:50% auto}
+.scene .table[data-surface=leather]::before{background-size:auto,auto,50% auto}
+.scene .tableHeader .gameStatus{padding:2px 0;min-height:3.4em;justify-items:center;color:var(--glass-text)}
+.scene .statusPill{display:inline-flex;align-items:center;justify-content:center;gap:7px;border:1px solid #d4a36570;border-radius:999px;background:#352215a3;backdrop-filter:blur(7px);padding:6px 14px;box-shadow:inset 0 1px 0 #e7c29330,0 2px 5px #1d110b45;font-size:clamp(.82rem,1.28cqw,1.2rem);line-height:1.2;max-width:100%;overflow-wrap:anywhere}
+.scene .statusPill svg{width:20px;height:20px;flex:none}.scene .tableHeader .gameStatus small{background:#35221599;backdrop-filter:blur(6px);border-radius:9px;padding:4px 8px;color:#fff0d0;line-height:1.25}
+.scene .boardTools button,.scene .handArea button:not(.tileButton){background:#392516a6;border:1px solid #ca9c5e7a;border-radius:12px;color:var(--glass-text);backdrop-filter:blur(7px);box-shadow:inset 0 1px 0 #edc99522}
+.scene .boardTools button[aria-pressed=true],.scene .handArea button[aria-pressed=true]:not(.tileButton){background:#ae78294d;border-color:#ecc16a;outline:1px solid #dfb157;color:#ffe5b0}
+.scene .marketHint{font-family:Georgia,'Times New Roman',serif;font-weight:700;font-style:italic;font-size:clamp(.98rem,1.45cqw,1.45rem);color:#ffd77f;text-shadow:0 2px 5px #1b1008}
+.scene .avatar{border:2px solid #b5844a99;border-radius:15px;box-shadow:0 5px 16px #20130b88;transition:none}
+.scene .avatar[data-turn=true]{border:2px solid #ffd16d;box-shadow:0 0 0 1px #f8bc5e88,0 0 15px #eebd58b0,0 5px 18px #140c07bb}
+.scene .avatarCaption{padding:7px!important;background:transparent!important}
+.scene .avatarCaption strong,.scene .avatarCaption .avatarScore,.scene .thinkingBadge [data-thinking-clock]{border:0;background:#241b14a3;color:#fff2d8;backdrop-filter:blur(6px);border-radius:9px;text-shadow:0 1px 3px #190f09}
+.scene .avatarCaption strong{margin:0!important;padding:5px 8px;max-width:calc(100% - 42px);font-size:clamp(.72rem,1.05cqw,1.04rem)}
+.scene .avatar .avatarControls,.scene .bottom .avatar .avatarControls{position:absolute;right:6px;left:auto;top:auto;bottom:7px;transform:none;display:flex;flex-direction:column;align-items:flex-end;gap:4px;width:auto;max-width:38px;z-index:8}
+.scene .avatar .avatarControls [data-media-compact],.scene .avatar .avatarControls [data-media-track-buttons],.scene .avatar .avatarControls [data-media-compact]>div{display:flex;flex-direction:column;align-items:flex-end;gap:4px;background:none;padding:0}
+.scene .avatar .avatarControls button{width:32px;height:32px;min-width:32px!important;min-height:32px!important;border-radius:50%!important;background:#35251c99!important;backdrop-filter:blur(6px);border-color:#e1ba8a66!important;padding:5px!important}
+.scene .avatar .avatarControls button[aria-pressed=false]{background:#5d2926a8!important}
+.scene .avatar .counterAlarm{background:#35251c99!important;backdrop-filter:blur(7px);border-color:#ddb27299!important;box-shadow:0 2px 5px #170c0960}
+.scene .paperMini,.scene .notebook{--paper-grid:#6f92c22f;background-color:#f4e6c8!important;background-image:radial-gradient(ellipse at 48% 43%,#fff9e5c0,transparent 75%),linear-gradient(var(--paper-grid) 1px,transparent 1px),linear-gradient(90deg,var(--paper-grid) 1px,transparent 1px),linear-gradient(125deg,#d6b57a55,#fff8e0,#b8914a44)!important;background-size:100% 100%,13px 13px,13px 13px,100% 100%!important;color:var(--paper-ink)!important;font-family:'Segoe Print','Bradley Hand','Comic Sans MS',cursive!important;box-shadow:1px 3px 0 #d5c095,3px 6px 0 #b7a075,6px 10px 18px #1d120a88;border-radius:3px 6px 5px 3px!important}
+.scene .paperMini{transform:rotate(-3deg);padding:10px 8px!important;border:1px solid #c3a775!important;line-height:1.05}
+.scene .paperTitle{font-style:italic;color:var(--paper-ink);text-decoration:underline;text-underline-offset:3px}
+.scene .miniRow{border-bottom:1px solid #355c9b66;color:var(--paper-ink);gap:0;line-height:1.08}.scene .miniRow>*{border-right:1px solid #355c9b55;padding:2px 3px}.scene .miniRow>*:last-child{border-right:0}
+.scene .miniTotal{border-top:2px solid #355c9b99!important;font-weight:700}
+.scene .scoreTable th,.scene .scoreTable td{border-color:#365c9c77;color:var(--paper-ink);background:transparent;font-weight:500}.scene .scoreTable thead,.scene .scoreTable tfoot,.scene .scoreTable thead th{background:#f4e6c8eb;color:var(--paper-ink)}
+/* Visibility, not display:none: paper lift needs the source bounding rectangle. */
+.scene[data-paper-open=true] .paperMini{visibility:hidden;pointer-events:none}
+@media(max-width:1250px){.scene .toolbar{grid-template-columns:minmax(0,1fr);gap:6px}.scene .toolbar>strong{grid-column:1;text-align:center}.scene .toolbar nav{grid-column:1;grid-row:2}.scene .toolbar nav button{font-size:.8rem}}
+@media(max-width:800px){.scene .toolbar{padding:6px}.scene .toolbar nav{gap:4px}.scene .toolbar nav button{padding:5px 7px;font-size:.72rem}.scene .avatar .avatarControls button{width:23px;height:23px;min-width:23px!important;min-height:23px!important;padding:3px!important}.scene .avatar .avatarControls,.scene .bottom .avatar .avatarControls{right:4px;bottom:4px;gap:2px}.scene .avatarCaption strong{max-width:calc(100% - 27px);padding:2px 4px}.scene .statusPill{padding:4px 8px}.scene .statusPill svg{width:14px;height:14px}}
+@media(prefers-reduced-motion:reduce){.scene .avatar{transition:none}}
+
+/* No below-hand result blocks. Drop area is lit only while dealing. */
+.scene .hand[data-empty=true]{outline:0!important;border:0!important;background:transparent!important;box-shadow:none!important}
+.scene .hand[data-dealing=true]{background:linear-gradient(120deg,#fff1d51a,#fff1d52d,#fff1d512)!important;border-radius:12px;outline:0!important;border:0!important;box-shadow:inset 0 0 18px #ffe6b214!important}
+.scene .handActions>.inline{display:flex;align-items:center;flex-wrap:wrap;gap:5px}
+.scene .votePrompt{display:grid;gap:5px;color:#ffe2ab;background:#2e1c12b0;border:1px solid #bd8e5266;border-radius:12px;padding:8px 12px;backdrop-filter:blur(8px)}
+.scene .votePrompt>div{display:flex;gap:7px;flex-wrap:wrap}.scene .undoFeedback{color:#ffdc83!important}
+.scene .finishOverlay{position:fixed;inset:0;z-index:70;display:grid;place-items:center;background:#190f0a78;backdrop-filter:blur(5px);padding:16px;box-sizing:border-box}
+.scene .finishCard{width:min(460px,100%);max-height:85dvh;overflow:auto;display:grid;gap:12px;padding:22px;box-sizing:border-box;background:linear-gradient(150deg,#49301fec,#2c1c13f7);border:1px solid #c3995b;box-shadow:0 12px 45px #160a06b0;border-radius:21px;color:#ffedcf;text-align:center}
+.scene .finishCard h2{font-family:Georgia,serif;margin:0;color:#ffe4aa;font-size:1.35rem}.scene .finishCard p{margin:0;line-height:1.35}.scene .finishCard ol{list-style:none;margin:0;padding:0;display:grid;gap:3px}.scene .finishCard li{display:flex;justify-content:space-between;gap:10px;border-bottom:1px solid #b9915355;padding:5px 3px;font-variant-numeric:tabular-nums}.scene .finishCard button{background:#624123c9;color:#fff0d1;border-color:#b98950;border-radius:999px;padding:8px 12px;min-height:35px}.scene .finishCard button:hover:not(:disabled){background:#946435aa}.scene .finishCard button:disabled{opacity:.5}.scene .finishCard>div{display:flex;flex-wrap:wrap;justify-content:center;gap:7px}.scene .finishCard ul{padding:0;list-style:none}
+
+/* The browser top layer traps focus; no keyboard actions can reach the board behind. */
+.scene dialog.finishCard{position:fixed;inset:0;margin:auto;max-width:calc(100vw - 32px);max-height:85dvh;z-index:70}
+.scene dialog.finishCard::backdrop{background:#190f0a78;backdrop-filter:blur(5px)}
+.scene dialog.finishCard:not([open]){display:none}

@@ -21,7 +21,7 @@ export function QualityMonitor({view,diagnostics,onEco,onNetwork,overlay=false}:
   if(!showNetwork&&!showPerformance&&!diagnostics)return null;
   return <div className={styles.quality} data-overlay={overlay}>
     {showNetwork&&<div role="status" className={styles.warning}><strong>{t("experience.network_bad")}</strong><button type="button" className={styles.closeWarning} title={t("company.close")} aria-label={t("company.close")} onClick={()=>setQuality(old=>dismissChannel(old,"network"))}>×</button><p>{t("experience.network_note")}</p></div>}
-    {showPerformance&&<div role="status" className={styles.warning}><strong>{t("experience.performance_bad")}</strong><button type="button" className={styles.closeWarning} title={t("company.close")} aria-label={t("company.close")} onClick={()=>setQuality(old=>dismissChannel(old,"performance"))}>×</button><p>{t("experience.quality_note")}</p>{view.camera&&view.effect==="blur"&&view.effectStatus==="active"&&<p>{t("experience.blur_advice")}</p>}</div>}
+    {showPerformance&&<div role="status" className={styles.warning}><strong>{t("experience.performance_bad")}</strong><button type="button" className={styles.closeWarning} title={t("company.close")} aria-label={t("company.close")} onClick={()=>setQuality(old=>dismissChannel(old,"performance"))}>×</button>{!overlay&&<p>{t("experience.quality_note")}</p>}{!overlay&&view.camera&&view.effect==="blur"&&view.effectStatus==="active"&&<p>{t("experience.blur_advice")}</p>}</div>}
     {diagnostics&&<small>UI {fps??"--"} FPS · TX {view.stats.txFps??"--"} FPS · RX {view.stats.rxFps??"--"} FPS · RTT {view.stats.rttMs??"--"} ms · {view.stats.inboundKbps} kbps</small>}
   </div>;
 }
