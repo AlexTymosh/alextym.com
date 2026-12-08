@@ -77,10 +77,12 @@ try{
   await reset(4);const existing=page.locator('.board [data-domino-tile][data-ghost=false]').first();
   const countBefore=await page.locator('.board [data-domino-tile][data-ghost=false]').count();
   await existing.evaluate(node=>{window.__boardTile=node;window.__boardRect=node.getBoundingClientRect().toJSON();});
+  await page.evaluate(()=>{window.__handNodes=[...document.querySelectorAll('[data-hand-tile]')];window.__avatarNodes=[...document.querySelectorAll('.avatar')];window.harness.videoNodes();window.__videoStreams=window.videos.map(v=>v.srcObject);});
   await page.evaluate(()=>window.harness.patch({fresh:false,streamed:true}));await wait();
   assert.equal(await page.locator('.board [data-domino-tile][data-ghost=false]').count(),countBefore);
   assert.ok(await existing.evaluate(node=>window.__boardTile===node));
-  assert.equal(await page.locator('.hand').count(),0);
+  assert.ok(await page.evaluate(()=>window.__handNodes.length>0&&window.__handNodes.every(n=>n.isConnected&&n.disabled)&&window.__avatarNodes.every(n=>n.isConnected)&&window.harness.sameVideos()&&window.videos.every((v,i)=>v.srcObject===window.__videoStreams[i])));
+  assert.equal(await page.locator('.hand').count(),1);
   await page.evaluate(()=>window.harness.patch({fresh:true}));await wait();
   assert.ok(await existing.evaluate(node=>window.__boardTile===node));
   assert.equal(await page.locator('.boardViewport').evaluate(e=>getComputedStyle(e).overflow),"hidden");
@@ -117,7 +119,7 @@ try{
   await page.evaluate(()=>window.harness.patch({fresh:false,streamed:true}));await wait();
   assert.equal(await page.locator('.stock button').count(),28);
   assert.ok(await stableSlot.isDisabled());
-  assert.equal(await page.locator('.hand').count(),0);
+  assert.equal(await page.locator('.hand [data-hand-tile]').count(),0);
   assert.ok(await stableSlot.evaluate(node=>window.__stableStockNode===node));
   await page.evaluate(()=>window.harness.patch({fresh:true,view:{revision:6,view:{stock_count:27,stock_slots:Array.from({length:27},(_,i)=>String(i+1)),stock_layout:Array.from({length:27},(_,i)=>String(i+1))}}}));await wait();
   assert.equal(await page.locator('.stock button').count(),27);

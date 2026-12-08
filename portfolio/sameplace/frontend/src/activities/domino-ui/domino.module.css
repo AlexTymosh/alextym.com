@@ -419,3 +419,27 @@
 /* A new tile flies only once; never replay the entry animation of an old tile. */
 .scene .board [data-ghost=false] .placedFace{animation:none}
 @media(prefers-reduced-motion:reduce){.scene[data-animate=true] .stock[data-shuffle=true]>button{animation:none!important}.scene .shuffleHand{display:none!important}}
+
+/* Revision continuity: input authority changes must not change media or tile pixels. */
+.scene .handArea{position:relative;justify-content:flex-end;min-height:clamp(95px,15dvh,185px)}
+.scene .handArea .handActions{position:absolute;bottom:100%;left:0;right:0;z-index:12;display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding:0 4px 5px;pointer-events:none}
+.scene .handArea .handActions>*{pointer-events:auto;max-width:100%}
+.scene .handArea .handActions:empty{display:none}
+.scene .handArea .handActions>.inline:empty,.scene .handArea .handActions>.handTools:empty{display:none}
+.scene .handArea .handActions>.inline,.scene .handArea .handActions>.redealNotice{background:transparent;box-shadow:none;border:0}
+.scene .handArea[data-hand-syncing=true] .tileButton:disabled{opacity:1;cursor:default}
+.scene .handArea[data-hand-syncing=true] .tileButton[data-staged=true]{opacity:.28}
+.scene .avatar .counterAlarm:disabled{opacity:1;cursor:default}
+/* Lift the artwork, not the hit target: a real double click remains on the same button. */
+.scene .hand .tileButton[aria-pressed=true]{transform:none!important;translate:none!important}
+.scene .hand .tileButton>.tileFront,.scene .hand .tileButton>.tileBack{transition:translate .18s ease}
+.scene .hand .tileButton[aria-pressed=true]>.tileFront,.scene .hand .tileButton[aria-pressed=true]>.tileBack{translate:0 -25%}
+@media(max-width:800px){.scene .handArea .handActions{position:relative;bottom:auto;min-height:46px;padding:2px;z-index:8}.scene .handArea .handActions:empty{display:flex}}
+@media(prefers-reduced-motion:reduce){.scene .hand .tileButton>.tileFront,.scene .hand .tileButton>.tileBack{transition:none}}
+
+/* Reserve an action rail, avoiding movement of the board when authority changes. */
+.scene .handArea .handActions{position:relative;bottom:auto;min-height:64px;height:clamp(64px,9dvh,96px);max-height:clamp(64px,9dvh,96px);flex:none;overflow-y:auto;overflow-x:hidden;justify-content:safe flex-end;scrollbar-width:thin;pointer-events:auto}
+.scene .handArea .handActions:empty{display:flex}
+.scene .paperMini:disabled{opacity:1}
+@media(max-width:800px){.scene .handArea .handActions{height:74px;min-height:74px;max-height:74px}}
+
