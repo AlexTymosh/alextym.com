@@ -29,10 +29,10 @@ test("real domain board fixtures: three topologies, all prefixes and matching op
   assert.ok(fixture.length>=100);
   for(const example of fixture){const board=readBoard(example.board);for(let size=1;size<=board.length;size++)assertLayout(layoutBoard(board.slice(0,size),example.topology),board.slice(0,size));assert.deepEqual(ports(layoutBoard(board,example.topology)),example.ends);}
 });
-test("single port has three local geometric choices without adding logical ends",()=>{
+test("second move has a single straight geometry per horizontal logical port",()=>{
   const board=readBoard([{tile:"1:1",parent:null,closed:false}]),layout=layoutBoard(board,"two");
   const list=targets(layout,board,"1:6",[{tile:"1:6",end:"1:1/1"}],"two");
-  assert.equal(list.length,3);assert.deepEqual(new Set(list.map(x=>x.bend)),new Set([0,-1,1]));assert.ok(list.every(x=>free(layout,x.placed)&&x.end==="1:1/1"));
+  assert.equal(list.length,1);assert.equal(list[0].bend,0);assert.ok(list.every(x=>free(layout,x.placed)&&x.end==="1:1/1"));
   const snap=list[0],point={x:(snap.placed.near.x+snap.placed.far.x)/2,y:(snap.placed.near.y+snap.placed.far.y)/2};assert.equal(nearest(list,point),snap);assert.equal(nearest(list,{x:99,y:99}),null);
   assert.equal(targets(layout,board,"2:6",[{tile:"2:6",end:"1:1/1"}],"two").length,0);
 });
@@ -63,9 +63,9 @@ test("root side port is centered; end double forms T, side bend forms L",()=>{
   const board=readBoard([{tile:"1:1",parent:null,closed:false}]);
   const l=layoutBoard(board,"central_four");
   const upper=l.ports.get("1:1/2"),lower=l.ports.get("1:1/3");
-  assert.deepEqual(upper.anchor,{x:.5,y:0});assert.deepEqual(lower.anchor,{x:.5,y:0});
-  const normal=candidate(upper,{tile:"1:2",parent:"1:1/2",closed:false},0);
-  assert.deepEqual(normal.near,{x:.5,y:-1});assert.ok(free(l,normal));
+  assert.deepEqual(upper.anchor,{x:0,y:-.5});assert.deepEqual(lower.anchor,{x:0,y:.5});
+  const normal=candidate(l.ports.get("1:1/0"),{tile:"1:2",parent:"1:1/0",closed:false},0);
+  assert.deepEqual(normal.near,{x:-1,y:0});assert.ok(free(l,normal));
   const port={anchor:{x:3,y:0},direction:0,value:2};const row={tile:"2:2",parent:"1:2/0",closed:false};
   const end=candidate(port,row,0),side=candidate(port,row,1);
   assert.equal(end.direction,1);assert.equal(end.flow,0);assert.deepEqual(end.near,{x:4,y:-.5});

@@ -152,3 +152,8 @@
 
 /* Notebook page only; profile, inbox and room panels retain their chrome. */
 .panel.companyPanel{border:0;background:transparent;box-shadow:none;border-radius:0;padding:0;gap:12px;}
+
+.roomMain[data-domino-recovery=true]{position:relative;min-height:calc(100dvh - 76px);isolation:isolate}
+.roomMain[data-domino-recovery=true]>*:not(.dominoRecovery){visibility:hidden;pointer-events:none}
+.dominoRecovery{position:absolute;inset:0;z-index:80;display:grid;place-items:center;min-height:100%;background:linear-gradient(#000b,#000b),#493526 url('../activities/domino-ui/kitchen.webp') center/cover no-repeat;padding:24px;box-sizing:border-box}
+.dominoRecovery>strong{max-width:min(90%,560px);text-align:center;background:#fff4f1;color:#a51d22;border:2px solid #a51d22;border-radius:7px;padding:12px 18px;line-height:1.4;box-shadow:0 6px 24px #0005;font-size:clamp(1rem,1.5vw,1.35rem)}

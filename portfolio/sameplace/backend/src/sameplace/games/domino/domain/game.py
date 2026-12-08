@@ -358,7 +358,18 @@ def _finish_round(s, reason, actor, now):
         delta[u], s["memory"][u], s["opened"][u] = record_threshold(
             v, s["memory"][u], s["opened"][u], s["rules"], reason == "exit" and u in winners
         )
-    _ledger(s, "round", actor, now, delta, residuals=rest, raw=raw)
+    _ledger(
+        s,
+        "round",
+        actor,
+        now,
+        delta,
+        residuals=rest,
+        raw=raw,
+        end_reason=reason,
+        end_actor=actor if reason == "exit" else s["last_player"],
+        winners=winners,
+    )
     s["last_round"] = {
         "reason": reason,
         "exit": actor if reason == "exit" else None,
@@ -513,7 +524,7 @@ def actions(s, actor, organizer=False, *, scorekeeper=False):
         and journal_room(s, 3, 16384)
     ):
         result.append("undo_request")
-    if phase == "between" or (phase == "dealing" and not any(s["hands"].values())):
+    if s["round"] == 1 and phase == "dealing" and not any(s["hands"].values()):
         result.extend(["swap_request", "shuffle_seats"])
     return tuple(result)
 
@@ -565,6 +576,20 @@ def _confirm(s):
                 s["eliminated"][u] = wave
             s["active"] = [p for p in s["active"] if s["teams"][p] not in s["eliminated"]]
         s.update(phase="between", result=None)
+
+
+def advance_automatically(state, seed):
+    """Trusted host deadline, never a browser command. Settle exactly once.
+
+    Leave an exceptional storage-budget stop recoverable through management.
+    """
+    require(state["phase"] in ("review", "between") and not state["vote"])
+    s = deepcopy(state)
+    if s["phase"] == "review":
+        _confirm(s)
+    if s["phase"] == "between" and journal_room(s, 9, 32768):
+        _new_deal(s, seed)
+    return validate_state(s)
 
 
 def apply(
