@@ -56,8 +56,9 @@ def test_dealing_layout_is_public_only_to_board_viewers():
     summary = m.project(state, Viewer("spectator", spectator_mode="public_summary"))
     assert board["stock_layout"] == own["stock_slots"]
     assert len(board["stock_layout"]) == 28
+    assert own["deal_attempt"] == board["deal_attempt"] == 0
     assert not {"hand", "stock", "stock_slots", "placements"} & board.keys()
-    assert not {"stock_layout", "stock_slots", "action_seats"} & summary.keys()
+    assert not {"stock_layout", "stock_slots", "action_seats", "deal_attempt"} & summary.keys()
     assert m.project(state, Viewer("spectator", spectator_mode="social_only")) == {}
 
 

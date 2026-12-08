@@ -33,7 +33,8 @@ export class ActivityReentry {
     const active = this.active; this.active = null; active?.abort();
   }
   cancel() { this.clear(); this.target = null; this.existingOnly = false; this.suppressed = null; this.connection = null; this.returning = false; this.attempts = 0; }
-  leaveIntent() { const target = this.target ?? this.suppressed; this.cancel(); this.suppressed = target; }
+  leaveIntent(id?: string) { const target = id ?? this.target ?? this.suppressed; this.cancel(); this.suppressed = target; }
+  isLeaving(id: string): boolean { return this.suppressed === id; }
   dispose() { this.disposed = true; this.cancel(); }
   disconnected() {
     if (this.disposed) return;
@@ -72,4 +73,15 @@ export class ActivityReentry {
       finish(5000);
     }, error => finish(reentryDelay(error, this.attempts)));
   }
+}
+
+/** Recovery is a transport state, not a paused game or an incomplete projection. */
+export function dominoRecoveryVisible(visit:boolean, status:string, reconnectPending:boolean, joined:boolean, denied:boolean, failed:boolean):boolean {
+  return visit && !denied && !failed && (status === "connecting" || status === "degraded" || status === "online" && reconnectPending && !joined);
+}
+export function pendingExit(storage:Pick<Storage,"getItem">, key:string):string|null {
+  try { const id=storage.getItem(key); return id && id.length<=128 ? id : null; } catch { return null; }
+}
+export function rememberExit(storage:Pick<Storage,"setItem"|"removeItem">,key:string,id:string|null):void {
+  try { if(id) storage.setItem(key,id); else storage.removeItem(key); } catch { /* Storage can be disabled; the live leave remains authoritative. */ }
 }

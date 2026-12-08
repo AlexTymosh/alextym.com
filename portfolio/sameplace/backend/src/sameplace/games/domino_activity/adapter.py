@@ -248,6 +248,7 @@ class DominoActivity:
             if s["stock"]:
                 public["stock_layout"] = sorted(s["stock"], key=int)
             public["first_player"] = s.get("first_player")
+            public["deal_attempt"] = s["deal_attempt"]
             awaiting = []
             if s["vote"]:
                 if player or master:
