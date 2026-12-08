@@ -22,7 +22,7 @@ from ..contracts.presentation_events import committed_events
 from ..rooms import child_rooms
 from ..rooms.service import RoomError, RoomService, can, member, require
 from ..rooms.store import attribute_game
-from . import controller_handoff, notebook_archive
+from . import controller_handoff, domino_trophy, notebook_archive
 from . import persistence as p
 from .ports import ActivityError, CommandContext, Transition, Viewer
 from .registry import Access, Registry, module_ref
@@ -417,6 +417,8 @@ class ActivityHost:
             idx["ids"].append(activity_id)
             idx["unfinished"].append(activity_id)
             if atomic_start:
+                if record["module"]["module_id"] == "domino":
+                    record["previous_company_losers"] = domino_trophy.previous(unit, record, idx)
                 # Entering the game room is consent to play if selected. Bind a
                 # single actual live connection per controller; never impersonate
                 # another HTTP actor or choose arbitrarily between multiple tabs.
@@ -598,6 +600,7 @@ class ActivityHost:
         key = "activity_result_" + record["id"]
         require(unit.get(key) is None, 409, "RESULT_ALREADY_EXISTS")
         ranking_family = apply_rankings(unit, record, module, result)
+        domino_trophy.remember(idx, record, result, now)
         self._finish_slot(unit, record, idx, True)
         unit.set(
             key,
@@ -844,6 +847,8 @@ class ActivityHost:
                 require(
                     phase == "ready" and idx["active"] == record["id"], 409, "PLAYERS_NOT_READY"
                 )
+                if record["module"]["module_id"] == "domino":
+                    record["previous_company_losers"] = domino_trophy.previous(unit, record, idx)
                 self._activate(unit, room, record, proof, idx)
                 state = module.create_state(
                     p.JSON_OBJECT.validate_json(record["config_json"], strict=True),
@@ -1369,6 +1374,8 @@ class ActivityHost:
                     else p.read_state(unit, record, module)
                 )
                 content = module.project(state, viewer)
+                if seat and ref.module_id == "domino" and content:
+                    content["previous_company_losers"] = record.get("previous_company_losers", [])
                 if (
                     (seat or privileged_master)
                     and controller["connection"] == connection
