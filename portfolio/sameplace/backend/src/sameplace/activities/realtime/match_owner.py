@@ -336,11 +336,21 @@ class MatchOwner:
                 # Explicit departure while still connected is not reconnect grace.
                 session.retire(match.fence.epoch, binding, self.clock())
 
+    @staticmethod
+    def _organizer_forfeited(match, session):
+        uid = match.organizer
+        return (
+            uid in match.humans
+            and session.controllers[match.humans.index(uid)].retired_by_departure
+        )
+
     def _organizer_present(self, match, session, meeting):
         """Caller holds Hub.lock; no durable authorization is inferred from presence."""
         uid = match.organizer
-        if uid is None or p.public_id(uid) in departed_participants(
-            meeting, match.fence.activity_id
+        if (
+            uid is None
+            or self._organizer_forfeited(match, session)
+            or p.public_id(uid) in departed_participants(meeting, match.fence.activity_id)
         ):
             return False
         if p.public_id(uid) not in meeting.activity_space.joined:
@@ -369,7 +379,9 @@ class MatchOwner:
             meeting = self.hub.meetings[slug]
             departed = departed_participants(meeting, fence.activity_id)
             available = self._organizer_present(match, session, meeting)
-            confirmed = match.organizer is not None and p.public_id(match.organizer) in departed
+            confirmed = self._organizer_forfeited(match, session) or (
+                match.organizer is not None and p.public_id(match.organizer) in departed
+            )
             candidates = []
             if not available:
                 for uid in match.organizer_candidates:

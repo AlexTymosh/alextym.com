@@ -59,6 +59,7 @@ class Controller(Generic[Input]):
     applied: int = -1
     disconnected_until: int | None = None
     retired: bool = False
+    retired_by_departure: bool = False
     rate_credit: int = 0
     rate_ns: int = 0
 
@@ -189,6 +190,9 @@ class Session(Generic[State, Input]):
     def _retire(self, seat: int):
         controller = self.controllers[seat]
         controller.retired = True
+        # A host departure or expired lease is not a natural game elimination.
+        # Keep the distinction for administrative continuity within this epoch.
+        controller.retired_by_departure = True
         controller.pending = None
         controller.disconnected_until = None
         try:

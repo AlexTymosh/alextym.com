@@ -70,8 +70,8 @@ def test_captains_installed_but_not_published_or_enabled_by_default():
     world.store.run(verify)
 
 
-@pytest.mark.parametrize("humans", [1, 2])
-def test_catalogue_admission_lobby_and_realtime_start(monkeypatch, humans):
+@pytest.mark.parametrize(("humans", "departure"), [(1, None), (2, "bob"), (2, "alice")])
+def test_catalogue_admission_lobby_and_realtime_start(monkeypatch, humans, departure):
     async def exercise():
         world = World()
         registry, access = production_configuration()
@@ -246,7 +246,52 @@ def test_catalogue_admission_lobby_and_realtime_start(monkeypatch, humans):
                         lambda f: f["type"] == PREFIX + "snapshot" and f["ack"] == 1
                     )
                     assert advanced["tick"] > first["tick"]
-                    if humans == 2:
+                    if departure == "alice":
+                        # Exercise the production catalogue, real room API, socket
+                        # cursor and durable organizer transfer without a provider.
+                        # Non-input controls have a 250 ms minimum interval.
+                        await asyncio.sleep(0.3)
+                        await alice.send(
+                            {
+                                "type": PREFIX + "pause",
+                                "activity_id": aid,
+                                "epoch": first["epoch"],
+                                "paused": True,
+                            }
+                        )
+                        await alice.until(
+                            lambda f: f["type"] == PREFIX + "snapshot" and f["phase"] == "paused"
+                        )
+                        await post("space", "alice", action="leave", space_id=space_id)
+                        transferred = await bob.until(
+                            lambda f: (
+                                f["type"] == PREFIX + "snapshot"
+                                and f["phase"] == "paused"
+                                and f["projection"]["boats"][0]["status"] == "dnf"
+                                and world.record(aid)["organizer"] == "bob"
+                            )
+                        )
+                        assert transferred["epoch"] == first["epoch"]
+                        assert transferred["seat"] == 1
+                        assert world.store.records[p.lock_key("alice")] == {"activity_id": None}
+                        await bob.send(
+                            {
+                                "type": PREFIX + "pause",
+                                "activity_id": aid,
+                                "epoch": first["epoch"],
+                                "paused": False,
+                            }
+                        )
+                        resumed = await bob.until(
+                            lambda f: (
+                                f["type"] == PREFIX + "snapshot"
+                                and f["phase"] == "running"
+                                and f["tick"] > transferred["tick"]
+                            )
+                        )
+                        assert resumed["epoch"] == first["epoch"]
+                        assert world.record(aid)["lifecycle"] == "running"
+                    elif departure == "bob":
                         # The existing room API commits explicit departure. A
                         # quick return to the same room does not restore control.
                         await post("space", "bob", action="leave", space_id=space_id)

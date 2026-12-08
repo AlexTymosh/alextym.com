@@ -130,8 +130,55 @@ def test_transport_disconnect_handoff_at_grace_deadline():
     owner.pump(fence)
     assert w.record(aid)["organizer"] == "bob"
     assert start.session(fence).controllers[0].retired
+    assert start.session(fence).controllers[0].retired_by_departure
     assert start.session(fence).phase == "running"
+    assert hub.alive("friday", "alice", "alice_two")
     assert w.store.records[p.lock_key("alice")] == {"activity_id": None}
+    owner.pump(fence)
+    fresh = owner.authorize(w.actor("alice"), "friday", "alice_two", fence)
+    assert fresh.binding is None and not fresh.organizer
+    with pytest.raises(RuntimeErrorCode, match="ACCESS_DENIED"):
+        owner.set_paused(fresh, fence, True)
+
+
+def test_expired_organizer_with_second_tab_cannot_keep_orphan_pause():
+    env, owner, old = running()
+    w, aid, start, clock, hub, _, _, fence, _ = env
+    owner.set_paused(old, fence, True)
+    with policy_change_guard(hub):
+        w.store.records["room_" + w.record(aid)["room_id"]]["members"]["bob"]["roles"] = []
+    hub.leave("friday", "alice", "alice_one")
+    clock.now = SECOND
+    owner.pump(fence)
+    clock.now = 31 * SECOND
+    owner.pump(fence)
+    session = start.session(fence)
+    assert session.phase == "running" and session.ticks == 0
+    assert session.controllers[0].retired_by_departure
+    assert hub.alive("friday", "alice", "alice_two")
+    assert w.record(aid)["organizer"] == "alice"  # no authorized successor
+    fresh = owner.authorize(w.actor("alice"), "friday", "alice_two", fence)
+    with pytest.raises(RuntimeErrorCode, match="ACCESS_DENIED"):
+        owner.set_paused(fresh, fence, True)
+    clock.now += SECOND // 10
+    assert owner.pump(fence).ticks == 3
+
+
+def test_eliminated_present_organizer_keeps_administration():
+    env, owner, _ = running()
+    w, aid, start, clock, _, _, _, fence, _ = env
+    session = start.session(fence)
+    session.state.boats[0].status = "eliminated"
+    session._terminal()
+    clock.now += SECOND // 10
+    owner.pump(fence)
+    assert session.controllers[0].retired
+    assert not session.controllers[0].retired_by_departure
+    assert w.record(aid)["organizer"] == "alice"
+    fresh = owner.authorize(w.actor("alice"), "friday", "alice_one", fence)
+    assert fresh.organizer and fresh.binding is None
+    owner.set_paused(fresh, fence, True)
+    assert session.phase == "paused"
 
 
 def test_transfer_transaction_rejects_revoked_role_without_writing():
