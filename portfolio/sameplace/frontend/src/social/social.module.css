@@ -157,3 +157,8 @@
 .roomMain[data-domino-recovery=true]>*:not(.dominoRecovery){visibility:hidden;pointer-events:none}
 .dominoRecovery{position:absolute;inset:0;z-index:80;display:grid;place-items:center;min-height:100%;background:linear-gradient(#000b,#000b),#493526 url('../activities/domino-ui/kitchen.webp') center/cover no-repeat;padding:24px;box-sizing:border-box}
 .dominoRecovery>strong{max-width:min(90%,560px);text-align:center;background:#fff4f1;color:#a51d22;border:2px solid #a51d22;border-radius:7px;padding:12px 18px;line-height:1.4;box-shadow:0 6px 24px #0005;font-size:clamp(1rem,1.5vw,1.35rem)}
+
+/* Transport recovery is out of flow; explicit exit remains reachable. */
+.dominoRecovery>strong{background:rgb(255 237 224 / .15);color:#ffb9b2;text-shadow:0 2px 5px #2c0b08;border-color:#c35d55;box-shadow:0 6px 18px #0004}
+.dominoRecovery .recoveryExit{position:absolute;top:12px;right:14px;color:#ffe5df;background:#4e3326;border:1px solid #a97063;border-radius:7px;padding:8px 12px;text-decoration:none;display:flex;align-items:center;gap:5px;pointer-events:auto;z-index:2}
+.dominoRecovery .recoveryExit svg{width:19px;height:19px}

@@ -69,8 +69,20 @@ export function randomStock(slots:readonly string[],limit:number,random:()=>numb
   for(let i=0;i<n;i++){const j=i+Math.min(pool.length-i-1,Math.max(0,Math.floor(random()*(pool.length-i))));[pool[i],pool[j]]=[pool[j],pool[i]];}
   return pool.slice(0,n);
 }
-/** Distinct logical ports count as distinct moves. Bends are local geometry. */
+/** Port sides on a single parent tile are equivalent for the double-click shortcut.
+ * The chosen canonical port is still validated by the authoritative host. */
+export function logicalParent(end:string|null):string|null{return end===null?null:end.split("/")[0];}
 export function uniqueMove<T extends {end:string|null;bend:number;reflow:boolean}>(snaps:readonly T[]):T|null{
-  if(!snaps.length||new Set(snaps.map(s=>s.end)).size!==1)return null;
+  if(!snaps.length||new Set(snaps.map(s=>logicalParent(s.end))).size!==1)return null;
   return snaps.find(s=>s.bend===0&&!s.reflow)??snaps.find(s=>!s.reflow)??snaps[0];
 }
+
+/** Fixed cell scale per viewport. New tiles expand the scrollable canvas, never shrink it.
+ * A symmetric view box keeps the opening tile at the viewport centre by default. */
+export function fixedBoardMetrics(width:number,height:number,extent:readonly [number,number,number,number]){
+  const w=Math.max(1,width),h=Math.max(1,height),cell=Math.min(w*.66/11,h*.66/8)*1.15;
+  const canvasWidth=Math.max(w,Math.ceil(extent[2]*cell)),canvasHeight=Math.max(h,Math.ceil(extent[3]*cell));
+  const vw=canvasWidth/cell,vh=canvasHeight/cell;
+  return {cell,width:canvasWidth,height:canvasHeight,frame:[.5-vw/2,.5-vh/2,vw,vh] as const};
+}
+export function dealSeconds(deadline:number,now:number):number{return Math.max(0,Math.ceil((deadline-now)/1000));}

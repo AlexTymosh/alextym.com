@@ -13,7 +13,7 @@ after(()=>rmSync(out,{recursive:true,force:true}));
 const host=createRequire(resolve(root,"frontend/package.json"));
 const tsc=process.env.SAMEPLACE_TEST_TSC||host.resolve("typescript/bin/tsc");
 execFileSync(process.execPath,[tsc,"--strict","--target","ES5","--lib","ES2020,DOM","--module","commonjs","--outDir",out,source],{stdio:"inherit"});
-const {opponentPositions,activityScale,insideRect,pickPayload,stockPosition,stockRows,orderHand,displayHalves,mergeHandOrder,moveHandTile,remainingDoubleMoves,enlargeFrame,randomStock,uniqueMove}=createRequire(join(out,"entry.cjs"))("./scene-layout.js");
+const {opponentPositions,activityScale,insideRect,pickPayload,stockPosition,stockRows,orderHand,displayHalves,mergeHandOrder,moveHandTile,remainingDoubleMoves,enlargeFrame,randomStock,uniqueMove,fixedBoardMetrics,dealSeconds}=createRequire(join(out,"entry.cjs"))("./scene-layout.js");
 test("all opponent positions are unique, preserve left/right and opposing seat for four",()=>{
   for(let n=1;n<=6;n++){const positions=opponentPositions(n);assert.equal(positions.length,n);assert.equal(new Set(positions).size,n);}
   assert.deepEqual(opponentPositions(2),["leftTop","rightTop"]);
@@ -99,7 +99,20 @@ test("auto deal uses only unique available opaque slots and stops at remaining h
 test("double-click is unique by logical port and prefers a non-reflow straight bend",()=>{
   const a={end:"1:1/0",bend:1,reflow:false},b={...a,bend:0};
   assert.equal(uniqueMove([a,b]),b);
-  assert.equal(uniqueMove([a,{...a,end:"1:1/1"}]),null);
+  assert.equal(uniqueMove([a,{...a,end:"1:1/1"}]),a);
+  assert.equal(uniqueMove([a,{...a,end:"1:2/0"}]),null);
   assert.equal(uniqueMove([]),null);
   assert.equal(uniqueMove([{end:null,bend:0,reflow:false}]).end,null);
+});
+
+test("fixed cell scale grows only the virtual canvas and keeps a centred origin",()=>{
+  for(const [w,h] of [[640,360],[960,500],[375,200]]){
+    const initial=fixedBoardMetrics(w,h,[-5,-3,11,8]),later=fixedBoardMetrics(w,h,[-30,-25,61,51]);
+    assert.equal(initial.cell,later.cell);assert.ok(later.width>=initial.width&&later.height>=initial.height);
+    assert.ok(Math.abs(later.frame[0]+later.frame[2]/2-.5)<1e-8);
+    assert.ok(Math.abs(later.frame[1]+later.frame[3]/2-.5)<1e-8);
+  }
+});
+test("seven second countdown rounds up and expires without negatives",()=>{
+  assert.equal(dealSeconds(7000,0),7);assert.equal(dealSeconds(7000,1),7);assert.equal(dealSeconds(7000,1000),6);assert.equal(dealSeconds(7000,7000),0);assert.equal(dealSeconds(7000,9000),0);
 });

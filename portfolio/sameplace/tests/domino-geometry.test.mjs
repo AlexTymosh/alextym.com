@@ -14,7 +14,7 @@ after(() => rmSync(out, { recursive: true, force: true }));
 const requireFromHost = createRequire(resolve(root, "frontend/package.json"));
 const tsc = process.env.SAMEPLACE_TEST_TSC || requireFromHost.resolve("typescript/bin/tsc");
 execFileSync(process.execPath, [tsc, "--strict", "--target", "ES2020", "--module", "commonjs", "--outDir", out, source], { stdio: "inherit" });
-const {layoutBoard,readBoard,targets,nearest,free,values,bounds,candidate} = createRequire(join(out,"entry.cjs"))("./geometry.js");
+const {layoutBoard,readBoard,targets,nearest,free,values,bounds,candidate,returnClearance} = createRequire(join(out,"entry.cjs"))("./geometry.js");
 const fixture = JSON.parse(readFileSync(new URL("./domino-geometry.fixture.json", import.meta.url), "utf8"));
 const ports = layout => Object.fromEntries([...layout.ports].map(([id,p])=>[id,p.value]));
 function assertLayout(layout,board){
@@ -70,4 +70,18 @@ test("root side port is centered; end double forms T, side bend forms L",()=>{
   const end=candidate(port,row,0),side=candidate(port,row,1);
   assert.equal(end.direction,1);assert.equal(end.flow,0);assert.deepEqual(end.near,{x:4,y:-.5});
   assert.equal(side.direction,1);assert.equal(side.flow,undefined);assert.deepEqual(side.near,{x:3,y:1});assert.deepEqual(side.far,{x:3,y:2});
+});
+
+test("closed double cannot turn sideways; T placement is transverse",()=>{
+  const port={anchor:{x:3,y:0},direction:0,value:2},row={tile:"2:2",parent:"1:2/0",closed:true};
+  assert.equal(candidate(port,row,1),null);assert.equal(candidate(port,row,-1),null);
+  const p=candidate(port,row,0);assert.equal(p.direction,1);assert.equal(p.flow,0);
+});
+test("a parallel return leg must leave two tile-width cells clear",()=>{
+  const row={tile:"2:3",parent:"1:2/0",closed:false};
+  const old={row,near:{x:0,y:1},far:{x:0,y:2},direction:1,values:[2,3],depth:1,branch:1};
+  const layout={tiles:[old],ports:new Map(),occupied:new Set()};
+  const returning={...old,near:{x:2,y:2},far:{x:2,y:1},direction:3,depth:5};
+  assert.equal(returnClearance(layout,returning),false);
+  assert.equal(returnClearance(layout,{...returning,near:{x:3,y:2},far:{x:3,y:1}}),true);
 });

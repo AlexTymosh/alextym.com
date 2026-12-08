@@ -320,3 +320,8 @@
 @media(max-width:560px){.scene .boardScroll{height:clamp(226px,37.485dvh,420px)}.scene .dealBox[data-docked=true]{width:60%;height:70px}.scene .avatar .firstHand{top:25px;width:17px;height:17px;font-size:12px}}
 @media(orientation:landscape) and (max-height:520px){.scene .boardScroll{height:clamp(127px,37.485dvh,198px)}.scene .dealBox[data-docked=true]{height:55px}.scene .boardScroll[data-stock-dock=true]>.board{padding-block:25px}}
 @media(prefers-reduced-motion:reduce){.scene .fishEffect,.scene .shuffleHand{display:none!important}}
+
+/* Fixed board cell scale: only the canvas can grow. The stock remains docked. */
+.scene .boardViewport{position:absolute;inset:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#8e6a49 transparent}
+.scene .boardViewport>.board{display:block;max-width:none;max-height:none;min-width:0;min-height:0;padding:0!important;flex:none;box-sizing:content-box}
+.scene .table[data-mode=tilt] .boardViewport .placedFace{filter:drop-shadow(0 .035px .05px #20150899)}
