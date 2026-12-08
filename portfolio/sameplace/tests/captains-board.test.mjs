@@ -8,13 +8,15 @@ import {fileURLToPath} from "node:url";
 import {createRequire} from "node:module";
 const root=fileURLToPath(new URL("../../../",import.meta.url)),src=resolve(root,"portfolio/sameplace/frontend/src");
 const host=createRequire(resolve(root,"frontend/package.json")),out=mkdtempSync(join(tmpdir(),"sameplace-captains-board-"));
-let model,channelModule;
+let model,channelModule,avatars;
 try{
-  execFileSync(process.execPath,[process.env.SAMEPLACE_TEST_TSC||host.resolve("typescript/bin/tsc"),"--strict","--target","ES5","--module","commonjs","--lib","ES2020,DOM","--rootDir",src,"--outDir",out,join(src,"activities/battle-of-captains-ui/board-view.ts"),join(src,"activities/realtime-channel.ts")]);
-  const req=createRequire(import.meta.url);model=req(join(out,"activities/battle-of-captains-ui/board-model.js"));channelModule=req(join(out,"activities/realtime-channel.js"));
+  execFileSync(process.execPath,[process.env.SAMEPLACE_TEST_TSC||host.resolve("typescript/bin/tsc"),"--strict","--target","ES5","--module","commonjs","--lib","ES2020,DOM","--rootDir",src,"--outDir",out,join(src,"activities/battle-of-captains-ui/board-view.ts"),join(src,"activities/realtime-channel.ts"),join(src,"activities/battle-of-captains-ui/avatar-model.ts")]);
+  const req=createRequire(import.meta.url);model=req(join(out,"activities/battle-of-captains-ui/board-model.js"));channelModule=req(join(out,"activities/realtime-channel.js"));avatars=req(join(out,"activities/battle-of-captains-ui/avatar-model.js"));
 }finally{rmSync(out,{recursive:true,force:true});}
 const {boardFrame,activeSeat,authority,heading,keyHeading,fit,pointerHeading,waterArea,SteeringInput,SEAT_COLORS}=model;
 const {RealtimeChannel}=channelModule;
+const {avatarRoster,avatarSource}=avatars;
+const {avatarPose}=model;
 const board=()=>({tick:3,remaining_ticks:3597,paused:false,finished:false,map_revision:0,width:4,height:4,owners:[0,0,-2,-1,...Array(12).fill(-1)],protected:[0,1],boats:[{seat:0,bot:null,status:"alive",position:[128,128],heading:0,area:2,path:[3],anchor:1,suspended:false,remaining_lives:null,protected_ticks:0,respawn_ticks:0,boost_ticks:0,cooldown_ticks:0,kills:0,deaths:0}]});
 const snap=(projection=board(),extra={})=>({type:"activity.realtime.snapshot",activity_id:"activity",epoch:"epoch",tick:3,phase:"running",role:"player",seat:0,generation:1,ack:-1,projection,...extra});
 const state=snapshot=>({phase:"live",code:null,snapshot});
@@ -34,3 +36,47 @@ test("retries only latest heading after backpressure; drops rejected boost",()=>
 test("one boost per press; keyboard repeat cannot boost again",()=>{const input=new SteeringInput(),sent=[];input.setAuthority("a");input.keyDown("Space");input.flush(4,x=>{sent.push(x);return true;});input.keyDown("Space",true);assert.equal(input.flush(4,()=>true),false);assert.deepEqual(sent,[{heading:4,boost:true}]);});
 test("fence changes and focus clear cancel pending local input",()=>{const input=new SteeringInput();input.setAuthority("a");input.keyDown("KeyA");input.keyDown("Space");input.setAuthority("b");assert.equal(input.flush(8,()=>true),false);input.keyDown("KeyS");input.clear();assert.equal(input.flush(8,()=>true),false);input.setAuthority(null);assert.equal(input.keyDown("KeyD"),false);});
 test("actual RealtimeChannel receives commands with correct generation/seq; never replays on revision",()=>{let now=0;const sent=[];const channel=new RealtimeChannel(x=>{sent.push(x);return true;},undefined,()=>now);channel.setScope(scope);channel.attach();channel.receive(snap());const input=new SteeringInput();input.setAuthority(authority(boardFrame(channel.state,"activity")));input.keyDown("KeyD");assert.ok(input.flush(8,x=>channel.input(x)));assert.deepEqual(sent.at(-1).payload,{heading:0,boost:false});assert.equal(sent.at(-1).seq,0);channel.setScope({...scope,roomRevision:2});input.setAuthority(authority(boardFrame(channel.state,"activity")));now+=100;assert.equal(input.flush(8,x=>channel.input(x)),false);channel.receive(snap(board(),{generation:2}));input.setAuthority(authority(boardFrame(channel.state,"activity")));assert.equal(input.flush(8,x=>channel.input(x)),false);input.keyDown("KeyW");assert.ok(input.flush(8,x=>channel.input(x)));assert.equal(sent.at(-1).seq,0);assert.equal(sent.at(-1).epoch,"epoch");});
+
+test("avatar mapping uses authoritative human order, never bots",()=>{
+  const b=board();b.boats.push({...b.boats[0],seat:1,bot:"Easy",area:0,path:[],anchor:null});
+  const f=boardFrame(state(snap(b)),"activity"),seats=[{participant_id:"human"}];
+  assert.deepEqual(avatarRoster(f,seats,"human",["human"]),[{seat:0,participant:"human"}]);
+  assert.deepEqual(avatarRoster(f,[...seats,{participant_id:"fake"}],"human",["human","fake"]),[]);
+  assert.deepEqual(avatarRoster(f,seats,"other",["other","human"]),[]);
+});
+test("avatar roster fails closed on missing scope, summary, or duplicate seats",()=>{
+  const f=boardFrame(state(snap()),"activity"),seats=[{participant_id:"human"}];
+  assert.deepEqual(avatarRoster(null,seats,"human",["human"]),[]);
+  assert.deepEqual(avatarRoster(f,seats,"human",[]),[]);
+  assert.deepEqual(avatarRoster(f,[...seats,...seats],"human",["human"]),[]);
+  const projection={tick:3,remaining_ticks:3597,areas:[2],boats:[{seat:0,status:"alive",kills:0}]};
+  const summary=boardFrame(state({type:"activity.realtime.snapshot",activity_id:"activity",epoch:"epoch",tick:3,phase:"running",role:"spectator",projection}),"activity");
+  assert.deepEqual(avatarRoster(summary,seats,"human",["human"]),[]);
+});
+test("spectator roster omits absent and DNF participants without shifting seat numbers",()=>{
+  const b=board();b.boats.push({...b.boats[0],seat:1,area:0,status:"dnf",position:null,path:[],anchor:null});
+  const f=boardFrame(state({type:"activity.realtime.snapshot",activity_id:"activity",epoch:"epoch",tick:3,phase:"running",role:"spectator",projection:b}),"activity");
+  const seats=[{participant_id:"a"},{participant_id:"b"}];
+  assert.deepEqual(avatarRoster(f,seats,"watch",["watch","a","b"]),[{seat:0,participant:"a"}]);
+  assert.deepEqual(avatarRoster(f,seats,"watch",["watch","b"]),[]);
+});
+test("media uses only authorized scoped participant and current joined peer",()=>{
+  const local={},remote={},people=[{id:"a",self:true,nickname:"A"},{id:"b",self:false,nickname:"B"}];
+  const profiles=[{public_id:"b",display_name:"Captain B",photo_url:"photo"}];
+  const media={local,remote:{b:remote},camera:true,state:{joined:true,peers:[{id:"b",camera:true}]}};
+  assert.equal(avatarSource("a",people,profiles,media).stream,local);
+  assert.deepEqual(avatarSource("b",people,profiles,media),{name:"Captain B",photo:"photo",stream:remote,camera:true});
+  assert.equal(avatarSource("b",people.slice(0,1),profiles,media),null);
+  assert.equal(avatarSource("b",people,profiles,{...media,state:{joined:true,peers:[]}}).stream,undefined);
+  assert.equal(avatarSource("b",people,profiles,{...media,state:{joined:false,peers:media.state.peers}}).stream,undefined);
+  assert.equal(avatarSource("b",people,profiles,{...media,restoring:true}).stream,undefined);
+  assert.equal(avatarSource("a",people,profiles,{...media,camera:false}).stream,undefined);
+  assert.equal(avatarSource("b",people,profiles,{...media,state:{joined:true,peers:[{id:"b",camera:false}]}}).photo,"photo");
+});
+test("avatar geometry uses CSS pixels, bounds, and top-edge flip",()=>{
+  const a=fit(1600,800,40,40),p=avatarPose(3,[20,20],a,800,400,1600,800);
+  assert.equal(p.seat,3);assert.equal(p.x,400);assert.ok(p.y<200);assert.ok(p.size>=26&&p.size<=48);
+  const edge=avatarPose(0,[0,0],{x:0,y:0,scale:20},800,400,800,400);
+  assert.ok(edge.x>=edge.size/2&&edge.y>=edge.size/2);
+  assert.equal(avatarPose(0,[0,0],a,0,400,1600,800),null);
+});

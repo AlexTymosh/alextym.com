@@ -1,6 +1,6 @@
 /** Minimal closed-candidate Canvas2D view. The host owns the RealtimeChannel. */
 import type {RealtimeChannel} from "../realtime-channel";
-import {activeSeat,authority,boardFrame,CELL_UNIT,fit,pointerHeading,SEAT_COLORS,SteeringInput,TICK_HZ,waterArea,type BoardFrame} from "./board-model";
+import {activeSeat,authority,avatarPose,boardFrame,CELL_UNIT,fit,pointerHeading,SEAT_COLORS,SteeringInput,TICK_HZ,waterArea,type BoardFrame,type AvatarPose} from "./board-model";
 import type {BoatView,CaptainsBoard} from "./projection";
 
 type Channel=Pick<RealtimeChannel,"state"|"input">;
@@ -64,7 +64,7 @@ function drawBoat(ctx:CanvasRenderingContext2D,boat:BoatView,position:[number,nu
 
 /** Mounts only into an explicitly supplied host-owned element. No navigation,
  * socket, API requests, global key handlers or renderer-level game authority. */
-export function mountCaptainsBoard(root:HTMLElement,activityId:string,channel:Channel){
+export function mountCaptainsBoard(root:HTMLElement,activityId:string,channel:Channel,onAvatars:(positions:readonly AvatarPose[])=>void=()=>{}){
   const header=document.createElement("div"),clock=text("strong","--:--"),status=text("span","Waiting for authorized snapshot");
   header.style.cssText="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 12px;color:#f7ead3;background:#694b35;border-radius:8px 8px 0 0";
   header.append(text("strong","Battle of Captains"),clock,status);
@@ -77,11 +77,14 @@ export function mountCaptainsBoard(root:HTMLElement,activityId:string,channel:Ch
   const steering=new SteeringInput();let disposed=false,raf=0,lastState:Channel["state"]|null=null,frame:BoardFrame|null=null,previous:CaptainsBoard|null=null,receivedAt=0,interval=0,cacheKey="",cachedOwners:number[]|null=null;
   const now=()=>performance.now();
   function resetCanvas(){context!.setTransform(1,0,0,1,0,0);context!.clearRect(0,0,canvas.width,canvas.height);}
-  function clear(){steering.setAuthority(null);previous=null;cacheKey="";cachedOwners=null;cache.width=1;cache.height=1;resetCanvas();scores.replaceChildren();clock.textContent="--:--";}
+  function clear(){onAvatars([]);steering.setAuthority(null);previous=null;cacheKey="";cachedOwners=null;cache.width=1;cache.height=1;resetCanvas();scores.replaceChildren();clock.textContent="--:--";}
   function update(){
     if(disposed)return;
     const state=channel.state;if(state===lastState)return;lastState=state;
     const old=frame;frame=boardFrame(state,activityId);
+    // Hide the previous pose synchronously on every new authorization/snapshot.
+    // A normal same-epoch tick keeps its last pose until the next paint.
+    if(!frame||!old||frame.epoch!==old.epoch||frame.generation!==old.generation||frame.seat!==old.seat)onAvatars([]);
     if(!frame){clear();status.textContent=state.code?`Unavailable: ${state.code}`:"Waiting for authorized snapshot";return;}
     const data=frame.projection.kind==="board"?frame.projection.board:frame.projection.summary;
     const oldBoard=old?.projection.kind==="board"?old.projection.board:null;
@@ -94,12 +97,12 @@ export function mountCaptainsBoard(root:HTMLElement,activityId:string,channel:Ch
     const denominator=current?waterArea(current.owners):0;
     const areas=frame.projection.kind==="board"?frame.projection.board.boats.map(b=>b.area):frame.projection.summary.areas;
     scores.replaceChildren(...data.boats.map((b,i)=>{const score=text("span",`${i+1}${current?.boats[i].bot?` (${current.boats[i].bot})`:""}  ${denominator?(100*areas[i]/denominator).toFixed(1)+"%":areas[i]+" cells"}  |  ${b.kills} cuts  |  ${b.status}`);score.style.cssText=`padding:5px 8px;border-left:5px solid ${SEAT_COLORS[i]};background:#fff8e9;border-radius:3px`;return score;}));
-    if(!current){previous=null;cacheKey="";cachedOwners=null;resetCanvas();}
+    if(!current){onAvatars([]);previous=null;cacheKey="";cachedOwners=null;resetCanvas();}
   }
   function paint(time:number){
-    if(!frame||frame.projection.kind!=="board")return;
+    if(!frame||frame.projection.kind!=="board"){onAvatars([]);return;}
     const board=frame.projection.board,rect=canvas.getBoundingClientRect();
-    if(rect.width<=0||rect.height<=0)return;
+    if(rect.width<=0||rect.height<=0){onAvatars([]);return;}
     const dpr=Math.min(2,window.devicePixelRatio||1,Math.sqrt(MAX_PIXELS/(rect.width*rect.height)));
     const w=Math.max(1,Math.floor(rect.width*dpr)),h=Math.max(1,Math.floor(rect.height*dpr));
     if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}
@@ -116,10 +119,21 @@ export function mountCaptainsBoard(root:HTMLElement,activityId:string,channel:Ch
     context!.save();context!.beginPath();context!.rect(0,0,board.width,board.height);context!.clip();
     for(const b of board.boats)drawNet(context!,b,board.width);
     const fraction=interval?Math.max(0,Math.min(1,(time-receivedAt)/interval)):1;
-    for(const b of board.boats){const pos=boatPosition(b,previous,fraction);if(pos)drawBoat(context!,b,pos,frame.seat===b.seat);}
+    const positions:AvatarPose[]=[];
+    const rootRect=root.getBoundingClientRect();
+    for(const b of board.boats){
+      const pos=boatPosition(b,previous,fraction);
+      if(!pos)continue;
+      drawBoat(context!,b,pos,frame.seat===b.seat);
+      if(b.bot===null&&b.status==="alive"){
+        const pose=avatarPose(b.seat,pos,area,rect.width,rect.height,w,h);
+        if(pose)positions.push({...pose,x:pose.x+rect.left-rootRect.left,y:pose.y+rect.top-rootRect.top});
+      }
+    }
     context!.restore();
+    onAvatars(positions);
   }
-  function clearInput(){steering.clear();}
+  function clearInput(){steering.clear();if(document.hidden)onAvatars([]);}
   function keydown(e:KeyboardEvent){if(document.hidden||document.activeElement!==canvas)return;update();if(steering.keyDown(e.code,e.repeat))e.preventDefault();}
   function keyup(e:KeyboardEvent){if(document.activeElement===canvas&&steering.keyUp(e.code))e.preventDefault();}
   function mouse(e:PointerEvent){

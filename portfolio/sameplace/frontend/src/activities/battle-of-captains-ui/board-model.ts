@@ -49,6 +49,18 @@ export function fit(width:number,height:number,columns:number,rows:number):Fit|n
   const scale=Math.min(width/columns,height/rows);
   return {x:(width-columns*scale)/2,y:(height-rows*scale)/2,scale};
 }
+export type AvatarPose={seat:number;x:number;y:number;size:number};
+/** CSS pixels in the canvas, not backing-store pixels. Clamp inside the viewport. */
+export function avatarPose(seat:number,position:readonly [number,number],area:Fit,width:number,height:number,backingWidth:number,backingHeight:number):AvatarPose|null {
+  if(![width,height,backingWidth,backingHeight,area.scale].every(v=>Number.isFinite(v)&&v>0)||!position.every(Number.isFinite))return null;
+  const sx=width/backingWidth,sy=height/backingHeight;
+  const scale=area.scale*Math.min(sx,sy),size=Math.min(width,height,Math.max(26,Math.min(48,scale*2.5)));
+  const x=(area.x+position[0]*area.scale)*sx,y=(area.y+position[1]*area.scale)*sy;
+  const r=size/2;
+  // Flip below the vessel if there is no room above it.
+  const above=y-scale-r-2;
+  return {seat,x:Math.max(r,Math.min(width-r,x)),y:Math.max(r,Math.min(height-r,above>=r?above:y+scale+r+2)),size};
+}
 export function pointerHeading(rect:Rect,columns:number,rows:number,position:readonly [number,number],clientX:number,clientY:number):number|null {
   const area=fit(rect.width,rect.height,columns,rows);
   if(!area)return null;

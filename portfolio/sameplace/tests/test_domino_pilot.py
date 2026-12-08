@@ -55,7 +55,10 @@ def test_installed_but_not_published_and_old_env_has_no_effect(monkeypatch):
     ] == ["preferans"]
     publish(store)
     assert access(store).allows_new()
-    assert {m.module_id for m in registry.catalogue(lambda _: access(store))} == {
+    assert {
+        m.module_id
+        for m in registry.catalogue(lambda r: store.run(lambda u: check(u, ROOM, "guest", r)))
+    } == {
         "preferans",
         "domino",
     }
