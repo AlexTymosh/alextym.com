@@ -20,6 +20,7 @@ def integer(value, low, high):
 def default_rules():
     return {
         "target": 125,
+        "counter_enabled": True,
         "ending": "first_loser",
         "team_size": 1,
         "team_assignments": None,
@@ -96,7 +97,7 @@ def validate(config, seats):
     )
     require(r["topology"] in ("two", "central_four", "all_doubles"))
     require(integer(r["max_doubles"], 1, 4))
-    for key in ("close_doubles", "unanimous_redeal", "allow_negative"):
+    for key in ("close_doubles", "unanimous_redeal", "allow_negative", "counter_enabled"):
         require(type(r[key]) is bool)
     require(integer(r["redeal_doubles"], 0, 7))
     require(r["team_valuation"] in ("combined", "separate"))

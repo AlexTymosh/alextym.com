@@ -82,6 +82,7 @@ def create(config, seats):
         "opening_tile": None,
         "opening_drawn": [],
         "last_player": None,
+        "first_player": None,
         "last_round": None,
         "drawn": 0,
         "vote": None,
@@ -98,8 +99,14 @@ def create(config, seats):
 
 def validate_state(s):
     require(isinstance(s, dict) and s.get("schema") == 1)
-    require(s["rules"] == validate(s["rules"], tuple(s["seats"])))
-    require(set(s) == set(create(s["rules"], s["seats"])))
+    normalized = validate(s["rules"], tuple(s["seats"]))
+    # Prior frozen snapshots must retain their exact rules and journal digest.
+    if "counter_enabled" not in s["rules"]:
+        normalized.pop("counter_enabled")
+    require(s["rules"] == normalized)
+    # Old saved rounds did not record the first player. Never invent it.
+    require(set(s) | {"first_player"} == set(create(s["rules"], s["seats"])))
+    require(s.get("first_player") is None or s["first_player"] in s["seats"])
     require(len(s["active"]) == len(set(s["active"])) and set(s["active"]) <= set(s["seats"]))
     require(
         s["phase"]
@@ -222,6 +229,7 @@ def _new_deal(s, seed, *, retry=False):
         opening_tile=None,
         opening_drawn=[],
         last_player=None,
+        first_player=None,
         drawn=0,
         vote=None,
         undo=None,
@@ -320,6 +328,22 @@ def _ledger(s, kind, actor, now, deltas, **extra):
     )
 
 
+def record_time_penalty(s, actor, now, amount):
+    """A timer adds points directly to the scoring unit, not to the round residual.
+
+    Reaching the match target is evaluated at the ordinary round settlement.
+    The timer must not consume the reserve for finishing the round.
+    """
+    require(s["phase"] in ("opening", "playing") and s["turn"] == actor)
+    require(integer(amount, 1, 1000))
+    unit = s["teams"][actor]
+    if not journal_room(s, 9, 32768) or s["scores"][unit] > 10**9 - amount:
+        return False
+    _ledger(s, "penalty", actor, now, {unit: amount}, reason="thinking_counter", authority="server")
+    s["undo"] = None
+    return True
+
+
 def _finish_round(s, reason, actor, now):
     rest = residuals(s)
     winners = (
@@ -362,6 +386,7 @@ def _snapshot(s, actor):
         "phase",
         "opening_tile",
         "last_player",
+        "first_player",
         "last_round",
         "drawn",
         "scores",
@@ -372,7 +397,7 @@ def _snapshot(s, actor):
     s["undo"] = {
         "actor": actor,
         "journal_size": journal_count(s),
-        "state": {k: deepcopy(s[k]) for k in keys},
+        "state": {k: deepcopy(s.get(k)) for k in keys},
     }
 
 
@@ -393,6 +418,7 @@ def _place(s, actor, payload, now):
         )
         t = ts[0]
         s["board"].append({"tile": t, "parent": None, "closed": False})
+        s["first_player"] = actor
         n = 2 if s["rules"]["topology"] == "two" else 4
         s["ends"] = {f"{t}/{i}": pips(t)[0] for i in range(n)}
         s["hands"][actor].remove(t)
@@ -657,6 +683,8 @@ def apply(
                             s, "undo", vote["actor"], now, delta, reverses=s["journal"][-1]["id"]
                         )
                     s.update(deepcopy(saved), undo=None)
+                    if not s["board"]:
+                        s["first_player"] = None
                 elif vote["kind"] == "redeal_request":
                     _new_deal(s, seed, retry=True)
                 elif vote["kind"] == "swap_request":

@@ -43,5 +43,34 @@ export function displayHalves(pair:readonly [number,number],highTop:boolean):[nu
 export function orderHand<T extends string>(tiles:readonly T[],direction:"asc"|"desc",doublesFirst:boolean):T[]{
   const pair=(tile:string)=>tile.split(":").map(Number);
   const sign=direction==="asc"?1:-1;
-  return [...tiles].sort((a,b)=>{const [x,y]=pair(a),[u,v]=pair(b);return (doublesFirst?Number(u===v)-Number(x===y):0)||sign*((x+y)-(u+v)||Math.max(x,y)-Math.max(u,v)||Math.min(x,y)-Math.min(u,v))||a.localeCompare(b);});
+  return [...tiles].sort((a,b)=>{const [x,y]=pair(a),[u,v]=pair(b);return (doublesFirst?Number(u===v)-Number(x===y):0)||sign*(Math.max(x,y)-Math.max(u,v)||Math.min(x,y)-Math.min(u,v))||a.localeCompare(b);});
+}
+
+/** Preserve the user's local order; new tiles are appended at the right. */
+export function mergeHandOrder<T extends string>(manual:readonly T[],hand:readonly T[]):T[]{
+  const retained=manual.filter((tile,i)=>hand.includes(tile)&&manual.indexOf(tile)===i);
+  return [...retained,...hand.filter(t=>!retained.includes(t))];
+}
+export function moveHandTile<T extends string>(hand:readonly T[],tile:T,target:number):T[]{
+  const from=hand.indexOf(tile);if(from<0||!Number.isInteger(target))return [...hand];
+  const next=[...hand];next.splice(from,1);next.splice(Math.max(0,Math.min(next.length,target)),0,tile);return next;
+}
+export function remainingDoubleMoves<T extends {tile:string;end:string|null}>(legal:readonly T[],group:readonly {tile:string;end:string|null}[],max:number):T[]{
+  if(group.length>=max)return [];
+  return legal.filter(m=>m.end!==null&&m.tile[0]===m.tile[2]&&!group.some(g=>g.tile===m.tile||g.end===m.end));
+}
+export function enlargeFrame(frame:readonly [number,number,number,number],factor:number):[number,number,number,number]{
+  const [x,y,w,h]=frame,k=Math.max(1,factor);return [x-w*(k-1)/2,y-h*(k-1)/2,w*k,h*k];
+}
+
+/** Select opaque stock slots only; one batch, no tile faces or local dealing. */
+export function randomStock(slots:readonly string[],limit:number,random:()=>number=Math.random):string[]{
+  const pool=Array.from(new Set(slots));const n=Math.min(pool.length,Math.max(0,Math.floor(limit)));
+  for(let i=0;i<n;i++){const j=i+Math.min(pool.length-i-1,Math.max(0,Math.floor(random()*(pool.length-i))));[pool[i],pool[j]]=[pool[j],pool[i]];}
+  return pool.slice(0,n);
+}
+/** Distinct logical ports count as distinct moves. Bends are local geometry. */
+export function uniqueMove<T extends {end:string|null;bend:number;reflow:boolean}>(snaps:readonly T[]):T|null{
+  if(!snaps.length||new Set(snaps.map(s=>s.end)).size!==1)return null;
+  return snaps.find(s=>s.bend===0&&!s.reflow)??snaps.find(s=>!s.reflow)??snaps[0];
 }

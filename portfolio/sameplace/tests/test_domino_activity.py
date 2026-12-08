@@ -110,3 +110,113 @@ def test_host_receipt_replay_and_stale_stock_pick():
     assert not set(slots) & set(av.view["stock_layout"])
     assert w.record(aid)["revision"] == ca.expected_revision + 1
     assert module_ref(w.module.manifest()).module_id == "domino"
+
+
+def test_domino_counter_host_deadline_replay_and_pause():
+    w = DominoWorld()
+    aid = w.start()
+    for uid in ("alice", "bob"):
+        view = w.view(aid, uid)
+        slots = view.view["stock_slots"][:7]
+        w.move(
+            aid,
+            uid,
+            w.move_request(aid, uid).model_copy(
+                update={"action": "deal_pick", "payload": {"slots": slots}}
+            ),
+        )
+    for _ in range(20):
+        if w.view(aid, "alice").view["phase"] != "opening_draw":
+            break
+        for uid in ("alice", "bob"):
+            view = w.view(aid, uid)
+            if "opening_draw" in {a.action for a in view.actions}:
+                slot = view.view["stock_slots"][0]
+                w.move(
+                    aid,
+                    uid,
+                    w.move_request(aid, uid).model_copy(
+                        update={"action": "opening_draw", "payload": {"slot": slot}}
+                    ),
+                )
+    view = w.view(aid, "alice")
+    assert view.view["phase"] == "opening"
+    target = view.view["turn"]
+    target_uid = next(seat["uid"] for seat in w.record(aid)["seats"] if seat["seat_id"] == target)
+    initiator = "bob" if target_uid == "alice" else "alice"
+    command = w.move_request(aid, initiator).model_copy(
+        update={"action": "counter_start", "payload": {}}
+    )
+    w.move(aid, initiator, command)
+    assert w.record(aid)["deadline_ms"] == w.clock + 180000
+    for charge in (10, 20):
+        revision = w.record(aid)["revision"]
+        assert not w.host.finalize_deadline(
+            w.actor("alice"), "friday", w.proof("alice"), aid, revision
+        )
+        w.clock += 180000
+        assert w.host.finalize_deadline(w.actor("alice"), "friday", w.proof("alice"), aid, revision)
+        assert not w.host.finalize_deadline(
+            w.actor("alice"), "friday", w.proof("alice"), aid, revision
+        )
+        view = w.view(aid, target_uid)
+        assert view.view["scores"][target] == charge
+        assert view.view["counter"]["charged"] == charge
+        assert view.view["turn"] == target
+    w.clock += 40000
+    assert (
+        w.host.reconcile(
+            w.actor("alice"), "friday", w.proof("alice", people=("alice", "carol", "dave"))
+        )
+        == aid
+    )
+    assert w.record(aid)["remaining_ms"] == 140000
+    w.clock += 600000
+    w.ready(aid)
+    w.intent(aid, "alice", "resume")
+    assert w.record(aid)["deadline_ms"] == w.clock + 140000
+    view = w.view(aid, target_uid)
+    assert view.view["scores"][target] == 20
+    w.move(
+        aid,
+        target_uid,
+        w.move_request(aid, target_uid).model_copy(
+            update={
+                "action": "place",
+                "payload": {
+                    "placements": [{"tile": view.view["opening_tile"], "end": None}],
+                    "closed": False,
+                },
+            }
+        ),
+    )
+    assert w.record(aid)["deadline_ms"] is None
+    assert "counter" not in w.view(aid, "alice").view
+
+
+def test_remaining_stock_layout_and_first_player_projection():
+    m = DominoActivity()
+    # Two players, seven each: stock remains after dealing.
+    first = Viewer("player", "seat_1", organizer=True)
+    second = Viewer("player", "seat_2")
+    initial = m.create_state({"deal": "auto"}, ("seat_1", "seat_2"), "seed")
+    started = m.start(initial, CommandContext(first, 1, "seed")).state
+    a = m.project(started, first)
+    b = m.project(started, second)
+    assert len(a["stock_layout"]) == 14
+    assert a["stock_layout"] == b["stock_layout"]
+    board = m.project(started, Viewer("spectator", spectator_mode="public_board"))
+    summary = m.project(started, Viewer("spectator", spectator_mode="public_summary"))
+    assert board["stock_layout"] == a["stock_layout"]
+    assert "stock_slots" not in board and "hand" not in board
+    assert "stock_layout" not in summary and "first_player" not in summary
+    if a["phase"] == "opening":
+        actor = first if a["turn"] == "seat_1" else second
+        tile = m.project(started, actor)["opening_tile"]
+        placed = m.apply_command(
+            started,
+            "place",
+            {"placements": [{"tile": tile, "end": None}], "closed": False},
+            CommandContext(actor, 2, "seed"),
+        ).state
+        assert m.project(placed, first)["first_player"] == a["turn"]
