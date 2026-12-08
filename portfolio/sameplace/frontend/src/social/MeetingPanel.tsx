@@ -4,7 +4,7 @@ import Link from "next/link";
 import { ROOM_ROOT } from "../room-transport";
 import { roomRequest, sharedRoomRead, type Room, type RoomPerson } from "../rooms/client";
 import { openMeeting, type ConnectionStatus, type DisconnectDiagnostics } from "./realtime";
-import { ActivityReentry } from "./activity-reentry";
+import { ActivityReentry, dominoRecoveryVisible, pendingExit, rememberExit } from "./activity-reentry";
 import { RoomAccess } from "./RoomAccess";
 import { DecorPanel } from "../decor/DecorPanel";
 import { useMedia } from "../media/useMedia";
@@ -48,6 +48,9 @@ export function MeetingPanel({uid,room,profiles,onProfiles,scale,onDenied,onRoom
   const [loungeLaunchId,setLoungeLaunchId]=useState<string|null>(null);
   const observedPreferansId=useRef<string|null>(null);
   const confirmedActivityId=useRef<string|null>(null);
+  const explicitDominoExit=useRef<string|null>(null);
+  const [exitRestoring,setExitRestoring]=useState(false);
+  const exitKey=`sameplace:domino-exit:${uid}:${room.id}`;
   const [reconnectPending,setReconnectPending]=useState(false);
   const [preferansChunk,setPreferansChunk]=useState<"loading"|"ready"|"error">("loading");
   const [soundBlocked,setSoundBlocked]=useState(false),[assistantMeeting,setAssistantMeeting]=useState("");
@@ -73,6 +76,8 @@ export function MeetingPanel({uid,room,profiles,onProfiles,scale,onDenied,onRoom
   useEffect(()=>{
     const controller=reentry.current;
     let lastMeeting="",lastRoom=-1;let latest:Snapshot|null=null;let recovering=!!confirmedActivityId.current;
+    let queuedExit=pendingExit(sessionStorage,exitKey), attemptedExit="", active=true;
+    const exitAbort=new AbortController();
     const close=openMeeting(room.slug,room.id,{
       snapshot:value=>{
         if(lastRoom!==-1&&(lastMeeting!==value.meeting_id||lastRoom!==value.room_revision))void callbacks.current.onRoomChange();
@@ -80,6 +85,26 @@ export function MeetingPanel({uid,room,profiles,onProfiles,scale,onDenied,onRoom
         mediaCallbacks.current.provider.current?.restrictGossip(value.people,value.activity_runtime?.space?.state==="joined"&&!loungePreparation(value.activity_runtime.space)?`activity:${value.activity_runtime.space.id}`:(value.people.find(p=>p.self)?.location==="gossip"?`gossip:${value.people.filter(p=>p.location==="gossip").map(p=>p.id).sort().join(":")}`:value.people.find(p=>p.self)?.location??""));setLivePacket(old=>packetFor(old,value));setSnapshot(value);
         const runtime=value.activity_runtime;
         const nextSpace=runtime?.space;
+        const joinedId=nextSpace?.state==="joined"?nextSpace.id:null;
+        const leavingId=explicitDominoExit.current??queuedExit;
+        // A successful explicit leave is acknowledged by the authoritative roster.
+        // Do not re-arm a reconnect from an old joined snapshot in the meantime.
+        if(leavingId&&joinedId!==leavingId){
+          explicitDominoExit.current=null;queuedExit=null;rememberExit(sessionStorage,exitKey,null);setExitRestoring(false);
+        }
+        if(joinedId&&nextSpace?.module.module_id==="domino"&&(joinedId===explicitDominoExit.current||joinedId===queuedExit||controller?.isLeaving(joinedId))){
+          controller?.leaveIntent(joinedId);confirmedActivityId.current=null;observedPreferansId.current=null;recovering=false;
+          setReconnectPending(false);setDominoVisit(false);setWaitingTable(null);setRecovery(null);setLoungeLaunchId(null);
+          // Only a queued exit from a previous transport/visit is sent here; the
+          // live workspace owns the ordinary leave request. One attempt per link.
+          if(queuedExit===joinedId&&runtime?.connection_id&&attemptedExit!==runtime.connection_id){
+            attemptedExit=runtime.connection_id;setExitRestoring(true);
+            void roomRequest(`rooms/${room.slug}/activity/space`,{action:"leave",space_id:joinedId,connection_id:runtime.connection_id},exitAbort.signal).catch(()=>{
+              if(active&&!exitAbort.signal.aborted){setExitRestoring(false);setReentryFailed(true);}
+            });
+          }
+          return;
+        }
         const previousSpaceId=observedPreferansId.current;
         const pendingReconnect=recovering&&!!confirmedActivityId.current;
         if(!pendingReconnect)recovering=false;
@@ -101,14 +126,14 @@ export function MeetingPanel({uid,room,profiles,onProfiles,scale,onDenied,onRoom
       activity:value=>{setLivePacket(old=>acceptPacket(old,value,latest));if(latest&&packetFor(value,latest)){
         const safe=recoveryScene(value,latest);if(safe)setRecovery(safe);else if(fatalActivityCode(value.code)){controller?.cancel();setRecovery(null);setWaitingTable(null);setLoungeLaunchId(null);observedPreferansId.current=null;confirmedActivityId.current=null;setReconnectPending(false);setDominoVisit(false);}
       }if(packetFor(value,latest)&&value.session&&value.view?.module.module_id==="preferans"){const seats=value.session.seats.map(s=>s.participant_id).filter((id):id is string=>typeof id==="string");setWaitingTable(old=>old?.id===value.space_id?{...old,seats}:old);}},
-      status:(value,reason)=>{setStatus(value);setCode(reason??"");if(value!=="online"){if(value==="disabled"){controller?.cancel();setWaitingTable(null);setRecovery(null);setLoungeLaunchId(null);observedPreferansId.current=null;confirmedActivityId.current=null;setReconnectPending(false);setDominoVisit(false);}else{controller?.disconnected();recovering=!!confirmedActivityId.current;setReconnectPending(recovering);}latest=null;setLivePacket(null);setSnapshot(null);}},
+      status:(value,reason)=>{setStatus(value);setCode(reason??"");if(value!=="online"){if(value==="disabled"){controller?.cancel();setWaitingTable(null);setRecovery(null);setLoungeLaunchId(null);observedPreferansId.current=null;confirmedActivityId.current=null;setReconnectPending(false);setDominoVisit(false);}else{if(explicitDominoExit.current)queuedExit=explicitDominoExit.current;controller?.disconnected();recovering=!!confirmedActivityId.current;setReconnectPending(recovering);}latest=null;setLivePacket(null);setSnapshot(null);}},
       diagnostics:setDisconnect,
       networkBad:()=>networkBad.current,
       denied:()=>{controller?.cancel();setWaitingTable(null);setRecovery(null);setLoungeLaunchId(null);observedPreferansId.current=null;confirmedActivityId.current=null;setReconnectPending(false);setDominoVisit(false);latest=null;setLivePacket(null);setSnapshot(null);callbacks.current.onDenied();},
       media:frame=>mediaCallbacks.current.receive(frame),transport:send=>{hintTransport.current=send;mediaCallbacks.current.transport(send);}
     });
-    return()=>{controller?.disconnected();close();};
-  },[uid,room.slug,room.id,generation]);
+    return()=>{active=false;exitAbort.abort();controller?.disconnected();close();};
+  },[uid,room.slug,room.id,generation,exitKey]);
   const presenceKey=snapshot?.people.map(p=>p.id).sort().join(":")??"";
   useEffect(()=>{if(!presenceKey)return;const abort=new AbortController();void sharedRoomRead<{people:RoomPerson[]}>(`rooms/${room.slug}/people_profiles`,[uid,room.id,room.version,presenceKey,snapshot?.meeting_id,generation],abort.signal).then(data=>{if(!abort.signal.aborted)onProfiles(data.people);}).catch(()=>{/* A transient profile fetch must not erase seated names. */});return()=>abort.abort();},[uid,room.id,room.slug,room.version,presenceKey,snapshot?.meeting_id,generation,onProfiles]);
   const me=snapshot?.people.find(p=>p.self);
@@ -125,8 +150,12 @@ export function MeetingPanel({uid,room,profiles,onProfiles,scale,onDenied,onRoom
   const firstReady=preferansChunk==="ready"&&(firstTableReady(joined,activePacket,snapshot?.activity_runtime?.revision)||savedSetupReady(joined,activePacket,snapshot?.activity_runtime?.revision));
   const inLounge=!!joined&&!deniedActivity&&(loungePreparation(joined)||(joined.id===loungeLaunchId&&!firstReady));
   const recoveringLaunch=!joined&&reconnectPending;
-  const dominoPaused=joined?.module.module_id==="domino"&&activePacket?.session?.lifecycle==="paused"&&["participant_unavailable","organizer_unavailable","restart"].includes(activePacket.session.pause_reason??"");
-  const dominoRecovery=dominoVisit&&!deniedActivity&&!reentryFailed&&(status==="connecting"||status==="degraded"||status==="online"&&(reconnectPending||!!dominoPaused||!!joined&&(!activePacket?.view||!!activePacket.code)));
+  const dominoRecovery=dominoRecoveryVisible(dominoVisit,status,reconnectPending,!!joined,deniedActivity,reentryFailed);
+  function clearLeaveIntent(){
+    const id=joined?.id??confirmedActivityId.current;
+    if(id&&(joined?.module.module_id==="domino"||dominoVisit)){explicitDominoExit.current=id;rememberExit(sessionStorage,exitKey,id);}
+    reentry.current?.leaveIntent(id??undefined);setWaitingTable(null);setRecovery(null);setLoungeLaunchId(null);observedPreferansId.current=null;confirmedActivityId.current=null;setReconnectPending(false);setDominoVisit(false);
+  }
   const loungeSnapshot=loungeScene(snapshot,joined,inLounge||deniedActivity);
   useEffect(()=>{if(firstReady&&joined?.id===loungeLaunchId)queueMicrotask(()=>setLoungeLaunchId(old=>old===joined?.id?null:old));},[firstReady,joined?.id,loungeLaunchId]);
   useEffect(()=>{if(space?.module.module_id!=="preferans")return;let active=true;void preloadPreferansSurface().then(ok=>{if(active)setPreferansChunk(ok?"ready":"error");});return()=>{active=false;};},[space?.module.module_id]);
@@ -149,8 +178,8 @@ export function MeetingPanel({uid,room,profiles,onProfiles,scale,onDenied,onRoom
     {reentryFailed&&<div className={styles.reconnect} role="status"><span>{t("space.reentry_failed")}</span><button type="button" onClick={()=>setReentryFailed(false)}>{t("company.close")}</button></div>}
     {disconnect&&!dominoRecovery&&(status!=="online"||showFps)&&<details className={styles.reconnect}><summary>{t("connection.diagnostics")}</summary><span>{disconnect.traceId&&`trace ${disconnect.traceId} · `}{disconnect.code} · WS {disconnect.closeCode??"—"} · pong {disconnect.pongAgeMs??"—"} ms · timer {disconnect.timerLagMs} ms · max lag {disconnect.maxTimerLagMs??"—"} ms · ping {disconnect.lastPingAgeMs??"—"} ms · buffer {disconnect.bufferedBytes??"—"} B · online {disconnect.onlineMs} ms · {new Date(disconnect.atMs).toISOString()} · frame {disconnect.lastFrameAgeMs??"—"} ms · {disconnect.visibility} · browser {disconnect.browserOnline?"online":"offline"}</span></details>}
     {status==="auth_required"&&reauthenticate&&<RoomDialog title={t("auth.title")} icon={<RoomIcon name="manage"/>}>{reauthenticate(()=>setGeneration(v=>v+1))}</RoomDialog>}
-    <div className={styles.roomMain} data-domino-recovery={dominoRecovery}>
-      {dominoRecovery&&<div className={styles.dominoRecovery} role="status"><strong>{t("connection.degraded")}…</strong></div>}
+    <div className={styles.roomMain} data-domino-recovery={dominoRecovery||exitRestoring&&!deniedActivity}>
+      {(dominoRecovery||exitRestoring&&!deniedActivity)&&<div className={styles.dominoRecovery} role="status"><strong>{exitRestoring?"\u0412\u043e\u0437\u0432\u0440\u0430\u0449\u0430\u0435\u043c\u0441\u044f \u0432 \u0433\u043e\u0441\u0442\u0438\u043d\u0443\u044e":""}{!exitRestoring&&`${t("connection.degraded")}…`}</strong><Link className={styles.recoveryExit} href={`${ROOM_ROOT}/rooms#places`} onClick={clearLeaveIntent}><RoomIcon name="exit"/> EXIT</Link></div>}
       <QualityMonitor view={media.view} diagnostics={false} overlay={dominoVisit&&!dominoRecovery} onEco={setEco} onNetwork={value=>{networkBad.current=value;}}/>
       {snapshot&&space?.state==="invited"&&snapshot.activity_runtime&&<SpaceInvitation key={space.id} room={room} space={space} connection={snapshot.activity_runtime.connection_id}/>}
       <div className={spaceStyles.lounge} hidden={!deniedActivity&&!inLounge&&!recoveringLaunch&&(!!joined||!!waitingTable||gossip)}>
@@ -169,7 +198,7 @@ export function MeetingPanel({uid,room,profiles,onProfiles,scale,onDenied,onRoom
       {!deniedActivity&&!sceneSpace&&waitingTable&&!recoveringLaunch&&<section className={spaceStyles.workspace} data-activity-workspace="true"><header className={spaceStyles.gameHeader} data-activity-space-header="true"><span>{t("space.game_title")}</span><span/><span role="status">{t("space.syncing")}</span></header><PreferansLobby slug={room.slug} tableColor={tableColor} connected={false} scale={scale} spaceId={waitingTable.id} people={waitingTable.people} profiles={profiles} media={media.view} seats={waitingTable.seats} controls={null} waiting statusMessage={t(status==="auth_required"?"connection.auth_required":"space.syncing")}>{null}</PreferansLobby></section>}
       {deniedActivity&&<p role="alert" className={styles.reconnect}>{t("error.ACCESS_DENIED")}</p>}
       {recoveringLaunch&&!dominoRecovery&&<p role="status" className={styles.reconnect}>{t("space.syncing")}</p>}
-      {!dominoRecovery&&!recoveringLaunch&&sceneSnapshot&&sceneSpace&&<ActivityWorkspace inLounge={inLounge} entryChunkError={preferansChunk==="error"} retryEntryChunk={retryPreferansChunk} retryLiveEntry={()=>setGeneration(v=>v+1)} moderateMic={sceneRecovering?undefined:moderateMic} recovering={sceneRecovering} showFps={showFps} key={sceneSpace.id} tableColor={tableColor} hintSend={frame=>hintTransport.current?.(frame)??false} scale={scale} room={room} snapshot={sceneSnapshot} space={sceneSpace} livePacket={scenePacket} profiles={profiles} media={media.view} onLounge={()=>{reentry.current?.leaveIntent();setWaitingTable(null);setRecovery(null);setLoungeLaunchId(null);observedPreferansId.current=null;confirmedActivityId.current=null;setReconnectPending(false);setDominoVisit(false);setTool("activity");}} onLeaveIntent={()=>{reentry.current?.leaveIntent();setWaitingTable(null);setRecovery(null);setLoungeLaunchId(null);observedPreferansId.current=null;confirmedActivityId.current=null;setReconnectPending(false);setDominoVisit(false);}} controls={<>{soundControl}<MediaPanel provider={media.provider} view={media.view} audio={media.audio} blocked={soundBlocked} retrySound={()=>{setSoundBlocked(false);soundRetry.current?.();}}/><button type="button" className={styles.deviceGear} title={t("media.settings")} aria-label={t("media.settings")} onClick={()=>toggle("audio")}><RoomIcon name="manage"/></button></>}/>}
+      {!dominoRecovery&&!exitRestoring&&!recoveringLaunch&&sceneSnapshot&&sceneSpace&&<ActivityWorkspace inLounge={inLounge} entryChunkError={preferansChunk==="error"} retryEntryChunk={retryPreferansChunk} retryLiveEntry={()=>setGeneration(v=>v+1)} moderateMic={sceneRecovering?undefined:moderateMic} recovering={sceneRecovering} showFps={showFps} key={sceneSpace.id} tableColor={tableColor} hintSend={frame=>hintTransport.current?.(frame)??false} scale={scale} room={room} snapshot={sceneSnapshot} space={sceneSpace} livePacket={scenePacket} profiles={profiles} media={media.view} onLounge={()=>{clearLeaveIntent();setTool("activity");}} onLeaveIntent={clearLeaveIntent} controls={<>{soundControl}<MediaPanel provider={media.provider} view={media.view} audio={media.audio} blocked={soundBlocked} retrySound={()=>{setSoundBlocked(false);soundRetry.current?.();}}/><button type="button" className={styles.deviceGear} title={t("media.settings")} aria-label={t("media.settings")} onClick={()=>toggle("audio")}><RoomIcon name="manage"/></button></>}/>}
       {tool==="audio"&&<RoomDialog title={t("space.settings_title")} icon={<RoomIcon name="manage"/>} className={styles.mediaSettingsDialog} dismissOutside onDismiss={()=>setTool("")}><RoomVideoSettings room={room} onSaved={pref=>{media.provider.current?.configureRoomVideo({...pref,gazebo:room.interior==="gazebo_v19"},true);void onRoomChange();}}/><MediaSettings provider={media.provider} view={media.view} audio={media.audio} updateAudio={media.updateAudio} people={snapshot?.people??[]} canModerate={room.can_moderate} canChannel={false} diagnostics={showFps} showFps={showFps} onShowFps={changeFps}/></RoomDialog>}
     </div>
   </div>;

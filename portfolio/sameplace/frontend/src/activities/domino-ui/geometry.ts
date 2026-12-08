@@ -55,7 +55,7 @@ function newPorts(p:Placed,root:boolean,topology:string,early=true):[string,Port
 }
 export function candidate(port:Port,row:BoardRow,bend:Bend):Placed|null{
   const [a,b]=values(row.tile);if(a!==port.value&&b!==port.value)return null;
-  if(bend!==0&&(port.straight||port.centeredSide&&!port.bendOffset))return null;
+  if(bend!==0&&(row.closed||port.straight||port.centeredSide&&!port.bendOffset))return null;
   const d=turn(port.direction,bend),v=vector[d];
   const anchor=port.bendOffset&&bend!==0?{x:port.anchor.x+v.x/2,y:port.anchor.y+v.y/2}:port.anchor;
   const center=add(anchor,d),meta={depth:port.depth??1,branch:port.branch??port.direction};
@@ -69,9 +69,23 @@ export function candidate(port:Port,row:BoardRow,bend:Bend):Placed|null{
 export function free(layout:Layout,p:Placed):boolean{
   return !layout.tiles.some(t=>[t.near,t.far].some(a=>[p.near,p.far].some(b=>Math.abs(a.x-b.x)<1&&Math.abs(a.y-b.y)<1)));
 }
+/** Prevent a return leg from hugging an earlier parallel leg of the same branch.
+ * Coordinates are in tile-width cells. Two clear widths require a centreline gap >= 3.
+ * Transverse doubles and the central junction are not parallel runs. */
+export function returnClearance(layout:Layout,p:Placed):boolean{
+  if(p.flow!==undefined||p.branch===undefined||p.depth===undefined)return true;
+  const vertical=p.direction%2===1, along=(q:Point)=>vertical?q.y:q.x, across=(q:Point)=>vertical?q.x:q.y;
+  const lo=Math.min(along(p.near),along(p.far))-.5,hi=Math.max(along(p.near),along(p.far))+.5;
+  return !layout.tiles.some(t=>{
+    if(t.flow!==undefined||t.branch!==p.branch||t.depth===undefined||p.depth!-t.depth<3||t.direction%2!==p.direction%2)return false;
+    const gap=Math.abs(across(t.near)-across(p.near));
+    const tlo=Math.min(along(t.near),along(t.far))-.5,thi=Math.max(along(t.near),along(t.far))+.5;
+    return gap>0&&gap<3&&Math.min(hi,thi)-Math.max(lo,tlo)>.001;
+  });
+}
 /** Bounded backtracking. A layout-only exception can be used on an otherwise
  * impossible table, never reject an authoritative legal move for aesthetics. */
-function solve(board:BoardRow[],topology:string,hints:Readonly<Record<string,Bend>>,strict:boolean,early:boolean):Layout|null{
+function solve(board:BoardRow[],topology:string,hints:Readonly<Record<string,Bend>>,strict:boolean,early:boolean,clearance=true):Layout|null{
   const layout:Layout={tiles:[],ports:new Map(),occupied:new Set()};
   if(!board.length)return layout;
   const root=rootTile(board);
@@ -87,20 +101,20 @@ function solve(board:BoardRow[],topology:string,hints:Readonly<Record<string,Ben
       const points=layout.tiles.flatMap(p=>[p.near,p.far]);
       const minX=Math.min(...points.map(p=>p.x)),maxX=Math.max(...points.map(p=>p.x));
       const minY=Math.min(...points.map(p=>p.y)),maxY=Math.max(...points.map(p=>p.y));
-      const cost=(bend:Bend)=>{const p=candidate(port,row,bend);if(!p||!free(layout,p))return Infinity;
+      const cost=(bend:Bend)=>{const p=candidate(port,row,bend);if(!p||!free(layout,p)||clearance&&!returnClearance(layout,p))return Infinity;
         const width=Math.max(maxX,p.near.x,p.far.x)-Math.min(minX,p.near.x,p.far.x)+1;
         const height=Math.max(maxY,p.near.y,p.far.y)-Math.min(minY,p.near.y,p.far.y)+1;
         return Math.max((width+2)/2.5,height+2)+width*height*.012+(bend===0?0:.12);};
       bends.sort((a,b)=>cost(a)-cost(b));
     }
-    for(const bend of bends){const p=candidate(port,row,bend);if(!p||!free(layout,p))continue;
+    for(const bend of bends){const p=candidate(port,row,bend);if(!p||!free(layout,p)||clearance&&!returnClearance(layout,p))continue;
       layout.ports.delete(parent);push(p);if(visit(i+1))return true;pop(p);layout.ports.set(parent,port);
     }return false;
   }
   return visit(1)?layout:null;
 }
 export function layoutBoard(board:BoardRow[],topology:string,hints:Readonly<Record<string,Bend>>={},strict=false):Layout|null{
-  return solve(board,topology,hints,strict,true)??(strict?null:solve(board,topology,hints,false,false));
+  return solve(board,topology,hints,strict,true)??(strict?null:solve(board,topology,hints,false,false)??solve(board,topology,hints,false,false,false));
 }
 export type Snap={tile:Tile;end:string|null;bend:Bend;placed:Placed;reflow:boolean};
 /** First continuation is limited to the two equivalent horizontal root ports.
@@ -116,7 +130,7 @@ export function targets(layout:Layout,board:BoardRow[],tile:Tile,legal:{tile:Til
     if(entry.end===null)continue;const port=layout.ports.get(entry.end);if(!port)continue;
     const row:BoardRow={tile,parent:entry.end,closed:false};
     const direct:Snap[]=[];
-    for(const bend of BENDS){const p=candidate(port,row,bend);if(p&&free(layout,p))direct.push({tile,end:entry.end,bend,placed:p,reflow:false});}
+    for(const bend of BENDS){const p=candidate(port,row,bend);if(p&&free(layout,p)&&returnClearance(layout,p))direct.push({tile,end:entry.end,bend,placed:p,reflow:false});}
     if(direct.length){result.push(...direct);continue;}
     const reflow=layoutBoard([...board,row],topology);const next=reflow?.tiles[reflow.tiles.length-1];
     if(reflow&&next)result.push({tile,end:entry.end,bend:actualBends(reflow,topology)[tile]??0,placed:next,reflow:true});
