@@ -7,10 +7,10 @@ import {join,resolve} from "node:path";
 import {fileURLToPath} from "node:url";
 import {createRequire} from "node:module";
 const root=fileURLToPath(new URL("../../../",import.meta.url)),src=resolve(root,"portfolio/sameplace/frontend/src"),host=createRequire(resolve(root,"frontend/package.json")),out=mkdtempSync(join(tmpdir(),"sameplace-realtime-party-"));
-let RealtimeChannel,partyPolicy,StartRequest;
+let RealtimeChannel,partyPolicy,StartRequest,nextLobbyAction;
 try{
   execFileSync(process.execPath,[process.env.SAMEPLACE_TEST_TSC||host.resolve("typescript/bin/tsc"),"--strict","--target","ES5","--module","commonjs","--lib","ES2020,DOM","--rootDir",src,"--outDir",out,join(src,"activities/realtime-party-model.ts"),join(src,"activities/realtime-channel.ts")]);
-  const req=createRequire(import.meta.url);({RealtimeChannel}=req(join(out,"activities/realtime-channel.js")));({partyPolicy,StartRequest}=req(join(out,"activities/realtime-party-model.js")));
+  const req=createRequire(import.meta.url);({RealtimeChannel}=req(join(out,"activities/realtime-channel.js")));({partyPolicy,StartRequest,nextLobbyAction}=req(join(out,"activities/realtime-party-model.js")));
 }finally{rmSync(out,{recursive:true,force:true});}
 const scope={room:"room",meeting:"meeting",connection:"conn",space:"space",activity:"activity",roomRevision:1,activityRevision:1};
 const ready={activity_id:"activity",revision:5,lifecycle:"ready",can_organize:true,compatible:true,seats:[{participant_id:"player",ready:true}]};
@@ -27,3 +27,32 @@ test("terminal and incompatible sessions cannot steer or attach",()=>{const {pol
 test("same start revision reuses request ID but new scope or revision does not",()=>{const request=new StartRequest();let n=0;const create=()=>`r${++n}`;assert.equal(request.for(scope,5,create),"r1");assert.equal(request.for({...scope,activityRevision:2},5,create),"r1");assert.equal(request.for(scope,6,create),"r2");assert.equal(request.for({...scope,connection:"new"},6,create),"r3");});
 test("external-store subscriptions are removable and do not own a connection",()=>{const {channel}=setup();let calls=0;const stop=channel.subscribe(()=>calls++);channel.attach();channel.receive(snap());assert.equal(calls,2);assert.equal(channel.getSnapshot(),channel.state);stop();channel.dispose();assert.equal(calls,2);assert.equal(channel.matchesScope(scope),false);});
 test("scope changes immediately deny board and new authorization is required",()=>{const {channel,policy}=setup();channel.attach();channel.receive(snap());assert.equal(policy(running).showBoard,true);channel.setScope({...scope,activityRevision:2});assert.equal(channel.state.snapshot,null);assert.equal(policy(running).showBoard,false);channel.setScope({...scope,activity:"different"});assert.equal(channel.state.phase,"idle");assert.equal(policy(running).showBoard,false);});
+
+test("realtime rematch waits for all joined people, including spectators",()=>{
+  const done={...ready,lifecycle:"completed"},members=["player","other","watcher"];
+  assert.equal(nextLobbyAction(done,"player",members,[],true,true),"again");
+  assert.equal(nextLobbyAction(done,"player",members,["other"],true,true),"again");
+  assert.equal(nextLobbyAction(done,"player",members,["player","other"],true,true),null);
+  assert.equal(nextLobbyAction(done,"player",members,["player","other","watcher"],true,true),"restart");
+});
+test("spectator consent is not a seat and does not permit restart",()=>{
+  const done={...ready,lifecycle:"completed"},members=["player","watcher"];
+  assert.equal(nextLobbyAction(done,"watcher",members,["player"],false,true),"again");
+  assert.equal(nextLobbyAction(done,"watcher",members,members,false,true),null);
+  assert.deepEqual(done.seats,[{participant_id:"player",ready:true}]);
+});
+test("solo training or remaining organizer may reopen preparation",()=>{
+  const done={...ready,lifecycle:"completed"};
+  assert.equal(nextLobbyAction(done,"player",["player"],[],true,true),"restart");
+  assert.equal(nextLobbyAction(done,"player",["player"],["departed"],true,true),"restart");
+});
+test("no rematch on stale status, wrong membership, busy or non-completed phase",()=>{
+  const done={...ready,lifecycle:"completed"},members=["player"];
+  assert.equal(nextLobbyAction(done,"player",members,[],true,false),null);
+  assert.equal(nextLobbyAction(done,"outside",members,[],true,true),null);
+  assert.equal(nextLobbyAction(done,undefined,members,[],true,true),null);
+  assert.equal(nextLobbyAction(done,"player",members,[],true,true,true),null);
+  for(const lifecycle of ["ready","running","paused","abandoned","archived"]){
+    assert.equal(nextLobbyAction({...done,lifecycle},"player",members,[],true,true),null);
+  }
+});

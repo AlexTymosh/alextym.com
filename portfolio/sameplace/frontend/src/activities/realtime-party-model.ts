@@ -17,6 +17,12 @@ export function partyPolicy(channel:RealtimeChannel|null,scope:RealtimeScope|nul
     canPause:!!snapshot&&!!session?.can_organize&&!busy,
     paused:snapshot?.phase==="paused"};
 }
+/** Reopening preparation is not consent to occupy a playing seat. */
+export function nextLobbyAction(session:PartySession|null,self:string|undefined,members:readonly string[],accepted:readonly string[],canOrganize:boolean,valid:boolean,busy=false):"again"|"restart"|null {
+  if(!valid||busy||session?.lifecycle!=="completed"||!self||!members.includes(self))return null;
+  if(canOrganize&&members.every(id=>id===self||accepted.includes(id)))return "restart";
+  return accepted.includes(self)?null:"again";
+}
 /** Explicit retries of one start request reuse its ID; never replay a start automatically. */
 export class StartRequest {
   private key:string|null=null;

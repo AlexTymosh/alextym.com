@@ -110,13 +110,13 @@ def test_full_roster_observer_and_two_rounds_in_same_room(monkeypatch, human_cou
                 try:
                     connections = {uid: await peers[uid].connect() for uid in uids}
 
-                    async def post(path, uid="alice", **body):
+                    async def post(path, uid="alice", *, expected=200, **body):
                         response = await client.post(
                             "/sameplace/rooms/friday/activity/" + path,
                             headers={"Authorization": uid},
                             json={"connection_id": connections[uid], **body},
                         )
-                        assert response.status_code == 200, response.text
+                        assert response.status_code == expected, response.text
                         return response.json()
 
                     async def snapshot(uid, aid, predicate=lambda _: True):
@@ -163,6 +163,11 @@ def test_full_roster_observer_and_two_rounds_in_same_room(monkeypatch, human_cou
                                 "game_master": None,
                             },
                         )
+                        if round_index == 1:
+                            # All intents are fresh; accepting the old rematch is
+                            # not permission to select the observer as a player.
+                            lobby_view = await post("lobby", observer, action="view")
+                            assert lobby_view["lobby"]["my_intent"] == "undecided"
                         for uid in humans:
                             await lobby("intent", uid, intent="play")
                         await lobby("select", selected=[p.public_id(uid) for uid in humans])
@@ -285,14 +290,24 @@ def test_full_roster_observer_and_two_rounds_in_same_room(monkeypatch, human_cou
                         )
                         old_aid, old_epoch, old_result = aid, epoch, saved
                         if round_index == 0:
-                            restarted = await post(
-                                "space",
-                                action="restart",
-                                space_id=space_id,
-                                expected_activity_id=aid,
-                            )
+                            request = {
+                                "space_id": space_id,
+                                "expected_activity_id": aid,
+                            }
+                            denied = await post("space", expected=409, action="restart", **request)
+                            assert denied["detail"] == "PLAYERS_NOT_READY"
+                            for uid in humans[1:]:
+                                await post("space", uid, action="again", **request)
+                            # Spectators consent to changing the shared presentation,
+                            # not to taking a playing seat in the next round.
+                            denied = await post("space", expected=409, action="restart", **request)
+                            assert denied["detail"] == "PLAYERS_NOT_READY"
+                            await post("space", observer, action="again", **request)
+                            restarted = await post("space", action="restart", **request)
                             assert restarted["space"]["id"] == space_id
                             assert restarted["space"]["activity_id"] is None
+                            assert not restarted["space"]["rematch"]
+                            assert observer not in {seat["uid"] for seat in record["seats"]}
                 finally:
                     for peer in reversed(list(peers.values())):
                         await peer.close()

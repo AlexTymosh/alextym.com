@@ -1,22 +1,25 @@
 "use client";
 import {useEffect,useRef,useState,useSyncExternalStore,type ComponentType,type ReactNode} from "react";
 import type {RealtimeChannel,RealtimeScope,RealtimeState} from "./realtime-channel";
-import {partyPolicy,StartRequest,type PartySession} from "./realtime-party-model";
+import {nextLobbyAction,partyPolicy,StartRequest,type PartySession} from "./realtime-party-model";
+import {t} from "../social/helpers";
 import type {WorkspaceMedia} from "./PreferansSurface.ru";
 
 export type RealtimeBoardMedia=Pick<WorkspaceMedia,"media"|"people"|"profiles"|"showFps">;
 export type RealtimeBoardProps={activityId:string;channel:RealtimeChannel;seats:PartySession["seats"];self?:string;workspace?:RealtimeBoardMedia};
-type Props={channel:RealtimeChannel|null;scope:RealtimeScope|null;session:PartySession|null;fresh:boolean;self?:string;watching:boolean;busy:boolean;Board:ComponentType<RealtimeBoardProps>;workspace?:RealtimeBoardMedia;controls:ReactNode;result:(close:()=>void)=>ReactNode;onReady:(ready:boolean)=>void;onWatch:()=>void;onLeave:()=>Promise<boolean>;onRefresh:()=>void;title:string};
+type Rematch={members:readonly string[];accepted:readonly string[];canOrganize:boolean;onAction:(action:"again"|"restart")=>void};
+type Props={rematch?:Rematch;channel:RealtimeChannel|null;scope:RealtimeScope|null;session:PartySession|null;fresh:boolean;self?:string;watching:boolean;busy:boolean;Board:ComponentType<RealtimeBoardProps>;workspace?:RealtimeBoardMedia;controls:ReactNode;result:(close:()=>void)=>ReactNode;onReady:(ready:boolean)=>void;onWatch:()=>void;onLeave:()=>Promise<boolean>;onRefresh:()=>void;title:string};
 const EMPTY:RealtimeState=Object.freeze({phase:"idle",snapshot:null,code:null});
 const noSubscribe=()=>()=>{};
 const emptyState=()=>EMPTY;
 
 /** Keep game snapshot subscriptions inside the game workspace, not MeetingPanel. */
-export function RealtimeParty({channel,scope,session,fresh,self,watching,busy,Board,workspace,controls,result,onReady,onWatch,onLeave,onRefresh,title}:Props){
+export function RealtimeParty({channel,scope,session,fresh,self,watching,busy,Board,workspace,controls,result,onReady,onWatch,onLeave,onRefresh,title,rematch}:Props){
   const state=useSyncExternalStore(channel?.subscribe??noSubscribe,channel?.getSnapshot??emptyState,emptyState);
   const [leaving,setLeaving]=useState(false),[localError,setLocalError]=useState(""),[showResult,setShowResult]=useState(false);
   const request=useRef<StartRequest|null>(null);
   const policy=partyPolicy(channel,scope,session,fresh,self,watching,state,busy||leaving);
+  const nextAction=rematch?nextLobbyAction(session,self,rematch.members,rematch.accepted,rematch.canOrganize,policy.valid,busy||leaving):null;
   const autoAttach=policy.autoAttach;
   useEffect(()=>{if(autoAttach&&channel&&scope&&channel.matchesScope(scope))channel.attach();},[autoAttach,channel,scope]);
   function start(){
@@ -41,6 +44,6 @@ export function RealtimeParty({channel,scope,session,fresh,self,watching,busy,Bo
     {policy.canPause&&<button type="button" onClick={pause}>{policy.paused?"Продолжить":"Пауза"}</button>}
     {(localError||state.code)&&<p role="alert">{localError||state.code}</p>}
     {policy.showBoard&&channel&&scope&&session&&<Board key={`${scope.connection}:${scope.activity}`} activityId={scope.activity} channel={channel} seats={session.seats} self={self} workspace={workspace}/>}
-    {policy.valid&&session&&["completed","abandoned","archived"].includes(session.lifecycle)&&<><p role="status">{session.lifecycle==="completed"?"Партия завершена":"Партия прервана"}</p>{session.result_available&&(showResult?result(()=>setShowResult(false)):<button type="button" onClick={()=>setShowResult(true)}>Результат</button>)}</>}
+    {policy.valid&&session&&["completed","abandoned","archived"].includes(session.lifecycle)&&<><p role="status">{session.lifecycle==="completed"?"Партия завершена":"Партия прервана"}</p>{session.result_available&&(showResult?result(()=>setShowResult(false)):<button type="button" onClick={()=>setShowResult(true)}>Результат</button>)}{session.lifecycle==="completed"&&rematch&&<div data-realtime-rematch="true"><p>{t("space.next_lobby_info")}</p><button type="button" disabled={!nextAction} onClick={()=>{if(nextAction)rematch.onAction(nextAction);}}>{t(nextAction==="restart"?"space.next_lobby_open":"space.next_lobby_consent")}</button>{!nextAction&&!busy&&!leaving&&<p role="status">{t("space.rematch_wait")}</p>}</div>}</>}
   </section>;
 }
