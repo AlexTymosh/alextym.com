@@ -1742,7 +1742,15 @@ class ActivityHost:
             if proof.scope_activity not in idx["unfinished"]:
                 return False
             record = p.activity(unit, room["id"], proof.scope_activity)
-            if record["lifecycle"] != "paused" or record["module"]["module_id"] != "preferans":
+            if record["lifecycle"] != "paused":
+                return False
+            module_id = record["module"]["module_id"]
+            if module_id != "preferans" and not (
+                module_id == "domino"
+                and record["pause_reason"]
+                in {"participant_unavailable", "organizer_unavailable", "restart"}
+                and record["previous_phase"] == "running"
+            ):
                 return False
             if record.get("vote") or record.get("transfer"):
                 return False
@@ -1750,7 +1758,9 @@ class ActivityHost:
             if not child or child["id"] != proof.scope_id:
                 return False
             controllers = p.controllers(record)
-            if len(controllers) != 3:
+            if module_id == "preferans" and len(controllers) != 3:
+                return False
+            if module_id == "domino" and not 1 <= len(controllers) <= 7:
                 return False
             organizer = record["organizer"]
             required = {organizer, *(seat["uid"] for seat in controllers)}

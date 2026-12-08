@@ -149,6 +149,10 @@ def test_P01_P02_P04_mutual_swap_only_at_safe_boundary():
         game.apply(s, "a", "swap_request", {"target": "b"}, "seed")
     s = finish(s, "a")
     s = game.apply(s, "a", "confirm_round", {}, "seed", organizer=True)
+    with pytest.raises(ValueError):
+        game.apply(s, "a", "swap_request", {"target": "b"}, "seed")
+    assert "shuffle_seats" not in game.actions(s, "a", True)
+    s = game.start(game.create({"team_size": 2}, tuple("abcd")), "seed")
     original = deepcopy(s)
     s = game.apply(s, "a", "swap_request", {"target": "b"}, "seed")
     assert s["active"] == original["active"]
