@@ -343,3 +343,15 @@ def test_custom_team_assignments():
     assert s["teams"] == {"a": "team_1", "b": "team_1", "c": "team_2", "d": "team_2"}
     with pytest.raises(ValueError):
         game.create({"team_size": 2, "team_assignments": [0, 0, 0, 1]}, ("a", "b", "c", "d"))
+
+
+def test_first_player_persists_and_legacy_state_still_validates():
+    s = game.start(game.create({"deal": "auto"}, ("a", "b", "c", "d")), "seed")
+    assert s["phase"] == "opening"
+    actor, tile = s["turn"], s["opening_tile"]
+    s.pop("first_player")
+    assert game.validate_state(s) == s
+    opened = step(s, actor, "place", {"placements": [{"tile": tile, "end": None}], "closed": False})
+    assert opened["first_player"] == actor
+    assert opened["undo"]["state"]["first_player"] is None
+    assert game.validate_state(opened)["first_player"] == actor

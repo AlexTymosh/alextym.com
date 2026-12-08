@@ -14,7 +14,7 @@ after(() => rmSync(out, { recursive: true, force: true }));
 const requireFromHost = createRequire(resolve(root, "frontend/package.json"));
 const tsc = process.env.SAMEPLACE_TEST_TSC || requireFromHost.resolve("typescript/bin/tsc");
 execFileSync(process.execPath, [tsc, "--strict", "--target", "ES2020", "--module", "commonjs", "--outDir", out, source], { stdio: "inherit" });
-const {layoutBoard,readBoard,targets,nearest,free,values,bounds} = createRequire(join(out,"entry.cjs"))("./geometry.js");
+const {layoutBoard,readBoard,targets,nearest,free,values,bounds,candidate} = createRequire(join(out,"entry.cjs"))("./geometry.js");
 const fixture = JSON.parse(readFileSync(new URL("./domino-geometry.fixture.json", import.meta.url), "utf8"));
 const ports = layout => Object.fromEntries([...layout.ports].map(([id,p])=>[id,p.value]));
 function assertLayout(layout,board){
@@ -51,10 +51,23 @@ test("bad or repeated identities are rejected before geometry",()=>{
   assert.throws(()=>readBoard([{tile:"7:7",parent:null,closed:false}]));assert.throws(()=>readBoard([{tile:"1:1",parent:null,closed:false},{tile:"1:1",parent:"1:1/0",closed:false}]));assert.throws(()=>readBoard([{tile:"1:1",parent:null,closed:false},{tile:"1:2",parent:"2:2/0",closed:false}]));
 });
 
-test("non-root doubles lie transverse, with physical non-overlap and correct outgoing port",()=>{
+test("doubles are transverse on ends and longitudinal on side bends, without overlap",()=>{
   for(const example of fixture){const board=readBoard(example.board),layout=layoutBoard(board,example.topology);assert.ok(layout);
-    for(const p of layout.tiles){if(p.row.parent!==null&&p.values[0]===p.values[1])assert.equal((p.direction-(p.flow??p.direction)+4)%4,1);}
+    for(const p of layout.tiles){if(p.flow!==undefined)assert.equal((p.direction-p.flow+4)%4,1);}
     for(let i=0;i<layout.tiles.length;i++)for(let j=i+1;j<layout.tiles.length;j++)for(const a of [layout.tiles[i].near,layout.tiles[i].far])for(const b of [layout.tiles[j].near,layout.tiles[j].far])assert.ok(Math.abs(a.x-b.x)>=1||Math.abs(a.y-b.y)>=1);
     assert.deepEqual(ports(layout),example.ends);
   }
+});
+
+test("root side port is centered; end double forms T, side bend forms L",()=>{
+  const board=readBoard([{tile:"1:1",parent:null,closed:false}]);
+  const l=layoutBoard(board,"central_four");
+  const upper=l.ports.get("1:1/2"),lower=l.ports.get("1:1/3");
+  assert.deepEqual(upper.anchor,{x:.5,y:0});assert.deepEqual(lower.anchor,{x:.5,y:0});
+  const normal=candidate(upper,{tile:"1:2",parent:"1:1/2",closed:false},0);
+  assert.deepEqual(normal.near,{x:.5,y:-1});assert.ok(free(l,normal));
+  const port={anchor:{x:3,y:0},direction:0,value:2};const row={tile:"2:2",parent:"1:2/0",closed:false};
+  const end=candidate(port,row,0),side=candidate(port,row,1);
+  assert.equal(end.direction,1);assert.equal(end.flow,0);assert.deepEqual(end.near,{x:4,y:-.5});
+  assert.equal(side.direction,1);assert.equal(side.flow,undefined);assert.deepEqual(side.near,{x:3,y:1});assert.deepEqual(side.far,{x:3,y:2});
 });

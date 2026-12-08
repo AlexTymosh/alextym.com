@@ -224,8 +224,9 @@ class DominoActivity:
             public.update(decision_clock.project(state.get("domino_clock"), viewer.remaining_ms))
             # Opaque randomized stock indices are presentation identities only.
             # Selection authority is still carried exclusively by stock_slots/actions.
-            if s["phase"] == "dealing":
+            if s["stock"]:
                 public["stock_layout"] = sorted(s["stock"], key=int)
+            public["first_player"] = s.get("first_player")
             awaiting = []
             if s["vote"]:
                 if player or master:
