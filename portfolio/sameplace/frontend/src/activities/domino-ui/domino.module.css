@@ -325,3 +325,35 @@
 .scene .boardViewport{position:absolute;inset:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#8e6a49 transparent}
 .scene .boardViewport>.board{display:block;max-width:none;max-height:none;min-width:0;min-height:0;padding:0!important;flex:none;box-sizing:content-box}
 .scene .table[data-mode=tilt] .boardViewport .placedFace{filter:drop-shadow(0 .035px .05px #20150899)}
+
+/* Spain-2023: walnut, amber, cream. No global Preferans palette changes. */
+.scene{--domino-walnut:#4e3326;--domino-hover:#634031;--domino-amber:#c78b3b;--domino-cream:#f2e6d2;--domino-border:#8e6a49}
+.scene .toolbar{background:#39261de8;border-color:#8e6a49;color:#f2e6d2}
+.scene .toolbar nav button,.scene .handArea button:not(.tileButton),.scene .boardTools button,.scene .round button{background:#4e3326;color:#f2e6d2;border-color:#8e6a49}
+.scene .toolbar nav button:hover:not(:disabled),.scene .handArea button:not(.tileButton):hover:not(:disabled),.scene .boardTools button:hover:not(:disabled){background:#634031;color:#fff1d8;border-color:#c78b3b}
+.scene .boardTools button[aria-pressed=true],.scene .handArea button[aria-pressed=true]:not(.tileButton){background:#725034;color:#ffedcb;border-color:#c78b3b;outline:1px solid #c78b3b}
+.scene .tableHeader .gameStatus{color:#fff1d8;text-shadow:0 1px 4px #23160f}
+.scene .boardHead{justify-content:flex-end}
+.scene .handTools{display:flex;align-items:center;justify-content:flex-start;padding:0 4px;min-height:0}
+.scene .handTools:empty{display:none}
+.scene .handTools .undoIcon{display:grid;place-items:center;width:35px;height:35px;min-height:35px;padding:5px!important;border:1px solid #b99465!important;background:transparent!important;color:#f2e6d2!important;box-shadow:none}
+.scene .handTools .undoIcon svg{width:22px;height:22px}
+.scene .bottom .avatar .avatarControls{right:5px;left:auto;bottom:5px;transform:none;justify-content:flex-end}
+.scene .avatar .avatarControls button{background:#4e3326db!important;color:#f2e6d2!important;border-color:#be9c7266!important}
+.scene .avatar .avatarControls button[aria-pressed=false]{background:#713b34df!important}
+.scene .avatar .counterAlarm{border-radius:50%!important;background:#4e3326e6!important;color:#f6d69b!important;border:1px solid #c78b3b!important}
+.scene .avatarCaption .avatarScore{display:flex;align-items:center;gap:4px;max-width:100%;width:max-content}
+.scene .avatarCaption .firstTile{pointer-events:auto;position:static;display:inline-flex;align-items:center;width:32px;height:17px;padding:0;background:none;border:0;line-height:1;flex:none;cursor:help;box-shadow:none}
+.scene .avatarCaption .firstTile svg{width:100%;height:100%;display:block}
+.scene .avatar[data-turn=true] .avatarCaption{background:transparent}
+.scene .avatarCaption strong,.scene .avatarCaption .avatarScore{background:#39261dca;color:#fff1d8}
+.scene .video{background:linear-gradient(135deg,#4e3326,#271b15)}
+.scene .avatar .thinkingBadge{background:#4e3326d9;color:#f3d79f;border-color:#b99465}
+.scene .actionPrompt,.scene .handArea>.inline,.scene .handArea>.redealNotice{background:transparent!important;border:0!important;box-shadow:none!important}
+.scene .paperMini{aspect-ratio:4/3;height:auto;min-height:0!important;max-height:none;box-sizing:border-box;gap:3px;overflow:hidden;padding:8px 7px!important;align-items:stretch;justify-content:flex-start}
+.scene .miniTable{flex:1;display:flex;flex-direction:column;gap:0;min-height:0;justify-content:flex-start;overflow:hidden}
+.scene .miniRow{flex:none;line-height:1.05;padding:1px 0;gap:3px}
+.scene .miniRow.miniTotal{margin-top:auto;font-weight:700;border-top:1px solid #355f8b8c;border-bottom:0}
+.scene .paperMini .paperFoot{margin-top:0;flex:none;line-height:1.05}
+.scene .scoreTable th,.scene .scoreTable td{line-height:1.15;padding:4px 6px}
+@media(max-width:560px){.scene .avatarCaption .firstTile{width:24px;height:13px}.scene .paperMini{padding:6px!important;gap:1px}.scene .miniRow{font-size:.63rem}}

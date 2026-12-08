@@ -41,3 +41,12 @@
 .predealSeats{background:#e0f0e5;color:#214332;border:1px solid #9ebfa7;box-shadow:none}
 .predealSeats .seatingPreview{color:#214332}
 .predealSeats fieldset{min-width:0;max-width:100%;color:inherit}
+
+/* Explicit opt-in theme: shared GameMenu keeps its original Preferans defaults. */
+.dominoTheme .menu,.dominoTheme .drawer{background:#4e3326;color:#f2e6d2;border-color:#8e6a49}
+.dominoTheme .menu .button,.dominoTheme .menu button,.dominoTheme .drawer button,.dominoTheme .drawer summary{background:#4e3326;color:#f2e6d2;border-color:#8e6a49}
+.dominoTheme .menu .button[aria-expanded=true],.dominoTheme .menu .button:hover:not(:disabled),.dominoTheme .drawer button:hover:not(:disabled){background:#634031;color:#fff2d6;border-color:#c78b3b}
+.dominoTheme .drawer input,.dominoTheme .drawer select,.dominoTheme .drawer option,.dominoTheme .drawer textarea,.dominoTheme .cycle>div>span{background:#634031;color:#f2e6d2;border-color:#8e6a49;accent-color:#c78b3b}
+.dominoTheme .drawer fieldset,.dominoTheme .drawer details{background:#39261d;color:#f2e6d2;border-color:#8e6a49}
+.dominoTheme .drawer article{border-color:#8e6a49}
+.dominoTheme .exit{background:#4e3326;color:#ffb4a9!important;border-color:#ab665a}
