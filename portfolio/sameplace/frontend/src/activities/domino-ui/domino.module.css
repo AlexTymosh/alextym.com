@@ -377,3 +377,15 @@
 .scene[data-animate=true] .board [data-ghost=false] .placedFace{animation-duration:.38s}
 .scene[data-animate=false] .shuffleHand{display:none!important}
 @media(prefers-reduced-motion:reduce){.scene .shuffleHand{display:none!important}.scene[data-animate=true] .stock[data-shuffle=true]>button{animation:none!important}.scene .fishEffect{display:none!important}}
+
+/* DOMINO REALISM 1: fixed viewport, explicit local zoom. No scroll canvas. */
+.scene .boardViewport{overflow:hidden;scrollbar-width:none;overscroll-behavior:none}
+.scene .boardViewport>.board{width:100%;height:100%;overflow:hidden}
+.scene .boardZoom{display:inline-flex;align-items:center;gap:2px;white-space:nowrap;flex:none}
+.scene .boardZoom button{min-height:27px;padding:3px 6px!important;font-variant-numeric:tabular-nums;line-height:1.15}
+.scene .boardZoom button svg{width:16px;height:16px}
+.scene .tableHeader .boardTools{min-width:0;flex-wrap:wrap;justify-content:flex-end}
+@media(min-width:1051px){.scene .tableHeader{grid-template-columns:minmax(0,1fr) minmax(0,1.35fr) minmax(0,1fr)}}
+.scene .handPlaceholder{height:clamp(95px,15dvh,185px);min-width:0}
+.scene[data-animate=true] .board [data-ghost=false] .placedFace{animation:none}
+@media(max-width:560px){.scene .tableHeader .boardTools{min-width:0;grid-column:1/-1;justify-self:end}.scene .boardZoom button{min-height:24px;padding:2px 4px!important}.scene .handPlaceholder{height:85px}}
