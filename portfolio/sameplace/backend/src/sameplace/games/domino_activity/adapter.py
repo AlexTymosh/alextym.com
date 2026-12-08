@@ -9,6 +9,8 @@ from ...contracts.activity import ActivityManifest
 from ..domino.domain import decision_clock, game
 from ..domino.domain.rulesets import validate
 
+ROUND_REVIEW_MS = 12000
+
 
 def canonical(value):
     return json.dumps(value, ensure_ascii=True, sort_keys=True, separators=(",", ":"))
@@ -165,13 +167,26 @@ class DominoActivity:
             # The outer host only allows normal commands while running. Keep
             # provisional score review module-local; emit a result on confirmation.
             clock = decision_clock.sync(clock, before, s, context.now_ms, context.remaining_ms)
-            return self._transition(s, action, action == "confirm_round", clock=clock)
+            review_remaining = (
+                context.remaining_ms
+                if before["phase"] == s["phase"] and action != "score_adjust" and not before["vote"]
+                else None
+            )
+            return self._transition(
+                s, action, action == "confirm_round", clock=clock, review_remaining=review_remaining
+            )
         except (ValueError, TypeError, KeyError, AttributeError, IndexError) as exc:
             raise ActivityError("ILLEGAL_ACTION") from exc
 
     def on_deadline(self, state, context):
         s = _load(state)
         try:
+            if s["phase"] in ("review", "between") and not s["vote"]:
+                next_state = game.advance_automatically(s, context.seed)
+                clock = decision_clock.sync(None, s, next_state, context.now_ms, None)
+                return self._transition(
+                    next_state, "round_advanced", s["phase"] == "review", clock=clock
+                )
             clock = decision_clock.expired(
                 state.get("domino_clock"),
                 s,
@@ -181,14 +196,20 @@ class DominoActivity:
         except (ValueError, TypeError, KeyError) as exc:
             raise ActivityError("INVALID_DOMINO_CLOCK") from exc
 
-    def _transition(self, state, kind, settled=False, *, clock=None):
+    def _transition(self, state, kind, settled=False, *, clock=None, review_remaining=None):
         pages = game.compact_journal(state)
         final = state["result"] if state["phase"] == "completed" else None
+        remaining = decision_clock.remaining_ms(clock, state)
+        if not state["vote"]:
+            if state["phase"] == "review":
+                remaining = ROUND_REVIEW_MS if review_remaining is None else review_remaining
+            elif state["phase"] == "between" and game.journal_room(state, 9, 32768):
+                remaining = 1000 if review_remaining is None else review_remaining
         return Transition(
             _pack(state, clock),
             (SemanticEvent(kind, {"round_no": state["round"]}, "public"),),
             round_completed=settled,
-            remaining_ms=decision_clock.remaining_ms(clock, state),
+            remaining_ms=remaining,
             result=deepcopy(final),
             retired_seats=tuple(p for p in state["seats"] if p not in state["active"]),
             notebook_pages=pages,
@@ -254,6 +275,8 @@ class DominoActivity:
                 notebook_count=game.journal_count(s),
                 notebook_archived_count=s["journal_offset"],
                 journal_limit=None,
+                round_auto_pending=s["phase"] in ("review", "between")
+                and viewer.remaining_ms is not None,
                 journal_can_start_round=game.journal_room(s, 9, 32768),
             )
             if player:
