@@ -281,7 +281,12 @@ class ActivityHost:
                 )
                 for s in record["seats"]
             ],
-            can_organize=self._organizer(room, record, actor.uid),
+            can_organize=self._organizer(room, record, actor.uid)
+            and (
+                record.get("realtime_marker") is None
+                or record["lifecycle"] not in p.PLAYING
+                or record["organizer"] == actor.uid
+            ),
             previous_phase=record.get("previous_phase"),
             pause_reason=record.get("pause_reason"),
             result_available=record.get("result_available", False),

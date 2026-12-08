@@ -174,7 +174,9 @@ class HubAccess:
                 403,
                 "ACCESS_DENIED",
             )
-            organizer = host._organizer(room, record, actor.uid)
+            organizer = record["organizer"] == actor.uid and host._organizer(
+                room, record, actor.uid
+            )
             retired = record.get("retired_seats", [])
             for i, seat in enumerate(record["seats"]):
                 if seat["uid"] == actor.uid and seat["seat_id"] not in retired:

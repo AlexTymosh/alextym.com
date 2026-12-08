@@ -12,14 +12,15 @@ from threading import RLock
 from ...contracts.activity_runtime import ModuleRef
 from ...contracts.realtime import RealtimeInput, RealtimePlayerSnapshot, RealtimeSpectatorSnapshot
 from ...rooms import child_rooms
-from ...rooms.service import RoomError, require
+from ...rooms.service import RoomError, can, require
 from .. import persistence as p
 from .controller_rebind import rebind_controller
 from .departures import departed_participants
 from .host_lifecycle import _current, _module, _verify_result
 from .hub_access import SECOND, HubAccess, HubStartAuthorization, LiveGrant
 from .lifecycle import Fence, mark_terminal
-from .policy_guard import policy_state
+from .organizer import continuity, transfer_organizer
+from .policy_guard import policy_change_guard, policy_state
 from .retirement import persist_retirement
 from .runtime import Binding, RuntimeErrorCode
 
@@ -39,6 +40,9 @@ class ActiveMatch:
     retry_after: int = 0
     failures: int = 0
     committed_retired: frozenset[int] = frozenset()
+    organizer: str | None = None
+    organizer_candidates: tuple[str, ...] = ()
+    organizer_missing_since: int | None = None
 
 
 @dataclass(frozen=True, repr=False)
@@ -169,9 +173,14 @@ class MatchOwner:
                     continue
                 p.check_lock(unit, record, seat)
                 bindings.append(Binding(i, seat["connection"], seat["generation"]))
-            return humans, tuple(bindings), retired, organizer
+            candidates = tuple(
+                uid
+                for i, uid in enumerate(humans)
+                if i not in retired and can(room, uid, "organizer")
+            )
+            return humans, tuple(bindings), retired, organizer, candidates
 
-        humans, bindings, retired, organizer = host.store.run(read)
+        humans, bindings, retired, organizer, candidates = host.store.run(read)
         with self.hub.lock:
             if self._stamp(match) != stamp or self.clock() >= started + 60 * SECOND:
                 return False
@@ -191,6 +200,10 @@ class MatchOwner:
             # No catch-up for time spent obtaining a fresh durable proof.
             session.hold_clock(self.clock())
             match.humans = humans
+            if match.organizer != organizer:
+                match.organizer_missing_since = None
+            match.organizer = organizer
+            match.organizer_candidates = candidates
             match.committed_retired = retired
             match.stamp = stamp
             match.verified_until = started + 60 * SECOND
@@ -323,6 +336,96 @@ class MatchOwner:
                 # Explicit departure while still connected is not reconnect grace.
                 session.retire(match.fence.epoch, binding, self.clock())
 
+    def _organizer_present(self, match, session, meeting):
+        """Caller holds Hub.lock; no durable authorization is inferred from presence."""
+        uid = match.organizer
+        if uid is None or p.public_id(uid) in departed_participants(
+            meeting, match.fence.activity_id
+        ):
+            return False
+        if p.public_id(uid) not in meeting.activity_space.joined:
+            return False
+        slug = match.authorization.stamp.slug
+        if uid in match.humans:
+            controller = session.controllers[match.humans.index(uid)]
+            if not controller.retired:
+                return self.hub.alive(slug, uid, controller.binding.connection)
+        person = meeting.people.get(uid)
+        return bool(
+            person
+            and any(
+                self.hub.alive(slug, uid, connection) for connection in tuple(person.connections)
+            )
+        )
+
+    def _organizer_continuity(self, match, session):
+        """Detect ordinary absence, hand off once or release an orphaned pause."""
+        fence = match.fence
+        auth = match.authorization
+        slug = auth.stamp.slug
+        with self.hub.lock:
+            if self._stamp(match) != match.stamp or match.stamp is None:
+                return
+            meeting = self.hub.meetings[slug]
+            departed = departed_participants(meeting, fence.activity_id)
+            available = self._organizer_present(match, session, meeting)
+            confirmed = match.organizer is not None and p.public_id(match.organizer) in departed
+            candidates = []
+            if not available:
+                for uid in match.organizer_candidates:
+                    controller = session.controllers[match.humans.index(uid)]
+                    if (
+                        uid != match.organizer
+                        and not controller.retired
+                        and controller.disconnected_until is None
+                        and p.public_id(uid) in meeting.activity_space.joined
+                        and p.public_id(uid) not in departed
+                        and self.hub.alive(slug, uid, controller.binding.connection)
+                    ):
+                        candidates.append(uid)
+            # alive() can expire leases; do not use an obsolete Hub proof.
+            if self._stamp(match) != match.stamp:
+                return
+            now = self.clock()
+            since, target, resume = continuity(
+                now,
+                match.organizer_missing_since,
+                available=available,
+                confirmed=confirmed,
+                candidates=tuple(candidates),
+                paused=session.phase == "paused",
+            )
+            match.organizer_missing_since = since
+            if target is None:
+                if resume:
+                    session.resume(now)
+                return
+            binding = session.controllers[match.humans.index(target)].binding
+            previous = match.organizer
+        # Invalidate all old grants before the durable transfer; never hold the
+        # Hub lock across storage. The transaction rechecks role, scope and lock.
+        # A target leaving during I/O receives no live grant; the next scheduler
+        # observation can hand off again. Never auto-grant a room role.
+        with policy_change_guard(self.hub):
+            transfer_organizer(
+                self.host, fence, slug, auth.actor, auth.stamp.scope_id, previous, target, binding
+            )
+            with self.hub.lock:
+                current = self.hub.meetings.get(slug)
+                if (
+                    current is not None
+                    and current.id == fence.meeting_id
+                    and current.activity_space is not None
+                    and current.activity_space.id == auth.stamp.scope_id
+                    and current.activity_space.activity_id == fence.activity_id
+                ):
+                    current.activity_revision += 1
+                    self.hub._touch(current)
+                match.organizer = target
+                match.organizer_missing_since = None
+                match.stamp = None
+                session.hold_clock(self.clock())
+
     def pump(self, fence):
         """Single scheduler call; no provider I/O for steady-state ticks."""
         with self.lock:
@@ -349,6 +452,8 @@ class MatchOwner:
                     if not self._sync_retired(match, session):
                         match.blocked = True
                         session.hold_clock(self.clock())
+                    else:
+                        self._organizer_continuity(match, session)
                 return report
             except RoomError:
                 # Definitive durable denial or old epoch. Do not run on stale state.
@@ -388,8 +493,15 @@ class MatchOwner:
             match, session = self._match(fence)
             self._current_local(match)
             self.access.viewer(grant, fence, session)
-            if not grant.organizer:
+            meeting = self.hub.meetings[match.authorization.stamp.slug]
+            if (
+                not grant.organizer
+                or grant.stamp.uid != match.organizer
+                or not self._organizer_present(match, session, meeting)
+            ):
                 raise RuntimeErrorCode("ACCESS_DENIED")
+            self._current_local(match)
+            self.access.check(grant, fence)
             if paused:
                 session.pause(self.clock())
             else:
