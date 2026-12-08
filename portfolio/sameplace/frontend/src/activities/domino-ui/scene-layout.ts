@@ -34,7 +34,7 @@ export function stockPosition(slot:string,round:number):Record<string,string>{
   // Never use the index in the currently visible list: removal cannot move neighbours.
   const index=(n*9+round*5)%28;
   const noise=(salt:number)=>((Math.imul(n+1,2654435761)^Math.imul(round+salt,1597334677))>>>0)%101/100;
-  return {"--stock-x":`${(index%7+.5)*100/7+(noise(1)-.5)*2.5}%`,"--stock-y":`${(Math.floor(index/7)+.5)*25+(noise(2)-.5)*5}%`,"--stock-angle":`${(noise(3)-.5)*48}deg`};
+  return {"--stock-x":`${(index%7+.5)*100/7+(noise(1)-.5)*2.5}%`,"--stock-y":`${(Math.floor(index/7)+.5)*25+(noise(2)-.5)*5}%`,"--stock-angle":`${(noise(3)-.5)*48}deg`,"--shuffle-x":`${Math.round(Math.cos(n*2.4)*(.8+noise(4))*42)}px`,"--shuffle-y":`${Math.round(Math.sin(n*2.4)*(.8+noise(5))*34)}px`,"--shuffle-delay":String(Math.round(noise(6)*90))};
 }
 export function displayHalves(pair:readonly [number,number],highTop:boolean):[number,number]{
   const lo=Math.min(...pair),hi=Math.max(...pair);

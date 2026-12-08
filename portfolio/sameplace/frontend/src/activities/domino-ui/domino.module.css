@@ -357,3 +357,23 @@
 .scene .paperMini .paperFoot{margin-top:0;flex:none;line-height:1.05}
 .scene .scoreTable th,.scene .scoreTable td{line-height:1.15;padding:4px 6px}
 @media(max-width:560px){.scene .avatarCaption .firstTile{width:24px;height:13px}.scene .paperMini{padding:6px!important;gap:1px}.scene .miniRow{font-size:.63rem}}
+
+/* Photographic material maps (local static files, no runtime requests to a CDN). */
+.scene .table[data-surface=slate]{--table-material:url('./slate-natural.jpg');--table-pattern-size:cover;--table-tint:linear-gradient(#11171955,#11171955)}
+.scene .table[data-surface=leather]{--table-material:url('./leather-natural.jpg');--table-pattern-size:cover;--table-tint:linear-gradient(#25130e66,#25130e66)}
+.scene .table[data-surface=leather]::before{background-size:auto,auto,cover;box-shadow:inset 0 0 0 2px #a67d5570,inset 0 0 18px #0004}
+/* A two-layer photographic hand and individually animated opaque tiles. The final
+   transforms equal the normal stock positions; no private tile values are used. */
+.scene .shuffleHand{position:absolute;left:50%;top:50%;width:clamp(120px,42%,320px);height:auto;aspect-ratio:3/2;z-index:9;pointer-events:none;filter:none;animation:domino-real-shuffle 1.65s cubic-bezier(.22,.7,.37,1) both;transform-origin:22% 38%}
+.scene .shuffleHand>span{position:absolute;inset:0;background-position:center;background-size:contain;background-repeat:no-repeat}
+.scene .shuffleHand .shuffleShadow{background-image:url('./shuffle-shadow.webp');transform:translate(2%,4%) scale(1.03);opacity:.65}
+.scene .shuffleHand .shuffleSkin{background-image:url('./shuffle-hand.webp')}
+.scene .shuffleHand .shuffleFingers{background-image:url('./shuffle-fingers.webp');transform-origin:54% 49%;animation:domino-finger-flex .55s ease-in-out 3}
+@keyframes domino-finger-flex{0%,100%{transform:none}50%{transform:rotate(.65deg) translate(-.5%,-.3%)}}
+@keyframes domino-real-shuffle{0%{opacity:0;transform:translate(35%,-12%) rotate(-22deg)}12%{opacity:1;transform:translate(-15%,-75%) rotate(-35deg)}30%{transform:translate(-75%,-58%) rotate(-6deg)}50%{transform:translate(-85%,12%) rotate(24deg)}70%{transform:translate(-24%,37%) rotate(48deg)}85%{opacity:1;transform:translate(19%,-12%) rotate(5deg)}100%{opacity:0;transform:translate(75%,35%) rotate(-12deg);visibility:hidden}}
+.scene[data-animate=true] .stock[data-shuffle=true]>button{animation:domino-stock-circle 1.65s cubic-bezier(.2,.55,.4,1) both!important;animation-delay:calc(var(--shuffle-delay,0)*1ms)!important;transform-origin:center}
+@keyframes domino-stock-circle{0%{transform:translate(var(--shuffle-x,0px),var(--shuffle-y,0px)) rotate(-34deg)}24%{transform:translate(var(--shuffle-y,0px),calc(-1 * var(--shuffle-x,0px))) rotate(30deg)}48%{transform:translate(calc(-1 * var(--shuffle-x,0px)),calc(-1 * var(--shuffle-y,0px))) rotate(75deg)}70%{transform:translate(calc(-1 * var(--shuffle-y,0px)),var(--shuffle-x,0px)) rotate(125deg)}100%{transform:none}}
+.scene .fishEffect{animation-duration:3.3s}
+.scene[data-animate=true] .board [data-ghost=false] .placedFace{animation-duration:.38s}
+.scene[data-animate=false] .shuffleHand{display:none!important}
+@media(prefers-reduced-motion:reduce){.scene .shuffleHand{display:none!important}.scene[data-animate=true] .stock[data-shuffle=true]>button{animation:none!important}.scene .fishEffect{display:none!important}}
