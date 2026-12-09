@@ -14,12 +14,16 @@ const out=mkdtempSync(join(tmpdir(),"sameplace-reentry-"));
 after(()=>rmSync(out,{recursive:true,force:true}));
 execFileSync(process.execPath,[tsc,"--strict","--target","ES5","--lib","ES2020,DOM","--module","commonjs","--skipLibCheck","--outDir",out,resolve(root,"portfolio/sameplace/frontend/src/social/activity-reentry.ts")],{stdio:"inherit"});
 const {ActivityReentry,reentryDelay,dominoRecoveryVisible,pendingExit,rememberExit}=createRequire(join(out,"entry.cjs"))("./activity-reentry.js");
+function observe(controller,value){
+  const locationId=value.child?.state==="joined"?value.child.id:"lounge",connectionId=value.connection;
+  controller.observe({...value,source:{key:`${connectionId}:${locationId}`,meetingId:"fixture",connectionId,membershipId:`${connectionId}:${locationId}`,locationId}});
+}
 const flush=()=>new Promise(resolve=>setImmediate(resolve));
 function fixture(){
   const pending=[],timers=[];let failed=0;
   const controller=new ActivityReentry((id,connection,signal,existingOnly)=>new Promise((resolve,reject)=>pending.push({id,connection,signal,existingOnly,resolve,reject})),()=>failed++,(run,delay)=>{const t={run,delay,cancelled:false};timers.push(t);return()=>{t.cancelled=true;};});
-  const joined=()=>controller.observe({connection:"one",child:{id:"table",state:"joined"}});
-  const reconnect=async(connection="two")=>{controller.disconnected();controller.observe({connection,child:null});await flush();};
+  const joined=()=>observe(controller,{connection:"one",child:{id:"table",state:"joined"}});
+  const reconnect=async(connection="two")=>{controller.disconnected();observe(controller,{connection,child:null});await flush();};
   const fire=async delay=>{const timer=timers.find(t=>!t.cancelled&&t.delay===delay);assert.ok(timer,`timer ${delay}`);timer.cancelled=true;timer.run();await flush();};
   return {controller,pending,joined,reconnect,fire,failed:()=>failed};
 }
@@ -27,13 +31,13 @@ test("temporary admission conflicts retry and stop on authoritative joined snaps
   const f=fixture();f.joined();await f.reconnect();assert.equal(f.pending.length,1);
   f.pending[0].reject({status:409,code:"RETRY_REALTIME"});await flush();await f.fire(1500);
   assert.equal(f.pending.length,2);f.pending[1].resolve({});await flush();
-  f.controller.observe({connection:"two",child:{id:"table",state:"joined"}});
+  observe(f.controller,{connection:"two",child:{id:"table",state:"joined"}});
   assert.equal(f.failed(),0);f.controller.dispose();
 });
 test("ACL failure and new invitation never trigger automatic admission",async()=>{
   const f=fixture();f.joined();await f.reconnect();f.pending[0].reject({status:404});await flush();assert.equal(f.failed(),1);
-  f.controller.observe({connection:"two",child:null});await flush();assert.equal(f.pending.length,1);
-  f.joined();f.controller.disconnected();f.controller.observe({connection:"three",child:{id:"other",state:"invited"}});
+  observe(f.controller,{connection:"two",child:null});await flush();assert.equal(f.pending.length,1);
+  f.joined();f.controller.disconnected();observe(f.controller,{connection:"three",child:{id:"other",state:"invited"}});
   await flush();assert.equal(f.pending.length,1);f.controller.dispose();
 });
 test("explicit leave fences old responses and delayed joined snapshot",async()=>{
@@ -59,14 +63,14 @@ test("final successful HTTP response still waits for authoritative snapshot",asy
   const f=fixture();f.joined();await f.reconnect();
   for(const delay of [1500,3000,6000]){f.pending.at(-1).reject({status:503});await flush();await f.fire(delay);}
   f.pending.at(-1).resolve({});await flush();assert.equal(f.failed(),0);
-  f.controller.observe({connection:"two",child:{id:"table",state:"joined"}});assert.equal(f.failed(),0);f.controller.dispose();
+  observe(f.controller,{connection:"two",child:{id:"table",state:"joined"}});assert.equal(f.failed(),0);f.controller.dispose();
 });
 
 test("automatic preparation recovery is existing-only for every module",async()=>{
   for(const module_id of ["preferans","domino","oligarch","future_module"]){
-    const f=fixture();f.controller.observe({connection:"one",child:{id:"table",state:"joined",module:{module_id},activity_id:null}});await f.reconnect();
+    const f=fixture();observe(f.controller,{connection:"one",child:{id:"table",state:"joined",module:{module_id},activity_id:null}});await f.reconnect();
     assert.equal(f.pending[0].existingOnly,true,module_id);f.controller.dispose();
-    const g=fixture();g.controller.observe({connection:"one",child:{id:"table",state:"joined",module:{module_id},activity_id:"party"}});await g.reconnect();
+    const g=fixture();observe(g.controller,{connection:"one",child:{id:"table",state:"joined",module:{module_id},activity_id:"party"}});await g.reconnect();
     assert.equal(g.pending[0].existingOnly,false,module_id);g.controller.dispose();
   }
 });
