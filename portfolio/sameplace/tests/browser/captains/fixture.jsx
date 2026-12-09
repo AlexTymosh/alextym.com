@@ -41,6 +41,8 @@ export default function Fixture(){
   const provider=useRef(null),live=useRef(emptyView()),session=useRef(null),radio=useRef(null),radioNode=useRef(null),retry=useRef(null),blocked=useRef(0),failures=useRef(0),inputs=useRef(0),channel=useRef(null),radioBlocked=useRef(0);
   const onBlocked=useCallback(()=>{blocked.current++;},[]);
   useEffect(()=>{
+    let profileTimer=null,profileCount=0;
+    function stopProfile(){if(profileTimer!==null){clearInterval(profileTimer);profileTimer=null;}}
     function publish(v){live.current=v;setMedia(v);}
     function setBoard(round,index=1,role="player"){
       const s=session.current, aid=activity(round);s.round=round;s.board=projection(role==="spectator"?s.count-1:s.count,index);s.role=role;
@@ -77,15 +79,30 @@ export default function Fixture(){
       async camera(){await provider.current.toggle("video");},
       step(index=2,paused=false){const s=session.current,b=projection(s.count,index);b.paused=paused;s.board=b;
         channel.current.receive({type:"activity.realtime.snapshot",activity_id:activity(s.round),epoch:epoch(s.round),tick:b.tick,phase:paused?"paused":"running",projection:wireBoard(b),role:s.role,...(s.role==="player"?{seat:s.index,generation:1,ack:-1}:{})});},
+      profileStart(){
+        if(profileTimer!==null||!session.current||session.current.role!=="player")throw Error("Invalid profile start");
+        const s=session.current;let tick=s.board.tick,mapRevision=s.board.map_revision,lastMap=s.board.map_revision;
+        const boards=[1,2,3].map(index=>wireBoard(projection(s.count,index)));
+        profileCount=0;
+        profileTimer=setInterval(()=>{
+          const b={...boards[profileCount%boards.length]};
+          tick+=3;if(b.map_revision!==lastMap){lastMap=b.map_revision;mapRevision++;}
+          b.tick=tick;b.remaining_ticks=Math.max(0,3600-tick);b.map_revision=mapRevision;
+          channel.current.receive({type:"activity.realtime.snapshot",activity_id:activity(s.round),epoch:epoch(s.round),tick,phase:"running",projection:b,role:"player",seat:s.index,generation:1,ack:-1});
+          profileCount++;
+        },100);
+      },
+      profileStatus(){return {count:profileCount,tick:channel.current?.state.snapshot?.tick??null};},
+      profileStop(){stopProfile();return api.profileStatus();},
       rematch(){setBoard(session.current.round+1);},
       observe(){setBoard(session.current.round+1,1,"spectator");},
       block(value){setSuspended(value);},
       revoke(){channel.current.setScope(null);},
       show(value){setKind(value);},
       state(){const v=live.current,r=radioNode.current;return {camera:v.camera,microphone:v.microphone,connections:Object.values(v.connections),local:(v.local?.getTracks()??[]).map(describe),remote:Object.fromEntries(Object.entries(v.remote).map(([k,s])=>[k,s.getTracks().map(describe)])),status:v.status,relayFailures:failures.current,blocked:blocked.current,radioBlocked:radioBlocked.current,radio:{source:r?.getAttribute("src"),paused:r?.paused,ready:r?.readyState,time:r?.currentTime},inputs:inputs.current,phase:channel.current?.state.phase};},
-      dispose(){const tracks=capture(live.current);channel.current?.dispose();channel.current=null;provider.current?.dispose();provider.current=null;radio.current?.dispose();radio.current=null;publish(emptyView());setKind("none");return {tracks:tracks.length,allEnded:tracks.every(t=>t.readyState==="ended")};}
+      dispose(){stopProfile();const tracks=capture(live.current);channel.current?.dispose();channel.current=null;provider.current?.dispose();provider.current=null;radio.current?.dispose();radio.current=null;publish(emptyView());setKind("none");return {tracks:tracks.length,allEnded:tracks.every(t=>t.readyState==="ended")};}
     };
-    window.captainsFixture=api;return()=>{delete window.captainsFixture;channel.current?.dispose();provider.current?.dispose();radio.current?.dispose();};
+    window.captainsFixture=api;return()=>{stopProfile();delete window.captainsFixture;channel.current?.dispose();provider.current?.dispose();radio.current?.dispose();};
   },[]);
   const people=scene?Array.from({length:scene.count},(_,i)=>({id:id(i),nickname:`Fixture ${i+1}`,self:i===scene.index,location:"table",role:"visit"})):[];
   const profiles=people.map(p=>({public_id:p.id,display_name:p.nickname,photo_url:photo}));

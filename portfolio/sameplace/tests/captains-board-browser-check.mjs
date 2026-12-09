@@ -13,8 +13,8 @@ const host=createRequire(resolve(root,"frontend/package.json")),out=mkdtempSync(
 let html;
 try{
   execFileSync(process.execPath,[process.env.SAMEPLACE_TEST_TSC||host.resolve("typescript/bin/tsc"),"--strict","--skipLibCheck","--target","ES2020","--module","commonjs","--lib","ES2020,DOM","--rootDir",src,"--outDir",out,join(src,"activities/battle-of-captains-ui/board-view.ts"),join(src,"activities/battle-of-captains-ui/pixi-renderer.ts"),join(src,"activities/realtime-channel.ts")]);
-  const files={effects:"activities/battle-of-captains-ui/visual-effects.js",surface:"activities/battle-of-captains-ui/surface-lifecycle.js",pixiRenderer:"activities/battle-of-captains-ui/pixi-renderer.js",art:"activities/battle-of-captains-ui/maritime-art.js",projection:"activities/battle-of-captains-ui/projection.js",model:"activities/battle-of-captains-ui/board-model.js",view:"activities/battle-of-captains-ui/board-view.js",channel:"activities/realtime-channel.js"};
-  const deps={effects:{"./maritime-art":"art"},surface:{},pixiRenderer:{"pixi.js":"pixiLib","./maritime-art":"art"},art:{},projection:{},model:{"./projection":"projection","./maritime-art":"art"},view:{"./board-model":"model","./maritime-art":"art","./surface-lifecycle":"surface","./visual-effects":"effects"},channel:{}};
+  const files={effects:"activities/battle-of-captains-ui/visual-effects.js",surface:"activities/battle-of-captains-ui/surface-lifecycle.js",pixiRenderer:"activities/battle-of-captains-ui/pixi-renderer.js",art:"activities/battle-of-captains-ui/maritime-art.js",projection:"activities/battle-of-captains-ui/projection.js",ownership:"activities/battle-of-captains-ui/ownership-wire.js",model:"activities/battle-of-captains-ui/board-model.js",view:"activities/battle-of-captains-ui/board-view.js",channel:"activities/realtime-channel.js"};
+  const deps={effects:{"./maritime-art":"art"},surface:{},pixiRenderer:{"pixi.js":"pixiLib","./maritime-art":"art"},art:{},projection:{"./ownership-wire":"ownership"},ownership:{},model:{"./projection":"projection","./maritime-art":"art"},view:{"./board-model":"model","./maritime-art":"art","./surface-lifecycle":"surface","./visual-effects":"effects"},channel:{}};
   const definitions=Object.entries(files).map(([id,path])=>`${JSON.stringify(id)}:[function(module,exports,require){\n${readFileSync(join(out,path),"utf8")}\n},${JSON.stringify(deps[id])}]`).join(",\n");
   const fixture=JSON.parse(readFileSync(resolve(root,"portfolio/sameplace/tests/captains-board.fixture.json"),"utf8"));
   html=`<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Captains board verification</title><style>body{margin:20px;background:#edf1ed;font:16px system-ui}#board{max-width:1100px;margin:auto}#outside{margin:10px}</style></head><body><button id="outside">Outside board</button><main id="board"></main><script>
@@ -35,7 +35,7 @@ const key=(type,code,repeat=false)=>board.dispatchEvent(new KeyboardEvent(type,{
 const alpha=()=>ctx.getImageData(Math.floor(board.width/2),Math.floor(board.height/2),1,1).data[3];
 window.showFixture=(index=1)=>channel.receive(snapshot(frames[index]));
 window.runChecks=async()=>{
-  channel.receive(snapshot(frames[1]));await next();await next();
+  channel.receive(snapshot({...frames[1],owners:"d1:"+frames[1].owners.map(owner=>String(owner+2)).join("")}));await next();await next();
   check(alpha()===255,'real board painted');check(root.children[2].children.length===8,'eight score rows');
   check(root.textContent.includes('1:58'),'authoritative timer');
   check(poses.length===frames[1].boats.filter(b=>b.bot===null&&b.status==='alive').length,'poses only for living human boats');
@@ -197,7 +197,7 @@ if(process.argv[2]==="--emit-html"){
   try{
     const page=await browser.newPage({viewport:{width:1280,height:900},deviceScaleFactor:1});
     const errors=[];page.on("pageerror",error=>errors.push(String(error)));
-    await page.setContent(html);const result=await page.evaluate(()=>window.runChecks());
+    await page.setContent(html);assert.deepEqual(errors,[],"Board script initialization failed");assert.equal(await page.evaluate(()=>typeof window.runChecks),"function","Board check did not initialize");const result=await page.evaluate(()=>window.runChecks());
     // The npm package's local browser build, never a runtime CDN or mock.
     const pixi=resolve(host.resolve("pixi.js"),"../../dist/pixi.min.js");
     await page.addScriptTag({path:pixi});

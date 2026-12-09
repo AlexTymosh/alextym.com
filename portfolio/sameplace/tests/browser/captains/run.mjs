@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Local-only actual React/PixiJS and WebRTC test, no credentials, site or provider.
 import assert from "node:assert/strict";
+import {installPeerProbe,measureBrowserWindow} from "./browser-profile.mjs";
 import {spawn,execFileSync} from "node:child_process";
 import {once} from "node:events";
 import {createServer} from "node:net";
@@ -11,12 +12,15 @@ import {join,resolve} from "node:path";
 import {fileURLToPath} from "node:url";
 import {setTimeout as delay} from "node:timers/promises";
 const here=fileURLToPath(new URL(".",import.meta.url)),root=resolve(here,"../../../../.."),frontend=join(root,"frontend");
+const profileRaw=process.env.CAPTAINS_BROWSER_PROFILE_SECONDS;
+const profileSeconds=profileRaw===undefined?0:Number(profileRaw);
+assert.ok(profileRaw===undefined||Number.isInteger(profileSeconds)&&profileSeconds>=5&&profileSeconds<=30,"CAPTAINS_BROWSER_PROFILE_SECONDS must be 5-30");
 const args=process.argv.slice(2);assert.ok(args.length===0||args.length===2&&args[0]==="--players","Usage: run.mjs [--players 2,6,8]");
 const counts=(args[1]??"2,6,8").split(",").map(Number);assert.ok(counts.length&&counts.every(n=>[2,6,8].includes(n))&&new Set(counts).size===counts.length,"Invalid player counts");
 const host=createRequire(join(frontend,"package.json")),{chromium}=host("@playwright/test"),next=host.resolve("next/dist/bin/next");
 const git=(...a)=>execFileSync("git",a,{cwd:root,encoding:"utf8"}).trim();
 const out=join(root,".tmp","sameplace-captains-acceptance");mkdirSync(out,{recursive:true});
-const path=join(out,`report-${new Date().toISOString().replace(/[:.]/g,"-")}.json`),report={version:1,kind:"isolated-production-component-loopback",head:git("rev-parse","HEAD"),tree:git("write-tree"),dirty:!!git("status","--porcelain"),counts,passed:false,stages:[],limitations:["Synthetic board frames and authorization; not real backend gameplay or full MeetingPanel.","Real React, PixiJS, shared MeshProvider and RTP using Chromium virtual devices; loopback relay, no TURN, external Internet or physical device claim.","Radio uses local demo WAV via real RadioOutput; no external station or live chat UI.","No FPS or soak certification; those belong to BOC06/07. No production activation."]};
+const path=join(out,`report-${new Date().toISOString().replace(/[:.]/g,"-")}.json`),report={version:1,kind:"isolated-production-component-loopback",head:git("rev-parse","HEAD"),tree:git("write-tree"),dirty:!!git("status","--porcelain"),counts,passed:false,stages:[],limitations:["Synthetic board frames and authorization; not real backend gameplay or full MeetingPanel.","Real React, PixiJS, shared MeshProvider and RTP using Chromium virtual devices; loopback relay, no TURN, external Internet or physical device claim.","Radio uses local demo WAV via real RadioOutput; no external station or live chat UI.","Optional foreground frame cadence and WebRTC statistics; no FPS or soak certification. No production activation."]};
 const save=()=>writeFileSync(path,JSON.stringify(report,null,2)+"\n");save();
 async function check(name,fn){const t=performance.now();try{const detail=await fn();report.stages.push({name,passed:true,ms:Math.round(performance.now()-t),detail:detail??null});}catch(e){report.stages.push({name,passed:false,ms:Math.round(performance.now()-t),error:String(e).slice(0,3000)});throw e;}finally{save();}}
 let temp,server,browser;
@@ -44,6 +48,7 @@ async function build(){
 const id=i=>(i+1).toString(16).padStart(32,"0"),meeting="b".repeat(32),child="c".repeat(32);
 async function scenario(origin,count){
   const context=await browser.newContext({viewport:{width:1366,height:768},permissions:["camera","microphone"]});
+  if(profileSeconds)await context.addInitScript(installPeerProbe);
   const pages=[],queues=Array.from({length:count},()=>Promise.resolve()),errors=[],unexpected=[];
   const tracks=Array.from({length:count},()=>({camera:false,microphone:false})),locations=Array(count).fill(child);let revision=1,open=false,closing=false,serial=0;
   const pairs=new Map();const key=(i,j)=>`${Math.min(i,j)}:${Math.max(i,j)}`;
@@ -169,6 +174,25 @@ async function scenario(origin,count){
       }
       await mode(true,false);
       return {desktop:true,details};
+    });
+    if(profileSeconds)await check(`${count}:browser-performance`,async()=>{
+      const p=page(),details=[];report.browserProfiles??=[];
+      const evidence={count,seconds:profileSeconds,windows:details};report.browserProfiles.push(evidence);save();
+      await Promise.all(pages.map(q=>q.evaluate(()=>window.captainsFixture.profileStart())));
+      try{
+        for(const [top,floating] of [[true,false],[true,true],[false,true],[false,false]]){
+          await mode(top,floating);await p.bringToFront();await delay(1000);
+          const result=await p.evaluate(measureBrowserWindow,{seconds:profileSeconds,expectedPeers:count-1,expectedVideos:count*(Number(top)+Number(floating))});
+          details.push({top,floating,...result});save();
+          assert.ok(result.ok,`Browser profile evidence invalid: ${count} participants; panel=${top}; boats=${floating}`);
+        }
+      }finally{
+        evidence.pageFeeds=await Promise.all(pages.map(q=>q.evaluate(()=>window.captainsFixture.profileStop())));save();
+      }
+      // Reset only the synthetic game epoch; the real room AV/radio stays mounted.
+      const before=trackIds(await stateOf(p));await Promise.all(pages.map(q=>q.evaluate(()=>window.captainsFixture.rematch())));
+      await mode(true,false);assert.equal(trackIds(await stateOf(p)),before,"profile reset replaced media tracks");
+      return {windows:details.length};
     });
     await check(`${count}:camera-fallback`,async()=>{const p=page(),other=pages[1];await other.evaluate(()=>window.captainsFixture.camera());await p.waitForFunction(()=>document.querySelector('[data-captains-score-seat="1"] img')&&!document.querySelector('[data-captains-score-seat="1"] video'),null,{timeout:15000});await other.evaluate(()=>window.captainsFixture.camera());await ready(p,count-1);await mode(true,false);});
     await check(`${count}:steering-pause-rematch-and-radio`,async()=>{const p=page();const before=await stateOf(p);await p.waitForFunction(()=>{const r=window.captainsFixture.state().radio;return !r.paused&&r.ready>=2&&r.time>0;},null,{timeout:15000});const old=await stateOf(p),canvas=p.locator('[data-captains-board] canvas[tabindex="0"]');await canvas.focus();await p.keyboard.down("ArrowUp");try{await p.waitForFunction(n=>window.captainsFixture.state().inputs>n,before.inputs);}finally{await p.keyboard.up("ArrowUp");}await p.evaluate(()=>window.captainsFixture.block(true));await p.waitForFunction(()=>document.querySelector('[data-captains-board]')?.closest('[inert]'));const blocked=await stateOf(p);await p.keyboard.down("Space");await delay(150);await p.keyboard.up("Space");assert.equal((await stateOf(p)).inputs,blocked.inputs,"pending transition accepted input");await p.evaluate(()=>window.captainsFixture.block(false));await p.waitForFunction(()=>!document.querySelector('[data-captains-board]')?.closest('[inert]'));await p.evaluate(()=>window.captainsFixture.step(2,true));const paused=await stateOf(p);await canvas.focus();await p.keyboard.down("Space");await delay(150);await p.keyboard.up("Space");assert.equal((await stateOf(p)).inputs,paused.inputs);await Promise.all(pages.map(q=>q.evaluate(()=>window.captainsFixture.rematch())));await mode(true,false);await p.waitForFunction(()=>document.querySelector('[data-captains-renderer="pixi-webgl"]'),null,{timeout:30000});const now=await stateOf(p);assert.equal(trackIds(now),trackIds(old),"rematch replaced media tracks");assert.equal(now.radio.source,old.radio.source,"rematch replaced radio source");assert.equal(now.radioBlocked,0);return {inputs:now.inputs,radioRetained:true};});
