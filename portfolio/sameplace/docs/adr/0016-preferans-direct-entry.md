@@ -1,5 +1,7 @@
 # ADR 0016 — Direct entry into a new Preferans party
 
+> Superseded for initial entry/location and AV routing by [Lifecycle Standard v2.0](../SAMEPLACE_ROOM_ACTIVITY_LIFECYCLE_SPECIFICATION.ru.md), implemented incrementally by ROOM01 (#388). A participant enters the child on individual acceptance; the organizer enters separately; loading or game start cannot defer the transition. Preserve the unrelated consent and start authorization principles below as historical context.
+
 Status: approved product direction, implementation candidate (2026-12-06). Full repository CI and private multiplayer acceptance pending.
 
 ## Decision

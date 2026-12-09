@@ -1,0 +1,73 @@
+"use client";
+import {useEffect,useRef,useState} from "react";
+import {roomRequest,RoomRequestError,type Room} from "../rooms/client";
+import {RoomDialog,DialogActions} from "../design-system/RoomDialog";
+import {RoomIcon} from "./RoomIcon";
+import {command,failure} from "./helpers";
+import {activityName} from "../activities/client-adapters";
+import {departureNeedsConfirmation,locationNavigation,type LocationAction,type NavigationModel,type NavigationRow} from "./location-navigation";
+import type {Snapshot} from "./types";
+import type {ActivityUpdate} from "../activities/live-projection";
+import styles from "./location-navigation.module.css";
+
+export function confirmGameDeparture(activityId:string|null|undefined,lifecycle:string|undefined,role:string|undefined):boolean{
+  return !departureNeedsConfirmation(activityId,lifecycle,role)||window.confirm("Партия ещё не закончена. Твой выход может приостановить игру или повлиять на её результат. Перейти?");
+}
+function title(row:NavigationRow){return row.kind==="activity"?activityName(row.moduleId??""):row.kind==="lounge"?"Гостиная":row.kind==="gossip"?"Уединение":"Игровой стол";}
+function Navigator({model,room,packet,onCatalogue,onLeaveIntent,onLeaveRejected}:{model:NavigationModel;room:Room;packet:ActivityUpdate|null;onCatalogue:()=>void;onLeaveIntent:()=>void;onLeaveRejected:(id:string,connection:string)=>void}){
+  const [open,setOpen]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState("");
+  const active=useRef<AbortController|null>(null);
+  useEffect(()=>()=>{active.current?.abort();active.current=null;},[]);
+  async function move(action:LocationAction){
+    if(active.current)return;
+    if(action.kind==="leave-activity"&&!confirmGameDeparture(model.current.activityId,packet?.session?.lifecycle,packet?.view?.role))return;
+    const abort=new AbortController();active.current=abort;setBusy(true);setError("");
+    const timeout=setTimeout(()=>abort.abort(),12000);
+    try{
+      if(action.kind==="leave-activity"){
+        onLeaveIntent();
+        await roomRequest(`rooms/${room.slug}/activity/space`,{action:"leave",space_id:action.id,connection_id:action.connection},abort.signal);
+      }else if(action.kind==="accept-activity"){
+        await roomRequest(`rooms/${room.slug}/activity/space`,{action:"answer",space_id:action.id,connection_id:action.connection,accept:true},abort.signal);
+      }else if(action.kind==="accept-gossip"){
+        await roomRequest(`rooms/${room.slug}/location/answer`,{...command(),proposal_id:action.id,accept:true},abort.signal);
+      }else{
+        await roomRequest(`rooms/${room.slug}/location/move`,{...command(),location:"lounge"},abort.signal);
+      }
+      if(active.current===abort&&!abort.signal.aborted){
+        // Do not switch media or fabricate a location from an HTTP response.
+        // The authoritative snapshot changes the key and closes this dialog.
+        setError("Переход принят. Ожидаем обновления комнаты.");
+        await new Promise<void>(resolve=>{
+          if(abort.signal.aborted){resolve();return;}
+          const done=()=>{clearTimeout(wait);abort.signal.removeEventListener("abort",done);resolve();};
+          const wait=setTimeout(done,4000);
+          abort.signal.addEventListener("abort",done,{once:true});
+        });
+        if(active.current===abort&&!abort.signal.aborted)setError("Подтверждение локации пока не получено. Проверь текущую комнату перед повторной попыткой.");
+      }
+    }catch(cause){
+      if(active.current!==abort)return;
+      if(action.kind==="leave-activity"&&cause instanceof RoomRequestError&&cause.status>=400&&cause.status<500&&cause.status!==408&&cause.status!==429){onLeaveRejected(action.id,action.connection);}
+      setError(abort.signal.aborted?"Подтверждение перехода не получено. Проверь текущую локацию перед повторной попыткой.":failure(cause));
+    }finally{clearTimeout(timeout);if(active.current===abort){active.current=null;setBusy(false);}}
+  }
+  return <div className={styles.bar}>
+    <button type="button" className={styles.trigger} onClick={()=>{setError("");setOpen(true);}} aria-haspopup="dialog"><RoomIcon name="locations"/><span>Локации</span><small>{title(model.current)}</small></button>
+    {open&&<RoomDialog title="Локации" icon={<RoomIcon name="locations"/>} onDismiss={()=>{if(!busy)setOpen(false);}} dismissOutside={!busy}>
+      <div className={styles.rows}>
+        {model.rows.map(row=><div key={row.id} className={styles.row} aria-current={row.current?"location":undefined}>
+          <RoomIcon name={row.kind==="lounge"?"interior":row.kind==="gossip"?"chat":"games"}/><div><strong>{title(row)}</strong><small>{row.current?"Ты здесь":row.action?.kind.startsWith("accept")?"Приглашение":"Доступная локация"}{row.count!==undefined?` · ${row.count} чел.`:""}</small></div>
+          {row.action&&<button type="button" disabled={busy} onClick={()=>void move(row.action!)}>{row.kind==="lounge"?"В гостиную":"Перейти"}</button>}
+        </div>)}
+      </div>
+      {!model.catalogue&&model.current.kind!=="lounge"&&<p className={styles.note}>Другую активность пока можно выбрать из гостиной. Одновременные игровые локации ещё не поддерживаются.</p>}
+      {error&&<p role="status" className={styles.note}>{error}</p>}
+      <DialogActions>{model.catalogue&&<button type="button" disabled={busy} onClick={()=>{setOpen(false);onCatalogue();}}>Каталог развлечений</button>}<button type="button" disabled={busy} onClick={()=>setOpen(false)}>Закрыть</button></DialogActions>
+    </RoomDialog>}
+  </div>;
+}
+export function LocationNavigator({snapshot,room,packet,onCatalogue,onLeaveIntent,onLeaveRejected}:{snapshot:Snapshot;room:Room;packet:ActivityUpdate|null;onCatalogue:()=>void;onLeaveIntent:()=>void;onLeaveRejected:(id:string,connection:string)=>void}){
+  const model=locationNavigation(snapshot);
+  return model?<Navigator key={model.key} model={model} room={room} packet={packet} onCatalogue={onCatalogue} onLeaveIntent={onLeaveIntent} onLeaveRejected={onLeaveRejected}/>:null;
+}

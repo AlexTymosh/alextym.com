@@ -1,5 +1,7 @@
 # ADR 0017 — Preferans scene continuity across the activity lifecycle
 
+> Initial lounge-retention policy is superseded by [Lifecycle Standard v2.0](../SAMEPLACE_ROOM_ACTIVITY_LIFECYCLE_SPECIFICATION.ru.md) and ROOM01 (#388): move on individual acceptance and keep media independent of game projection/loading. Retain the safe projection, rematch and controller-fence decisions where compatible. ROOM01B generalizes existing-only recovery of temporary preparations to every module. See [ROOM01B](../ROOM01B_NAVIGATION_AND_MEDIA.md) for acceptance status.
+
 Status: implementation candidate, 2026-12-06. Extends ADR 0016; full CI and real multi-client acceptance are required.
 
 ## Decision
