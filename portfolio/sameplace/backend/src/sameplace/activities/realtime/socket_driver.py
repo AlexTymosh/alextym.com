@@ -17,6 +17,7 @@ from ...rooms.service import RoomError
 from ..ports import ActivityError
 from .departures import reset_departures
 from .match_owner import MatchOwner
+from .metrics import WORKER_NAMES, realtime_metrics
 from .runtime import RuntimeErrorCode
 from .start_owner import StartOwner
 
@@ -109,12 +110,26 @@ async def send_latest_snapshot(driver, cursor, packet, send_lock, send_text):
     handler closes that lease; no partial-send retry or replay is attempted.
     """
     if send_lock.locked():
+        realtime_metrics.snapshot("busy")
         return False
     async with send_lock:
         if not await driver.deliverable(cursor, packet):
+            realtime_metrics.snapshot("fenced")
             return False
-        await asyncio.wait_for(send_text(packet.text), SNAPSHOT_SEND_SECONDS)
+        try:
+            with realtime_metrics.measure("snapshot_send", "asgi"):
+                await asyncio.wait_for(send_text(packet.text), SNAPSHOT_SEND_SECONDS)
+        except asyncio.CancelledError:
+            realtime_metrics.snapshot("cancelled")
+            raise
+        except TimeoutError:
+            realtime_metrics.snapshot("timeout")
+            raise
+        except Exception:
+            realtime_metrics.snapshot("error")
+            raise
         driver.delivered(cursor, packet)
+        realtime_metrics.snapshot("sent", len(packet.text.encode("utf-8")))
         return True
 
 
@@ -142,7 +157,8 @@ class SocketDriver:
     async def _run(self, fn, *args):
         # Keep serialization even if the socket coroutine is cancelled while
         # the storage thread is completing a transaction.
-        async with self.lock:
+        operation = WORKER_NAMES.get(getattr(fn, "__name__", ""), "other")
+        async with realtime_metrics.worker(self.lock, operation):
             task = asyncio.create_task(asyncio.to_thread(fn, *args))
             try:
                 return await asyncio.shield(task)
@@ -314,6 +330,13 @@ class SocketDriver:
             for meeting_id in set(meetings.values()):
                 self.hub.wakeups.notify(meeting_id)
             self.next_notify = now + 0.1
+        realtime_metrics.scheduler(
+            report.ticks,
+            report.dropped_ticks,
+            report.failures,
+            len(owner.matches),
+            len(owner.start_owner.ports.entries),
+        )
         return bool(owner.matches or owner.start_owner.ports.entries)
 
     async def _loop(self):
@@ -322,6 +345,7 @@ class SocketDriver:
                 if not await self._run(self._step):
                     return
             except Exception as exc:
+                realtime_metrics.scheduler_error()
                 LOG.warning("Realtime scheduler unavailable (%s)", type(exc).__name__)
                 await asyncio.sleep(1)
                 continue

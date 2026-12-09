@@ -92,6 +92,7 @@ SPECS = (
         "games.battle_of_captains_description",
         _captains,
         ("captains_classic",),
+        requires_room_grant_for_new=True,
     ),
     ModuleSpec("chess", "games", "skill.game_chess", "games.chess_description"),
     ModuleSpec("quests", "quests", "catalogue.quests", "games.generic_description"),

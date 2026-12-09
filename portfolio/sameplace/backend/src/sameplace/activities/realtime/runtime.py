@@ -7,6 +7,8 @@ The future host must authorize every call and invalidate bindings on revocation.
 from dataclasses import dataclass
 from typing import Generic, Protocol, TypeVar
 
+from .metrics import realtime_metrics
+
 State = TypeVar("State")
 Input = TypeVar("Input")
 SECOND = 1_000_000_000
@@ -317,7 +319,8 @@ class Session(Generic[State, Input]):
                 if controller.pending is not None
             }
             try:
-                self.engine.advance(self.state, inputs)
+                with realtime_metrics.measure("engine_tick", "advance"):
+                    self.engine.advance(self.state, inputs)
             except Exception:
                 self.interrupt()
                 raise

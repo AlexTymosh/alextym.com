@@ -33,6 +33,7 @@ ROOM = {
 }
 
 
+@pytest.mark.parametrize("module_id", ["oligarch", "battle_of_captains"])
 @pytest.mark.parametrize("publication", ["coming_soon", "published", "disabled"])
 @pytest.mark.parametrize("availability", ["global", "room_opt_in"])
 @pytest.mark.parametrize("licensing", ["free", "paid"])
@@ -41,9 +42,17 @@ ROOM = {
 @pytest.mark.parametrize("owner_grant", [False, True])
 @pytest.mark.parametrize("active_member", [False, True])
 def test_pilot_policy_matrix(
-    publication, availability, licensing, selection, room_grant, owner_grant, active_member
+    module_id,
+    publication,
+    availability,
+    licensing,
+    selection,
+    room_grant,
+    owner_grant,
+    active_member,
 ):
-    spec = MODULES["oligarch"]
+    spec = MODULES[module_id]
+    selection = {key: [module_id for _ in values] for key, values in selection.items()}
     assert spec.requires_room_grant_for_new
     verdict = decide(
         spec,

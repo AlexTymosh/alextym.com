@@ -12,12 +12,13 @@ import pytest
 from fastapi import FastAPI, HTTPException
 from sameplace.activities import persistence as p
 from sameplace.activities.catalogue import CatalogueService, project
-from sameplace.activities.catalogue_models import CatalogueChange, EntryPolicy
+from sameplace.activities.catalogue_models import CatalogueChange, EntryPolicy, LicenceChange
 from sameplace.activities.runtime import ActivityRuntime
 from sameplace.games.registration import production_configuration
 from sameplace.rooms.models import Actor
 from sameplace.rooms.quota import QuotaCircuit
 from sameplace.rooms.rate_limit import RequestLimiter
+from sameplace.rooms.service import RoomError
 from sameplace.social import api
 from sameplace.social.hub import Hub
 
@@ -39,7 +40,14 @@ def publish(store):
     )
 
 
-def opt_in(world):
+def grant_pilot(world, *, uid="alice", platform_owner=True, granted=True):
+    CatalogueService(world.store).licence(
+        Actor(uid=uid, platform_owner=platform_owner),
+        LicenceChange(request_id=uuid4().hex, slug="friday", activity=MODULE, granted=granted),
+    )
+
+
+def opt_in(world, *, grant=True):
     key = "room_" + world.store.records["slug_friday"]["id"]
 
     def write(unit):
@@ -48,6 +56,42 @@ def opt_in(world):
         unit.set(key, room)
 
     world.store.run(write)
+    if grant:
+        grant_pilot(world)
+
+
+def test_captains_pilot_grant_is_admin_only_and_revocable():
+    world = World()
+    registry, access = production_configuration()
+    publish(world.store)
+    opt_in(world, grant=False)
+    key = "room_" + world.store.records["slug_friday"]["id"]
+
+    def can_launch():
+        def read(unit):
+            room = unit.get(key)
+            item = next(row for row in project(unit, room)["items"] if row["id"] == MODULE)
+            manifest = next(
+                (
+                    m
+                    for m in registry.catalogue(lambda ref: access(unit, room, "alice", ref))
+                    if m.module_id == MODULE
+                ),
+                None,
+            )
+            assert bool(manifest) == item["can_launch"]
+            return item["can_launch"]
+
+        return world.store.run(read)
+
+    assert not can_launch()
+    with pytest.raises(RoomError):
+        grant_pilot(world, uid="bob", platform_owner=False)
+    assert not can_launch()
+    grant_pilot(world)
+    assert can_launch()
+    grant_pilot(world, granted=False)
+    assert not can_launch()
 
 
 def test_captains_installed_but_not_published_or_enabled_by_default():
@@ -155,7 +199,9 @@ def test_catalogue_admission_lobby_and_realtime_start(monkeypatch, humans, depar
                     await post("space", expected=404, **invite)
                     publish(world.store)
                     await post("space", expected=404, **invite)
-                    opt_in(world)
+                    opt_in(world, grant=False)
+                    await post("space", expected=404, **invite)
+                    grant_pilot(world)
                     available = await status()
                     assert MODULE in {m["module_id"] for m in available["modules"]}
                     # Empty invitation remains unavailable to tabletop modules.
