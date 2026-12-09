@@ -18,6 +18,10 @@ The Oligarch merge changed `Taskfile.yml` and `ActivitySpaces.tsx` in the ROOM01
 - Stop the existing lounge music player in gossip; this is not implementation of a per-location radio controller.
 - New unit tests and updated expected behavior for the existing media, invitation, game-room, and browser harness tests. New scope tests wired into Taskfile.
 
+## ROOM01B follow-up
+
+The original candidate was merged in PR #388; application CI passed before merge, not the optional real media transition acceptance. See [ROOM01B](ROOM01B_NAVIGATION_AND_MEDIA.md) for new scope, remaining limitations and checks. This historical document is not a claim of full ROOM01 completion.
+
 ## Not complete — do not certify ROOM01 or deploy as accepted
 
 | Specification acceptance | Status |

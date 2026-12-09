@@ -1,5 +1,7 @@
 # Realtime room shell and room media
 
+> ROOM01 (#388) adds `room.snapshot.media_scope` (protocol 2, location_id, sequence revision, allowed peer IDs) and `media.state.scope_revision`. Media join requires `scope_protocol:2`; cross-location AV is forbidden. Install transport before the scope snapshot. See [Lifecycle Standard v2.0](SAMEPLACE_ROOM_ACTIVITY_LIFECYCLE_SPECIFICATION.ru.md) and [ROOM01B](ROOM01B_NAVIGATION_AND_MEDIA.md). The older SP05 description below is historical where it conflicts with the current scoped contract. A matched frontend/backend and actual RTP acceptance remain required.
+
 Status: SP05 candidate. SP01–SP04 merged; media signaling and client P2P are implemented, actual device acceptance pending. Activity state remains a future stage. See the canonical Russian requirements and [ADR 0004](adr/0004-single-worker-realtime.md). No provider is activated or billed.
 
 ## Runtime ownership

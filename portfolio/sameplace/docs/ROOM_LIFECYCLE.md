@@ -1,9 +1,11 @@
 # Room lifecycle, consent and recovery
 
+> [Lifecycle Standard v2.0](SAMEPLACE_ROOM_ACTIVITY_LIFECYCLE_SPECIFICATION.ru.md) is normative. Current implementation is incremental: see [ROOM01 status](ROOM01_IMPLEMENTATION_STATUS.md) and [ROOM01B](ROOM01B_NAVIGATION_AND_MEDIA.md). Invitation acceptance moves only the accepting participant; organizer entry is a separate action. Automatic child recovery uses fresh authorization; an unbound preparation is recovered only if it still exists. Legacy close/rematch/start behavior is subject to LAUNCH01 migration.
+
 ## 1. Independent state machines
 
 - Durable child: absent -> created (draft) -> bound to an ActivitySession -> retired (only empty/terminal; session retained). A descriptor may persist with zero occupants.
-- Invitation: pending -> accepted / declined / expired. Invitation state is process-local, bounded and expires after 300 seconds. Acceptance persists a grant; pending and decline do not. A retry after a lost response should inspect the directory.
+- Invitation: pending -> accepted / declined / expired. Invitation state is process-local, bounded and expires after 120 seconds. Acceptance persists a grant; pending and decline do not. A retry after a lost response should inspect the directory.
 - Presence: lounge -> joined(child ID) -> lounge / disconnected. Leaving is not grant revocation. Reconnect starts with fresh root authorization; choose the saved child in Locations. A server restart cannot make someone present from a durable record.
 - ActivitySession: configuring -> ready -> running -> paused/final review -> completed/abandoned/archived, under the existing ActivityHost. Ready consent and controller generation are specific to rules, roster and connection. No animation or room navigation starts a game implicitly.
 
@@ -26,7 +28,7 @@ Root ACL mutations use the existing host fence to prune grants for removed/block
 
 ## 4. Navigation, media and privacy
 
-One root WebSocket and existing WebRTC provider remain mounted while switching rooms. An isolated room uses its stable child ID as media channel; guests still in lounge do not get its streams. Returning restores lounge routing. The old `lounge/table` marker survives only as a compatibility projection for decor/music/assistant, never as authorization. Shared audio is optional and explicit (existing setting); private card/seat permission is independent of audio. Child directory returns counts only for accessible rooms, and never exposes grant lists. The current room list is inside the parent meeting, not a global aggregation across all roots. The public root directory and account-wide unfinished filter are planned for SP07.5 with bounded authorized reads.
+One root WebSocket and existing WebRTC provider remain mounted while switching rooms. An isolated room uses its stable child ID as media channel; guests still in lounge do not get its streams. Returning restores lounge routing. The old `lounge/table` marker survives only as a compatibility projection for decor/music/assistant, never as authorization. Shared cross-location audio is no longer permitted (scope protocol 2); private card/seat permission is independent of audio. Child directory returns counts only for accessible rooms, and never exposes grant lists. The current room list is inside the parent meeting, not a global aggregation across all roots. The public root directory and account-wide unfinished filter are planned for SP07.5 with bounded authorized reads.
 
 ## 5. Acceptance and resource bounds
 

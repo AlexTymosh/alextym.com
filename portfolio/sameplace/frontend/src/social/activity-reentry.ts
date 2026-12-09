@@ -51,7 +51,7 @@ export class ActivityReentry {
       // A delayed pre-leave snapshot must not restore reconnect intent.
       if (value.child.id === this.suppressed) return;
       this.cancel(); this.target = value.child.id;
-      this.existingOnly = value.child.module?.module_id === "preferans" && value.child.activity_id === null; return;
+      this.existingOnly = value.child.activity_id === null; return;
     }
     if (value.child || !this.returning) { this.cancel(); return; }
     if (!this.target || !value.connection) return;

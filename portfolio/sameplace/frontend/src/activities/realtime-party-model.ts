@@ -8,7 +8,7 @@ export function partyPolicy(channel:RealtimeChannel|null,scope:RealtimeScope|nul
   const mine=session?.seats.find(seat=>seat.participant_id===self);
   const eligible=!!mine||watching;
   const snapshot=valid&&active&&eligible&&state.phase==="live"&&state.snapshot?.activity_id===session?.activity_id?state.snapshot:null;
-  return {valid,active,preparing,mine,showBoard:valid&&active&&eligible&&!busy,
+  return {valid,active,preparing,mine,showBoard:valid&&active&&eligible,
     canReady:valid&&preparing&&!!mine&&!busy&&state.phase!=="attaching",
     canStart:valid&&session?.lifecycle==="ready"&&session.can_organize&&!busy&&state.phase!=="live",
     canAttach:valid&&active&&eligible&&!busy&&state.phase!=="live",
@@ -16,6 +16,14 @@ export function partyPolicy(channel:RealtimeChannel|null,scope:RealtimeScope|nul
     canWatch:valid&&active&&!eligible&&!busy,
     canPause:!!snapshot&&!!session?.can_organize&&!busy,
     paused:snapshot?.phase==="paused"};
+}
+/** Only a live, exact-scope realtime role may suppress a departure warning.
+ * No inference from cached names, the renderer, or an old activity snapshot. */
+export function realtimeDepartureContext(channel:RealtimeChannel|null,scope:RealtimeScope|null,activityId:string):{lifecycle:"running"|"paused";role:"player"|"spectator"}|null {
+  if(!channel||!scope||scope.activity!==activityId||!channel.matchesScope(scope))return null;
+  const {phase,snapshot,code}=channel.state;
+  if(phase!=="live"||code!==null||!snapshot||snapshot.activity_id!==activityId)return null;
+  return {lifecycle:snapshot.phase,role:snapshot.role};
 }
 /** Reopening preparation is not consent to occupy a playing seat. */
 export function nextLobbyAction(session:PartySession|null,self:string|undefined,members:readonly string[],accepted:readonly string[],canOrganize:boolean,valid:boolean,busy=false):"again"|"restart"|null {
