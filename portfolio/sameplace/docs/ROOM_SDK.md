@@ -16,6 +16,8 @@
 
 > ROOM01I adds a [real local transport acceptance harness](ROOM01I_RTP_ACCEPTANCE.md) using the production mesh and local ASGI server. This is verification infrastructure, not a certification.
 
+> [LAUNCH01A](LAUNCH01A_CONSENT_FOUNDATION.md) begins the common activity preparation follow-up: unchanged configuration preserves consent, and game masters must explicitly consent. ROOM01 local RTP evidence is recorded without certifying hosted acceptance.
+
 ## 1. Scope
 
 The Room SDK is a boundary inside the existing SamePlace application, not a new service. It is composed with Room Core, Activity SDK and the Realtime Hub. Current code locations:

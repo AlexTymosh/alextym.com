@@ -645,8 +645,11 @@ def lobby_action(runtime, host, actor, slug, proof, body):
             if body.action != "view":
                 require(not space.busy, 409, "LOBBY_PROMOTING")
             if body.action == "configure":
-                lobby.propose(participant, body.expected_revision, organizer=True, roster=config)
-                space.watchers.clear()
+                updated = lobby.propose(
+                    participant, body.expected_revision, organizer=True, roster=config
+                )
+                if updated != body.expected_revision:
+                    space.watchers.clear()
             elif body.action == "intent":
                 if body.intent == "watch":
                     require(
