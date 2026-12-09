@@ -25,6 +25,7 @@ from sameplace.rooms.rate_limit import RequestLimiter
 from sameplace.social import api
 from sameplace.social.hub import Hub
 
+from captains_asgi_profile import Profile
 from test_activity_host import World
 from test_captains_catalogue_launch import MODULE, opt_in, publish
 from test_realtime_asgi import ORIGIN, PREFIX, Peer
@@ -48,6 +49,7 @@ async def expect_error(peer, code):
 def test_full_roster_observer_and_two_rounds_in_same_room(monkeypatch, human_count, bots):
     async def exercise():
         world = World()
+        profile = Profile.from_env(human_count, world.store, monkeypatch)
         humans = ("alice", "bob", *(f"captain_{i}" for i in range(2, human_count)))
         observer = "observer"
         uids = (*humans, observer)
@@ -150,6 +152,9 @@ def test_full_roster_observer_and_two_rounds_in_same_room(monkeypatch, human_cou
                         )
                         assert response.status_code == expected, response.text
                         return response.json()
+
+                    if profile is not None:
+                        await profile.window("room_only", peers, humans)
 
                     lounge, original_alice_chat = chat_scope("alice")
                     assert lounge == "lounge"
@@ -385,6 +390,9 @@ def test_full_roster_observer_and_two_rounds_in_same_room(monkeypatch, human_cou
                             resumed = await snapshot("bob", aid, lambda f: f.get("ack") == 1)
                             assert resumed["generation"] == rebound["generation"]
                             assert len(resumed["projection"]["boats"]) == 8
+
+                        if profile is not None and round_index == 1:
+                            await profile.window("game", peers, humans, (aid, epoch))
 
                         finish_requested.set()
                         # Wait for the existing scheduler to commit the result and clear the cursor.

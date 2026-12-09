@@ -69,7 +69,16 @@ admission: publication and opt-in without a grant fail, ordinary room members
 cannot grant, an admin grant enables launch, removal blocks new starts.
 The existing multiplayer fixture explicitly grants its synthetic room.
 
-## Rollout recommendation (Owner approval required)
+## Superseded early-merge recommendation (historical only)
+
+The Owner has explicitly retained the original release order. The early-merge
+proposal below is not authorized. Complete BOC06 and mandatory BOC07
+pre-merge acceptance, including art sign-off and required long-session evidence
+in a safe matched test environment, before the final merge. A missing test
+environment is a blocker, not a reason for an automatic early production merge.
+After approval and merge, verify paired deployments and perform restricted
+production smoke testing. No production publication without separate approval.
+See `BOC06_LOCAL_PROFILE.md` for the first measured local baseline.
 
 1. Push instrumentation to the existing PR, exact-head CI, review final diff
    and reconcile newest main. Review existing publishing overrides before any
