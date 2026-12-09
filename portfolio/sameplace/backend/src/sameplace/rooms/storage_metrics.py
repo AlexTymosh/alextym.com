@@ -6,6 +6,7 @@ from threading import Lock
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from .game_storage_metrics import GameStorageMetrics
+from .transition_metrics import transition_metrics
 
 OPERATIONS = frozenset(
     {
@@ -154,7 +155,11 @@ class StorageMetrics:
         lines.append("# TYPE sameplace_firestore_process_daily_reads gauge")
         if today is not None:
             lines.append(f"sameplace_firestore_process_daily_reads {today}")
-        return ("\n".join(lines) + "\n").encode("ascii") + self.games.payload()
+        return (
+            ("\n".join(lines) + "\n").encode("ascii")
+            + self.games.payload()
+            + transition_metrics.payload()
+        )
 
 
 storage_metrics = StorageMetrics()

@@ -15,6 +15,7 @@ from ..rooms.service import (
 )
 from .models import Privacy
 from .local_chat import LocalChatError
+from ..rooms.transition_metrics import transition_metrics
 from .directory_policy import eligible, profile_directory, update_directory
 from .company import visible, contact_for
 
@@ -656,14 +657,21 @@ class SocialService:
         return self._command(actor, "notice.read", actor.uid, command, execute)
 
     def location(self, actor, slug, action, command):
-        def read(unit):
-            room = self._room(unit, actor, slug)
-            if action == "propose" and command.location != "gossip":
-                require(can(room, actor.uid, "organizer"))
-            return True
+        with transition_metrics.measure("social", action):
+            epoch = self.hub.version()
 
-        self.store.run(read)
-        return self.hub.location_command(slug, actor.uid, action, command)
+            def read(unit):
+                room = self._room(unit, actor, slug)
+                if action == "propose" and command.location != "gossip":
+                    require(can(room, actor.uid, "organizer"))
+                return room["id"]
+
+            room_id = self.store.run(read)
+            with self.hub.lock:
+                require(epoch == self.hub.version(), 409, "RETRY_REALTIME")
+                meeting = self.hub._meeting(slug, actor.uid)
+                require(meeting.room_id == room_id, 409, "RETRY_REALTIME")
+                return self.hub.location_command(slug, actor.uid, action, command)
 
 
 def public_profile(unit, uid):

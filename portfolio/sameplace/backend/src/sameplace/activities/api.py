@@ -16,6 +16,7 @@ from ..contracts.activity import Contract
 from ..contracts.activity_runtime import ActivityCommand, OpaqueId, Revision
 from ..rooms.api import PrivateRoute, SlugPath
 from ..rooms.service import RoomError
+from ..rooms.transition_metrics import transition_metrics
 from .ports import ActivityError
 from .session_models import CreateSession, SessionIntent
 from .templates import TemplateDraft, TemplateLibrary, TemplateRevision
@@ -333,13 +334,14 @@ def make_activity_router(
             actor=Depends(actor_dependency),
             host=Depends(host_dependency),
         ):
-            return execute(
-                actor,
-                host,
-                slug,
-                body,
-                lambda proof: runtime.space_action(host, actor, slug, proof, body),
-            )
+            with transition_metrics.measure("activity", body.action):
+                return execute(
+                    actor,
+                    host,
+                    slug,
+                    body,
+                    lambda proof: runtime.space_action(host, actor, slug, proof, body),
+                )
 
         @router.post("/rooms/{slug}/activity/lobby")
         def lobby(

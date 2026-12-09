@@ -255,6 +255,7 @@ export type SessionSummary = {
 
 export type SpaceRequest = {
   connection_id: string;
+  transition?: TransitionProof | null;
   action: "invite" | "answer" | "leave" | "watch" | "close" | "join" | "setup" | "again" | "restart" | "seat_roster" | "seat_swap_offer" | "seat_swap_vote" | "finish_leave" | "finish_exit";
   space_id?: string | null;
   module?: ModuleRef | null;
@@ -302,6 +303,14 @@ export type TemplateRevision = {
   config: Record<string, JsonValue>;
   template_id: string;
   expected_revision: number;
+};
+
+export type TransitionProof = {
+  request_id: string;
+  meeting_id: string;
+  connection_id: string;
+  membership_id: string;
+  location_id: "lounge" | "table" | "gossip" | string;
 };
 
 export type ViewRequest = {
