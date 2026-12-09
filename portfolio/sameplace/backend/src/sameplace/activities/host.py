@@ -309,10 +309,21 @@ class ActivityHost:
             replacement_seat_id=vote.get("seat_id")
             if current_vote and vote.get("kind") == "replacement"
             else None,
+            discarded=record.get("discarded", False),
         )
 
-    def create(self, actor, slug, command: CreateSession, proof: MeetingProof, *, start=False):
+    def create(
+        self,
+        actor,
+        slug,
+        command: CreateSession,
+        proof: MeetingProof,
+        *,
+        start=False,
+        launch_connections=None,
+    ):
         now, seed = self.now(), token_hex(32)
+        require(launch_connections is None or start, 403, "ACCESS_DENIED")
         if start:
             # Only a server-captured activity-space consent can request atomic start.
             require(proof.scope_members is not None and proof.scope_id, 403, "ACCESS_DENIED")
@@ -326,8 +337,11 @@ class ActivityHost:
             self._access(unit, room, actor.uid, command.module)
             # A space requests a launch, but only the host may select atomic start.
             # Modules with explicit consent bind a configuring session instead.
-            atomic_start = start and not getattr(
-                self.registry.resolve_saved(command.module), "requires_explicit_ready", False
+            atomic_start = start and (
+                launch_connections is not None
+                or not getattr(
+                    self.registry.resolve_saved(command.module), "requires_explicit_ready", False
+                )
             )
             activity_id = p.digest(room["id"] + "\0" + actor.uid + "\0" + command.request_id)[:32]
             old = unit.get("activity_" + activity_id)
@@ -419,18 +433,36 @@ class ActivityHost:
                 # Entering the game room is consent to play if selected. Bind a
                 # single actual live connection per controller; never impersonate
                 # another HTTP actor or choose arbitrarily between multiple tabs.
-                for controller in p.controllers(record):
-                    uid = controller["uid"]
-                    links = proof.live(uid)
+                controllers = p.controllers(record)
+                if launch_connections is not None:
                     require(
-                        bool(links) and (uid == actor.uid or len(links) == 1),
+                        set(launch_connections) == {c["uid"] for c in controllers},
                         409,
                         "PLAYERS_NOT_READY",
                     )
-                    controller.update(
-                        ready=True,
-                        connection=proof.actor_connection(uid) if uid == actor.uid else links[0],
-                    )
+                for controller in controllers:
+                    uid = controller["uid"]
+                    links = proof.live(uid)
+                    if launch_connections is not None:
+                        connection = launch_connections[uid]
+                        require(
+                            connection in links
+                            and (uid != actor.uid or connection == proof.actor_connection(uid)),
+                            409,
+                            "PLAYERS_NOT_READY",
+                        )
+                        if getattr(module, "requires_explicit_ready", False):
+                            from .rule_acknowledgments import remember
+
+                            remember(unit, uid, record)
+                    else:
+                        require(
+                            bool(links) and (uid == actor.uid or len(links) == 1),
+                            409,
+                            "PLAYERS_NOT_READY",
+                        )
+                        connection = proof.actor_connection(uid) if uid == actor.uid else links[0]
+                    controller.update(ready=True, connection=connection)
                 self._activate(unit, room, record, proof, idx)
                 state = module.create_state(config, tuple(s["seat_id"] for s in seats), seed)
                 ctx = CommandContext(Viewer("spectator", spectator_mode="social_only"), now, seed)
@@ -481,6 +513,8 @@ class ActivityHost:
             for activity_id in ids:
                 record = p.activity(unit, room["id"], activity_id)
                 ref = ModuleRef.model_validate(record["module"])
+                if record.get("discarded") and activity_id != include_id:
+                    continue
                 if admitted(record) and self.access_for(unit, room, actor.uid, ref).permits():
                     rows.append(self._summary(room, actor, record).model_dump())
             # Do not leak the ID of an active but unentitled module.
@@ -779,7 +813,11 @@ class ActivityHost:
                 return old
             require(record["revision"] == command.expected_revision, 409, "STALE_VERSION")
             idx = p.index(unit, room["id"])
-            if phase in p.PLAYING and action not in {"transfer_propose", "transfer_accept"}:
+            if phase in p.PLAYING and action not in {
+                "transfer_propose",
+                "transfer_accept",
+                "early_discard",
+            }:
                 self._require_continuity(room, record, proof, unit)
                 if action in player_actions and action != "takeover":
                     p.check_lock(unit, record, seat)
@@ -895,6 +933,32 @@ class ActivityHost:
                 p.check_lock(unit, record, seat)
                 seat.update(connection=connection, generation=seat["generation"] + 1)
                 unit.set(p.lock_key(actor.uid), p.lock_value(record, seat))
+            elif action == "early_discard":
+                # Only the current activity organizer may discard. Room-owner override
+                # for other management operations is not authority to discard a game.
+                require(proof.scope_id and record["organizer"] == actor.uid, 403, "ACCESS_DENIED")
+                require(phase in p.PLAYING | {"paused"}, 409, "INVALID_ACTIVITY_PHASE")
+                require(not record.get("result_available"), 409, "RESULT_ALREADY_EXISTS")
+                self._finish_slot(unit, record, idx, True)
+                for controller in p.controllers(record):
+                    controller.update(
+                        ready=False, connection=None, generation=controller["generation"] + 1
+                    )
+                record.update(
+                    lifecycle="abandoned",
+                    discarded=True,
+                    result_available=False,
+                    state_revision=None,
+                    pending_result=None,
+                    vote=None,
+                    transfer=None,
+                    events=[],
+                    review=[],
+                    deadline_ms=None,
+                    remaining_ms=None,
+                    previous_phase=None,
+                    pause_reason=None,
+                )
             elif action in {"pause_propose", "abandon_propose"}:
                 kind = action.split("_")[0]
                 require(
@@ -1308,6 +1372,8 @@ class ActivityHost:
             content, actions = {}, []
             if record["lifecycle"] in p.PLAYING:
                 self._require_continuity(room, record, proof, unit)
+            if record.get("discarded"):
+                require(not table_rankings and notebook_offset is None, 404, "ACTIVITY_NOT_FOUND")
             if table_rankings:
                 child = child_rooms.by_session(unit, room["id"], activity_id)
                 require(

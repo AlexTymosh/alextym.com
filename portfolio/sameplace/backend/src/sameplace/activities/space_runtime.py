@@ -15,6 +15,7 @@ from . import persistence as p
 from .catalogue import project
 from .invitations import invitation_people
 from .lobby import Guest
+from .launch_policy import ready_connections
 from .spaces import ActivitySpace, sync_joined_locations
 from ..contracts.activity_runtime import ModuleRef
 
@@ -183,12 +184,20 @@ def space_action(runtime, host, actor, slug, proof, body):
                 404,
                 "LOBBY_NOT_FOUND",
             )
+        if action == "answer" and body.accept:
+            if space.lobby.invitation_flow:
+                space.lobby.guard_invitation(
+                    body.launch_revision, body.participation, space.activity_id is not None
+                )
+            else:
+                require(body.participation is None, 409, "NOT_SUPPORTED")
         if action in {
             "leave",
             "close",
             "watch",
             "setup",
             "again",
+            "next_intent",
             "restart",
             "seat_roster",
             "seat_swap_offer",
@@ -210,9 +219,9 @@ def space_action(runtime, host, actor, slug, proof, body):
                 409,
                 "INVALID_ACTIVITY_PHASE",
             )
-        if action in {"again", "restart", "finish_leave", "finish_exit"}:
+        if action in {"again", "next_intent", "restart", "finish_leave", "finish_exit"}:
             require(space.activity_id == body.expected_activity_id, 409, "STALE_VERSION")
-        if action == "restart":
+        if action == "restart" and not space.lobby.invitation_flow:
             require(space.joined <= space.rematch | {participant}, 409, "PLAYERS_NOT_READY")
         epoch = hub.version()
         revision = meeting.activity_revision
@@ -256,6 +265,18 @@ def space_action(runtime, host, actor, slug, proof, body):
                     404,
                     "ACTIVITY_NOT_FOUND",
                 )
+            launch_config = (
+                host.validate_lobby_config(unit, room, actor, body.configuration)
+                if body.configuration is not None
+                else None
+            )
+            if launch_config is not None:
+                require(
+                    launch_config.game_master is None
+                    or launch_config.game_master in {*body.recipients, participant},
+                    422,
+                    "INVALID_ROSTER",
+                )
             if aid:
                 row = rooms.by_session(unit, parent, aid) or _materialize(
                     unit, room, _legacy_room(room, record)
@@ -268,7 +289,7 @@ def space_action(runtime, host, actor, slug, proof, body):
                     and p.activity(unit, parent, old["activity_id"])["lifecycle"] in p.TERMINAL
                 ):
                     rooms.retire(unit, parent, old["id"], terminal=True)
-            return rooms.create(
+            row = rooms.create(
                 unit,
                 parent,
                 new_id,
@@ -277,6 +298,7 @@ def space_action(runtime, host, actor, slug, proof, body):
                 [participant],
                 True,
             )
+            return {**row, "_launch_config": launch_config}
         child = body.space_id
         row = rooms.find(unit, parent, child)
         if row is None and action == "join" and child in idx["unfinished"]:
@@ -324,6 +346,13 @@ def space_action(runtime, host, actor, slug, proof, body):
             require(
                 not record or record["lifecycle"] not in p.TERMINAL, 409, "INVALID_ACTIVITY_PHASE"
             )
+            if space.lobby.invitation_flow and record is not None:
+                require(
+                    body.participation == "watch"
+                    and record["spectator_mode"] in {"public_board", "public_summary"},
+                    409,
+                    "INVALID_ACTIVITY_PHASE",
+                )
             return rooms.grant(unit, parent, child, participant)
         if action in {"seat_roster", "seat_swap_offer", "seat_swap_vote"}:
             require(record is None and participant in row["grants"], 404, "LOBBY_NOT_FOUND")
@@ -333,6 +362,7 @@ def space_action(runtime, host, actor, slug, proof, body):
                 "ACTIVITY_NOT_FOUND",
             )
             if action == "seat_roster":
+                require(not space.lobby.invitation_flow, 409, "NOT_SUPPORTED")
                 require(
                     organizer
                     and (not space.require_sender_confirmation or participant == space.sender)
@@ -353,14 +383,27 @@ def space_action(runtime, host, actor, slug, proof, body):
             return row
         if action == "setup":
             require(organizer and record is None and participant in row["grants"])
+            require(not space.lobby.invitation_flow, 409, "NOT_SUPPORTED")
             require(not space.require_sender_confirmation or participant == space.sender)
             return host.validate_lobby_config(unit, room, actor, body.configuration)
+        if action == "next_intent":
+            require(
+                record
+                and aid == body.expected_activity_id
+                and participant in row["grants"]
+                and (
+                    record["lifecycle"] in p.PLAYING | {"paused", "completed"}
+                    or record.get("discarded")
+                ),
+                409,
+                "INVALID_ACTIVITY_PHASE",
+            )
+            return row
         if action in {"finish_leave", "finish_exit"}:
             require(
                 aid == body.expected_activity_id
                 and record
-                and record["lifecycle"] == "completed"
-                and record["module"]["module_id"] in {"preferans", "domino"}
+                and (record["lifecycle"] == "completed" or record.get("discarded"))
                 and participant in row["grants"],
                 409,
                 "INVALID_ACTIVITY_PHASE",
@@ -370,7 +413,7 @@ def space_action(runtime, host, actor, slug, proof, body):
             require(
                 aid == body.expected_activity_id
                 and record
-                and record["lifecycle"] == "completed"
+                and (record["lifecycle"] == "completed" or record.get("discarded"))
                 and participant in row["grants"],
                 409,
                 "INVALID_ACTIVITY_PHASE",
@@ -379,6 +422,11 @@ def space_action(runtime, host, actor, slug, proof, body):
             runtime.registry.activate(ref, runtime.access_for(unit, room, actor.uid, ref))
             if action == "restart":
                 require(organizer and idx["active"] is None, 409, "ACTIVITY_SLOT_OCCUPIED")
+                require(
+                    not space.lobby.invitation_flow or record["organizer"] == actor.uid,
+                    403,
+                    "ACCESS_DENIED",
+                )
                 return rooms.reset_completed(unit, parent, child, aid, terminal=True)
             return row
         if action == "watch":
@@ -392,6 +440,7 @@ def space_action(runtime, host, actor, slug, proof, body):
             )
         if action == "close":
             require(organizer)
+            require(not space.lobby.invitation_flow or not space.joined, 409, "NOT_SUPPORTED")
             rooms.retire(
                 unit, parent, child, terminal=bool(record and record["lifecycle"] in p.TERMINAL)
             )
@@ -428,6 +477,8 @@ def space_action(runtime, host, actor, slug, proof, body):
                         for person in meeting.people.values()
                         if person.public_id in space.invitation_ids
                     }
+                    if row.get("_launch_config") is not None:
+                        space.lobby.seed_invitation(participant, row["_launch_config"])
                     meeting.activity_space = space
                 else:
                     space.joined.add(participant)
@@ -438,13 +489,30 @@ def space_action(runtime, host, actor, slug, proof, body):
                 # Consent was checked before the durable grant transaction. A lost
                 # response can be recovered through the directory, not a new invite.
                 if body.accept:
+                    if space.lobby.invitation_flow:
+                        space.lobby.guard_invitation(
+                            body.launch_revision, body.participation, row["activity_id"] is not None
+                        )
                     space.joined.add(participant)
                     space.invited.discard(participant)
+                    if space.lobby.invitation_flow:
+                        if row["activity_id"] is None:
+                            space.lobby.reconcile(
+                                tuple(
+                                    Guest(p.public_id, p.nickname)
+                                    for p in meeting.people.values()
+                                    if p.public_id in space.joined
+                                ),
+                                active_game=False,
+                            )
+                            space.lobby.accept_invitation(participant, body.participation)
+                        if body.participation == "watch":
+                            space.watchers.add(participant)
                 else:
                     space.answer(participant, False)
             elif action in {"seat_roster", "seat_swap_offer", "seat_swap_vote"}:
                 try:
-                    space.predeal.sync(space.joined)
+                    space.sync_predeal()
                     if action == "seat_roster":
                         space.predeal.select(space.joined, body.seat_roster, body.seat_revision)
                     elif action == "seat_swap_offer":
@@ -459,6 +527,8 @@ def space_action(runtime, host, actor, slug, proof, body):
                 space.setup = row.model_dump(mode="json")
                 if space.module.module_id == "preferans":
                     space.predeal.configure_dealer(space.setup["config"].get("dealer", 2))
+            elif action == "next_intent":
+                (space.rematch.add if body.accept else space.rematch.discard)(participant)
             elif action == "again":
                 space.rematch.add(participant)
                 if space.module.module_id in {"preferans", "domino"}:
@@ -474,7 +544,26 @@ def space_action(runtime, host, actor, slug, proof, body):
                 space.setup = None
                 space.setup_generation += 1
                 space.predeal.reset()
-                space.require_sender_confirmation = False
+                if space.lobby.invitation_flow:
+                    previous = space.lobby.published_config
+                    candidates = set(space.rematch)
+                    space.sender = participant
+                    space.require_sender_confirmation = True
+                    space.lobby.cancel_preparation()
+                    if previous is not None:
+                        space.lobby.seed_invitation(participant, previous)
+                        space.lobby.reconcile(
+                            tuple(
+                                Guest(g.public_id, g.nickname)
+                                for g in meeting.people.values()
+                                if g.public_id in space.joined
+                            ),
+                            active_game=False,
+                        )
+                        for candidate in sorted(candidates & space.joined):
+                            space.lobby.accept_invitation(candidate, "play")
+                else:
+                    space.require_sender_confirmation = False
                 space.rematch.clear()
                 space.watchers.clear()
                 space.invitation_ids = set(space.joined)
@@ -502,7 +591,7 @@ def space_action(runtime, host, actor, slug, proof, body):
                 space.invited.clear()
                 space.watchers.clear()
             if space.module.module_id == "preferans" and space.activity_id is None:
-                space.predeal.sync(space.joined)
+                space.sync_predeal()
                 if space.setup is not None:
                     space.setup["config"]["dealer"] = space.predeal.dealer
             sync_joined_locations(space, meeting.people.values())
@@ -538,6 +627,12 @@ def lobby_action(runtime, host, actor, slug, proof, body):
         open_id = space.id if space else None
         occupants = len(space.joined) if space else 0
         require(not meeting.activity_space_mutating, 409, "RETRY_REALTIME")
+        public_to_uid = {
+            person.public_id: uid
+            for uid, person in meeting.people.items()
+            if joined and person.public_id in space.joined
+        }
+        live_by_public = {pid: proof.live(uid) for pid, uid in public_to_uid.items()}
         guests = tuple(
             Guest(person.public_id, person.nickname)
             for person in meeting.people.values()
@@ -563,10 +658,20 @@ def lobby_action(runtime, host, actor, slug, proof, body):
                 joined and bound is None and space.activity_id is None, 409, "LOBBY_NOT_CONFIGURED"
             )
             require(
-                body.action in {"configure", "intent", "select", "promote"}, 422, "INVALID_REQUEST"
+                body.action
+                in {
+                    "configure",
+                    "intent",
+                    "select",
+                    "promote",
+                    "technical_ready",
+                    "cancel_preparation",
+                },
+                422,
+                "INVALID_REQUEST",
             )
-            require(body.action == "intent" or organizer)
-            if body.action != "intent":
+            require(body.action in {"intent", "technical_ready"} or organizer)
+            if body.action not in {"intent", "technical_ready"}:
                 require(not space.require_sender_confirmation or participant == space.sender)
             require(
                 runtime.access_for(unit, room, actor.uid, space.module).allows_new(),
@@ -644,7 +749,20 @@ def lobby_action(runtime, host, actor, slug, proof, body):
             lobby.reconcile(guests, active_game=False)
             if body.action != "view":
                 require(not space.busy, 409, "LOBBY_PROMOTING")
-            if body.action == "configure":
+            if body.action == "technical_ready":
+                lobby.acknowledge(
+                    participant, body.expected_revision, proof.actor_connection(actor.uid)
+                )
+            elif body.action == "cancel_preparation":
+                require(lobby.invitation_flow, 409, "NOT_SUPPORTED")
+                lobby._version(body.expected_revision)
+                lobby.cancel_preparation()
+                space.declined.update(space.invited)
+                space.invited.clear()
+                space.watchers.clear()
+                space.predeal.reset()
+            elif body.action == "configure":
+                require(not space.predeal.proposal, 409, "VOTE_PENDING")
                 updated = lobby.propose(
                     participant, body.expected_revision, organizer=True, roster=config
                 )
@@ -672,6 +790,8 @@ def lobby_action(runtime, host, actor, slug, proof, body):
                 require(not space.predeal.proposal, 409, "VOTE_PENDING")
                 require(not space.busy, 409, "LOBBY_PROMOTING")
                 space.busy = True
+            if lobby.invitation_flow and space.module.module_id == "preferans" and not bound:
+                space.sync_predeal()
             snapshot = lobby.snapshot(participant)
             if body.action not in {"view", "promote"}:
                 _touch(hub, meeting)
@@ -681,7 +801,9 @@ def lobby_action(runtime, host, actor, slug, proof, body):
             def create(command):
                 with hub.lock:
                     require(
-                        _capture(runtime, slug, actor, proof) is meeting and hub.version() == epoch,
+                        _capture(runtime, slug, actor, proof) is meeting
+                        and hub.version() == epoch
+                        and meeting.activity_space is space,
                         409,
                         "RETRY_REALTIME",
                     )
@@ -697,6 +819,29 @@ def lobby_action(runtime, host, actor, slug, proof, body):
                         422,
                         "INVALID_ROSTER",
                     )
+                launch_links = None
+                if lobby.invitation_flow:
+                    selected = [
+                        *command.participants,
+                        *([command.game_master] if command.game_master else []),
+                    ]
+                    links = ready_connections(selected, lobby.technical_ready, live_by_public)
+                    require(links is not None, 409, "PLAYERS_NOT_READY")
+                    launch_links = {
+                        uid: links[pid] for pid, uid in public_to_uid.items() if pid in links
+                    }
+                    if space.module.module_id == "preferans":
+                        require(
+                            set(command.participants) == set(space.predeal.order),
+                            409,
+                            "INVALID_ROSTER",
+                        )
+                        command = command.model_copy(
+                            update={
+                                "participants": list(space.predeal.order),
+                                "config": {**command.config, "dealer": space.predeal.dealer},
+                            }
+                        )
                 if space.module.module_id == "preferans" and space.predeal.order:
                     try:
                         space.predeal.guard_start(
@@ -704,6 +849,10 @@ def lobby_action(runtime, host, actor, slug, proof, body):
                         )
                     except ValueError as exc:
                         require(False, 409, str(exc))
+                if lobby.invitation_flow:
+                    return host.create(
+                        actor, slug, command, proof, start=True, launch_connections=launch_links
+                    )
                 return host.create(actor, slug, command, proof)
 
             result = lobby.promote(
@@ -720,7 +869,10 @@ def lobby_action(runtime, host, actor, slug, proof, body):
                 space.busy = False
         snapshot = lobby.snapshot(participant)
     if joined and visible:
+        readiness = lobby.live_readiness(live_by_public) if lobby.invitation_flow else {}
         for row in snapshot["people"]:
+            if lobby.invitation_flow:
+                row["technical_ready"] = readiness.get(row["id"], False)
             if row["id"] in space.watchers:
                 row["intent"] = "watch"
         snapshot.update(
@@ -765,6 +917,7 @@ def start_space(runtime, host, actor, slug, proof, command):
             "LOBBY_NOT_FOUND",
         )
         require(not space.busy and not meeting.activity_space_mutating, 409, "LOBBY_PROMOTING")
+        require(not space.lobby.invitation_flow, 409, "NOT_SUPPORTED")
         require(
             command.module == space.module
             and set(command.participants) <= space.joined
@@ -774,7 +927,7 @@ def start_space(runtime, host, actor, slug, proof, command):
         )
         require(not space.require_sender_confirmation or participant == space.sender)
         if space.module.module_id == "preferans" and space.activity_id is None:
-            space.predeal.sync(space.joined)
+            space.sync_predeal()
             try:
                 space.predeal.guard_start(command.participants, command.config.get("dealer", 2))
             except ValueError as exc:

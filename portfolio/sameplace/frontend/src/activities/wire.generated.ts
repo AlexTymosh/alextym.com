@@ -142,7 +142,7 @@ export type LobbyConfiguration = {
 
 export type LobbyRequest = {
   connection_id: string;
-  action: "view" | "propose" | "configure" | "intent" | "select" | "promote" | "invite" | "cancel" | "watch_active";
+  action: "view" | "propose" | "configure" | "intent" | "select" | "promote" | "technical_ready" | "cancel_preparation" | "invite" | "cancel" | "watch_active";
   expected_revision?: number | null;
   roster?: Roster | null;
   configuration?: LobbyConfiguration | null;
@@ -225,7 +225,7 @@ export type SessionIntent = {
   request_id: string;
   activity_id: string;
   expected_revision: number;
-  action: "configure" | "ready" | "unready" | "start" | "pause_propose" | "pause_accept" | "pause_decline" | "resume" | "abandon_propose" | "abandon_accept" | "abandon_decline" | "archive" | "takeover" | "review_confirm" | "transfer_propose" | "transfer_accept" | "replacement_propose" | "replacement_accept" | "replacement_decline";
+  action: "configure" | "ready" | "unready" | "start" | "pause_propose" | "pause_accept" | "pause_decline" | "resume" | "early_discard" | "abandon_propose" | "abandon_accept" | "abandon_decline" | "archive" | "takeover" | "review_confirm" | "transfer_propose" | "transfer_accept" | "replacement_propose" | "replacement_accept" | "replacement_decline";
   roster?: Roster | null;
   target?: string | null;
   seat_id?: string | null;
@@ -251,12 +251,13 @@ export type SessionSummary = {
   can_accept_transfer?: boolean;
   replacement_target?: string | null;
   replacement_seat_id?: string | null;
+  discarded?: boolean;
 };
 
 export type SpaceRequest = {
   connection_id: string;
   transition?: TransitionProof | null;
-  action: "invite" | "answer" | "leave" | "watch" | "close" | "join" | "setup" | "again" | "restart" | "seat_roster" | "seat_swap_offer" | "seat_swap_vote" | "finish_leave" | "finish_exit";
+  action: "invite" | "answer" | "leave" | "watch" | "close" | "join" | "setup" | "again" | "next_intent" | "restart" | "seat_roster" | "seat_swap_offer" | "seat_swap_vote" | "finish_leave" | "finish_exit";
   space_id?: string | null;
   module?: ModuleRef | null;
   recipients?: Array<string> | null;
@@ -269,6 +270,8 @@ export type SpaceRequest = {
   seat_revision?: number | null;
   seat_roster?: Array<string> | null;
   seat_target?: string | null;
+  participation?: "play" | "watch" | null;
+  launch_revision?: number | null;
 };
 
 export type TemplateCreateRequest = {

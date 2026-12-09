@@ -29,6 +29,7 @@ class SpaceRequest(Contract):
         "join",
         "setup",
         "again",
+        "next_intent",
         "restart",
         "seat_roster",
         "seat_swap_offer",
@@ -48,6 +49,8 @@ class SpaceRequest(Contract):
     seat_revision: Revision | None = None
     seat_roster: Annotated[list[OpaqueId], Field(min_length=3, max_length=3)] | None = None
     seat_target: OpaqueId | None = None
+    participation: Literal["play", "watch"] | None = None
+    launch_revision: Revision | None = None
 
     @model_validator(mode="after")
     def fields(self) -> Self:
@@ -59,6 +62,10 @@ class SpaceRequest(Contract):
             raise ValueError("Invalid transition proof")
         if self.existing_only and self.action != "join":
             raise ValueError("Existing-only admission requires join")
+        if (self.participation is None) != (self.launch_revision is None) or (
+            self.participation is not None and (self.action != "answer" or self.accept is not True)
+        ):
+            raise ValueError("Role and launch revision require invitation acceptance")
         seat_action = self.action in {"seat_roster", "seat_swap_offer", "seat_swap_vote"}
         if (
             seat_action != (self.seat_revision is not None)
@@ -73,7 +80,10 @@ class SpaceRequest(Contract):
                 or not self.recipients
                 or self.isolate is None
                 or self.accept is not None
-                or self.configuration is not None
+                or (
+                    self.configuration is not None
+                    and (self.resume_id is not None or self.configuration.module != self.module)
+                )
                 or self.expected_activity_id is not None
                 or len(set(self.recipients)) != len(self.recipients)
             ):
@@ -84,10 +94,13 @@ class SpaceRequest(Contract):
             or self.recipients is not None
             or self.isolate is not None
             or self.resume_id is not None
-            or ((self.action in {"answer", "seat_swap_vote"}) != (self.accept is not None))
+            or (
+                (self.action in {"answer", "seat_swap_vote", "next_intent"})
+                != (self.accept is not None)
+            )
             or ((self.action == "setup") != (self.configuration is not None))
             or (
-                (self.action in {"again", "restart", "finish_leave", "finish_exit"})
+                (self.action in {"again", "next_intent", "restart", "finish_leave", "finish_exit"})
                 != (self.expected_activity_id is not None)
             )
         ):
@@ -141,6 +154,28 @@ class ActivitySpace:
         self.busy = False
         self.predeal = PredealSeats(clock)
 
+    def sync_predeal(self):
+        before = list(self.predeal.order)
+        members = (
+            set(self.lobby.selected) & self.joined if self.lobby.invitation_flow else self.joined
+        )
+        self.predeal.sync(members)
+        if (
+            self.lobby.invitation_flow
+            and self.predeal.order
+            and self.predeal.order != before
+            and self.lobby.published_config
+        ):
+            self.predeal.configure_dealer(self.lobby.published_config.config.get("dealer", 2))
+
+    def reconcile_launch_members(self):
+        if self.lobby.invitation_flow and not self.activity_id:
+            with self.lobby.lock:
+                self.lobby.reconcile(
+                    tuple(g for uid, g in self.lobby.people.items() if uid in self.joined),
+                    active_game=False,
+                )
+
     def record_finish_choice(self, person, name, action):
         # Bounded, meeting-local acknowledgement of an explicit accepted action.
         if person not in self.finish_choices and len(self.finish_choices) >= 10:
@@ -169,6 +204,7 @@ class ActivitySpace:
         self.joined.remove(person)
         self.watchers.discard(person)
         self.rematch.discard(person)
+        self.reconcile_launch_members()
 
     def reconcile(self, live):
         if self.busy:
@@ -177,8 +213,9 @@ class ActivitySpace:
         self.invited.intersection_update(live)
         self.watchers.intersection_update(self.joined)
         self.rematch.intersection_update(self.joined)
+        self.reconcile_launch_members()
         if self.module.module_id == "preferans" and self.activity_id is None:
-            self.predeal.sync(self.joined)
+            self.sync_predeal()
         if self.clock() >= self.deadline:
             self.expired.update(self.invited)
             self.invited.clear()
@@ -216,6 +253,20 @@ class ActivitySpace:
             "isolate": self.isolate,
             "watching": person in self.watchers,
             "members": sorted(self.joined) if person in self.joined else [],
+            **(
+                {
+                    "launch_protocol": True,
+                    "launch_revision": self.lobby.conditions_revision,
+                    "invitation_config": self.lobby.published_config.model_dump(mode="json")
+                    if self.lobby.published_config is not None
+                    else None,
+                    "invitation_seconds": max(
+                        0, min(INVITATION_TTL, int(self.deadline - self.clock() + 0.999))
+                    ),
+                }
+                if self.lobby.invitation_flow
+                else {}
+            ),
             **(
                 {
                     "invitation_statuses": self.invitation_statuses(),

@@ -38,6 +38,8 @@ class LobbyRequest(Contract):
         "intent",
         "select",
         "promote",
+        "technical_ready",
+        "cancel_preparation",
         "invite",
         "cancel",
         "watch_active",
@@ -317,7 +319,12 @@ class ActivityRuntime:
         if self.spaces:
             return space_runtime.lobby_action(self, host, actor, slug, proof, body)
         if self.targeted:
+            require(
+                body.action not in {"technical_ready", "cancel_preparation"}, 422, "NOT_SUPPORTED"
+            )
             return targeted_action(self, host, actor, slug, proof, body)
+
+        require(body.action not in {"technical_ready", "cancel_preparation"}, 422, "NOT_SUPPORTED")
 
         # Membership and organizer capability are read fresh, outside Hub lock.
         def read(unit):

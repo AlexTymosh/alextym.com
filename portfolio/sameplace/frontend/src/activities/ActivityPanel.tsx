@@ -116,7 +116,7 @@ export function ActivityPanel({room,snapshot,onLounge}:{room:Room;snapshot:Snaps
   </section>;
 }
 
-export function SessionCard({session,people,self,module,slotFree,disabled,intent,autoContinue=false,activeSeatIds,compactPreparation=false}:{compactPreparation?:boolean;activeSeatIds?:readonly string[];autoContinue?:boolean;session:SessionSummary;people:Guest[];self:string|undefined;module:ActivityManifest|undefined;slotFree:boolean;disabled:boolean;intent:(session:SessionSummary,action:Intent,extra?:IntentFields)=>void}) {
+export function SessionCard({session,people,self,module,slotFree,disabled,intent,autoContinue=false,activeSeatIds,compactPreparation=false,allowScopedDiscard=false}:{allowScopedDiscard?:boolean;compactPreparation?:boolean;activeSeatIds?:readonly string[];autoContinue?:boolean;session:SessionSummary;people:Guest[];self:string|undefined;module:ActivityManifest|undefined;slotFree:boolean;disabled:boolean;intent:(session:SessionSummary,action:Intent,extra?:IntentFields)=>void}) {
   const [target,setTarget]=useState(""),[seatId,setSeatId]=useState(""),[transfer,setTransfer]=useState("");
   const controllers=[...session.seats,...(session.game_master?[session.game_master]:[])];
   const domino=session.module.module_id==="domino";
@@ -145,7 +145,8 @@ export function SessionCard({session,people,self,module,slotFree,disabled,intent
       {!autoContinue&&session.can_organize&&phase==="paused"&&<button type="button" disabled={disabled||!slotFree||(!(domino||retirementView)||activeSeatIds!==undefined)&&currentControllers.some(s=>!s.ready)||!!vote} onClick={()=>send("resume")}>{t("activity.resume")}</button>}
       {mine&&playing&&<button type="button" disabled={disabled} onClick={()=>send("takeover")}>{t("activity.takeover")}</button>}
       {!autoContinue&&mine&&playing&&module?.capabilities.pause&&<button type="button" disabled={disabled||!!vote} onClick={()=>send("pause_propose")}>{t("activity.pause")}</button>}
-      {session.can_organize&&session.module.module_id!=="preferans"&&<button type="button" disabled={disabled||!!vote} onClick={()=>send("abandon_propose")}>{t("activity.abandon")}</button>}
+      {allowScopedDiscard&&session.can_organize&&session.organizer===self&&(playing||phase==="paused")&&<button type="button" disabled={disabled} onClick={()=>{if(window.confirm("\u0417\u0430\u0432\u0435\u0440\u0448\u0438\u0442\u044c \u0431\u0435\u0437 \u0441\u043e\u0445\u0440\u0430\u043d\u0435\u043d\u0438\u044f \u0440\u0435\u0437\u0443\u043b\u044c\u0442\u0430\u0442\u043e\u0432?"))send("early_discard");}}>{"\u0417\u0430\u0432\u0435\u0440\u0448\u0438\u0442\u044c \u0431\u0435\u0437 \u0440\u0435\u0437\u0443\u043b\u044c\u0442\u0430\u0442\u0430"}</button>}
+      {session.can_organize&&session.module.module_id!=="preferans"&&(!allowScopedDiscard||["configuring","ready"].includes(phase))&&<button type="button" disabled={disabled||!!vote} onClick={()=>send("abandon_propose")}>{t("activity.abandon")}</button>}
       {vote&&<p>{t(`activity.vote_${vote}`)} {session.replacement_target?name(session.replacement_target):""}</p>}
       {vote&&session.can_vote&&<><button type="button" disabled={disabled} onClick={()=>send(`${vote}_accept` as Intent)}>{t("activity.accept")}</button><button type="button" disabled={disabled} onClick={()=>send(`${vote}_decline` as Intent)}>{t("activity.decline")}</button></>}
       {session.module.module_id!=="preferans"&&session.can_confirm_review&&<button type="button" disabled={disabled} onClick={()=>send("review_confirm")}>{t("activity.confirm_result")}</button>}

@@ -36,9 +36,18 @@ let loadedPreferans:typeof import("./PreferansSurface.ru")|undefined;
 let loadingPreferans:Promise<typeof import("./PreferansSurface.ru")>|undefined;
 const loadPreferans=()=>loadingPreferans??=(import("./PreferansSurface.ru").then(value=>{loadedPreferans=value;return value;},error=>{loadingPreferans=undefined;throw error;}));
 const LazyPreferans=lazy(loadPreferans);
-const LazyDomino=lazy(()=>import("./domino-ui/DominoSurface.ru"));
-const LazyOligarch=lazy(()=>import("./oligarch-ui/OligarchSurface.ru"));
+const loadDomino=()=>import("./domino-ui/DominoSurface.ru");
+const loadOligarch=()=>import("./oligarch-ui/OligarchSurface.ru");
+const LazyDomino=lazy(loadDomino);
+const LazyOligarch=lazy(loadOligarch);
 export function preloadPreferansSurface(){return loadPreferans().then(()=>true,()=>false);}
+/** Readiness means the trusted compatible client code loaded, not camera permission. */
+export function preloadActivitySurface(ref:ModuleRef):Promise<boolean>{
+  const adapter=adapterFor(ref);
+  if(!adapter)return Promise.resolve(false);
+  const loader=adapter.loaderKey==="preferans_classic"?loadPreferans:adapter.loaderKey==="domino_classic"?loadDomino:adapter.loaderKey==="oligarch_classic"?loadOligarch:null;
+  return loader?loader().then(()=>true,()=>false):Promise.resolve(false);
+}
 
 function PreferansWaiting({slug,connection,session,workspace,message}:WaitingProps){
   return <PreferansLobby slug={slug} tableColor={workspace.tableColor} connected={!!connection&&!workspace.recovering} spaceId={session.activity_id} people={workspace.people} profiles={workspace.profiles} media={workspace.media} seats={session.seats.map(s=>s.participant_id).filter((id):id is string=>typeof id==="string")} controls={workspace.recovering?null:workspace.controls} showFps={workspace.showFps} moderateMic={workspace.recovering?undefined:workspace.moderateMic} scale={workspace.scale} waiting statusMessage={message}>{null}</PreferansLobby>;

@@ -71,6 +71,7 @@ class SessionIntent(Contract):
         "pause_accept",
         "pause_decline",
         "resume",
+        "early_discard",
         "abandon_propose",
         "abandon_accept",
         "abandon_decline",
@@ -135,3 +136,4 @@ class SessionSummary(Contract):
     can_accept_transfer: bool = False
     replacement_target: OpaqueId | None = None
     replacement_seat_id: Identifier | None = None
+    discarded: bool = False
