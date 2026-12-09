@@ -1,4 +1,5 @@
 /** Validate the module projection before exposing it to a board renderer. */
+import {decodeOwners} from "./ownership-wire";
 const UNIT = 256;
 const STATUSES = ["alive", "respawning", "eliminated", "dnf"] as const;
 type BoatStatus = typeof STATUSES[number];
@@ -60,14 +61,14 @@ export function parseCaptainsProjection(value:unknown): CaptainsProjection|null 
   if(!exact(value,boardKeys)||!integer(value.width,4,128)||!integer(value.height,4,128)||
       typeof value.paused!=="boolean"||typeof value.finished!=="boolean"||!integer(value.map_revision))return null;
   const width=value.width,height=value.height,size=width*height;
-  if(!Array.isArray(value.owners)||value.owners.length!==size||!indices(value.protected,size))return null;
+  const owners=decodeOwners(value.owners,size);
+  if(!owners||!indices(value.protected,size))return null;
   const areas=Array<number>(count).fill(0);
-  const owners=value.owners;
   for(const owner of owners){
     if(!integer(owner,-2,count-1))return null;
     if(owner>=0)areas[owner]++;
   }
   if(value.protected.some(i=>owners[i]===-2))return null;
   if(!value.boats.every((b,i)=>fullBoat(b,i,width,height,areas[i])))return null;
-  return {kind:"board",board:value as CaptainsBoard};
+  return {kind:"board",board:{...value,owners} as CaptainsBoard};
 }

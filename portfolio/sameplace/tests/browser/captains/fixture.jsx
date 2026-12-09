@@ -22,6 +22,17 @@ function projection(count,frameIndex=1){
   p.boats.forEach((b,i)=>{if(i<count)b.bot=null;});
   return p;
 }
+// Exercise compact full frames through the real RealtimeChannel and renderer.
+// Keep the logical fixture for expected results and reference geometry.
+function wireBoard(board){
+  const digits=board.owners.map(owner=>String(owner+2)).join("");
+  const runs=[];let start=0;
+  for(let end=1;end<=digits.length;end++){
+    if(end===digits.length||digits[end]!==digits[start]){runs.push(`${digits[start]}:${end-start}`);start=end;}
+  }
+  const compact=runs.join(",");
+  return {...board,owners:compact.length<digits.length?`r1:${compact}`:`d1:${digits}`};
+}
 const capture=v=>[...(v.local?.getTracks()??[]),...Object.values(v.remote).flatMap(s=>s.getTracks())];
 const describe=t=>({kind:t.kind,ready:t.readyState,muted:t.muted,id:t.id});
 const photo="data:image/svg+xml,"+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><rect width="40" height="40" fill="#a68159"/><circle cx="20" cy="14" r="8" fill="#f4e6ca"/><path d="M6 36Q6 22 20 22T34 36" fill="#f4e6ca"/></svg>');
@@ -36,7 +47,7 @@ export default function Fixture(){
       channel.current.setScope({room:"room",meeting,connection:id(s.index),space:child,activity:aid,roomRevision:round,activityRevision:round});
       channel.current.attach();
       const b=s.board;
-      channel.current.receive({type:"activity.realtime.snapshot",activity_id:aid,epoch:epoch(round),tick:b.tick,phase:"running",projection:b,role,...(role==="player"?{seat:s.index,generation:1,ack:-1}:{})});
+      channel.current.receive({type:"activity.realtime.snapshot",activity_id:aid,epoch:epoch(round),tick:b.tick,phase:"running",projection:wireBoard(b),role,...(role==="player"?{seat:s.index,generation:1,ack:-1}:{})});
       setScene({...s});setKind("board");setSuspended(false);
     }
     function radioPage(location,source="test_disco"){
@@ -65,7 +76,7 @@ export default function Fixture(){
       async enable(){await provider.current.toggle("audio");await provider.current.toggle("video");},
       async camera(){await provider.current.toggle("video");},
       step(index=2,paused=false){const s=session.current,b=projection(s.count,index);b.paused=paused;s.board=b;
-        channel.current.receive({type:"activity.realtime.snapshot",activity_id:activity(s.round),epoch:epoch(s.round),tick:b.tick,phase:paused?"paused":"running",projection:b,role:s.role,...(s.role==="player"?{seat:s.index,generation:1,ack:-1}:{})});},
+        channel.current.receive({type:"activity.realtime.snapshot",activity_id:activity(s.round),epoch:epoch(s.round),tick:b.tick,phase:paused?"paused":"running",projection:wireBoard(b),role:s.role,...(s.role==="player"?{seat:s.index,generation:1,ack:-1}:{})});},
       rematch(){setBoard(session.current.round+1);},
       observe(){setBoard(session.current.round+1,1,"spectator");},
       block(value){setSuspended(value);},

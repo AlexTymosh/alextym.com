@@ -2,6 +2,7 @@
 
 from ...activities.realtime.runtime import Binding, RuntimeErrorCode, Session
 from ..battle_of_captains import game
+from .ownership_wire import encode_owners
 
 
 class CaptainsEngine:
@@ -20,7 +21,9 @@ class CaptainsEngine:
 
     def project_for(self, state: game.Match, role: str, detail) -> dict:
         if role == "player" or (role == "spectator" and detail == "public_board"):
-            return game.project(state)
+            view = game.project(state)
+            view["owners"] = encode_owners(view["owners"])
+            return view
         if role == "spectator" and detail == "public_summary":
             return {
                 "tick": state.tick,
