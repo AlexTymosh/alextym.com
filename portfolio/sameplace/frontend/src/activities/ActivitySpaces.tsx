@@ -3,6 +3,7 @@ import {lazy,Suspense,useEffect,useRef,useState,type ReactNode} from "react";
 import {useRouter} from "next/navigation";
 import {roomRequest,RoomRequestError,type Room,type RoomPerson} from "../rooms/client";
 import {command,failure,t} from "../social/helpers";
+import {transitionProof,isTransitionAction} from "../social/transition-proof";
 import {confirmGameDeparture} from "../social/LocationNavigator.ru";
 import type {Snapshot} from "../social/types";
 import {RoomIcon} from "../social/RoomIcon";
@@ -45,10 +46,10 @@ function useStatus(room:Room,snapshot:Snapshot,streaming=false,recovering=false)
   useEffect(()=>{if(!connection)return;const abort=new AbortController();void roomRequest<Status>(`rooms/${room.slug}/activity/status`,{connection_id:connection},abort.signal).then(data=>{if(!abort.signal.aborted){setLoaded({key,data});setError("");}}).catch(e=>{if(!abort.signal.aborted)setError(failure(e));});return()=>abort.abort();},[room.slug,connection,key]);
   return {connection,key,data:loaded?.data,fresh:loaded?.key===key,error,refresh:()=>refresh(n=>n+1)};
 }
-function useMutation(slug:string,connection:string,refresh?:()=>void){const lock=useRef(false),[busy,setBusy]=useState(false),[error,setError]=useState("");async function send(path:string,payload:object,onRejected?:(cause:unknown)=>void){if(lock.current||!connection)return false;lock.current=true;setBusy(true);setError("");try{await roomRequest(`rooms/${slug}/activity/${path}`,{connection_id:connection,...payload});return true;}catch(e){setError(failure(e));onRejected?.(e);return false;}finally{lock.current=false;setBusy(false);refresh?.();}}return {send,busy,error};}
+function useMutation(slug:string,connection:string,refresh?:()=>void,snapshot?:Snapshot){const lock=useRef(false),[busy,setBusy]=useState(false),[error,setError]=useState("");async function send(path:string,payload:object,onRejected?:(cause:unknown)=>void){if(lock.current||!connection)return false;lock.current=true;setBusy(true);setError("");try{const guarded=path==="space"&&isTransitionAction((payload as {action?:unknown}).action);const transition=guarded?transitionProof(snapshot??null,command().request_id):null;if(guarded&&!transition)throw new RoomRequestError(409,"RETRY_REALTIME");await roomRequest(`rooms/${slug}/activity/${path}`,{connection_id:connection,...payload,...(transition?{transition}:{})});return true;}catch(e){setError(failure(e));onRejected?.(e);return false;}finally{lock.current=false;setBusy(false);refresh?.();}}return {send,busy,error};}
 function InvitationCards(){return <svg className={styles.invitationCards} viewBox="0 0 150 62" aria-hidden="true">{["\u2660","\u2665","\u2663","\u2666"].map((s,i)=><g key={s} transform={`translate(${29+i*31},31) rotate(${[-12,-4,4,12][i]})`}><rect x="-17" y="-24" width="34" height="48" rx="4" fill="#fffdf4" stroke="#b6a383"/><text textAnchor="middle" y="7" fontSize="23" fill={i%2?"#b23838":"#233a30"}>{s}</text></g>)}</svg>;}
-export function SpaceInvitation({room,space,connection,organizerPending=false}:{room:Room;space:SpaceView;connection:string;organizerPending?:boolean}){
-  const {send,busy,error}=useMutation(room.slug,connection);const answer=(accept:boolean)=>void send("space",{action:"answer",space_id:space.id,accept});
+export function SpaceInvitation({room,space,connection,snapshot,organizerPending=false}:{room:Room;space:SpaceView;connection:string;snapshot?:Snapshot;organizerPending?:boolean}){
+  const {send,busy,error}=useMutation(room.slug,connection,undefined,snapshot);const answer=(accept:boolean)=>void send("space",{action:"answer",space_id:space.id,accept});
   return <RoomDialog modal={!organizerPending} title={organizerPending?t("space.game_title"):t("space.invitation")} icon={<InvitationCards/>} className={styles.invitation} onDismiss={()=>{if(!busy)answer(false);}}>
     <p>{organizerPending?"\u041f\u0440\u0438\u0433\u043b\u0430\u0448\u0435\u043d\u0438\u044f \u043e\u0442\u043f\u0440\u0430\u0432\u043b\u0435\u043d\u044b. \u041f\u0435\u0440\u0435\u0445\u043e\u0434 \u043f\u043e \u0442\u0432\u043e\u0435\u043c\u0443 \u0440\u0435\u0448\u0435\u043d\u0438\u044e.":space.module.module_id==="preferans"?t("space.invite_preferans",{name:space.sender}):t("space.invite_message",{name:space.sender,activity:name(space.module)})}</p>
     <button className={styles.invitePrimary} type="button" disabled={busy} onClick={()=>answer(true)}>{t("space.enter")}</button>
@@ -57,7 +58,7 @@ export function SpaceInvitation({room,space,connection,organizerPending=false}:{
   </RoomDialog>;
 }
 export function SpacePicker({room,snapshot,initialChoice=""}:{room:Room;snapshot:Snapshot;initialChoice?:string}){
-  const status=useStatus(room,snapshot),{data,fresh}=status;const {send,busy,error}=useMutation(room.slug,status.connection,status.refresh);
+  const status=useStatus(room,snapshot),{data,fresh}=status;const {send,busy,error}=useMutation(room.slug,status.connection,status.refresh,snapshot);
   const [filter,setFilter]=useState<"all"|"games"|"unfinished">("all");
   const [choice,setChoice]=useState(initialChoice),[excluded,setExcluded]=useState<string[]>([]),isolate=true;
   const self=snapshot.people.find(p=>p.self)?.id;
@@ -84,7 +85,7 @@ export function ActivityWorkspace({room,snapshot,space,media,profiles,controls,o
   const status=useStatus(room,snapshot,stableStatus,recovering),{data,key,connection}=status;
   const streamFresh=!!livePacket?.view&&!livePacket.code&&livePacket.runtime_revision===snapshot.activity_runtime?.revision;
   const fresh=!recovering&&(streaming?streamFresh:status.fresh);
-  const {send,busy,error}=useMutation(room.slug,connection,stableStatus?undefined:status.refresh);
+  const {send,busy,error}=useMutation(room.slug,connection,stableStatus?undefined:status.refresh,snapshot);
   const people=snapshot.people.filter(p=>space.members.includes(p.id)),self=people.find(p=>p.self)?.id;
   const session=streaming?livePacket?.session??undefined:[data?.session_page.active,...(data?.session_page.sessions??[])].find(s=>s?.activity_id===space.activity_id);
   const manifest=[...(data?.modules??[]),...(data?.saved_modules??[])].find(m=>same(moduleReference(m),space.module));
@@ -93,7 +94,7 @@ export function ActivityWorkspace({room,snapshot,space,media,profiles,controls,o
   const lobbyAction=(action:string,fields:object={})=>lobby&&!disabled?send("lobby",{action,expected_revision:lobby.revision,...fields}):Promise.resolve(false);
   const intent=(session:SessionSummary,action:SessionIntent["action"],extra:Pick<SessionIntent,"target"|"seat_id"|"roster">={})=>{if(!disabled&&!recovering)void send("intent",{command:{...command(),activity_id:session.activity_id,expected_revision:session.revision,action,...extra}});};
   const departureConnection=snapshot.activity_runtime?.space?.id===space.id&&snapshot.activity_runtime.space.state==="joined"?snapshot.activity_runtime.connection_id:connection;
-  const departure=useMutation(room.slug,departureConnection);
+  const departure=useMutation(room.slug,departureConnection,undefined,snapshot);
   const depart=async(exit:boolean):Promise<boolean|null>=>{
     if(!departureConnection||departure.busy)return false;
     if(!confirmDeparture())return null;

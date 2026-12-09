@@ -9,6 +9,8 @@ from uuid import uuid4
 from ..rooms import child_rooms as rooms
 from ..rooms.service import can, member, require
 from ..social.service import blocked, profile, public_id
+from ..social.transition import check_transition, commit_transition
+from ..rooms.transition_metrics import transition_metrics
 from . import persistence as p
 from .catalogue import project
 from .invitations import invitation_people
@@ -161,6 +163,11 @@ def space_action(runtime, host, actor, slug, proof, body):
     action = body.action
     with hub.lock:
         meeting = _capture(runtime, slug, actor, proof)
+        checked = check_transition(hub, meeting, actor.uid, "activity", action, body)
+        if checked is not None and checked[0] == "replayed":
+            transition_metrics.guard("activity", "replayed")
+            # This is an acknowledgement only; no previously authorized view is replayed.
+            return {"space": None, "transition_replayed": True}
         space = meeting.activity_space
         participant = meeting.people[actor.uid].public_id
         require(
@@ -415,6 +422,8 @@ def space_action(runtime, host, actor, slug, proof, body):
                 409,
                 "RETRY_REALTIME",
             )
+            # Recheck after the durable transaction: a social move can race it.
+            check_transition(hub, meeting, actor.uid, "activity", action, body)
             if action in {"invite", "join"}:
                 if space is None:
                     space = ActivitySpace(
@@ -526,6 +535,7 @@ def space_action(runtime, host, actor, slug, proof, body):
                 meeting.activity_space = None
             _touch(hub, meeting)
             result = {"space": projection(meeting, actor.uid)}
+            commit_transition(meeting.people[actor.uid], "activity", body, checked)
         if action in {"leave", "close", "finish_leave", "finish_exit"}:
             runtime.departure(host, slug, proof.room_id, proof.meeting_id)
         return result

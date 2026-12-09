@@ -11,6 +11,31 @@ export type GpuSurface=RenderSurface<GpuFrame>;
 
 type Channel=Pick<RealtimeChannel,"state"|"input">;
 const MAX_PIXELS=2_400_000;
+/** Fit the external-HUD board to the real desktop content budget, not a
+ * percentage of the window. Keep a usable, scrollable floor on very short
+ * layouts; mobile remains outside the desktop full-map acceptance gate. */
+function fitExternalCanvas(canvas:HTMLCanvasElement,help:HTMLElement,workspace:HTMLElement|null,rect:DOMRect):DOMRect {
+  let limit="min(62dvh, 720px)";
+  if(window.innerWidth>=1024){
+    const scrollY=window.scrollY;
+    // Measure from the unscrolled layout origin: focusing/scrolling the
+    // board must not increase its height and create a scroll feedback loop.
+    const top=Math.max(0,rect.top+scrollY+(workspace?.scrollTop??0));
+    let bottom=window.innerHeight-8;
+    if(workspace){
+      const bounds=workspace.getBoundingClientRect();
+      const padding=Number.parseFloat(getComputedStyle(workspace).paddingBottom)||0;
+      bottom=Math.min(bottom,bounds.top+scrollY+workspace.clientTop+workspace.clientHeight-padding);
+    }
+    const budget=Math.floor(bottom-top-help.offsetHeight);
+    limit=`${Math.max(160,Math.min(720,budget))}px`;
+  }
+  if(canvas.style.maxHeight===limit)return rect;
+  canvas.style.maxHeight=limit;
+  // Both renderers, the input and the avatar layer must use the new box in
+  // the same frame, rather than the stale rectangle measured before resize.
+  return canvas.getBoundingClientRect();
+}
 function text(tag:string,value:string):HTMLElement {const node=document.createElement(tag);node.textContent=value;return node;}
 function boatPosition(boat:BoatView,previous:CaptainsBoard|null,fraction:number):[number,number]|null {
   if(!boat.position)return null;
@@ -29,10 +54,11 @@ export function mountCaptainsBoard(root:HTMLElement,activityId:string,channel:Ch
   header.append(text("strong","Battle of Captains"),clock,status);
   const canvas=document.createElement("canvas");canvas.tabIndex=0;canvas.setAttribute("aria-label",presentation.boardLabel??"Captains board. Focus to steer with WASD, arrows or mouse. Space boosts.");canvas.style.cssText="display:block;width:100%;height:auto;aspect-ratio:16/10;background:#553c2e;border:0;outline-offset:-3px;order:2;touch-action:manipulation";
   const scores=document.createElement("div");scores.style.cssText="display:flex;flex-wrap:wrap;gap:6px;padding:8px;background:linear-gradient(#845638,#61402d);color:#392f25;order:1";
-  const help=text("p",presentation.help??"Click the board to focus. WASD / arrows / mouse to steer; Space to boost.");help.style.cssText="margin:0;padding:8px 12px;background:#f2e8d5;color:#392f25;order:3;border-radius:0 0 10px 10px";
+  const help=text("p",presentation.help??"Click the board to focus. WASD / arrows / mouse to steer; Space to boost.");help.dataset.captainsHelp="true";help.style.cssText="margin:0;padding:8px 12px;background:#f2e8d5;color:#392f25;order:3;border-radius:0 0 10px 10px";
   const previousDisplay=root.style.display,previousDirection=root.style.flexDirection,previousPosition=root.style.position;
   root.style.display="flex";root.style.flexDirection="column";root.style.position="relative";
-  if(presentation.externalHud){header.hidden=true;header.style.display="none";scores.hidden=true;scores.style.display="none";canvas.style.maxHeight="min(62dvh,720px)";}
+  const workspace=presentation.externalHud?root.closest<HTMLElement>("[data-activity-workspace]"):null;
+  if(presentation.externalHud){header.hidden=true;header.style.display="none";scores.hidden=true;scores.style.display="none";canvas.style.maxHeight="min(62dvh, 720px)";}
   const helm=document.createElement("div");helm.dataset.captainsHelm="true";helm.hidden=true;helm.setAttribute("role","group");helm.setAttribute("aria-label",presentation.helmLabel??"Your boat status");
   helm.style.cssText="display:none;order:1;box-sizing:border-box;min-width:0;flex-wrap:wrap;gap:4px;padding:4px 8px;background:#755039;color:#3c2c20;font-size:.75rem;line-height:1.25;font-variant-numeric:tabular-nums";
   root.replaceChildren(header,canvas,scores,help,helm);
@@ -84,7 +110,9 @@ export function mountCaptainsBoard(root:HTMLElement,activityId:string,channel:Ch
   }
   function paint(time:number){
     if(!frame||frame.projection.kind!=="board"){onAvatars([]);return;}
-    const board=frame.projection.board,rect=canvas.getBoundingClientRect();
+    const board=frame.projection.board;
+    let rect=canvas.getBoundingClientRect();
+    if(presentation.externalHud)rect=fitExternalCanvas(canvas,help,workspace,rect);
     if(rect.width<=0||rect.height<=0){onAvatars([]);return;}
     const dpr=Math.min(2,window.devicePixelRatio||1,Math.sqrt(MAX_PIXELS/(rect.width*rect.height)));
     const w=Math.max(1,Math.floor(rect.width*dpr)),h=Math.max(1,Math.floor(rect.height*dpr));

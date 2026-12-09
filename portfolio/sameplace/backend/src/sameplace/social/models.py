@@ -3,6 +3,7 @@
 from typing import Annotated, Literal
 from pydantic import Field, StringConstraints, field_validator
 from ..rooms.models import Command, Model
+from ..contracts.transition import TransitionProof
 
 PublicID = Annotated[str, StringConstraints(pattern=r"^[a-f0-9]{32}$")]
 Nickname = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=40)]
@@ -119,6 +120,7 @@ class TicketRequest(Model):
 
 
 class Proposal(Command):
+    transition: TransitionProof | None = None
     location: Literal["lounge", "table", "gossip"]
     role: Literal["visit", "watch", "play"]
     recipients: list[PublicID] = Field(min_length=1, max_length=9)
@@ -132,11 +134,13 @@ class Proposal(Command):
 
 
 class ProposalAnswer(Command):
+    transition: TransitionProof | None = None
     proposal_id: PublicID
     accept: bool
 
 
 class Move(Command):
+    transition: TransitionProof | None = None
     location: Location
 
 
@@ -145,4 +149,5 @@ class NoticeRead(Command):
 
 
 class ProposalCancel(Command):
+    transition: TransitionProof | None = None
     proposal_id: PublicID

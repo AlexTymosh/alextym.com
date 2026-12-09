@@ -117,6 +117,21 @@ window.runChecks=async()=>{
   check(helmNode.hidden&&helmNode.textContent==='','spectator summary clears own helm');
   helmChannel.setScope(null);check(helmNode.hidden&&helmNode.textContent==='','revocation retains no helm data');
   helmMount.dispose();check(root.children.length===0,'helm teardown');
+  // Desktop height depends on the real header and the constrained room workspace.
+  const room=document.createElement('section');room.dataset.activityWorkspace='true';room.style.cssText='box-sizing:border-box;height:680px;overflow:auto;padding:8px;border:1px solid transparent;';
+  const toolbar=document.createElement('div');toolbar.style.height='280px';
+  const layoutRoot=document.createElement('div');room.append(toolbar,layoutRoot);root.append(room);window.scrollTo(0,0);
+  let layoutMount;const layoutChannel=new RealtimeChannel(()=>true,()=>layoutMount?.update());layoutChannel.setScope(scope);layoutChannel.attach();
+  layoutMount=mountCaptainsBoard(layoutRoot,'activity',layoutChannel,()=>{},{externalHud:true});
+  layoutChannel.receive(snapshot(frames[1]));await next();await next();
+  const layoutCanvas=layoutRoot.querySelector('canvas[tabindex="0"]'),layoutHelp=layoutRoot.querySelector('[data-captains-help]');
+  const roomBottom=()=>room.getBoundingClientRect().top+room.clientTop+room.clientHeight-8;
+  check(layoutCanvas.getBoundingClientRect().height>=160&&layoutHelp.getBoundingClientRect().bottom<=roomBottom()+1,'desktop map and help fit constrained room');
+  const tallHudHeight=layoutCanvas.getBoundingClientRect().height;toolbar.style.height='120px';await next();await next();
+  check(layoutCanvas.getBoundingClientRect().height>tallHudHeight+100&&layoutHelp.getBoundingClientRect().bottom<=roomBottom()+1,'map grows when header gets shorter');
+  const expandedHeight=layoutCanvas.getBoundingClientRect().height;toolbar.style.height='280px';await next();await next();
+  check(layoutCanvas.getBoundingClientRect().height<expandedHeight-100&&layoutHelp.getBoundingClientRect().bottom<=roomBottom()+1,'map shrinks again without remount');
+  layoutMount.dispose();room.remove();check(layoutRoot.children.length===0,'layout teardown');
   return {assertions,inputs:inputs().length,boardPixels:pixelCap};
 };
 window.runPixiChecks=async()=>{

@@ -7,6 +7,7 @@ from uuid import uuid4
 from pydantic import Field, model_validator
 
 from ..contracts.activity import Contract
+from ..contracts.transition import TransitionProof
 from ..contracts.activity_runtime import ModuleRef, OpaqueId, Revision
 from .predeal import PredealSeats
 from ..rooms.service import require
@@ -18,6 +19,7 @@ INVITATION_TTL = 120
 
 class SpaceRequest(Contract):
     connection_id: OpaqueId
+    transition: TransitionProof | None = None
     action: Literal[
         "invite",
         "answer",
@@ -49,6 +51,12 @@ class SpaceRequest(Contract):
 
     @model_validator(mode="after")
     def fields(self) -> Self:
+        if self.transition is not None and (
+            self.transition.connection_id != self.connection_id
+            or self.action
+            not in {"invite", "join", "answer", "leave", "close", "finish_leave", "finish_exit"}
+        ):
+            raise ValueError("Invalid transition proof")
         if self.existing_only and self.action != "join":
             raise ValueError("Existing-only admission requires join")
         seat_action = self.action in {"seat_roster", "seat_swap_offer", "seat_swap_vote"}

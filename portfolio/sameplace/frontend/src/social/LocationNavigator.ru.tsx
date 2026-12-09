@@ -4,6 +4,8 @@ import {roomRequest,RoomRequestError,type Room} from "../rooms/client";
 import {RoomDialog,DialogActions} from "../design-system/RoomDialog";
 import {RoomIcon} from "./RoomIcon";
 import {command,failure} from "./helpers";
+import {transitionProof} from "./transition-proof";
+import {localChatScope} from "./local-chat";
 import {activityName} from "../activities/client-adapters";
 import {departureNeedsConfirmation,locationNavigation,type LocationAction,type NavigationModel,type NavigationRow} from "./location-navigation";
 import type {Snapshot} from "./types";
@@ -15,9 +17,10 @@ export function confirmGameDeparture(activityId:string|null|undefined,lifecycle:
 }
 function title(row:NavigationRow){return row.kind==="activity"?activityName(row.moduleId??""):row.kind==="lounge"?"Гостиная":row.kind==="gossip"?"Уединение":"Игровой стол";}
 type ResolveDeparture=(activityId:string,id:string,connection:string)=>{lifecycle:string;role:string}|null;
-function Navigator({model,room,packet,onCatalogue,onLeaveIntent,onLeaveRejected,resolveDeparture}:{model:NavigationModel;room:Room;packet:ActivityUpdate|null;onCatalogue:()=>void;onLeaveIntent:()=>void;onLeaveRejected:(id:string,connection:string)=>void;resolveDeparture?:ResolveDeparture}){
+function Navigator({snapshot,model,room,packet,onCatalogue,onLeaveIntent,onLeaveRejected,resolveDeparture}:{snapshot:Snapshot;model:NavigationModel;room:Room;packet:ActivityUpdate|null;onCatalogue:()=>void;onLeaveIntent:()=>void;onLeaveRejected:(id:string,connection:string)=>void;resolveDeparture?:ResolveDeparture}){
   const [open,setOpen]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState("");
   const active=useRef<AbortController|null>(null);
+  const retry=useRef<{key:string;requestId:string}|null>(null);
   useEffect(()=>()=>{active.current?.abort();active.current=null;},[]);
   async function move(action:LocationAction){
     if(active.current)return;
@@ -27,18 +30,23 @@ function Navigator({model,room,packet,onCatalogue,onLeaveIntent,onLeaveRejected,
       const currentPacket=activityId&&packet?.session?.activity_id===activityId?packet:null;
       if(!confirmGameDeparture(activityId,realtime?.lifecycle??currentPacket?.session?.lifecycle,realtime?.role??currentPacket?.view?.role))return;
     }
+    const key=JSON.stringify(action);
+    const requestId=retry.current?.key===key?retry.current.requestId:command().request_id;
+    const transition=transitionProof(snapshot,requestId);
+    if(!transition){setError(failure(new RoomRequestError(409,"RETRY_REALTIME")));return;}
+    retry.current={key,requestId};
     const abort=new AbortController();active.current=abort;setBusy(true);setError("");
     const timeout=setTimeout(()=>abort.abort(),12000);
     try{
       if(action.kind==="leave-activity"){
         onLeaveIntent();
-        await roomRequest(`rooms/${room.slug}/activity/space`,{action:"leave",space_id:action.id,connection_id:action.connection},abort.signal);
+        await roomRequest(`rooms/${room.slug}/activity/space`,{action:"leave",space_id:action.id,connection_id:action.connection,transition},abort.signal);
       }else if(action.kind==="accept-activity"){
-        await roomRequest(`rooms/${room.slug}/activity/space`,{action:"answer",space_id:action.id,connection_id:action.connection,accept:true},abort.signal);
+        await roomRequest(`rooms/${room.slug}/activity/space`,{action:"answer",space_id:action.id,connection_id:action.connection,accept:true,transition},abort.signal);
       }else if(action.kind==="accept-gossip"){
-        await roomRequest(`rooms/${room.slug}/location/answer`,{...command(),proposal_id:action.id,accept:true},abort.signal);
+        await roomRequest(`rooms/${room.slug}/location/answer`,{request_id:requestId,proposal_id:action.id,accept:true,transition},abort.signal);
       }else{
-        await roomRequest(`rooms/${room.slug}/location/move`,{...command(),location:"lounge"},abort.signal);
+        await roomRequest(`rooms/${room.slug}/location/move`,{request_id:requestId,location:"lounge",transition},abort.signal);
       }
       if(active.current===abort&&!abort.signal.aborted){
         // Do not switch media or fabricate a location from an HTTP response.
@@ -54,6 +62,7 @@ function Navigator({model,room,packet,onCatalogue,onLeaveIntent,onLeaveRejected,
       }
     }catch(cause){
       if(active.current!==abort)return;
+      if(cause instanceof RoomRequestError&&cause.status>=400&&cause.status<500&&cause.status!==408&&cause.status!==429)retry.current=null;
       if(action.kind==="leave-activity"&&cause instanceof RoomRequestError&&cause.status>=400&&cause.status<500&&cause.status!==408&&cause.status!==429){onLeaveRejected(action.id,action.connection);}
       setError(abort.signal.aborted?"Подтверждение перехода не получено. Проверь текущую локацию перед повторной попыткой.":failure(cause));
     }finally{clearTimeout(timeout);if(active.current===abort){active.current=null;setBusy(false);}}
@@ -75,5 +84,6 @@ function Navigator({model,room,packet,onCatalogue,onLeaveIntent,onLeaveRejected,
 }
 export function LocationNavigator({snapshot,room,packet,onCatalogue,onLeaveIntent,onLeaveRejected,resolveDeparture}:{snapshot:Snapshot;room:Room;packet:ActivityUpdate|null;onCatalogue:()=>void;onLeaveIntent:()=>void;onLeaveRejected:(id:string,connection:string)=>void;resolveDeparture?:ResolveDeparture}){
   const model=locationNavigation(snapshot);
-  return model?<Navigator key={model.key} model={model} room={room} packet={packet} onCatalogue={onCatalogue} onLeaveIntent={onLeaveIntent} onLeaveRejected={onLeaveRejected} resolveDeparture={resolveDeparture}/>:null;
+  const scope=localChatScope(snapshot);
+  return model&&scope?<Navigator key={`${model.key}:${scope.membershipId}`} snapshot={snapshot} model={model} room={room} packet={packet} onCatalogue={onCatalogue} onLeaveIntent={onLeaveIntent} onLeaveRejected={onLeaveRejected} resolveDeparture={resolveDeparture}/>:null;
 }

@@ -138,6 +138,10 @@ def test_full_roster_observer_and_two_rounds_in_same_room(monkeypatch, human_cou
                             "membership_id": local["membership_id"],
                         }
 
+                    def transition(uid):
+                        location, proof = chat_scope(uid)
+                        return {**proof, "location_id": location, "request_id": uuid4().hex}
+
                     async def chat(action, uid, proof, *, expected=200, **fields):
                         response = await client.post(
                             "/sameplace/rooms/friday/chat/local_" + action,
@@ -157,10 +161,18 @@ def test_full_roster_observer_and_two_rounds_in_same_room(monkeypatch, human_cou
                         module=ref,
                         recipients=[p.public_id(uid) for uid in uids[1:]],
                         isolate=True,
+                        transition=transition("alice"),
                     )
                     space_id = invited["space"]["id"]
                     for uid in humans:
-                        await post("space", uid, action="answer", space_id=space_id, accept=True)
+                        await post(
+                            "space",
+                            uid,
+                            action="answer",
+                            space_id=space_id,
+                            accept=True,
+                            transition=transition(uid),
+                        )
                     old_aid, old_epoch, old_result = None, None, None
 
                     for round_index in range(2):
@@ -292,9 +304,32 @@ def test_full_roster_observer_and_two_rounds_in_same_room(monkeypatch, human_cou
 
                         if round_index == 0:
                             # Late acceptance of the invitation after start is observation only.
-                            await post(
-                                "space", observer, action="answer", space_id=space_id, accept=True
+                            # ROOM01E: the original proof is from the lounge.
+                            admission = transition(observer)
+                            fields = dict(
+                                action="answer",
+                                space_id=space_id,
+                                accept=True,
+                                transition=admission,
                             )
+                            await post("space", observer, **fields)
+                            replay = await post("space", observer, **fields)
+                            assert replay == {"space": None, "transition_replayed": True}
+                            changed = await post(
+                                "space", observer, expected=409, **{**fields, "accept": False}
+                            )
+                            assert changed["detail"] == "REQUEST_CONFLICT"
+                            stale = {**admission, "request_id": uuid4().hex}
+                            denied = await post(
+                                "space",
+                                observer,
+                                expected=409,
+                                action="leave",
+                                space_id=space_id,
+                                transition=stale,
+                            )
+                            assert denied["detail"] == "RETRY_REALTIME"
+                            assert chat_scope(observer)[0] == space_id
                         observer_location, current_observer_chat = chat_scope(observer)
                         assert observer_location == space_id
                         if round_index == 0:
@@ -399,6 +434,28 @@ def test_full_roster_observer_and_two_rounds_in_same_room(monkeypatch, human_cou
                             assert restarted["space"]["activity_id"] is None
                             assert not restarted["space"]["rematch"]
                             assert observer not in {seat["uid"] for seat in record["seats"]}
+                        else:
+                            # A committed leave may be retried after the source
+                            # changed; it must never return the old projection.
+                            exit_proof = transition(observer)
+                            await post(
+                                "space",
+                                observer,
+                                action="leave",
+                                space_id=space_id,
+                                transition=exit_proof,
+                            )
+                            assert chat_scope(observer)[0] == "lounge"
+                            replay = await post(
+                                "space",
+                                observer,
+                                action="leave",
+                                space_id=space_id,
+                                transition=exit_proof,
+                            )
+                            assert replay == {"space": None, "transition_replayed": True}
+                            assert chat_scope(observer)[0] == "lounge"
+                            await chat("page", observer, current_observer_chat, expected=409)
                 finally:
                     for peer in reversed(list(peers.values())):
                         await peer.close()

@@ -30,6 +30,10 @@ PR #389 was merged after successful application CI. The next checkpoint [ROOM01C
 
 PR #390 merged with successful application CI. [ROOM01D](ROOM01D_LOCATION_RADIO.md) adds the independent location radio candidate (B10/R12). Remaining work includes full transition coordination, complete recovery, metrics and actual backend AV acceptance. No new paid infrastructure.
 
+## ROOM01E follow-up
+
+PR #391 was merged after successful application CI. [ROOM01E](ROOM01E_TRANSITION_RELIABILITY.md) adds explicit transition guards, bounded receipts and backend transition metrics. R12 chat and radio candidates are merged, not hosted-certified. Full recovery, directory, cross-endpoint reconciliation and real AV acceptance remain open.
+
 ## Not complete — do not certify ROOM01 or deploy as accepted
 
 | Specification acceptance | Status |
@@ -38,7 +42,7 @@ PR #390 merged with successful application CI. [ROOM01D](ROOM01D_LOCATION_RADIO.
 | R06–R08 | Scope fence unit tests pass; actual UI and WebRTC cutover tests pending. |
 | R09–R10 | Existing authorization reused; concurrent revoke/transition, lost-response and idempotency tests not complete. |
 | R11 | Child-location hint implemented; full gossip/restart recovery and all explicit-exit paths not complete. |
-| R12 | Common chat remains; isolated location chat and independent radio control not implemented. |
+| R12 | Local chat and radio implemented in #390/#391; hosted acceptance pending. |
 | R13 | Existing connection ownership reused; multi-tab transitions not verified. |
 | R14 | Browser test changes supplied, but actual RTP acceptance has not run. |
 

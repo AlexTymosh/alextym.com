@@ -15,6 +15,9 @@ from ..rooms.service import require
 from ..experience.book import project_book
 from .wakeup import Wakeups
 from .local_chat import LocalChat
+from .transition_fence import TransitionLedger, classify_location
+from .transition import check_transition, commit_transition
+from ..rooms.transition_metrics import transition_metrics
 from ..decor.location_radio import LocationRadio
 
 TICKET_SECONDS = 25
@@ -45,6 +48,7 @@ class Person:
     role: str = "visit"
     connections: dict[str, float] = field(default_factory=dict)
     commands: dict[str, tuple[str, dict]] = field(default_factory=dict)
+    transitions: TransitionLedger = field(default_factory=TransitionLedger, repr=False)
     assistant_name_consent: bool = False
     quality_reports: dict[str, tuple[float, bool]] = field(default_factory=dict)
 
@@ -99,7 +103,12 @@ class Hub:
     def sync_local_chat(self, meeting):
         from ..activities.spaces import channel
 
-        meeting.local_chat.sync({uid: channel(meeting, uid) for uid in meeting.people})
+        locations = {uid: channel(meeting, uid) for uid in meeting.people}
+        for uid, location in locations.items():
+            previous = meeting.local_chat.memberships.get(uid)
+            if previous is not None and previous[0] != location:
+                transition_metrics.move(classify_location(previous[0]), classify_location(location))
+        meeting.local_chat.sync(locations)
         meeting.local_radio.sync(meeting.local_chat)
 
     def _touch(self, meeting):
@@ -441,6 +450,18 @@ class Hub:
         with self.lock:
             meeting = self._meeting(slug, uid)
             person = meeting.people[uid]
+            transition = getattr(command, "transition", None)
+            require(
+                transition is None or transition.request_id == command.request_id,
+                422,
+                "INVALID_REQUEST",
+            )
+            checked = check_transition(self, meeting, uid, "social", action, command)
+            if checked is not None and checked[0] == "replayed":
+                transition_metrics.guard("social", "replayed")
+                # No stale projection. The original social result contains only a receipt.
+                old = person.commands.get(command.request_id)
+                return deepcopy(old[1]) if old else {"ok": True, "transition_replayed": True}
             fingerprint = action + "\0" + command.model_dump_json()
             receipt = person.commands.get(command.request_id)
             if receipt:
@@ -454,6 +475,7 @@ class Hub:
             }[action]
             result = handler(slug, uid, command)
             person.commands[command.request_id] = (fingerprint, deepcopy(result))
+            commit_transition(person, "social", command, checked)
             if len(person.commands) > 64:
                 person.commands.pop(next(iter(person.commands)))
             return result

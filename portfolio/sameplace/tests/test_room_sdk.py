@@ -181,6 +181,73 @@ class World:
         return child
 
 
+def guarded_world(monkeypatch):
+    from sameplace.social.hub import Hub, Person
+    from sameplace.social.local_chat import LocalChat
+    from sameplace.decor.location_radio import LocationRadio
+
+    w = World(monkeypatch)
+    w.meeting.people = {
+        uid: Person(p.public_id(uid), uid, "initials", connections={CONNECTION: 100})
+        for uid in w.room["members"]
+    }
+    w.meeting.local_chat = LocalChat()
+    w.meeting.local_radio = LocationRadio()
+    w.hub.sync_local_chat = lambda meeting: Hub.sync_local_chat(w.hub, meeting)
+    w.hub._touch = w.hub.sync_local_chat
+    w.hub.sync_local_chat(w.meeting)
+    return w
+
+
+def transition_for(w, uid, request_id):
+    location, token = w.meeting.local_chat.memberships[uid]
+    return {
+        "meeting_id": w.meeting.id,
+        "connection_id": CONNECTION,
+        "membership_id": token,
+        "location_id": location,
+        "request_id": request_id,
+    }
+
+
+def test_guarded_activity_replay_cannot_move_user_again(monkeypatch):
+    w = guarded_world(monkeypatch)
+    child = w.invite()
+    proof = transition_for(w, "guest", "a" * 32)
+    w.action("guest", "answer", space_id=child, accept=True, transition=proof)
+    w.action("guest", "leave", space_id=child)
+    assert w.action("guest", "answer", space_id=child, accept=True, transition=proof) == {
+        "space": None,
+        "transition_replayed": True,
+    }
+    assert channel(w.meeting, "guest") == "lounge"
+    stale = {**proof, "request_id": "b" * 32}
+    with pytest.raises(RoomError, match="RETRY_REALTIME"):
+        w.action("guest", "join", space_id=child, transition=stale)
+    assert not w.meeting.activity_space_mutating
+
+
+def test_guarded_activity_rechecks_source_after_durable_transaction(monkeypatch):
+    w = guarded_world(monkeypatch)
+    child = w.invite()
+    proof = transition_for(w, "guest", "a" * 32)
+    original = w.store.run
+
+    def race(callback):
+        result = original(callback)
+        # A social transition happens while the transaction is outside Hub.lock.
+        w.meeting.people["guest"].location = "gossip"
+        w.hub.sync_local_chat(w.meeting)
+        return result
+
+    monkeypatch.setattr(w.store, "run", race)
+    with pytest.raises(RoomError, match="RETRY_REALTIME"):
+        w.action("guest", "answer", space_id=child, accept=True, transition=proof)
+    assert channel(w.meeting, "guest") == "gossip"
+    assert GUEST not in w.meeting.activity_space.joined
+    assert not w.meeting.activity_space_mutating
+
+
 def test_consent_leave_rejoin_and_empty_runtime(monkeypatch):
     w = World(monkeypatch)
     child = w.invite()
