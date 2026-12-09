@@ -1,6 +1,7 @@
 "use client";
 import Image,{type StaticImageData} from "next/image";
-import {useState} from "react";
+import {useMemo,useState} from "react";
+import {cataloguePreviewUrl} from "./preview-svg";
 import type {CatalogueCover} from "../client";
 import cover_apartment from "./previews/apartment.webp";
 import cover_art_gallery from "./previews/art_gallery.webp";
@@ -24,7 +25,17 @@ export function RoomCover({interior,published}:{interior?:string;published?:Cata
  const valid=published&&Number.isSafeInteger(published.revision)&&published.revision>0&&typeof published.asset==="string"&&Object.prototype.hasOwnProperty.call(covers,published.asset);
  const asset=valid?published.asset:interior;
  const selected=asset&&Object.prototype.hasOwnProperty.call(covers,asset)?covers[asset]:cover_default;
- return <CoverImage key={selected.src} selected={selected}/>;
+ const snapshot=valid?published.preview:undefined;
+ const generated=useMemo(()=>cataloguePreviewUrl(asset,snapshot),[asset,snapshot]);
+ return generated?<GeneratedCover key={generated} src={generated} selected={selected}/>:<CoverImage key={selected.src} selected={selected}/>;
+}
+function GeneratedCover({src,selected}:{src:string;selected:StaticImageData}){
+ const [failed,setFailed]=useState(false);
+ if(failed)return <CoverImage key={selected.src} selected={selected}/>;
+ // Self-contained, allowlisted SVG data image. Native lazy decoding avoids the
+ // optimizer and keeps this separate from any interactive scene renderer.
+ // eslint-disable-next-line @next/next/no-img-element
+ return <img src={src} alt="" width={640} height={360} loading="lazy" decoding="async" draggable={false} style={{display:"block",width:"100%",height:"100%",objectFit:"cover"}} onError={()=>setFailed(true)}/>;
 }
 function CoverImage({selected}:{selected:StaticImageData}){
  const [failed,setFailed]=useState<StaticImageData|null>(null);

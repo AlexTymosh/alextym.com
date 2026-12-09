@@ -114,6 +114,7 @@ jobs:
         run: |
           node --test portfolio/sameplace/tests/platform-experience.test.mjs
           node portfolio/sameplace/tests/platform-experience-browser-check.mjs
+          SAMEPLACE_PREVIEW_BROWSER=1 node --test portfolio/sameplace/tests/preview-svg.test.mjs
 
       - name: Upload Playwright report
         if: ${{ !cancelled() }}

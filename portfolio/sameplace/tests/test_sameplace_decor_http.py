@@ -108,7 +108,11 @@ def test_decor_http_authorization_commit_and_realtime_fence():
     for headers in (owner, guest):
         catalogue = client.get(base + "/social/catalogue", headers=headers).json()
         room = next(item for item in catalogue["rooms"] if item["slug"] == "friday")
-        assert room["catalogue_cover"] == {"asset": "beach", "revision": 1}
+        cover = room["catalogue_cover"]
+        assert cover["asset"] == "beach" and cover["revision"] == 1
+        assert cover["preview"]["lighting"] == "day"
+        assert cover["preview"]["surface"] == "mat_blue"
+        assert all("id" not in obj for obj in cover["preview"]["objects"])
         assert room["interior"] == "apartment"
     outside = client.get(base + "/social/catalogue", headers={"Authorization": "outsider"})
     assert outside.status_code == 200

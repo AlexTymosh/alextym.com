@@ -127,7 +127,7 @@ class DecorService:
             }
             unit.set(self._key(room), state)
             if command.location == "lounge":
-                # Cache a bounded, trusted artwork reference atomically with publication.
+                # Cache a bounded, trusted artwork snapshot atomically with publication.
                 # It is not a room-version mutation or a runtime/game presentation change.
                 room["catalogue_cover"] = published_cover(command.scene, command.revision + 1)
                 unit.set(room_key(room["id"]), room)
