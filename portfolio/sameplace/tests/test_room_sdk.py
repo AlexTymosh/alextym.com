@@ -184,6 +184,7 @@ class World:
 def guarded_world(monkeypatch):
     from sameplace.social.hub import Hub, Person
     from sameplace.social.local_chat import LocalChat
+    from sameplace.social.gossip_recovery import GossipRecovery
     from sameplace.decor.location_radio import LocationRadio
 
     w = World(monkeypatch)
@@ -193,6 +194,7 @@ def guarded_world(monkeypatch):
     }
     w.meeting.local_chat = LocalChat()
     w.meeting.local_radio = LocationRadio()
+    w.meeting.gossip_recovery = GossipRecovery()
     w.hub.sync_local_chat = lambda meeting: Hub.sync_local_chat(w.hub, meeting)
     w.hub._touch = w.hub.sync_local_chat
     w.hub.sync_local_chat(w.meeting)

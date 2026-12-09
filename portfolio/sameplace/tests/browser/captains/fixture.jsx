@@ -79,10 +79,10 @@ export default function Fixture(){
       async camera(){await provider.current.toggle("video");},
       step(index=2,paused=false){const s=session.current,b=projection(s.count,index);b.paused=paused;s.board=b;
         channel.current.receive({type:"activity.realtime.snapshot",activity_id:activity(s.round),epoch:epoch(s.round),tick:b.tick,phase:paused?"paused":"running",projection:wireBoard(b),role:s.role,...(s.role==="player"?{seat:s.index,generation:1,ack:-1}:{})});},
-      profileStart(){
+      profileStart(stableTerrain=false){
         if(profileTimer!==null||!session.current||session.current.role!=="player")throw Error("Invalid profile start");
         const s=session.current;let tick=s.board.tick,mapRevision=s.board.map_revision,lastMap=s.board.map_revision;
-        const boards=[1,2,3].map(index=>wireBoard(projection(s.count,index)));
+        const boards=(stableTerrain?[1,2]:[1,2,3]).map(index=>wireBoard(projection(s.count,index)));
         profileCount=0;
         profileTimer=setInterval(()=>{
           const b={...boards[profileCount%boards.length]};

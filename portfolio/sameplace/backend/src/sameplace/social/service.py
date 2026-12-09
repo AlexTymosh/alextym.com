@@ -350,6 +350,9 @@ class SocialService:
 
         result = self._command(actor, "friend", command.target, command, execute)
         # The recipient's inbox/social view is read on demand; no global broadcast.
+        if command.action in {"block", "unblock"}:
+            # Invalidate in-flight private return authorization after a block change.
+            self.hub.fence()
         self.hub.notify([actor.uid, result.pop("target_uid")])
         return result
 
@@ -659,9 +662,30 @@ class SocialService:
     def location(self, actor, slug, action, command):
         with transition_metrics.measure("social", action):
             epoch = self.hub.version()
+            recovery_scope = None
+            if action == "recover_gossip":
+                with self.hub.lock:
+                    meeting = self.hub._meeting(slug, actor.uid)
+                    recovery_scope = (
+                        meeting.gossip_recovery.conversation,
+                        tuple(
+                            sorted(
+                                uid
+                                for uid, p in meeting.people.items()
+                                if p.location == "gossip" and uid != actor.uid
+                            )
+                        ),
+                    )
 
             def read(unit):
                 room = self._room(unit, actor, slug)
+                if recovery_scope is not None:
+                    sender = profile(unit, actor.uid)
+                    require(
+                        all(not blocked(sender, profile(unit, uid)) for uid in recovery_scope[1]),
+                        403,
+                        "ACCESS_DENIED",
+                    )
                 if action == "propose" and command.location != "gossip":
                     require(can(room, actor.uid, "organizer"))
                 return room["id"]
@@ -671,6 +695,22 @@ class SocialService:
                 require(epoch == self.hub.version(), 409, "RETRY_REALTIME")
                 meeting = self.hub._meeting(slug, actor.uid)
                 require(meeting.room_id == room_id, 409, "RETRY_REALTIME")
+                if recovery_scope is not None:
+                    require(
+                        recovery_scope
+                        == (
+                            meeting.gossip_recovery.conversation,
+                            tuple(
+                                sorted(
+                                    uid
+                                    for uid, p in meeting.people.items()
+                                    if p.location == "gossip" and uid != actor.uid
+                                )
+                            ),
+                        ),
+                        409,
+                        "RETRY_REALTIME",
+                    )
                 return self.hub.location_command(slug, actor.uid, action, command)
 
 

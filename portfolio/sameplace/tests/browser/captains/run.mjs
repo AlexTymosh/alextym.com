@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Local-only actual React/PixiJS and WebRTC test, no credentials, site or provider.
 import assert from "node:assert/strict";
-import {installPeerProbe,measureBrowserWindow} from "./browser-profile.mjs";
+import {installPeerProbe,measureBrowserWindow,measureIdleCadence} from "./browser-profile.mjs";
 import {spawn,execFileSync} from "node:child_process";
 import {once} from "node:events";
 import {createServer} from "node:net";
@@ -15,6 +15,9 @@ const here=fileURLToPath(new URL(".",import.meta.url)),root=resolve(here,"../../
 const profileRaw=process.env.CAPTAINS_BROWSER_PROFILE_SECONDS;
 const profileSeconds=profileRaw===undefined?0:Number(profileRaw);
 assert.ok(profileRaw===undefined||Number.isInteger(profileSeconds)&&profileSeconds>=5&&profileSeconds<=30,"CAPTAINS_BROWSER_PROFILE_SECONDS must be 5-30");
+const controlled=process.env.CAPTAINS_BROWSER_PROFILE_CONTROL==="1";
+const hardware=process.env.CAPTAINS_BROWSER_GPU==="hardware";
+assert.ok(!controlled||profileSeconds,"Control profiling requires CAPTAINS_BROWSER_PROFILE_SECONDS");
 const args=process.argv.slice(2);assert.ok(args.length===0||args.length===2&&args[0]==="--players","Usage: run.mjs [--players 2,6,8]");
 const counts=(args[1]??"2,6,8").split(",").map(Number);assert.ok(counts.length&&counts.every(n=>[2,6,8].includes(n))&&new Set(counts).size===counts.length,"Invalid player counts");
 const host=createRequire(join(frontend,"package.json")),{chromium}=host("@playwright/test"),next=host.resolve("next/dist/bin/next");
@@ -177,8 +180,19 @@ async function scenario(origin,count){
     });
     if(profileSeconds)await check(`${count}:browser-performance`,async()=>{
       const p=page(),details=[];report.browserProfiles??=[];
-      const evidence={count,seconds:profileSeconds,windows:details};report.browserProfiles.push(evidence);save();
-      await Promise.all(pages.map(q=>q.evaluate(()=>window.captainsFixture.profileStart())));
+      const evidence={count,seconds:profileSeconds,controlled,gpuMode:hardware?"headed-default":"headless-swiftshader",windows:details};report.browserProfiles.push(evidence);save();
+      const prior=await Promise.all(pages.map(stateOf));
+      if(controlled){
+        await Promise.all(pages.map(q=>q.evaluate(()=>window.captainsFixture.show("none"))));
+        await Promise.all(pages.map(q=>q.waitForFunction(()=>!document.querySelector('[data-captains-board]'))));
+        await p.bringToFront();await delay(1500);
+        evidence.idle=await p.evaluate(measureIdleCadence,profileSeconds);save();
+        assert.ok(evidence.idle.ok,"Idle control evidence invalid");
+        await p.evaluate(()=>window.captainsFixture.show("board"));
+        await p.waitForFunction(()=>document.querySelector('[data-captains-renderer="pixi-webgl"]'),null,{timeout:30000});
+      }
+      const active=controlled?[p]:pages;
+      await Promise.all(active.map(q=>q.evaluate(()=>window.captainsFixture.profileStart())));
       try{
         for(const [top,floating] of [[true,false],[true,true],[false,true],[false,false]]){
           await mode(top,floating);await p.bringToFront();await delay(1000);
@@ -186,12 +200,24 @@ async function scenario(origin,count){
           details.push({top,floating,...result});save();
           assert.ok(result.ok,`Browser profile evidence invalid: ${count} participants; panel=${top}; boats=${floating}`);
         }
+        if(controlled){
+          await p.evaluate(()=>window.captainsFixture.profileStop());
+          // Fresh synthetic epoch avoids decreasing tick/map revision at feed restart.
+          await p.evaluate(()=>window.captainsFixture.rematch());
+          await p.waitForFunction(()=>document.querySelector('[data-captains-renderer="pixi-webgl"]'),null,{timeout:30000});
+          await mode(true,false);
+          await p.evaluate(()=>window.captainsFixture.profileStart(true));await delay(1000);
+          evidence.stableTerrain=await p.evaluate(measureBrowserWindow,{seconds:profileSeconds,expectedPeers:count-1,expectedVideos:count});save();
+          assert.ok(evidence.stableTerrain.ok,"Stable-terrain control evidence invalid");
+        }
       }finally{
-        evidence.pageFeeds=await Promise.all(pages.map(q=>q.evaluate(()=>window.captainsFixture.profileStop())));save();
+        evidence.pageFeeds=await Promise.all(active.map(q=>q.evaluate(()=>window.captainsFixture.profileStop())));save();
       }
       // Reset only the synthetic game epoch; the real room AV/radio stays mounted.
       const before=trackIds(await stateOf(p));await Promise.all(pages.map(q=>q.evaluate(()=>window.captainsFixture.rematch())));
       await mode(true,false);assert.equal(trackIds(await stateOf(p)),before,"profile reset replaced media tracks");
+      const after=await Promise.all(pages.map(stateOf));
+      assert.ok(after.every((s,i)=>trackIds(s)===trackIds(prior[i])),"control changed room AV tracks");
       return {windows:details.length};
     });
     await check(`${count}:camera-fallback`,async()=>{const p=page(),other=pages[1];await other.evaluate(()=>window.captainsFixture.camera());await p.waitForFunction(()=>document.querySelector('[data-captains-score-seat="1"] img')&&!document.querySelector('[data-captains-score-seat="1"] video'),null,{timeout:15000});await other.evaluate(()=>window.captainsFixture.camera());await ready(p,count-1);await mode(true,false);});
@@ -201,4 +227,4 @@ async function scenario(origin,count){
     await check(`${count}:result-tutorial-layout-and-cleanup`,async()=>{const p=page();await p.evaluate(()=>window.captainsFixture.show("result"));await p.waitForFunction(()=>document.querySelectorAll('[data-captains-result-seat]').length===8&&document.querySelector('[data-captains-result-seat="0"][data-winner="true"]'));for(const [width,height] of [[1920,1080],[1366,768],[600,800],[320,640]]){await p.setViewportSize({width,height});assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),`result overflow at ${width}`);}await p.setViewportSize({width:1366,height:768});await p.evaluate(()=>window.captainsFixture.show("tutorial"));await p.locator('[data-captains-tutorial] > button').click();await p.locator('[data-captains-tutorial] svg').waitFor();const inputBefore=(await stateOf(p)).inputs;await p.locator('[data-captains-tutorial] [tabindex="0"]').focus();for(const key of ["ArrowRight","ArrowRight","ArrowRight","ArrowUp","ArrowUp","ArrowLeft","ArrowLeft","ArrowLeft","ArrowDown"])await p.keyboard.press(key);await p.getByRole("button",{name:"\u0421\u043e\u043f\u0435\u0440\u043d\u0438\u043a \u0442\u0435\u0440\u044f\u0435\u0442 \u043b\u043e\u0434\u043a\u0443",exact:true}).click();await p.getByRole("button",{name:"\u0412\u0435\u0440\u043d\u0443\u0442\u044c\u0441\u044f \u043a \u0441\u043e\u0445\u0440\u0430\u043d\u0451\u043d\u043d\u043e\u043c\u0443 \u043a\u043e\u043d\u0446\u0443 \u0441\u0435\u0442\u0438",exact:true}).click();await p.getByRole("button",{name:"\u0417\u0430\u043a\u0440\u044b\u0442\u044c \u043e\u0431\u0443\u0447\u0435\u043d\u0438\u0435",exact:true}).waitFor();assert.equal((await stateOf(p)).inputs,inputBefore,"tutorial sent game commands");const done=await Promise.all(pages.map(q=>q.evaluate(()=>window.captainsFixture.dispose())));assert.ok(done.every(x=>x.tracks>0&&x.allEnded),"media tracks not ended");await Promise.all(pages.map(q=>q.waitForFunction(()=>!document.querySelector('[data-captains-board]')&&!document.querySelector('[data-test-voices] audio')&&!document.querySelector('[data-test-radio]').getAttribute('src'))));assert.deepEqual(errors,[]);assert.deepEqual(unexpected,[]);return {disposed:done.map(x=>x.tracks)};});
   }finally{closing=true;await context.close();}
 }
-try{let origin;await check("isolated-build",async()=>{origin=await build();});browser=await chromium.launch({headless:true,args:["--use-fake-device-for-media-stream","--use-fake-ui-for-media-stream","--autoplay-policy=no-user-gesture-required","--use-gl=angle","--use-angle=swiftshader","--enable-unsafe-swiftshader","--disable-background-timer-throttling","--disable-renderer-backgrounding"]});for(const count of counts)await scenario(origin,count);report.passed=true;}finally{save();console.log("Captains acceptance report:",path);if(browser)await browser.close();if(server){server.kill();await Promise.race([once(server,"close"),delay(3000)]);}if(temp)rmSync(temp,{recursive:true,force:true,maxRetries:5,retryDelay:200});}
+try{let origin;await check("isolated-build",async()=>{origin=await build();});browser=await chromium.launch({headless:!hardware,args:["--use-fake-device-for-media-stream","--use-fake-ui-for-media-stream","--autoplay-policy=no-user-gesture-required",...(hardware?[]:["--use-gl=angle","--use-angle=swiftshader","--enable-unsafe-swiftshader"]),"--disable-background-timer-throttling","--disable-renderer-backgrounding","--disable-backgrounding-occluded-windows"]});for(const count of counts)await scenario(origin,count);report.passed=true;}finally{save();console.log("Captains acceptance report:",path);if(browser)await browser.close();if(server){server.kill();await Promise.race([once(server,"close"),delay(3000)]);}if(temp)rmSync(temp,{recursive:true,force:true,maxRetries:5,retryDelay:200});}
