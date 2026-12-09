@@ -975,7 +975,8 @@ class ActivityHost:
         for seat in p.controllers(record):
             seat.update(ready=False, connection=None, generation=seat["generation"] + 1)
 
-    def _early_rated_action(self, unit, record, module, idx, proof, actor, action, now):
+    def _early_rated_action(self, unit, record, module, idx, proof, actor, command, now):
+        action = command.action
         require(proof.scope_id and proof.scope_members is not None, 403, "ACCESS_DENIED")
         require(early_rated.supported(module, record), 409, "NOT_SUPPORTED")
         require(idx["active"] == record["id"], 409, "ACTIVITY_SLOT_OCCUPIED")
@@ -1014,6 +1015,20 @@ class ActivityHost:
             record["vote"] = None
             return
         require(actor.uid not in vote["accepted"], 409, "ALREADY_VOTED")
+        elect = getattr(module, "early_rated_accept", None)
+        if callable(elect):
+            voter = next(s for s in voters if s["uid"] == actor.uid)
+            result = elect(
+                p.JSON_OBJECT.validate_json(vote["result_json"], strict=True),
+                voter["seat_id"],
+                tuple(s["seat_id"] for s in record["seats"]),
+                command.early_rated_choices,
+            )
+            vote["result_json"] = p.checked_json(result)
+            vote["preview"] = module.project_result(result)
+            p.checked_json(vote["preview"], max_nodes=512, max_text=8192)
+        else:
+            require(command.early_rated_choices is None, 400, "INVALID_REQUEST")
         if early_rated.accept(record, vote, actor.uid):
             self._complete(
                 unit,
@@ -1092,7 +1107,7 @@ class ActivityHost:
             ):
                 record["vote"] = None
             if action in early_rated.ACTIONS:
-                self._early_rated_action(unit, record, module, idx, proof, actor, action, now)
+                self._early_rated_action(unit, record, module, idx, proof, actor, command, now)
             elif action in DEPUTY_ACTIONS:
                 self._deputy_action(unit, room, record, module, proof, actor, command, now)
             elif action == "configure":
@@ -1743,23 +1758,42 @@ class ActivityHost:
             elif record["state_revision"] is not None and (
                 seat or privileged_master or mode in {"public_summary", "public_board"}
             ):
-                state = (
-                    _state_reader(unit, record, module)
-                    if _state_reader is not None
-                    else p.read_state(unit, record, module)
-                )
-                content = module.project(state, viewer)
-                if seat and ref.module_id == "domino" and content:
-                    content["previous_company_losers"] = record.get("previous_company_losers", [])
+                early_projection = getattr(module, "project_early_rated", None)
                 if (
-                    (seat or privileged_master)
-                    and controller["connection"] == connection
-                    and record["lifecycle"] == "running"
+                    record["lifecycle"] in {"completed", "archived"}
+                    and record.get("early_rated_completed")
+                    and callable(early_projection)
                 ):
-                    p.check_lock(unit, record, controller)
-                    actions = [
-                        ActionDescriptor(action=a) for a in module.legal_actions(state, viewer)
-                    ]
+                    # Replace, rather than augment, the unfinished private hand projection.
+                    saved = unit.get("activity_result_" + record["id"])
+                    require(
+                        saved and saved.get("completion_mode") == "early_rated",
+                        409,
+                        "ACTIVITY_STATE_UNAVAILABLE",
+                    )
+                    content = early_projection(
+                        p.JSON_OBJECT.validate_json(saved["result_json"], strict=True), viewer
+                    )
+                else:
+                    state = (
+                        _state_reader(unit, record, module)
+                        if _state_reader is not None
+                        else p.read_state(unit, record, module)
+                    )
+                    content = module.project(state, viewer)
+                    if seat and ref.module_id == "domino" and content:
+                        content["previous_company_losers"] = record.get(
+                            "previous_company_losers", []
+                        )
+                    if (
+                        (seat or privileged_master)
+                        and controller["connection"] == connection
+                        and record["lifecycle"] == "running"
+                    ):
+                        p.check_lock(unit, record, controller)
+                        actions = [
+                            ActionDescriptor(action=a) for a in module.legal_actions(state, viewer)
+                        ]
             projected = AuthorizedView(
                 activity_id=activity_id,
                 module=ModuleRef.model_validate(record["module"]),

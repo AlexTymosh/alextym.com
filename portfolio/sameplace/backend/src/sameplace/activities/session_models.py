@@ -94,6 +94,7 @@ class SessionIntent(Contract):
     roster: Roster | None = None
     target: OpaqueId | None = None
     seat_id: Identifier | None = None
+    early_rated_choices: dict[str, JsonValue] | None = None
 
     @model_validator(mode="after")
     def validate_payload(self) -> Self:
@@ -105,6 +106,14 @@ class SessionIntent(Contract):
             raise ValueError("Target required only for a transfer or replacement proposal")
         if (self.action == "replacement_propose") != (self.seat_id is not None):
             raise ValueError("Seat required only for replacement proposal")
+        if self.early_rated_choices is not None:
+            if self.action != "early_rated_accept":
+                raise ValueError("Elections are allowed only on early-rated acceptance")
+            if len(self.early_rated_choices) > 2 or any(
+                key not in {"0", "1", "2"} or type(value) is not int or value < 0
+                for key, value in self.early_rated_choices.items()
+            ):
+                raise ValueError("Invalid early-rated elections")
         return self
 
 

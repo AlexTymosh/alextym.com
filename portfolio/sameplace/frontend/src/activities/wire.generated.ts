@@ -231,6 +231,7 @@ export type SessionIntent = {
   roster?: Roster | null;
   target?: string | null;
   seat_id?: string | null;
+  early_rated_choices?: Record<string, JsonValue> | null;
 };
 
 export type SessionSummary = {

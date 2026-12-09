@@ -11,6 +11,7 @@ import json
 from ...activities.ports import ActivityError, SemanticEvent, Transition
 from ...contracts.activity_runtime import bounded_json
 from ..preferans import controls, discard_gag, punch_choices, table_presentation
+from ..preferans.domain.early_settlement import pool_adjusted_pairs
 from ..preferans.domain.history import final_result
 from ..preferans.domain.settlement import final_hill_vists, net_results, pairwise_results
 from . import clock, projection, shared_overlay
@@ -70,12 +71,17 @@ def load(state):
         raise ActivityError("INVALID_PREFERANS_STATE") from exc
 
 
-def result(session, control):
+def result(session, control, *, early=False):
     loser = control.get("sheet_loser")
     raw = final_result(
-        {"id": "activity", "seats": list(session.seats)}, session.score, 0, sheet_loser=loser
+        {"id": "activity", "seats": list(session.seats)},
+        session.score,
+        0,
+        sheet_loser=loser,
+        early=early,
     )
-    effective = punch_choices.effective(raw, control.get("punches", []))
+    elections = punch_choices.initial(raw) if early else control.get("punches", [])
+    effective = punch_choices.effective(raw, elections)
     # No legacy identity or room fields in this immutable result.
     players = [{k: v for k, v in p.items() if k != "id"} for p in effective["players"]]
     return {
@@ -84,12 +90,24 @@ def result(session, control):
         "ruleset_hash": raw["ruleset_hash"],
         "ledger_sha256": raw["ledger_sha256"],
         "ledger_entry_count": raw["ledger_entry_count"],
-        "score": projection.public_score(session.score),
+        "score": {
+            **projection.public_score(session.score),
+            **({"early_accounting": early_accounting(session.score)} if early else {}),
+        },
         "players": players,
         "punches": effective["punches"],
         "punch_choices": effective["punch_choices"],
         "punches_confirmed": effective["punches_confirmed"],
         "technical_loser": loser,
+    }
+
+
+def early_accounting(score):
+    pairs = pool_adjusted_pairs(pairwise_results(score), score.pool)
+    return {
+        "pairs": [list(row) for row in pairs],
+        "net": [sum(row) for row in pairs],
+        "hill_vists": list(final_hill_vists(score)),
     }
 
 
@@ -534,6 +552,62 @@ class PreferansTable(PreferansActivity):
             return notebook_page(table_presentation.notebook(session.score, control), offset)
         except ValueError as exc:
             raise ActivityError("INVALID_REQUEST") from exc
+
+    def early_rated_result(self, state):
+        _, control, session = load(state)
+        if (
+            control["sealed"]
+            or control.get("sheet_loser") is not None
+            or session.score.closed
+            or session.phase not in {"playing", "settlement", "between"}
+        ):
+            return None
+        # Only persisted score entries, never the current private hand or unposted reward.
+        return result(session, control, early=True)
+
+    def early_rated_accept(self, value, seat_id, seat_ids, selections):
+        if value.get("reason") != "early_rated" or seat_id not in seat_ids:
+            raise ActivityError("INVALID_REQUEST")
+        seat = seat_ids.index(seat_id)
+        pending = deepcopy(value["punch_choices"])
+        mine = [
+            choice for choice in pending if choice["to"] == seat and choice["replacement"] is None
+        ]
+        expected = {str(choice["from"]) for choice in mine}
+        if selections is None:
+            selections = {}
+        if not isinstance(selections, dict) or set(selections) != expected:
+            raise ActivityError("INVALID_REQUEST")
+        try:
+            for choice in mine:
+                punch_choices.choose(
+                    pending,
+                    seat,
+                    {"from": choice["from"], "replace": selections[str(choice["from"])]},
+                )
+        except ValueError as exc:
+            raise ActivityError("INVALID_REQUEST") from exc
+        # Apply only this voter's newly elected replacements; previously applied
+        # choices are retained, never applied a second time.
+        updated = punch_choices.effective(value, mine)
+        updated["punch_choices"] = pending
+        updated["punches_confirmed"] = all(choice["replacement"] is not None for choice in pending)
+        return updated
+
+    def project_early_rated(self, value, viewer):
+        if viewer.role != "player" and viewer.spectator_mode not in {
+            "public_summary",
+            "public_board",
+        }:
+            return {}
+        final = self.project_result(value)
+        return {
+            "session_phase": "final_review",
+            "round_no": final["rounds"],
+            "score": final["score"],
+            "final_settlement": final,
+            "final_accounting": final["score"]["early_accounting"],
+        }
 
     def project_result(self, value):
         # Result created only by the trusted module; strict top-level whitelist.
