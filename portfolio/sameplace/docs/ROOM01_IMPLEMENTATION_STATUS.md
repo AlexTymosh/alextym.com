@@ -48,7 +48,7 @@ PR #394 merged with green application CI. [ROOM01H](ROOM01H_MULTITAB_MEDIA.md) a
 
 ## ROOM01I follow-up
 
-PR #395 merged with green application CI. [ROOM01I](ROOM01I_RTP_ACCEPTANCE.md) supplies an opt-in four-context real ASGI/WebRTC acceptance harness and updates the six-client recovery adapter. Actual report results remain necessary.
+PR #395 merged with green application CI. [ROOM01I](ROOM01I_RTP_ACCEPTANCE.md) supplies an opt-in four-context real ASGI/WebRTC acceptance harness and updates the six-client recovery adapter. PR #396 also merged with green application CI. The integrator supplied a passing local RTP report for seven scenarios, captured on the working tree before merge. See [LAUNCH01A](LAUNCH01A_CONSENT_FOUNDATION.md) for the evidence boundary.
 
 ## Not complete — do not certify ROOM01 or deploy as accepted
 
@@ -60,7 +60,7 @@ PR #395 merged with green application CI. [ROOM01I](ROOM01I_RTP_ACCEPTANCE.md) s
 | R11 | Child recovery and bounded same-conversation gossip return supplied; all-empty/restart fallback, cross-tab races and end-to-end acceptance remain open. |
 | R12 | Local chat and radio implemented in #390/#391; hosted acceptance pending. |
 | R13 | One-publisher policy retained; server-side concurrent join/move and disconnect/expiry regression tests added. Real multi-tab browser and recovery acceptance pending. |
-| R14 | Real local ASGI/MeshProvider RTP harness supplied; actual local run, packet-level cutover measurement, TURN and hosted acceptance pending. |
+| R14 | Seven local real ASGI/MeshProvider RTP scenarios passed on the pre-merge working tree. Packet-level cutover measurement, WAN/TURN and hosted acceptance remain pending. |
 
 Other open work: shared LocationNavigator across all scenes; unified transition receipts/coordinator, scoped room metadata and source/target reconciliation; bounded transition metrics and Grafana panels; compatibility audit of all legacy consumers; document migration (ROOM_SDK, ROOM_LIFECYCLE, REALTIME_AND_MEDIA, superseding ADR 0016/0017 where necessary). LAUNCH01 and ROOM02 intentionally out of scope. No infrastructure expansion.
 

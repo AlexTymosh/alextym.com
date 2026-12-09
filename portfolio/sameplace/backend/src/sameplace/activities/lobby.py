@@ -5,6 +5,7 @@ lobby is process-local and intentionally lost on restart. No provider IO under i
 """
 
 from dataclasses import dataclass
+from json import dumps
 from threading import RLock
 from time import monotonic
 from uuid import uuid4
@@ -95,10 +96,18 @@ class NextGameLobby:
                 self.proposal = {"id": uuid4().hex, "initiator": participant_id, "roster": None}
                 self.intents = dict.fromkeys(self.people, "undecided")
             if roster is not None:
-                # Configuration and roster changes require fresh explicit willingness.
+                # Only an actual configuration change invalidates consent. Canonical
+                # JSON preserves type distinctions (e.g. true versus 1) and ignores
+                # object key ordering. The version and organizer checks above still apply.
                 configuration = (
                     LobbyConfiguration.from_roster(roster) if isinstance(roster, Roster) else roster
                 )
+                previous = self.proposal["roster"]
+                if previous is not None and dumps(
+                    previous.model_dump(mode="json"), sort_keys=True
+                ) == dumps(configuration.model_dump(mode="json"), sort_keys=True):
+                    # Do not extend the proposal lifetime on an unchanged submit.
+                    return self.revision
                 self.proposal["roster"] = configuration.model_copy(deep=True)
                 self.intents = dict.fromkeys(self.people, "undecided")
                 self.selected = []
@@ -196,7 +205,11 @@ class NextGameLobby:
             data = self.proposal["roster"].model_dump()
             require(len(self.selected) == data.pop("player_count"), 422, "INVALID_ROSTER")
             require(
-                data["game_master"] is None or data["game_master"] in self.people,
+                data["game_master"] is None
+                or (
+                    data["game_master"] in self.people
+                    and self.intents.get(data["game_master"]) == "play"
+                ),
                 409,
                 "PLAYERS_NOT_READY",
             )
