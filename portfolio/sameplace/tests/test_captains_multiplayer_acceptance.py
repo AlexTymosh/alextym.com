@@ -1,6 +1,7 @@
 """Production-registry room/HTTP/ASGI integration at six and eight humans.
 
-No provider, browser, real network or AV. Only the deadline trigger is
+MemoryStore by default; opt-in emulator coverage reuses the same scenario.
+No browser, real network or AV. Only the deadline trigger is
 accelerated after live steering has been acknowledged. The actual game result,
 SDK finish transaction, room reset, readiness and socket paths remain real.
 """
@@ -124,9 +125,15 @@ async def verify_multitab_media(app, hub, world, peers, aid):
 
 @pytest.mark.parametrize("human_count,bots", [(6, ["Normal", "Hard"]), (8, [])])
 def test_full_roster_observer_and_two_rounds_in_same_room(monkeypatch, human_count, bots):
+    exercise_full_roster(monkeypatch, human_count, bots)
+
+
+def exercise_full_roster(monkeypatch, human_count, bots, *, provider=None):
     async def exercise():
         world = World()
-        profile = Profile.from_env(human_count, world.store, monkeypatch)
+        profile = (
+            Profile.from_env(human_count, world.store, monkeypatch) if provider is None else None
+        )
         humans = ("alice", "bob", *(f"captain_{i}" for i in range(2, human_count)))
         observer = "observer"
         uids = (*humans, observer)
@@ -136,6 +143,8 @@ def test_full_roster_observer_and_two_rounds_in_same_room(monkeypatch, human_cou
         room["capacity"] = len(uids)
         for uid in uids:
             room["members"].setdefault(uid, {"status": "active", "roles": []})
+        if provider is not None:
+            world.store = provider(world.store.records)
         publish(world.store)
         opt_in(world)
         registry, access = production_configuration()
