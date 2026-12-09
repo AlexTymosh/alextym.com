@@ -46,6 +46,10 @@ PR #393 merged with green application CI. [ROOM01G](ROOM01G_GOSSIP_RECOVERY.md) 
 
 PR #394 merged with green application CI. [ROOM01H](ROOM01H_MULTITAB_MEDIA.md) addresses surviving-tab endpoint cleanup and adds concurrent transition/publisher regression coverage. It does not certify actual browser RTP, cross-tab recovery hints or the complete ROOM01 lifecycle.
 
+## ROOM01I follow-up
+
+PR #395 merged with green application CI. [ROOM01I](ROOM01I_RTP_ACCEPTANCE.md) supplies an opt-in four-context real ASGI/WebRTC acceptance harness and updates the six-client recovery adapter. Actual report results remain necessary.
+
 ## Not complete — do not certify ROOM01 or deploy as accepted
 
 | Specification acceptance | Status |
@@ -56,7 +60,7 @@ PR #394 merged with green application CI. [ROOM01H](ROOM01H_MULTITAB_MEDIA.md) a
 | R11 | Child recovery and bounded same-conversation gossip return supplied; all-empty/restart fallback, cross-tab races and end-to-end acceptance remain open. |
 | R12 | Local chat and radio implemented in #390/#391; hosted acceptance pending. |
 | R13 | One-publisher policy retained; server-side concurrent join/move and disconnect/expiry regression tests added. Real multi-tab browser and recovery acceptance pending. |
-| R14 | Browser test changes supplied, but actual RTP acceptance has not run. |
+| R14 | Real local ASGI/MeshProvider RTP harness supplied; actual local run, packet-level cutover measurement, TURN and hosted acceptance pending. |
 
 Other open work: shared LocationNavigator across all scenes; unified transition receipts/coordinator, scoped room metadata and source/target reconciliation; bounded transition metrics and Grafana panels; compatibility audit of all legacy consumers; document migration (ROOM_SDK, ROOM_LIFECYCLE, REALTIME_AND_MEDIA, superseding ADR 0016/0017 where necessary). LAUNCH01 and ROOM02 intentionally out of scope. No infrastructure expansion.
 
