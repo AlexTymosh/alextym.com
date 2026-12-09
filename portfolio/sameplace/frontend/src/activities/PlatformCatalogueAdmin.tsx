@@ -3,7 +3,7 @@ import {useState} from "react";
 import {roomRequest} from "../rooms/client";
 import {command,failure,t} from "../social/helpers";
 import {useCatalogue,type Item,type Policy} from "./Catalogue";
-import {PlatformBadge,PlatformButton,PlatformDialog,PlatformField,PlatformInput,PlatformSelect,PlatformState,PlatformTable} from "../design-system/PlatformPrimitives";
+import {PlatformBadge,PlatformButton,PlatformDialog,PlatformField,PlatformInput,PlatformSelect,PlatformState,PlatformTable,PlatformTextarea} from "../design-system/PlatformPrimitives";
 import platformStyles from "../design-system/platform.module.css";
 export function CatalogueAdmin(){
   const {data,error,reload}=useCatalogue();
@@ -13,7 +13,7 @@ export function CatalogueAdmin(){
   const normalized=query.trim().toLocaleLowerCase("ru");
   const visible=items.filter(item=>(publication==="all"||publication===item.publication)&&(!normalized||`${t(item.label)} ${item.id}`.toLocaleLowerCase("ru").includes(normalized)));
   function clearStatus(){setStatus("");setFailed(false);}
-  async function save(item:Item,policy:Policy){if(busy||!data)return;setBusy(true);clearStatus();try{await roomRequest("admin/activity_catalogue",{...command(),revision:data.revision,activity:item.id,policy});setStatus(t("catalogue.saved"));setEditing(null);}catch(e){setFailed(true);setStatus(failure(e));}finally{setBusy(false);reload();}}
+  async function save(item:Item,policy:Policy,description:string|null|undefined){if(busy||!data)return;setBusy(true);clearStatus();try{await roomRequest("admin/activity_catalogue",{...command(),revision:data.revision,activity:item.id,policy,...(description===undefined?{}:{description_text:description})});setStatus(t("catalogue.saved"));setEditing(null);}catch(e){setFailed(true);setStatus(failure(e));}finally{setBusy(false);reload();}}
   async function licence(granted:boolean){if(busy||!slug.trim()||!licenceActivity)return;setBusy(true);clearStatus();try{await roomRequest("admin/activity_licence",{...command(),...(scope==="room"?{slug:slug.trim()}:{uid:slug.trim()}),activity:licenceActivity,granted});setStatus(t("catalogue.saved"));}catch(e){setFailed(true);setStatus(failure(e));}finally{setBusy(false);}}
   return <div className={platformStyles.experienceList}>
     <section className={platformStyles.experiencePanel}>
@@ -30,15 +30,19 @@ export function CatalogueAdmin(){
       </div><div className={platformStyles.experienceActions}><PlatformButton variant="primary" disabled={busy||!slug.trim()||!licenceActivity} onClick={()=>void licence(true)}>{t("catalogue.grant")}</PlatformButton><PlatformButton disabled={busy||!slug.trim()||!licenceActivity} onClick={()=>{if(window.confirm(t("platform.confirm_revoke")))void licence(false);}}>{t("catalogue.revoke")}</PlatformButton></div>
     </section>
     {status&&<PlatformState kind={failed?"error":"success"}>{status}</PlatformState>}
-    {selected&&data&&<PlatformDialog title={t(selected.label)} drawer onDismiss={()=>{if(!busy)setEditing(null);}}><PolicyEditor key={`${data.revision}:${selected.id}`} item={selected} disabled={busy} save={policy=>void save(selected,policy)}/>{status&&<PlatformState kind={failed?"error":"success"}>{status}</PlatformState>}<PlatformButton disabled={busy} onClick={()=>setEditing(null)}>{t("company.close")}</PlatformButton></PlatformDialog>}
+    {selected&&data&&<PlatformDialog title={t(selected.label)} drawer onDismiss={()=>{if(!busy)setEditing(null);}}><PolicyEditor key={`${data.revision}:${selected.id}`} item={selected} disabled={busy} save={(policy,description)=>void save(selected,policy,description)}/>{status&&<PlatformState kind={failed?"error":"success"}>{status}</PlatformState>}<PlatformButton disabled={busy} onClick={()=>setEditing(null)}>{t("company.close")}</PlatformButton></PlatformDialog>}
   </div>;
 }
-function PolicyEditor({item,disabled,save}:{item:Item;disabled:boolean;save:(p:Policy)=>void}){
+function PolicyEditor({item,disabled,save}:{item:Item;disabled:boolean;save:(p:Policy,description:string|null|undefined)=>void}){
   const [policy,setPolicy]=useState<Policy>({availability:item.availability,licensing:item.licensing,publication:item.publication});
-  return <form className={platformStyles.experienceForm} onSubmit={e=>{e.preventDefault();save(policy);}}><fieldset disabled={disabled}>
+  const [description,setDescription]=useState(item.description_text??"");
+  return <form className={platformStyles.experienceForm} onSubmit={e=>{e.preventDefault();const next=description.trim()||null;save(policy,next===(item.description_text??null)?undefined:next);}}><fieldset disabled={disabled}>
     <PlatformField label={t("catalogue.availability")}><PlatformSelect value={policy.availability} onChange={e=>setPolicy({...policy,availability:e.target.value as Policy["availability"]})}><option value="global">{t("catalogue.global")}</option><option value="room_opt_in">{t("catalogue.room_opt_in")}</option></PlatformSelect></PlatformField>
     <PlatformField label={t("catalogue.licensing")}><PlatformSelect value={policy.licensing} onChange={e=>setPolicy({...policy,licensing:e.target.value as Policy["licensing"]})}><option value="free">{t("catalogue.free")}</option><option value="paid">{t("catalogue.paid")}</option></PlatformSelect></PlatformField>
     <PlatformField label={t("catalogue.publication")}><PlatformSelect value={policy.publication} onChange={e=>setPolicy({...policy,publication:e.target.value as Policy["publication"]})}>{item.implemented&&<option value="published">{t("catalogue.published")}</option>}<option value="coming_soon">{t("catalogue.coming_soon")}</option><option value="disabled">{t("catalogue.disabled")}</option></PlatformSelect></PlatformField>
+    <PlatformField label={t("platform.activity_description")}><PlatformTextarea maxLength={500} rows={5} value={description} onChange={e=>setDescription(e.target.value)}/></PlatformField>
+    <small>{t("platform.activity_description_hint")}</small>
+    <PlatformButton type="button" onClick={()=>setDescription("")} disabled={!description}>{t("platform.activity_description_reset")}</PlatformButton>
     <PlatformButton variant="primary" type="submit">{t("room.save")}</PlatformButton>
   </fieldset></form>;
 }

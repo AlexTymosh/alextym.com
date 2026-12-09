@@ -224,3 +224,71 @@ def test_gossip_scene_requires_platform_owner_even_for_room_owner(context):
     assert result["scenes"]["gossip"]["revision"] == 1
     assert result["scenes"]["lounge"]["revision"] == 0
     assert decor.get(guest, "friday")["scenes"]["gossip"] == result["scenes"]["gossip"]
+
+
+def test_published_lounge_caches_only_static_art_reference(context):
+    from sameplace.rooms.service import room_key
+
+    core, decor, store, owner, guest, outsider, _ = context
+    room = core.get(owner, "friday")
+    assert "catalogue_cover" not in room
+    command = cmd(
+        PublishScene,
+        location="lounge",
+        revision=0,
+        room_version=room["version"],
+        scene=Scene.model_validate(preset("beach")),
+    )
+    fails("ACCESS_DENIED", lambda: decor.publish(guest, "friday", command))
+    assert "catalogue_cover" not in core.get(owner, "friday")
+    decor.publish(owner, "friday", command)
+    expected = {"asset": "beach", "revision": 1}
+    assert core.get(guest, "friday")["catalogue_cover"] == expected
+    assert core.get(owner, "friday")["version"] == room["version"]
+    fails("ROOM_NOT_FOUND", lambda: core.get(outsider, "friday"))
+    before = deepcopy(store.records)
+    decor.publish(owner, "friday", command)
+    assert store.records == before
+    decor.publish(
+        owner,
+        "friday",
+        cmd(
+            PublishScene,
+            location="table",
+            revision=0,
+            room_version=room["version"],
+            scene=Scene.model_validate(preset("garage")),
+        ),
+    )
+    assert core.get(owner, "friday")["catalogue_cover"] == expected
+    assert store.records[room_key(room["id"])]["catalogue_cover"] == expected
+    decor.publish(
+        owner,
+        "friday",
+        cmd(
+            PublishScene,
+            location="lounge",
+            revision=1,
+            room_version=room["version"],
+            scene=Scene.model_validate(preset("garage")),
+        ),
+    )
+    assert core.get(guest, "friday")["catalogue_cover"] == {"asset": "garage", "revision": 2}
+
+
+def test_catalogue_cover_drops_untrusted_fields_and_invalid_references():
+    from sameplace.rooms.catalogue_cover import published_cover, read_cover
+
+    assert read_cover({"asset": "https://example.invalid", "revision": 1}) is None
+    assert read_cover({"asset": "__proto__", "revision": 1}) is None
+    assert read_cover({"asset": "beach", "revision": True}) is None
+    assert read_cover({"asset": "beach", "revision": 0}) is None
+    assert read_cover({"asset": "beach", "revision": 2**53}) is None
+    assert read_cover({"asset": "beach", "revision": 1, "private": "marker"}) == {
+        "asset": "beach",
+        "revision": 1,
+    }
+    assert published_cover(Scene.model_validate(preset("gazebo_v19")), 2) == {
+        "asset": "gazebo_v19",
+        "revision": 2,
+    }

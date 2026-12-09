@@ -7,6 +7,7 @@ import time
 from collections.abc import Callable
 from uuid import uuid4
 
+from .catalogue_cover import read_cover
 from .store import Store
 
 MAX_MEMBERS = 100
@@ -107,6 +108,10 @@ def view(room, uid):
     from ..activities.catalogue_models import RoomActivities
 
     result["activities"] = RoomActivities.model_validate(room.get("activities", {})).model_dump()
+    if item and room["status"] == "active":
+        cover = read_cover(room.get("catalogue_cover"))
+        if cover is not None:
+            result["catalogue_cover"] = cover
     if item and "video_preferences" in item:
         result["video_preferences"] = item["video_preferences"].copy()
     if own and room.get("place_id"):
@@ -211,8 +216,13 @@ class RoomService:
         now = self.now()
         event = uuid4().hex
         key = "command_" + hash_value(actor.uid + "\0" + command.request_id)
+        payload = command.model_dump()
+        if action == "catalogue.change" and "description_text" not in command.model_fields_set:
+            # Preserve the exact fingerprint of policy-only receipts created by older versions.
+            # Explicit null is a distinct command: it clears the custom description.
+            payload.pop("description_text", None)
         fingerprint = hash_value(
-            json.dumps([action, subject, command.model_dump()], sort_keys=True, ensure_ascii=True)
+            json.dumps([action, subject, payload], sort_keys=True, ensure_ascii=True)
         )
 
         def execute(unit):

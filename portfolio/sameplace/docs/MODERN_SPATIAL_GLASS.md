@@ -58,3 +58,9 @@ Three original local SVG game catalogue miniatures share a projection, white pre
 The offline cover generator (`tools/generate-platform-covers.mjs`) reads explicit committed static layer assets at a reviewed Git ref. It generates two 640x360 WebP template covers, never opens a live room or uses private media, local backdrops, user-supplied photo layers, or network calls. The ordinary catalogue continues using one static image per room and the existing summary response. Other template covers and individual, permission-aware room preview publishing remain open; do not simulate a personalized preview using a room's name or another person's photo. No production data migration or deletion is introduced.
 
 See PLATFORM_EXPERIENCE_CHECKPOINT.md for acceptance and remaining scope.
+
+## PR 2 — catalogue text and room cover cache
+
+The platform Owner may edit a registered activity's catalogue description through the existing revisioned policy command. The registry's localized default remains authoritative when no override exists; override is plain text, not HTML, and is visible to authorized catalogue viewers. Do not commit personal names or private notes to the repository. Editing catalogue copy does not change execution policy, room selection or game rules.
+
+A successful lounge publication atomically caches a trusted built-in artwork reference (asset ID and scene revision) in the room record. Use it only in authorized catalogue cards, inspector and workshop. The template default is the fallback for unpublished or pre-upgrade records. No private photos, videos, arbitrary URLs, full scene payloads or renderers are introduced to catalogue reads. This is a static representative cover, not a complete custom room screenshot. Exact individualized thumbnails require a separately reviewed publication-safe rendering path. See the current platform experience checkpoint for rollout and acceptance limits.

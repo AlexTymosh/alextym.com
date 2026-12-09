@@ -17,7 +17,7 @@ export function GamesCatalogue(){
     {data&&!error&&games.length===0&&<PlatformState kind="empty">{t("hub.no_results")}</PlatformState>}
     <div className={styles.gameGrid}>{games.map(game=><article key={game.id} className={styles.gameCatalogueCard}>
       <div className={styles.gameDiorama} aria-hidden="true">{artwork[game.id]&&Object.prototype.hasOwnProperty.call(artwork,game.id)?<Image src={`/sameplace-assets/game-catalogue/${artwork[game.id]}`} alt="" width={640} height={360} unoptimized loading="lazy" draggable={false}/>:<span>{(adapterForId(game.id)?.art??["\u25c7"]).join(" ")}</span>}</div>
-      <div className={styles.gameCatalogueBody}><h3>{t(game.label)}</h3><PlatformBadge tone={catalogueReason(game)?"neutral":"success"}>{t(catalogueReason(game)??"catalogue.published")}</PlatformBadge><p>{t(game.description_key??adapterForId(game.id)?.description??"games.generic_description")}</p></div>
+      <div className={styles.gameCatalogueBody}><h3>{t(game.label)}</h3><PlatformBadge tone={catalogueReason(game)?"neutral":"success"}>{t(catalogueReason(game)??"catalogue.published")}</PlatformBadge><p>{game.description_text??t(game.description_key??adapterForId(game.id)?.description??"games.generic_description")}</p></div>
     </article>)}</div>
   </PlatformPageLayout>;
 }

@@ -31,7 +31,7 @@ function RoomCard({room,favourite,busy,profileReady,onFavourite,onEdit,onInspect
  const [copied,setCopied]=useState(false);
  const link=`${ROOM_ROOT}/r/${room.slug}`;
  return <article className={styles.card} data-room-entry="true">
-  <div className={styles.preview}><RoomCover interior={room.interior}/></div>
+  <div className={styles.preview}><RoomCover interior={room.interior} published={room.catalogue_cover}/></div>
   <div className={styles.cardBody}><div className={styles.cardHeading}><h3>{room.name}</h3><div className={styles.cardTools}>
    <button type="button" className={styles.iconButton} aria-pressed={favourite} disabled={!profileReady||busy} aria-label={t(favourite?"social.remove_favourite":"social.add_favourite")} title={t(favourite?"social.remove_favourite":"social.add_favourite")} onClick={onFavourite}><HubIcon name="star"/></button>
    <details data-dismiss-outside="true" className={styles.cardMenu}><summary aria-label={t("hub.room_actions")} title={t("hub.room_actions")}><HubIcon name="more"/></summary><div className={styles.menuPopup}>
