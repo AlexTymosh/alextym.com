@@ -107,6 +107,9 @@ jobs:
       - name: Run frontend checks
         run: task frontend:check:ci
 
+      - name: SamePlace design browser isolation
+        run: node portfolio/sameplace/tests/design-browser-check.mjs
+
       - name: Upload Playwright report
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7

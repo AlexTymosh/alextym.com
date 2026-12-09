@@ -1,16 +1,16 @@
 /* All selectors are local to primitives mounted in the platform hub. */
-.button[data-variant], .switch[role=switch] {
+.button[data-platform-control][type][data-variant], .switch[data-platform-control][type][role=switch] {
   min-height: 44px; padding: var(--hub-space-2) var(--hub-space-3);
   border: 1px solid var(--hub-border); border-radius: var(--hub-radius-pill);
   color: var(--hub-ink); background: var(--hub-surface); cursor: pointer;
   font: inherit; transition: background var(--hub-duration), box-shadow var(--hub-duration);
 }
-.button[data-variant=primary] { background: var(--hub-accent); color: var(--hub-accent-ink); border-color: var(--hub-accent); }
-.button[data-variant=quiet] { background: transparent; border-color: transparent; }
-.button[data-variant]:hover:not(:disabled), .switch[role=switch]:hover:not(:disabled) { box-shadow: var(--hub-glow); }
-.button[data-variant]:focus-visible, .switch[role=switch]:focus-visible { outline: 2px solid var(--hub-focus); outline-offset: 2px; }
-.button:disabled, .switch:disabled { opacity: .55; cursor: not-allowed; }
-.switch[role=switch] { display: flex; align-items: center; justify-content: space-between; gap: var(--hub-space-3); width: 100%; text-align: left; }
+.button[data-platform-control][type][data-variant=primary] { background: var(--hub-accent); color: var(--hub-accent-ink); border-color: var(--hub-accent); }
+.button[data-platform-control][type][data-variant=quiet] { background: transparent; border-color: transparent; }
+.button[data-platform-control][type][data-variant]:hover:not(:disabled), .switch[data-platform-control][type][role=switch]:hover:not(:disabled) { box-shadow: var(--hub-glow); }
+.button[data-platform-control][type][data-variant]:focus-visible, .switch[data-platform-control][type][role=switch]:focus-visible { outline: 2px solid var(--hub-focus); outline-offset: 2px; }
+.button[data-platform-control][type]:disabled, .switch[data-platform-control][type]:disabled { opacity: .55; cursor: not-allowed; }
+.switch[data-platform-control][type][role=switch] { display: flex; align-items: center; justify-content: space-between; gap: var(--hub-space-3); width: 100%; text-align: left; }
 .track { flex: none; display: flex; align-items: center; width: 36px; height: 22px; border-radius: var(--hub-radius-pill); padding: 3px; border: 1px solid var(--hub-muted); background: var(--hub-raised); }
 .track > span { display: block; width: 14px; height: 14px; border-radius: 50%; background: var(--hub-muted); }
 .switch[aria-checked=true] .track { justify-content: flex-end; background: var(--hub-accent); border-color: var(--hub-accent); }
@@ -26,3 +26,35 @@
 .galleryGrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr)); gap: var(--hub-space-3); margin-top: var(--hub-space-3); }
 .sample { padding: var(--hub-space-3); min-width: 0; border-radius: var(--hub-radius-card); border: 1px solid var(--hub-border); }
 .sample h3 { margin: 0 0 var(--hub-space-2); font-size: var(--hub-text-base); }
+/* Explicit platform-control markers win over historical shell-wide element defaults. */
+.button[data-platform-control][type][data-variant=outline] { border-color: var(--hub-accent); color: var(--hub-accent); }
+.button[data-platform-control][type][data-variant][aria-pressed=true] { background: var(--hub-selected); color: var(--hub-accent); border-color: var(--hub-accent); }
+.switch[data-platform-control][type][role=switch] { border-color: var(--hub-border); background: var(--hub-surface); color: var(--hub-ink); }
+.state[data-kind] p { margin: 0; }
+.state[data-kind] > button { margin-top: var(--hub-space-2); }
+.field { display: grid; gap: var(--hub-space-1); min-width: 0; width: 100%; }
+.control.control[data-platform-control]:not([hidden]) { min-width: 0; width: 100%; min-height: 44px; padding: var(--hub-space-2) var(--hub-space-3); border: 1px solid var(--hub-border); border-radius: var(--hub-radius); background: var(--hub-surface); color: var(--hub-ink); font: inherit; }
+.control.control[data-platform-control]:focus-visible, .tab.tab[data-platform-control]:focus-visible, .tableScroll:focus-visible { outline: 2px solid var(--hub-focus); outline-offset: 2px; }
+.control::placeholder { color: var(--hub-muted); }
+.control:disabled { opacity: .55; }
+.checkbox.checkbox { display: flex; align-items: center; gap: var(--hub-space-2); min-height: 44px; }
+.checkbox input { accent-color: var(--hub-accent); width: 20px; height: 20px; }
+.badge { align-self: center; border-radius: var(--hub-radius-pill); padding: var(--hub-space-1) var(--hub-space-2); background: var(--hub-raised); color: var(--hub-ink); font-size: var(--hub-text-sm); }
+.badge[data-tone=success] { color: var(--hub-success); }
+.badge[data-tone=danger] { color: var(--hub-danger); }
+.avatar { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--hub-selected); color: var(--hub-accent); overflow: hidden; }
+.avatar img { width: 100%; height: 100%; object-fit: cover; }
+.pageHeader { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--hub-space-2); }
+.pageHeader h2 { font-size: var(--hub-text-title); margin: 0; }
+.pageLayout { display: grid; gap: var(--hub-space-3); min-width: 0; }
+.tableScroll { overflow-x: auto; width: 100%; min-width: 0; }
+.table { width: 100%; border-collapse: collapse; text-align: start; font-size: var(--hub-text-sm); }
+.table caption { text-align: start; font-weight: 650; margin-bottom: var(--hub-space-2); }
+.table th, .table td { text-align: start; padding: var(--hub-space-2); border-bottom: 1px solid var(--hub-border); }
+.tabs { display: grid; gap: var(--hub-space-2); min-width: 0; }
+.tabList { display: flex; flex-wrap: wrap; gap: var(--hub-space-1); }
+.tab.tab[data-platform-control][role=tab] { min-height: 44px; border: 1px solid transparent; border-radius: var(--hub-radius-pill); color: var(--hub-ink); background: var(--hub-surface); padding: var(--hub-space-2) var(--hub-space-3); }
+.tab.tab[data-platform-control][aria-selected=true] { color: var(--hub-accent); background: var(--hub-selected); border-color: var(--hub-accent); }
+.dialog.dialog { border-radius: var(--hub-radius-dialog); background: var(--hub-glass); color: var(--hub-ink); border: 1px solid var(--hub-border); box-shadow: var(--hub-shadow); backdrop-filter: blur(var(--hub-blur)); }
+.dialog.drawer { margin: 0 0 0 auto; height: 100dvh; max-height: 100dvh; width: min(440px, 100vw); max-width: 100vw; border-radius: var(--hub-radius-dialog) 0 0 var(--hub-radius-dialog); }
+@media (max-width: 650px) { .dialog.drawer { border-radius: 0; } }

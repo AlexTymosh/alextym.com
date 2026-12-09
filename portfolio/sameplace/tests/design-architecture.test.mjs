@@ -47,3 +47,25 @@ test("account appearance has no polling and is written through the scoped transp
   assert.match(hook, /prefix \+ encodeURIComponent\(uid\)/);
   assert.match(read("room-transport.ts"), /"profile", "appearance", "friend"/);
 });
+
+test("palette popover changes are opt-in and protected room picker keeps its legacy branch", () => {
+  const picker = read("design-system/Palette.tsx");
+  const css = read("design-system/design.module.css");
+  assert.match(picker, /data-platform-picker=\{hub\?"true":undefined\}/);
+  const extra = css.split("/* Platform picker is anchored")[1];
+  assert.ok(extra);
+  for (const [, selector] of extra.matchAll(/([^{}]+)\{/g)) assert.match(selector, /\.palettePicker\[data-platform-picker=true\]/);
+});
+test("shared stylesheet paths have an explicit ownership classification", () => {
+  const expected = new Map(Object.entries(JSON.parse(readFileSync(new URL("./design-css-inventory.json", import.meta.url), "utf8"))));
+  const actual = walk("").map(p=>p.replace(/^\//, "")).filter(p=>p.endsWith(".css")).sort();
+  for (const path of actual) {
+    if (!expected.has(path)) assert.match(path, /^(?:activities\/[^/]+-ui\/|decor\/templates\/)/, `Classify new shared/platform stylesheet: ${path}`);
+  }
+  for (const path of expected.keys()) assert.ok(actual.includes(path), `Update inventory after stylesheet retirement: ${path}`);
+  for (const [path, owner] of expected) {
+    assert.ok(["platform", "shared-legacy", "room", "scene", "protected", "activity-owned", "notebook"].includes(owner), path);
+    if (owner === "platform") assert.doesNotMatch(read(path), /:global\b|@import\b|(?:^|[{}\n])\s*(?:html|body|:root)\b/m, path);
+    if (owner === "protected") assert.doesNotMatch(read(path), /--hub-|data-social-hub|data-hub-scheme|data-reduced-effects/, path);
+  }
+});
