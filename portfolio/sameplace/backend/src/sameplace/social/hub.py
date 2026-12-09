@@ -15,6 +15,7 @@ from ..rooms.service import require
 from ..experience.book import project_book
 from .wakeup import Wakeups
 from .local_chat import LocalChat
+from ..decor.location_radio import LocationRadio
 
 TICKET_SECONDS = 25
 LEASE_SECONDS = 90
@@ -76,6 +77,7 @@ class Meeting:
     activity_retry_after: float = 0.0
     activity_hints: object | None = None
     local_chat: LocalChat = field(default_factory=LocalChat, repr=False)
+    local_radio: LocationRadio = field(default_factory=LocationRadio, repr=False)
 
 
 class Hub:
@@ -98,6 +100,7 @@ class Hub:
         from ..activities.spaces import channel
 
         meeting.local_chat.sync({uid: channel(meeting, uid) for uid in meeting.people})
+        meeting.local_radio.sync(meeting.local_chat)
 
     def _touch(self, meeting):
         self.sync_local_chat(meeting)
@@ -365,6 +368,9 @@ class Hub:
                 "type": "room.snapshot",
                 "media_scope": project_media_scope(meeting, uid),
                 "local_chat": meeting.local_chat.metadata(uid, connection),
+                "local_radio_revision": meeting.local_radio.revision(
+                    meeting.local_chat.memberships[uid][0]
+                ),
                 "quality_reporting": True,
                 "room_id": meeting.room_id,
                 "meeting_id": meeting.id,

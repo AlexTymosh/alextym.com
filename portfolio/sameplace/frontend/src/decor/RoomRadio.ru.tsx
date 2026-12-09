@@ -1,0 +1,73 @@
+"use client";
+import {useEffect,useLayoutEffect,useRef,useState} from "react";
+import {roomRequest,RoomRequestError,type Room} from "../rooms/client";
+import {RoomIcon} from "../social/RoomIcon";
+import {command,failure} from "../social/helpers";
+import type {Snapshot} from "../social/types";
+import {musicGain,type AudioPreferences} from "../media/preferences";
+import {demoWave} from "./audio";
+import {name,t} from "./labels";
+import {RadioOutput,radioPage,radioProof,radioScope,type RadioPage} from "./location-radio";
+import type {MusicAction} from "./types";
+import styles from "./room-radio.module.css";
+
+export function RoomRadio({room,snapshot,online,open,onClose,preferences,speaking,updateAudio}:{room:Room;snapshot:Snapshot|null;online:boolean;open:boolean;onClose:()=>void;preferences:AudioPreferences;speaking:boolean;updateAudio:(change:Partial<AudioPreferences>)=>void}){
+  const scope=online&&snapshot?.room_id===room.id?radioScope(snapshot):null;
+  const key=scope?.key??"",meetingId=scope?.meetingId??"",locationId=scope?.locationId??"",membershipId=scope?.membershipId??"",connectionId=scope?.connectionId??"",revision=scope?.radioRevision??0;
+  const [loaded,setLoaded]=useState<{key:string;page:RadioPage}|null>(null),[error,setError]=useState<{key:string;text:string}|null>(null),[reload,setReload]=useState(0),[busy,setBusy]=useState(""),[enabled,setEnabled]=useState(false);
+  // Retain only the last valid state of this membership while a revision refreshes.
+  // No old location can render or play during a new membership's pending request.
+  const page=key&&loaded?.key===key?loaded.page:null;
+  const fresh=!!page&&page.state.revision>=revision;
+  const node=useRef<HTMLAudioElement>(null),output=useRef<RadioOutput|null>(null);
+  const active=useRef<AbortController|null>(null),retry=useRef<{key:string;fingerprint:string;id:string}|null>(null);
+  useLayoutEffect(()=>{const audio=node.current;if(!audio)return;const player=new RadioOutput(audio,id=>URL.createObjectURL(demoWave(id)),url=>URL.revokeObjectURL(url),()=>setEnabled(false));output.current=player;return()=>{player.dispose();output.current=null;};},[]);
+  useLayoutEffect(()=>{output.current?.set(key||null,page);},[key,page]);
+  const gain=musicGain(preferences,speaking);
+  useLayoutEffect(()=>{output.current?.gain(gain);},[gain]);
+  useEffect(()=>{const audio=node.current as (HTMLAudioElement&{setSinkId?:(id:string)=>Promise<void>})|null;if(audio?.setSinkId)void audio.setSinkId(preferences.output).catch(()=>undefined);},[preferences.output]);
+  useEffect(()=>{const timer=setInterval(()=>output.current?.sync(),2000);return()=>clearInterval(timer);},[]);
+  useLayoutEffect(()=>()=>{active.current?.abort();active.current=null;retry.current=null;},[key]);
+  useEffect(()=>{
+    if(!key)return;
+    const abort=new AbortController(),current={key,meetingId,locationId,membershipId,connectionId,revision:0,radioRevision:revision};
+    void roomRequest<unknown>(`rooms/${room.slug}/decor/local_music_page`,radioProof(current),abort.signal).then(raw=>{
+      if(abort.signal.aborted)return;
+      const value=radioPage(raw,current);
+      if(!value){setLoaded(old=>old?.key===key?null:old);setError({key,text:"Радио обновляется. Повтори запрос."});return;}
+      setLoaded(old=>old?.key===key&&old.page.state.revision>value.state.revision?old:{key,page:value});setError(null);
+    }).catch(cause=>{if(!abort.signal.aborted){setLoaded(old=>old?.key===key?null:old);setError({key,text:failure(cause)});}});
+    return()=>abort.abort();
+  },[room.slug,key,meetingId,locationId,membershipId,connectionId,revision,reload]);
+  async function change(action:Exclude<MusicAction,"inherit">,extra:object={}){
+    if(!scope||!page?.can_dj||!fresh||active.current)return;
+    const body={...radioProof(scope),revision:page.state.revision,action,...extra};
+    const fingerprint=JSON.stringify(body),old=retry.current,id=old?.key===key&&old.fingerprint===fingerprint?old.id:command().request_id;
+    retry.current={key,fingerprint,id};
+    const abort=new AbortController();active.current=abort;setBusy(key);setError(null);
+    const timer=setTimeout(()=>abort.abort(),15000);
+    try{
+      await roomRequest(`rooms/${room.slug}/decor/local_music`,{...body,request_id:id},abort.signal);
+      if(active.current!==abort||abort.signal.aborted)return;
+      retry.current=null;setReload(v=>v+1);
+    }catch(cause){
+      if(active.current!==abort)return;
+      if(cause instanceof RoomRequestError&&cause.status>=400&&cause.status<500&&cause.status!==408&&cause.status!==429)retry.current=null;
+      if(cause instanceof RoomRequestError&&[403,404,409].includes(cause.status))setLoaded(old=>old?.key===key?null:old);
+      setError({key,text:abort.signal.aborted?"Ответ не получен. Обнови радио.":failure(cause)});setReload(v=>v+1);
+    }finally{clearTimeout(timer);if(active.current===abort){active.current=null;setBusy("");}}
+  }
+  const source=page?.sources[page.state.source_id];
+  const waiting=busy===key||!fresh;
+  return <><audio ref={node} preload="none" onLoadedMetadata={()=>output.current?.sync(true)} onError={()=>output.current?.failed()}/><section hidden={!open} className={styles.drawer} role="dialog" aria-label="Радио локации">
+    <header><RoomIcon name="music"/><strong>Радио локации</strong><button type="button" onClick={onClose} aria-label="Закрыть радио">×</button></header>
+    {!scope?<p>Ожидаем подтверждения локации.</p>:<><p>{locationId==="lounge"?"Гостиная":locationId==="gossip"?"Уединение":"Игровая комната"} · {page?`${name(page.state.source_id)} · ${name(page.state.playback)}`:"Загрузка…"}</p>
+    {error?.key===key&&<p role="alert">{error.text}</p>}
+    <button type="button" onClick={()=>setReload(v=>v+1)}>Обновить</button>
+    {!enabled&&<button type="button" disabled={!page} onClick={()=>{setEnabled(true);output.current?.enable();}}>{t("decor.enable_audio")}</button>}
+    <label>{t("decor.volume")} <input type="range" min="0" max="100" value={preferences.music} onChange={e=>updateAudio({music:Number(e.target.value)})}/></label>
+    <label><input type="checkbox" checked={preferences.musicMute} onChange={e=>updateAudio({musicMute:e.target.checked})}/>{t("decor.mute")}</label>
+    {page?.can_dj&&<div className={styles.controls}><label>{t("decor.source")}<select disabled={waiting} value={page.state.source_id} onChange={e=>void change("select",{source_id:e.target.value})}>{Object.values(page.sources).map(s=><option key={s.id} value={s.id} disabled={!s.available}>{name(s.id)}{s.available?"":" — недоступно"}</option>)}</select></label><div className={styles.actions}>{(["play","pause","stop"] as const).map(action=><button type="button" key={action} disabled={waiting||action==="play"&&!source?.available} onClick={()=>void change(action)}>{name(action)}</button>)}{source?.mode==="recorded"&&<button type="button" disabled={waiting} onClick={()=>void change("seek",{position_ms:0})}>{t("decor.rewind")}</button>}</div></div>}
+    <small>Источник общий только для участников этой локации. Громкость и отключение звука — личные.</small></>}
+  </section></>;
+}

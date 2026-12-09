@@ -26,6 +26,10 @@ The original candidate was merged in PR #388; application CI passed before merge
 
 PR #389 was merged after successful application CI. The next checkpoint [ROOM01C](ROOM01C_LOCATION_CHAT.md) implements candidate B09/R12 local chat; common history remains intact. Independent radio, complete transition coordination and actual backend AV acceptance remain outstanding. See that checkpoint for verification limits.
 
+## ROOM01D follow-up
+
+PR #390 merged with successful application CI. [ROOM01D](ROOM01D_LOCATION_RADIO.md) adds the independent location radio candidate (B10/R12). Remaining work includes full transition coordination, complete recovery, metrics and actual backend AV acceptance. No new paid infrastructure.
+
 ## Not complete — do not certify ROOM01 or deploy as accepted
 
 | Specification acceptance | Status |

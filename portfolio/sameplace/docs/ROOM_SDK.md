@@ -4,6 +4,8 @@
 
 > ROOM01C adds an independent, bounded meeting-local chat with a fresh live membership generation, separate common history and current-location-only authorization. See [ROOM01C location chat](ROOM01C_LOCATION_CHAT.md). Radio and full transition reconciliation remain outstanding.
 
+> ROOM01D adds [location-scoped radio](ROOM01D_LOCATION_RADIO.md), sharing the live membership fence and one output node per meeting. Legacy durable decor settings remain the initial lounge/table defaults; runtime radio controls are transient.
+
 ## 1. Scope
 
 The Room SDK is a boundary inside the existing SamePlace application, not a new service. It is composed with Room Core, Activity SDK and the Realtime Hub. Current code locations:

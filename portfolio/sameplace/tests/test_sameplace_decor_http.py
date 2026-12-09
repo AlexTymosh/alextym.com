@@ -78,6 +78,23 @@ def test_decor_http_authorization_commit_and_realtime_fence():
         socket.send_json({"type": "auth", "ticket": ticket})
         first = socket.receive_json()
         assert first["type"] == "room.snapshot"
+        proof = {
+            "meeting_id": first["meeting_id"],
+            "connection_id": first["local_chat"]["connection_id"],
+            "membership_id": first["local_chat"]["membership_id"],
+        }
+        page = client.post(base + path + "/local_music_page", headers=guest, json=proof)
+        assert page.status_code == 200, page.text
+        assert not page.json()["can_dj"]
+        assert page.json()["state"]["revision"] == first["local_radio_revision"] == 0
+        assert (
+            post(path + "/local_music", guest, **proof, revision=0, action="stop").status_code
+            == 403
+        )
+        assert (
+            client.post(base + path + "/local_music_page", headers=owner, json=proof).status_code
+            == 403
+        )
         changed = post(
             path + "/publish", location="lounge", revision=0, room_version=3, scene=preset("beach")
         )
