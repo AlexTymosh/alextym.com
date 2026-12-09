@@ -4,7 +4,9 @@ import Link from "next/link";
 import { ROOM_ROOT } from "../room-transport";
 import { roomRequest, sharedRoomRead, type Room, type RoomPerson } from "../rooms/client";
 import { openMeeting, type ConnectionStatus, type DisconnectDiagnostics } from "./realtime";
-import { ActivityReentry, dominoRecoveryVisible, pendingExit, rememberExit, readLocationHint, rememberLocation } from "./activity-reentry";
+import { ActivityReentry, dominoRecoveryVisible, pendingExit, rememberExit, matchesExit, readLocationHint, rememberLocation } from "./activity-reentry";
+import {localChatScope} from "./local-chat";
+import {transitionProof} from "./transition-proof";
 import { RoomAccess } from "./RoomAccess";
 import { DecorPanel } from "../decor/DecorPanel";
 import { useMedia } from "../media/useMedia";
@@ -57,6 +59,7 @@ export function MeetingPanel({uid,room,profiles,onProfiles,scale,onDenied,onRoom
   const confirmedActivityId=useRef<string|null>(null);
   const latestRoomSnapshot=useRef<Snapshot|null>(null);
   const explicitDominoExit=useRef<string|null>(null);
+  const explicitExitScope=useRef<string|null>(null);
   const [exitRestoring,setExitRestoring]=useState(false);
   const exitKey=`sameplace:domino-exit:${uid}:${room.id}`;
   const locationKey=`sameplace:location:${uid}:${room.id}`;
@@ -78,7 +81,7 @@ export function MeetingPanel({uid,room,profiles,onProfiles,scale,onDenied,onRoom
   const mediaCallbacks=useRef(media);useEffect(()=>{mediaCallbacks.current=media;},[media]);
   const callbacks=useRef({onDenied,onRoomChange});useEffect(()=>{callbacks.current={onDenied,onRoomChange};},[onDenied,onRoomChange]);
   useEffect(()=>{
-    const controller=new ActivityReentry((target,link,signal,existingOnly)=>roomRequest(`rooms/${room.slug}/activity/space`,{action:"join",space_id:target,connection_id:link,...(existingOnly?{existing_only:true}:{})},signal),()=>{rememberLocation(sessionStorage,locationKey,null);setReentryFailed(true);setWaitingTable(null);setRecovery(null);setLoungeLaunchId(null);observedPreferansId.current=null;confirmedActivityId.current=null;setReconnectPending(false);setDominoVisit(false);setTool("activity");});
+    const controller=new ActivityReentry((target,link,signal,existingOnly,transition)=>roomRequest(`rooms/${room.slug}/activity/space`,{action:"join",space_id:target,connection_id:link,transition,...(existingOnly?{existing_only:true}:{})},signal),()=>{rememberLocation(sessionStorage,locationKey,null);setReentryFailed(true);setWaitingTable(null);setRecovery(null);setLoungeLaunchId(null);observedPreferansId.current=null;confirmedActivityId.current=null;setReconnectPending(false);setDominoVisit(false);setTool("activity");});
     reentry.current=controller;
     const hint=readLocationHint(sessionStorage,locationKey);
     if(hint&&!pendingExit(sessionStorage,exitKey)){controller.restoreHint(hint.id,hint.existingOnly);confirmedActivityId.current=hint.id;}
@@ -96,13 +99,22 @@ export function MeetingPanel({uid,room,profiles,onProfiles,scale,onDenied,onRoom
         mediaCallbacks.current.provider.current?.applyRoomScope(value.media_scope,value.meeting_id,value.sequence);setLivePacket(old=>packetFor(old,value));setSnapshot(value);
         const runtime=value.activity_runtime;
         const nextSpace=runtime?.space;
+        const scope=localChatScope(value);
         const joinedId=nextSpace?.state==="joined"?nextSpace.id:null;
+        if(!scope||(joinedId&&scope.locationId!==joinedId)){
+          controller?.cancel();rememberLocation(sessionStorage,locationKey,null);confirmedActivityId.current=null;
+          if(recovering)setReentryFailed(true);
+          recovering=false;setReconnectPending(false);setWaitingTable(null);setRecovery(null);setLoungeLaunchId(null);setDominoVisit(false);return;
+        }
         if(queuedExit&&explicitDominoExit.current!==queuedExit&&!pendingExit(sessionStorage,exitKey))queuedExit=null;
         const leavingId=explicitDominoExit.current??queuedExit;
         // A successful explicit leave is acknowledged by the authoritative roster.
         // Do not re-arm a reconnect from an old joined snapshot in the meantime.
-        if(leavingId&&joinedId!==leavingId){
-          explicitDominoExit.current=null;queuedExit=null;rememberExit(sessionStorage,exitKey,null);setExitRestoring(false);
+        const sameExit=leavingId&&joinedId===leavingId&&(explicitDominoExit.current===leavingId
+          ?explicitExitScope.current===`${scope.meetingId}:${scope.membershipId}`
+          :matchesExit(sessionStorage,exitKey,leavingId,scope));
+        if(leavingId&&!sameExit){
+          explicitDominoExit.current=null;explicitExitScope.current=null;queuedExit=null;rememberExit(sessionStorage,exitKey,null);setExitRestoring(false);controller?.cancel();
         }
         if(joinedId&&(joinedId===explicitDominoExit.current||joinedId===queuedExit||controller?.isLeaving(joinedId))){
           controller?.leaveIntent(joinedId);confirmedActivityId.current=null;observedPreferansId.current=null;recovering=false;
@@ -110,8 +122,10 @@ export function MeetingPanel({uid,room,profiles,onProfiles,scale,onDenied,onRoom
           // Only a queued exit from a previous transport/visit is sent here; the
           // live workspace owns the ordinary leave request. One attempt per link.
           if(queuedExit===joinedId&&runtime?.connection_id&&attemptedExit!==runtime.connection_id){
+            const transition=transitionProof(value,crypto.randomUUID());
+            if(!transition){setReentryFailed(true);return;}
             attemptedExit=runtime.connection_id;setExitRestoring(true);
-            void roomRequest(`rooms/${room.slug}/activity/space`,{action:"leave",space_id:joinedId,connection_id:runtime.connection_id},exitAbort.signal).catch(()=>{
+            void roomRequest(`rooms/${room.slug}/activity/space`,{action:"leave",space_id:joinedId,connection_id:runtime.connection_id,transition},exitAbort.signal).catch(()=>{
               if(active&&!exitAbort.signal.aborted){setExitRestoring(false);setReentryFailed(true);}
             });
           }
@@ -136,7 +150,7 @@ export function MeetingPanel({uid,room,profiles,onProfiles,scale,onDenied,onRoom
             setWaitingTable(old=>({id:child.id,people,seats:previewSeats(child.predeal?.order?.length?child.predeal.order:child.activity_id&&old?.id===child.id?old.seats:undefined,people)}));
           }else setWaitingTable(null);
         }else if(!recovering){setWaitingTable(null);setRecovery(null);}
-        controller?.observe({connection:runtime?.connection_id,child:runtime?.space});
+        controller?.observe({connection:runtime?.connection_id,child:runtime?.space,source:scope});
       },
       activity:value=>{setLivePacket(old=>acceptPacket(old,value,latest));if(latest&&packetFor(value,latest)){
         const safe=recoveryScene(value,latest);if(safe)setRecovery(safe);else if(fatalActivityCode(value.code)){rememberLocation(sessionStorage,locationKey,null);controller?.cancel();setRecovery(null);setWaitingTable(null);setLoungeLaunchId(null);observedPreferansId.current=null;confirmedActivityId.current=null;setReconnectPending(false);setDominoVisit(false);}
@@ -173,15 +187,16 @@ export function MeetingPanel({uid,room,profiles,onProfiles,scale,onDenied,onRoom
     const id=current?(child?.state==="joined"?child.id:null):confirmedActivityId.current;
     if(expectedId&&id!==expectedId)return;
     rememberLocation(sessionStorage,locationKey,null);
-    if(id){explicitDominoExit.current=id;rememberExit(sessionStorage,exitKey,id);}
+    if(id){const scope=localChatScope(current);explicitDominoExit.current=id;explicitExitScope.current=scope?.locationId===id?`${scope.meetingId}:${scope.membershipId}`:null;rememberExit(sessionStorage,exitKey,id,scope);}
     reentry.current?.leaveIntent(id??undefined);setWaitingTable(null);setRecovery(null);setLoungeLaunchId(null);observedPreferansId.current=null;confirmedActivityId.current=null;setReconnectPending(false);setDominoVisit(false);
   }
   function rejectLeaveIntent(id:string,connection:string){
     const current=latestRoomSnapshot.current,runtime=current?.activity_runtime,child=runtime?.space;
-    if(explicitDominoExit.current!==id||runtime?.connection_id!==connection||child?.state!=="joined"||child.id!==id)return;
-    explicitDominoExit.current=null;rememberExit(sessionStorage,exitKey,null);setExitRestoring(false);
+    const scope=localChatScope(current);
+    if(explicitDominoExit.current!==id||runtime?.connection_id!==connection||child?.state!=="joined"||child.id!==id||!scope||scope.locationId!==id||explicitExitScope.current!==`${scope.meetingId}:${scope.membershipId}`)return;
+    explicitDominoExit.current=null;explicitExitScope.current=null;rememberExit(sessionStorage,exitKey,null);setExitRestoring(false);
     confirmedActivityId.current=id;rememberLocation(sessionStorage,locationKey,{id,existingOnly:child.activity_id===null});
-    reentry.current?.cancel();reentry.current?.observe({connection,child});
+    reentry.current?.cancel();reentry.current?.observe({connection,child,source:scope});
   }
   const loungeSnapshot=loungeScene(snapshot,joined,inLounge||deniedActivity);
   useEffect(()=>{if(firstReady&&joined?.id===loungeLaunchId)queueMicrotask(()=>setLoungeLaunchId(old=>old===joined?.id?null:old));},[firstReady,joined?.id,loungeLaunchId]);

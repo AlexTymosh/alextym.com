@@ -13,6 +13,11 @@ async function load(path){
 const {launchTarget,savedSetupReady,firstTableReady,fatalActivityCode,retainAuthorizedPresentation}=await load("../frontend/src/activities/entry-policy.ts");
 const {publicPreferansProjection,recoveryFor,packetFor,recoveryScene}=await load("../frontend/src/activities/live-projection.ts");
 const {ActivityReentry}=await load("../frontend/src/social/activity-reentry.ts");
+function observe(controller,value){
+  const locationId=value.child?.state==="joined"?value.child.id:"lounge",connectionId=value.connection;
+  controller.observe({...value,source:{key:`${connectionId}:${locationId}`,meetingId:"fixture",connectionId,membershipId:`${connectionId}:${locationId}`,locationId}});
+}
+
 const module={module_id:"preferans"};
 const space={id:"space",state:"joined",module,organizer_id:"a",activity_id:null,members:["a","b","c"],watching:false,isolate:true};
 const active={...space,activity_id:"party1"};
@@ -81,10 +86,10 @@ test("old recovery scene cannot cross a room, meeting, new invitation or rematch
 test("reentry distinguishes unbound preparation from durable session; explicit leave suppresses it",async()=>{
   const calls=[];let failed=0;
   const controller=new ActivityReentry((id,connection,signal,existingOnly)=>{calls.push({id,connection,signal,existingOnly});return Promise.reject({status:404});},()=>failed++);
-  controller.observe({connection:"one",child:space});controller.disconnected();controller.observe({connection:"two",child:null});await flush();
+  observe(controller,{connection:"one",child:space});controller.disconnected();observe(controller,{connection:"two",child:null});await flush();
   assert.equal(calls[0].existingOnly,true);assert.equal(failed,1);
-  controller.observe({connection:"two",child:active});controller.disconnected();controller.observe({connection:"three",child:null});await flush();
+  observe(controller,{connection:"two",child:active});controller.disconnected();observe(controller,{connection:"three",child:null});await flush();
   assert.equal(calls[1].existingOnly,false);assert.equal(failed,2);
-  controller.observe({connection:"three",child:active});controller.leaveIntent();controller.disconnected();controller.observe({connection:"four",child:null});await flush();
+  observe(controller,{connection:"three",child:active});controller.leaveIntent();controller.disconnected();observe(controller,{connection:"four",child:null});await flush();
   assert.equal(calls.length,2);controller.dispose();
 });
