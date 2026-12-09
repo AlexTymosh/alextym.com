@@ -33,14 +33,9 @@ def accept(meeting, person, proposal):
     sender = next((p for p in meeting.people.values() if p.public_id == proposal["sender"]), None)
     require(sender is not None and eligible(meeting, person), 409, "PROPOSAL_INVALID")
     require(not in_game(meeting, sender), 409, "ACTIVITY_SLOT_OCCUPIED")
-    if "accepted" in proposal["responses"].values():
-        require(sender.location == "gossip", 409, "PROPOSAL_INVALID")
-    else:
-        require(eligible(meeting, sender), 409, "PROPOSAL_INVALID")
-        require(
-            not any(p.location == "gossip" for p in meeting.people.values()), 409, "PROPOSAL_LIMIT"
-        )
-    sender.location, sender.role = "gossip", "visit"
+    require(eligible(meeting, sender) or sender.location == "gossip", 409, "PROPOSAL_INVALID")
+    # The Hub already checks the addressed pending response. Only the actor moves.
+    # A recipient can join the private conversation before its sender does.
     person.location, person.role = "gossip", "visit"
 
 
@@ -56,4 +51,4 @@ def cancel_departing(meeting, person):
 
 
 def pair_allowed(left, right):
-    return (left == "gossip") == (right == "gossip")
+    return left == right

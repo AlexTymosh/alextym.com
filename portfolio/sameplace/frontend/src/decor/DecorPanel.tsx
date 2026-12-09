@@ -46,7 +46,7 @@ export function DecorPanel({uid,eco,objects,quality,room,snapshot,presentationSn
       {error&&<p role="alert">{error}</p>}
     </section>
     <aside className={`${styles.inspector} ${tool==="music"?experienceStyles.musicOverlay:""} ${tool==="chat"||tool==="assistant"?styles.conversationDrawer:""}`} hidden={!tool} aria-label={t("retro.tools")}><button type="button" className={styles.drawerClose} onClick={onCloseTool} aria-label={t("company.close")}>×</button><button type="button" className={styles.drawerResize} aria-pressed={drawerWide} aria-label={t(drawerWide?"room.drawer_narrow":"room.drawer_wide")} title={t(drawerWide?"room.drawer_narrow":"room.drawer_wide")} onClick={()=>setDrawerWide(v=>!v)}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M3 4h18v16H3zM15 4v16"/><path d={drawerWide?"m8 8 4 4-4 4":"m11 8-4 4 4 4"}/></svg></button>
-      <div hidden={tool!=="music"}>{view&&scene&&<MusicPlayer view={view} location={location} skin={view.scenes[location].scene.skin} online={online} busy={busy} send={music} preferences={audio} speaking={media.speaking} updateAudio={updateAudio}/>}</div>
+      <div hidden={tool!=="music"}>{view&&scene&&<MusicPlayer view={view} location={location} skin={view.scenes[location].scene.skin} online={online&&snapshot?.people.find(p=>p.self)?.location!=="gossip"} busy={busy} send={music} preferences={audio} speaking={media.speaking} updateAudio={updateAudio}/>}</div>
       {drawer}
     </aside>
   </div>;

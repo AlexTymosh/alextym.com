@@ -40,25 +40,26 @@ def fixture():
     return space, meeting
 
 
-def test_admission_does_not_change_lounge_or_isolate_audio_before_start():
+def test_each_acceptance_enters_isolated_room_before_start():
     space, meeting = fixture()
     space.answer(B, True)
     sync_joined_locations(space, meeting.people.values())
     assert space_members(meeting) == {"b"}
     assert space.project(B, "owner")["state"] == "joined"
     assert space.project(D, "owner") is None
-    assert space.preparing_in_lounge and not isolated(meeting)
-    assert {channel(meeting, uid) for uid in "abcd"} == {"lounge"}
+    assert not space.preparing_in_lounge and isolated(meeting)
+    assert channel(meeting, "b") == space.id
+    assert all(channel(meeting, uid) == "lounge" for uid in "acd")
     space.answer(A, True)
     space.answer(C, False)
     space.predeal.sync(space.joined)
     assert space.predeal.order == []
     assert space.project(B, "owner")["invitation_statuses"][-1]["status"] == "declined"
     assert space.activity_id is None
-    assert not isolated(meeting)
+    assert isolated(meeting)
 
 
-def test_successful_start_changes_location_and_channel_atomically_after_host_create():
+def test_successful_start_preserves_already_joined_location():
     space, meeting = fixture()
     for pid in (A, B, C):
         space.answer(pid, True)
@@ -77,8 +78,9 @@ def test_successful_start_changes_location_and_channel_atomically_after_host_cre
     )
 
     def create(*args, start=False):
-        assert start and space.activity_id is None and not isolated(meeting)
-        assert all(p.location == "lounge" for p in meeting.people.values())
+        assert start and space.activity_id is None and isolated(meeting)
+        assert all(meeting.people[uid].location == "table" for uid in "abc")
+        assert meeting.people["d"].location == "lounge"
         return {"activity_id": "game"}
 
     result = start_space(runtime, SimpleNamespace(create=create), actor, "room", proof, command)
@@ -91,11 +93,12 @@ def test_successful_start_changes_location_and_channel_atomically_after_host_cre
     assert not space.busy
 
 
-def test_failed_start_keeps_lounge_and_releases_busy_flag():
+def test_failed_start_keeps_game_room_and_releases_busy_flag():
     space, meeting = fixture()
     for pid in (A, B, C):
         space.answer(pid, True)
     space.predeal.sync(space.joined)
+    sync_joined_locations(space, meeting.people.values())
     proof = SimpleNamespace(scope_id=space.id)
     runtime = SimpleNamespace(
         hub=SimpleNamespace(lock=RLock(), meetings={"room": meeting}),
@@ -121,9 +124,10 @@ def test_failed_start_keeps_lounge_and_releases_busy_flag():
             proof,
             command,
         )
-    assert space.preparing_in_lounge and not space.busy and not isolated(meeting)
+    assert not space.preparing_in_lounge and not space.busy and isolated(meeting)
     assert space.activity_id is None and not meeting.activity_session_active
-    assert all(p.location == "lounge" for p in meeting.people.values())
+    assert all(meeting.people[uid].location == "table" for uid in "abc")
+    assert meeting.people["d"].location == "lounge"
 
 
 def test_rematch_resume_and_other_module_retain_existing_table_semantics():
@@ -142,16 +146,16 @@ def test_rematch_resume_and_other_module_retain_existing_table_semantics():
     assert not space.preparing_in_lounge
 
 
-def test_organizer_refusal_and_expiry_do_not_open_game_channel():
+def test_organizer_refusal_and_expiry_do_not_move_joined_guest():
     space, meeting = fixture()
     space.answer(B, True)
     space.answer(A, False)
-    space.clock = lambda: 302
+    space.clock = lambda: 122
     space.reconcile({A, B, C, D})
     statuses = {row["id"]: row["status"] for row in space.invitation_statuses()}
     assert statuses == {A: "declined", B: "joined", C: "expired"}
-    assert space.preparing_in_lounge and not isolated(meeting)
-    assert channel(meeting, "b") == "lounge"
+    assert not space.preparing_in_lounge and isolated(meeting)
+    assert channel(meeting, "b") == space.id
     space.leave(B)
     assert space.project(B, "owner") is None
     assert not space.joined

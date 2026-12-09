@@ -13,7 +13,7 @@ from ..rooms.service import require
 from .lobby import NextGameLobby
 from .session_models import LobbyConfiguration
 
-INVITATION_TTL = 300
+INVITATION_TTL = 120
 
 
 class SpaceRequest(Contract):
@@ -125,7 +125,8 @@ class ActivitySpace:
         self.rematch = set()
         self.finish_choices = {}
         self.watchers = set()
-        self.isolate = isolate
+        # Compatibility field remains readable; it cannot enable shared AV.
+        self.isolate = True  # legacy isolate argument is intentionally ignored
         self.activity_id = activity_id
         self.clock = clock
         self.deadline = clock() + INVITATION_TTL
@@ -141,12 +142,8 @@ class ActivitySpace:
 
     @property
     def preparing_in_lounge(self):
-        """New addressed Preferans invitation: logical grant before navigation."""
-        return (
-            self.require_sender_confirmation
-            and self.module.module_id == "preferans"
-            and self.activity_id is None
-        )
+        """Compatibility accessor: admitted people enter their room immediately."""
+        return False
 
     def pending(self, person):
         return person in self.invited and self.clock() < self.deadline

@@ -16,15 +16,17 @@ def group():
     return meeting, a, b, c
 
 
-def test_consent_moves_only_sender_and_accepting_guest():
+def test_each_acceptance_moves_only_the_actor():
     meeting, a, b, c = group()
     check_proposal(meeting, a, SimpleNamespace(role="visit", recipients=["b", "c"]))
     proposal = {"sender": "a", "location": "gossip", "responses": {"b": "pending", "c": "pending"}}
     assert a.location == b.location == c.location == "lounge"
     accept(meeting, b, proposal)
     proposal["responses"]["b"] = "accepted"
-    assert a.location == b.location == "gossip"
-    assert c.location == "lounge"
+    assert a.location == c.location == "lounge"
+    assert b.location == "gossip"
+    accept(meeting, a, proposal)
+    assert a.location == "gossip"
     accept(meeting, c, proposal)
     assert c.location == "gossip"
 
@@ -52,6 +54,6 @@ def test_departure_cancels_pending_and_pair_scope_is_hard_boundary():
     cancel_departing(meeting, a)
     assert proposal["responses"] == {"b": "accepted", "c": "cancelled"}
     assert pair_allowed("gossip", "gossip")
-    assert pair_allowed("lounge", "game-id")
+    assert not pair_allowed("lounge", "game-id")
     assert not pair_allowed("gossip", "lounge")
     assert not pair_allowed("game-id", "gossip")

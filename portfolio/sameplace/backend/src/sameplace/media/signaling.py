@@ -53,7 +53,7 @@ class Endpoint:
 
 @dataclass
 class Session:
-    mode: str = "room"
+    mode: str = "location"
     endpoints: dict[str, Endpoint] = field(default_factory=dict)
     pairs: dict[tuple[str, str], str] = field(default_factory=dict)
 
@@ -90,16 +90,13 @@ class MediaState:
             person = meeting.people.get(uid)
             if not person or endpoint.connection not in person.connections:
                 del session.endpoints[uid]
-        from ..activities.spaces import channel, isolated
-        from ..social.gossip import pair_allowed
+        from .scope import same_scope
 
-        allowed = set()
-        for left, right in combinations(sorted(session.endpoints), 2):
-            a, b = channel(meeting, left), channel(meeting, right)
-            if pair_allowed(a, b) and (
-                (session.mode == "room" and not isolated(meeting)) or a == b
-            ):
-                allowed.add((left, right))
+        allowed = {
+            (left, right)
+            for left, right in combinations(sorted(session.endpoints), 2)
+            if same_scope(meeting, left, right)
+        }
         session.pairs = {
             key: session.pairs[key] if key in session.pairs else token_hex(16)
             for key in sorted(allowed)
@@ -120,13 +117,17 @@ class MediaState:
                 del self.sessions[key]
         return self.sessions.setdefault(meeting.id, Session())
 
-    def state(self, slug, uid, connection):
+    def state(self, slug, uid, connection, *, expected_sequence=None):
         with self.hub.lock:
             meeting = self._meeting(slug, uid, connection)
             if not meeting or not self.enabled():
                 if not self.enabled():
                     self.sessions.clear()
                 return None, []
+            # Do not drain signaling for a revision newer than the emitted snapshot.
+            # None is a retry sentinel; (None, []) still means disabled/revoked.
+            if expected_sequence is not None and meeting.sequence != expected_sequence:
+                return None
             session = self._session(meeting)
             self._reconcile(meeting, session)
             own = session.endpoints.get(uid)
@@ -154,12 +155,11 @@ class MediaState:
                             ),
                         }
                     )
-            from ..activities.spaces import isolated
-
             result = {
                 "type": "media.state",
                 "meeting_id": meeting.id,
-                "mode": "location" if isolated(meeting) else session.mode,
+                "mode": "location",
+                "scope_revision": meeting.sequence,
                 "joined": joined,
                 "occupied": own is not None and not joined,
                 "muted": bool(joined and own.mute_request),
@@ -197,7 +197,11 @@ class MediaState:
             self._reconcile(meeting, session)
             kind = frame.get("type")
             own = session.endpoints.get(uid)
-            if kind == "media.join" and set(frame) == {"type"}:
+            if kind == "media.join":
+                # Mixed old/new frontend/backend must fail closed. The old client
+                # cannot enforce the new scope fence; never publish to it.
+                if set(frame) != {"type", "scope_protocol"} or frame["scope_protocol"] != 2:
+                    return "MEDIA_INVALID"
                 if own and own.connection != connection:
                     return "MEDIA_TAB_LIMIT"
                 if not own:
@@ -218,7 +222,9 @@ class MediaState:
                 if not permission or not permission.get("channel"):
                     return "MEDIA_DENIED"
                 mode = frame["mode"]
-                if mode not in ("room", "location"):
+                if mode == "room":
+                    return "MEDIA_DENIED"
+                if mode != "location":
                     return "MEDIA_INVALID"
                 if mode != session.mode:
                     session.mode = mode

@@ -349,9 +349,12 @@ class Hub:
         with self.lock:
             require(self.alive(slug, uid, connection), 403, "REALTIME_REVOKED")
             meeting = self.meetings[slug]
+            from ..media.scope import project_media_scope
+
             return {
                 "protocol_version": 1,
                 "type": "room.snapshot",
+                "media_scope": project_media_scope(meeting, uid),
                 "quality_reporting": True,
                 "room_id": meeting.room_id,
                 "meeting_id": meeting.id,
@@ -448,7 +451,11 @@ class Hub:
                     require(
                         proposal["location"] == command.location
                         and proposal["role"] == command.role
-                        and set(proposal["responses"]) == set(command.recipients),
+                        and set(proposal["responses"])
+                        == (
+                            set(command.recipients)
+                            | ({sender} if command.location == "gossip" else set())
+                        ),
                         409,
                         "REQUEST_CONFLICT",
                     )
@@ -472,7 +479,11 @@ class Hub:
                 "request_id": command.request_id,
                 "deadline": self.clock() + 120,
                 "expires_at_ms": self.wall() + 120000,
-                "responses": {p: "pending" for p in command.recipients},
+                "responses": {
+                    p: "pending"
+                    for p in set(command.recipients)
+                    | ({sender} if command.location == "gossip" else set())
+                },
             }
             self._touch(meeting)
             return {"id": identifier}

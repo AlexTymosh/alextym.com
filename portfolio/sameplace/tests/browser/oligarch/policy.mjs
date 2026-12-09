@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 export const participantId=i=>(i+1).toString(16).padStart(32,"0");
 export const pairId=(i,j)=>(1+Math.min(i,j)*16+Math.max(i,j)).toString(16).padStart(32,"0");
 export function mediaState(index,tracks){
-  return {type:"media.state",meeting_id:"b".repeat(32),mode:"location",joined:true,occupied:false,muted:false,ice_servers:[],peers:tracks.flatMap((t,i)=>i===index?[]:[{id:participantId(i),pair:pairId(i,index),offerer:index<i,muted:false,microphone:t.microphone,camera:t.camera}])};
+  return {type:"media.state",meeting_id:"b".repeat(32),scope_revision:1,mode:"location",joined:true,occupied:false,muted:false,ice_servers:[],peers:tracks.flatMap((t,i)=>i===index?[]:[{id:participantId(i),pair:pairId(i,index),offerer:index<i,muted:false,microphone:t.microphone,camera:t.camera}])};
 }
 export function relayTarget(index,frame,count){
   const target=Array.from({length:count},(_,i)=>i).find(i=>participantId(i)===frame?.target);

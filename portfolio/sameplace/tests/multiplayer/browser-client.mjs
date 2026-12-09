@@ -86,7 +86,7 @@ export class BrowserClient {
       ws.onclose=()=>{if(h.socket===ws){h.reentry?.disconnected();clearInterval(h.timer);const panel=document.querySelector("pre");if(panel)panel.textContent="Disconnected";}};
     }, ticket.ticket);
     await until(`client ${this.number} initial snapshot`, async()=> (await this.state()).snapshot);
-    await this.page.evaluate(()=>window.harness.socket.send(JSON.stringify({type:"media.join"})));
+    await this.page.evaluate(()=>window.harness.socket.send(JSON.stringify({type:"media.join",scope_protocol:2})));
     await until(`client ${this.number} media signaling joined`,async()=>(await this.state()).media?.joined);
   }
   async state() {

@@ -39,6 +39,7 @@ export default function Fixture(){
         const mesh=new MeshProvider(publish);provider.current=mesh;
         mesh.configureRoomVideo({mode:"original",fallback:"off",gazebo:false});
         mesh.transport(message=>{void window.oliRelay(message).catch(()=>{failures.current++;});return true;});
+        mesh.applyRoomScope({protocol:2,location_id:ACTIVITY,revision:1,peers:Array.from({length:count},(_,i)=>i===index?null:id(i)).filter(Boolean)},"b".repeat(32),1);
       },
       receive(message){provider.current?.receive(message);},
       async enable(){await provider.current.toggle("audio");await provider.current.toggle("video");},

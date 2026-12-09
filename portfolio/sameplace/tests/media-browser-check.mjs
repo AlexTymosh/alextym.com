@@ -44,7 +44,7 @@ try{
       });
     }
 
-    if (["http://localhost:8765/effects", "http://localhost:8765/video-policy"].includes(url)) {
+    if (["http://localhost:8765/effects", "http://localhost:8765/video-policy", "http://localhost:8765/scope-fence"].includes(url)) {
       return route.fulfill({contentType:"text/javascript",path:join(temp,url.split("/").at(-1)+".js")});
     }
 
@@ -68,7 +68,10 @@ try{
     const aId="a".repeat(32),bId="b".repeat(32),pair="c".repeat(32),meeting="d".repeat(32);
     const views={};const a=new window.MeshProvider(v=>views.a=v),b=new window.MeshProvider(v=>views.b=v);
     window.testMedia={a,b,views};
-    const state=(id,offerer)=>({type:"media.state",meeting_id:meeting,mode:"room",joined:true,occupied:false,muted:false,peers:[{id,pair,offerer,muted:false,microphone:false,camera:false}],ice_servers:[]});
+    const state=(id,offerer)=>({type:"media.state",meeting_id:meeting,scope_revision:1,mode:"location",joined:true,occupied:false,muted:false,peers:[{id,pair,offerer,muted:false,microphone:false,camera:false}],ice_servers:[]});
+    a.applyRoomScope({protocol:2,location_id:"lounge",revision:1,peers:[bId]},meeting,1);
+    b.applyRoomScope({protocol:2,location_id:"lounge",revision:1,peers:[aId]},meeting,1);
+    window.testMedia.oldState=state(bId,true);
     a.transport(frame=>{if(frame.type==="media.signal")queueMicrotask(()=>b.receive({type:"media.signal",from:aId,pair,signal:frame.signal}));return true;});
     b.transport(frame=>{if(frame.type==="media.signal")queueMicrotask(()=>a.receive({type:"media.signal",from:bId,pair,signal:frame.signal}));return true;});
     a.receive(state(bId,true));b.receive(state(aId,false));
@@ -79,6 +82,12 @@ try{
   await page.waitForFunction(()=>window.testMedia.views.a.camera&&window.testMedia.views.a.microphone&&window.testMedia.views.b.remote["a".repeat(32)]?.getVideoTracks().some(t=>!t.muted),{},{timeout:15000});
   await page.evaluate(()=>{const video=document.createElement("video");video.muted=true;video.autoplay=true;video.srcObject=window.testMedia.views.b.remote["a".repeat(32)];document.body.append(video);});
   await page.waitForFunction(()=>document.querySelector("video")?.videoWidth>0,{},{timeout:10000});
+  const cutover=await page.evaluate(()=>{const {a,b,views,oldState}=window.testMedia;const tracks=views.a.local.getTracks();const remote=views.b.remote["a".repeat(32)].getTracks();
+    a.applyRoomScope({protocol:2,location_id:"e".repeat(32),revision:2,peers:[]},"d".repeat(32),2);
+    b.applyRoomScope({protocol:2,location_id:"lounge",revision:2,peers:[]},"d".repeat(32),2);
+    a.receive(oldState); // stale state must not recreate revoked connections
+    return {local:tracks.map(t=>t.readyState),same:tracks.every(t=>views.a.local.getTracks().includes(t)),remote:remote.map(t=>t.readyState),links:Object.keys(views.a.connections),other:Object.keys(views.b.remote)};});
+  assert.deepEqual(cutover,{local:["live","live"],same:true,remote:["ended","ended"],links:[],other:[]});
   const result=await page.evaluate(()=>{const {a,b,views}=window.testMedia;const tracks=views.a.local.getTracks();a.transport(null);b.transport(null);return {tracks:tracks.map(t=>t.readyState),remote:Object.keys(views.b.remote),camera:views.a.camera,mic:views.a.microphone};});
   assert.deepEqual(result,{tracks:["ended","ended"],remote:[],camera:false,mic:false});
   console.log("SamePlace browser media smoke: PASS (virtual devices, local mesh; not real network acceptance)");

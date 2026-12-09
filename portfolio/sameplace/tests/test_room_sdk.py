@@ -189,11 +189,11 @@ def test_consent_leave_rejoin_and_empty_runtime(monkeypatch):
         w.action("other", "join", space_id=child)
     w.action("guest", "answer", space_id=child, accept=True)
     assert w.directory("guest")[0]["id"] == child
-    # Admission grants access, but initial preparation remains in the lounge.
+    # Admission grants access and immediately moves the consenting participant.
     assert w.meeting.activity_space.joined == {OWNER, GUEST}
     assert w.meeting.activity_space.activity_id is None
-    assert w.meeting.people["guest"].location == "lounge"
-    assert channel(w.meeting, "guest") == channel(w.meeting, "owner") == "lounge"
+    assert w.meeting.people["guest"].location == "table"
+    assert channel(w.meeting, "guest") == channel(w.meeting, "owner") == child
     w.action("guest", "leave", space_id=child)
     assert channel(w.meeting, "guest") == "lounge"
     assert w.directory("guest")[0]["can_enter"]

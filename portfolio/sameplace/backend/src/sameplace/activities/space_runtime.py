@@ -282,7 +282,7 @@ def space_action(runtime, host, actor, slug, proof, body):
                 ref.model_dump(mode="json"),
                 participant,
                 [participant],
-                body.isolate,
+                True,
             )
         child = body.space_id
         row = rooms.find(unit, parent, child)
