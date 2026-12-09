@@ -1,6 +1,6 @@
 # SamePlace agent instructions
 
-Inherit the repository-root `AGENTS.md`. These instructions apply only to `portfolio/sameplace`; do not change other projects to satisfy this file.
+Inherit the repository-root `AGENTS.md`. For platform presentation, read [DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md) and [MODERN_SPATIAL_GLASS.md](docs/MODERN_SPATIAL_GLASS.md) before editing. The current Owner-approved design direction supersedes conflicting historical visual requirements. Do not change protected Domino or Preferans presentation, including inherited tokens. Do not apply hub tokens inside active rooms. These instructions apply only to `portfolio/sameplace`; do not change other projects to satisfy this file.
 
 For SP06, begin with [SP06_START_HERE.md](docs/SP06_START_HERE.md). Read [SP06_PROGRESS.md](docs/SP06_PROGRESS.md) before every new session, and follow the first unverified checkpoint in [SP06_IMPLEMENTATION_PLAN.md](docs/SP06_IMPLEMENTATION_PLAN.md). Implementation has been authorized. Follow the current checkpoint ledger; do not skip verification gates. Do not recreate the branch or restart completed work.
 

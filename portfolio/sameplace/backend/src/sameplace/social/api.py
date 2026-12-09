@@ -381,6 +381,10 @@ def make_social_router(
     def room_groups(command: GroupCommand, current=Depends(actor), social=Depends(service)):
         return run(lambda: change_groups(social, current, command))
 
+    @router.post("/social/appearance")
+    def appearance(command: m.AppearanceUpdate, current=Depends(actor), social=Depends(service)):
+        return run(lambda: social.set_appearance(current, command))
+
     @router.post("/social/profile")
     def profile(command: m.Profile, current=Depends(actor), social=Depends(service)):
         return run(lambda: social.set_profile(current, command))

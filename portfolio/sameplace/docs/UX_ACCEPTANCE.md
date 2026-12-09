@@ -42,3 +42,7 @@ Exit gate: granted-but-unvisited account discoverable, bilateral request accepte
 - Create Calendar event using account A; B sees pending invitation, responds, A sees response; C cannot read or answer; cancellation propagates on refresh. Test invitee with no room membership sees no room link and cannot enter. Test local time display and invalid times. No email/SMS/Google sync yet.
 - Prepare pinned resources and verify runtime/model network requests are same-origin. Two accounts: enable camera, apply blur then image, confirm REMOTE peer sees effect. Test turn off, switch to no effect, disconnect/reconnect, unsupported device, unavailable model, processing error, file size limit, no raw fallback on error; verify audio unaffected, no external upload, no persistent selected image. Measure UI/remote FPS, CPU, browser CSP, actual transferred asset bytes. Recheck new-room asymmetric connection case.
 - Full local CI and CodeQL, then private hosted verification; no paid relay/provider changes.
+
+## Platform design boundary (2026-12-09)
+
+The [Modern Spatial Glass contract](MODERN_SPATIAL_GLASS.md) governs platform controls and supersedes conflicting historical platform style instructions. It does not recolor scene artwork, replace the Room/Activity SDK contracts, or alter the protected Domino and Preferans presentation. Verify scope and baseline screenshots before acceptance.
