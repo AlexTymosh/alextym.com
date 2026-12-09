@@ -144,6 +144,11 @@ class Move(Command):
     location: Location
 
 
+class GossipRecover(Command):
+    transition: TransitionProof
+    recovery_id: PublicID
+
+
 class NoticeRead(Command):
     notice_id: PublicID
 
