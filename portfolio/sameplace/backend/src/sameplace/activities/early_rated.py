@@ -37,6 +37,10 @@ def supported(module, record):
         and callable(getattr(module, "project_result", None))
         and record["eligibility"] == "human_only"
         and record["lifecycle"] == "running"
+        and (
+            not getattr(module, "early_rated_requires_idle_deadline", False)
+            or record["deadline_ms"] is None
+        )
         and electorate(record)
     )
 

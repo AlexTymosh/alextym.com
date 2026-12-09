@@ -238,6 +238,9 @@ def choices(session, control, viewer):
 
 
 class PreferansTable(PreferansActivity):
+    # Rated voting uses atomic invalidation, not a paused penalty clock.
+    early_rated_requires_idle_deadline = True
+
     def manifest(self):
         m = super().manifest()
         m.module_version = "0.2.0"
@@ -559,6 +562,8 @@ class PreferansTable(PreferansActivity):
             control["sealed"]
             or control.get("sheet_loser") is not None
             or session.score.closed
+            # Includes a clock held by an overlay with no Host deadline.
+            or clock.active(control)[0] is not None
             or session.phase not in {"playing", "settlement", "between"}
         ):
             return None

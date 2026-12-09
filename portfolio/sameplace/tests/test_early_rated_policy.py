@@ -95,3 +95,21 @@ def test_deadline_expiry_fences_vote_before_deadline_callback():
     vote = policy.proposal(row, 1000, "scope", "{}", {})
     assert policy.current(row, vote, 4999, "scope")
     assert not policy.current(row, vote, 5000, "scope")
+
+
+def test_opt_in_rated_vote_requires_no_active_deadline():
+    row = record()
+    module = SimpleNamespace(
+        manifest=lambda: SimpleNamespace(capabilities=SimpleNamespace(rankings=True)),
+        early_rated_result=lambda state: {},
+        project_result=lambda result: result,
+        early_rated_requires_idle_deadline=True,
+    )
+    assert policy.supported(module, row)
+    row["deadline_ms"] = 5000
+    assert not policy.supported(module, row)
+    module.early_rated_requires_idle_deadline = False
+    assert policy.supported(module, row)
+    module.early_rated_requires_idle_deadline = True
+    row["deadline_ms"] = None
+    assert policy.supported(module, row)
