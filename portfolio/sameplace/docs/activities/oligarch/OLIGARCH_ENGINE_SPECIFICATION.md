@@ -1,0 +1,55 @@
+# Oligarch engine specification v1 — planned
+
+## 1. Boundaries
+
+`games/oligarch/domain/`: pure Python, no web/DB/media/SDK/graphics, deterministic commands, strict domain validation. `games/oligarch_activity/`: ActivityModule adapter, manifest, legal actions, projection, codec, lifecycle, registration. Separate edition resources, frontend lazy-loaded renderer, no game-specific transport. Internal name `oligarch` proposed. No direct import from legacy Preferans or Domino engine. Reuse platform services only through SDK; a common archive append port is already present. No new cloud service, Redis, worker, polling, socket or paid resource. TypeScript/UI never determines money, dice or valid moves.
+
+Suggested packages: `models`, `edition`, `economy`, `rng`, `movement`, `cards`, `property`, `auction`, `trade`, `debt`, `clock`, `ledger`, `result`, `game`. Prefer small pure functions and one authoritative transition dispatcher, not a distributed microservice architecture. Public contract names stable English; module manifest `kind=turn_based`, allowed [2,3,4,5,6], no bots initially, pause/resume/reconnect/spectators only after tested; replacement/rankings only once accepted. Classic_2d fallback registered even when 2.5D primary. Exact versioned decoder, no dynamic user imports. State schema v1 proposed.
+
+## 2. Model and invariants
+
+| Entity | Fields (illustrative names, not frozen wire schema) |
+|---|---|
+| Frozen settings | edition ID/version/hash, rules version/digest, multiplier, mode, time configuration, inventory and initial counts |
+| Player | stable seat ID, cash integer, position, incarceration attempts, status, held card IDs, counters/stats |
+| Property | stable cell ID, owner seat or bank, mortgage flag, improvement level 0..5 |
+| Match | phase, ordered seats, current seat, turn number, consecutive doubles, committed dice, pending move, phase continuation, RNG state private, logical clock state |
+| Auction | ID, lot kind/ID, origin/continuation, eligible/withdrawn seats, highest bid and owner, reserved cash, deadline token |
+| Trade | opaque offer ID, author/recipient seats, exact consideration, expiry, status; bounded active offers; no historical private offers in public ledger |
+| Debt | debtor, creditor/bank, original/remaining amount, reason, continuation, deterministic obligation queue; no negative cash |
+| Deck | shuffled immutable card IDs, cursor/order, held cards; conservation across deck and player holdings |
+| Ledger | monotonically increasing IDs, typed postings, before/after, asset deltas, event context, actor/turn, bounded tail + archived count |
+| Results | mode/family, ranks, active/retired and occupancy eligibility, capital, metrics, reason, exact rules and edition refs |
+
+Invariants: each purchasable cell has exactly one legal owner or bank; building inventory conservation (`sum levels 1..4 + bank houses = initial houses`; final level consumes one final building, releases four houses; separate final stock); equal-build constraint, no buildings on mortgaged groups; all cash and held reserves nonnegative and safe integers; reserve <= cash; a transfer conserves cash between participants, bank creates/burns explicitly; debt is separate; eliminated seats never receive turn, bid, trade or move; one valid mandatory continuation; no duplicate held cards or actions; ledger IDs consecutive including archived prefix; player totals equal current postings, append-only audit; no hidden deck order/seed/private offer in public state. Bound config/state, offer count, history tail, event count, recursion and pending obligations. Pure transitions return new state or safe failure with original state unchanged.
+
+## 3. State machine
+
+Outer lifecycle owned by SDK: configuring → ready → running ↔ paused → completed/abandoned → archived. Inner phases: `initial_order`, `await_roll`, `await_jail_choice`, `resolve_landing`, `purchase_choice`, `auction`, `card_resolution`, `debt_resolution`, `end_turn`, `finishing`, `completed`. Synchronous forced effects may execute in a single command, never make graphics drive phases. A pending result ends only after mandatory settlement. `resolve_landing` handles own, free, owned, tax, event, jail, neutral; bounded continuation handles card chain and second-roll utility rent. `initial_order` ties among top candidates only, then fixed circular order. Phase-scoped legal actions separate from payload-level checks.
+
+| Command (proposed) | Actor/guard and effect |
+|---|---|
+| `order_roll`, `roll`, `end_turn` | eligible current seat/initial order participant; server seed; finish mandatory decisions before next turn |
+| `buy`, `decline_purchase` | pending buyer; cash check or open mandatory auction |
+| `bid`, `auction_pass` | eligible active seat before exact server deadline; reserve/replace highest bid, no overbid beyond available cash |
+| `build`, `sell_building`, `mortgage`, `redeem` | active owner at permitted safe window; group/inventory/reserve validation |
+| `jail_pay`, `jail_card`, `jail_roll` | current incarcerated seat; correct attempt state |
+| `trade_offer`, `trade_counter`, `trade_accept`, `trade_decline`, `trade_cancel` | eligible addressed active seats; bounded ID and version; accept all-or-nothing, no unauthorized visibility |
+| `debt_pay`, `liquidate_confirm`, `declare_bankruptcy` | actual debtor; explicit liquidation, settlement continuation; monotone retirement |
+| `counter_start`, `counter_cancel` | authorized competitor/initiator/organizer per rules; bind decision token; no reset by unrelated operations |
+| SDK lifecycle intents | ready, pause, resume, abandon, transfer, replacement; separate from domain commands |
+| `on_deadline` | only trusted host; process expired logical clocks in deterministic precedence; no client timestamp/actor |
+
+Actions may operate outside current turn only in allowed safe phase; reject stale requests rather than blindly rebasing. All commands go through existing request_id/expected_revision/controller_generation and exact module ref. The SDK permits only a current controller; organizer not a money administrator. A bid or trade accepted by server is final regardless of animation or lost HTTP response. Store receipt replay before revision comparison after current authority check. Avoid public private-event leakage; recipient projections contain necessary state only. Private trade details never logged in telemetry/assistant. Existing host retains public event descriptors only; UI reconstructs private display from projection.
+
+## 4. Clocks and concurrency (integration design gate)
+
+Three independent logical clock classes: express match time, auction next-bid timeout, manual decision counter. Domain tracks decision identity and remaining logical time. One host deadline = earliest active deadline, recomputed on each transition using server now and actual remaining time, not original configured duration. Auction accepted bid alone extends its deadline; another player's action never extends it. Expired host deadline blocks commands until trusted settlement. On pause freeze all clocks in one atomic boundary and restore remaining on resume; technical pause in current host skips `module.pause`, so test/refactor optional clock suspension/rebase before enabling. For crash recovery use conservative last proven checkpoint, no offline penalty. Avoid assuming host's single remaining_ms encodes all clocks. Deterministic equal-deadline precedence proposal: settle current mandatory auction/counter effects before mark express cutoff; expire express once, mark end-of-turn, do not start another turn. Bound automatic work and queued lots; no infinite auction/decision sequence. If expiry races bid, transaction order + time boundary + revision determine winner, not browser time. User counter can expire once per decision without auto-roll. No per-second Firestore writes or timers per viewer; one local countdown per UI and existing shared runtime scheduler. Verify due owner transfer/retirement. Record clock policy in versioned fixtures.
+
+## 5. Financial ledger and persistence
+
+Use append-only typed rows (`id`, `kind`, `turn`, actor, postings, property/card changes, reason key, optional card/bid/trade ID). Each accepted financial event groups all postings of that event; one trade can include both parties and bank. Do not persist per-frame UI, every animation or rejected commands. Persist financial operations + required result/RNG evidence, bounded recent semantic events. Avoid unbounded arrays of dice rolls/old offers; journal committed roll and card outcomes as necessary, not unrevealed future sequence. Use existing `Transition.notebook_pages`, page size 32, usually compact at 48 rows leaving 16; compact earlier for bytes, max 192 KiB per page, 8192 nodes, ≤8 pages/transition. Store deterministic page IDs and cursor, append with same UoW as state, metadata, receipt, retirement, result. Ledger row ID = archived count + tail length +1. No 220-entry per-match limit, no archival scan on ordinary turns. Never reuse Domino-specific `adjustment/reverses` marker without semantics review; trades reverse only via new accepted deal. Exact-revision notebook pages, eight rows as initial UX, at most two storage page reads; old ACL and historic/retired access gate. No silent truncation. On archive corruption fail closed; no new gameplay mutating missing evidence if consistency cannot be established. A complete offline test can reconcile postings and assets to final state. Active state and metadata each <=256 KiB; projection <=4096 nodes/32768 text bytes; strict payload <=512 nodes/8192 text bytes. Store exact static edition ref, not assets. Resource tests measure actual serialized overhead. Terminal result immutable, apply ranking once, mode/rule family distinct, replacement eligibility mixed and abandon no normal win. Validate retention and cleanup with existing room policy.
+
+## 6. Randomness, privacy, compatibility
+
+Production seed from server pinned before transaction retry, deterministic pseudo-random subdraws with domain separation (dice, deck, personalized target); no client entropy authority; exact accepted outcomes and version in ledger; do not reveal seeds or future cards. Replay tests supply fixed seeds/time. All names derived from authorized roster, stable seat identity in stored event; snapshot safe localized name only if needed for historical display, no private UID. Safe formatting and fallback. On replacement cancel offers addressed to prior occupant or created by them and rotate generation; seat-owned financial assets remain; record occupancy and re-confirm rules. On retirement cancel outstanding offers, resolve reserves/debt correctly. No hidden info from retired or former controllers. Frontend animation consumes committed revision+event ordinal, skips duplicates and fast-forwards after reconnect, never simulates missing outcomes as truth. Saved edition/engine versions remain decodable; no auto migration on changed assets. Unit and contract fixtures for compatibility and failure modes. No code executable in custom editions.

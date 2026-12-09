@@ -1,0 +1,187 @@
+{
+  "settings": {
+    "schema": 1,
+    "total": 10000,
+    "shard_size": 100,
+    "max_commands": 2000,
+    "express_ms": 1800000,
+    "edition": "zaporizhzhia",
+    "edition_digest": "c90933b0bbfc215031b049ce72bb06d4e3aa2e556c0a1692f504b98f17fe224d",
+    "source_sha256": "147ddb861d681aa0d1aeb9654c7434c2c711e3a997ce2720c4aa85e4c7fcca95",
+    "python": "3.12.10"
+  },
+  "executed": 10000,
+  "outcomes": {
+    "completed": 8615,
+    "capped": 1385
+  },
+  "coverage": {
+    "2/classic/aggressive/trades=False": {
+      "completed": 217,
+      "capped": 33
+    },
+    "2/classic/aggressive/trades=True": {
+      "completed": 250
+    },
+    "2/classic/conservative/trades=False": {
+      "capped": 30,
+      "completed": 220
+    },
+    "2/classic/conservative/trades=True": {
+      "completed": 249,
+      "capped": 1
+    },
+    "2/express/aggressive/trades=False": {
+      "completed": 250
+    },
+    "2/express/aggressive/trades=True": {
+      "completed": 250
+    },
+    "2/express/conservative/trades=False": {
+      "completed": 250
+    },
+    "2/express/conservative/trades=True": {
+      "completed": 250
+    },
+    "3/classic/aggressive/trades=False": {
+      "completed": 129,
+      "capped": 121
+    },
+    "3/classic/aggressive/trades=True": {
+      "completed": 250
+    },
+    "3/classic/conservative/trades=False": {
+      "completed": 142,
+      "capped": 108
+    },
+    "3/classic/conservative/trades=True": {
+      "completed": 250
+    },
+    "3/express/aggressive/trades=False": {
+      "completed": 250
+    },
+    "3/express/aggressive/trades=True": {
+      "completed": 250
+    },
+    "3/express/conservative/trades=False": {
+      "completed": 250
+    },
+    "3/express/conservative/trades=True": {
+      "completed": 250
+    },
+    "4/classic/aggressive/trades=False": {
+      "completed": 86,
+      "capped": 164
+    },
+    "4/classic/aggressive/trades=True": {
+      "completed": 250
+    },
+    "4/classic/conservative/trades=False": {
+      "capped": 152,
+      "completed": 98
+    },
+    "4/classic/conservative/trades=True": {
+      "completed": 249,
+      "capped": 1
+    },
+    "4/express/aggressive/trades=False": {
+      "completed": 250
+    },
+    "4/express/aggressive/trades=True": {
+      "completed": 250
+    },
+    "4/express/conservative/trades=False": {
+      "completed": 250
+    },
+    "4/express/conservative/trades=True": {
+      "completed": 250
+    },
+    "5/classic/aggressive/trades=False": {
+      "capped": 186,
+      "completed": 64
+    },
+    "5/classic/aggressive/trades=True": {
+      "completed": 250
+    },
+    "5/classic/conservative/trades=False": {
+      "completed": 65,
+      "capped": 185
+    },
+    "5/classic/conservative/trades=True": {
+      "completed": 250
+    },
+    "5/express/aggressive/trades=False": {
+      "completed": 250
+    },
+    "5/express/aggressive/trades=True": {
+      "completed": 250
+    },
+    "5/express/conservative/trades=False": {
+      "completed": 250
+    },
+    "5/express/conservative/trades=True": {
+      "completed": 250
+    },
+    "6/classic/aggressive/trades=False": {
+      "capped": 208,
+      "completed": 42
+    },
+    "6/classic/aggressive/trades=True": {
+      "completed": 250
+    },
+    "6/classic/conservative/trades=False": {
+      "capped": 196,
+      "completed": 54
+    },
+    "6/classic/conservative/trades=True": {
+      "completed": 250
+    },
+    "6/express/aggressive/trades=False": {
+      "completed": 250
+    },
+    "6/express/aggressive/trades=True": {
+      "completed": 250
+    },
+    "6/express/conservative/trades=False": {
+      "completed": 250
+    },
+    "6/express/conservative/trades=True": {
+      "completed": 250
+    }
+  },
+  "commands": 6390895,
+  "journal_entries": 2626859,
+  "retirements": 10095,
+  "peak_sampled_state_bytes": 21622,
+  "peak_archive_page_bytes": 13043,
+  "actions": {
+    "order_roll": 44549,
+    "roll": 2437638,
+    "buy": 197837,
+    "end_turn": 2159460,
+    "jail_roll": 119331,
+    "decline_purchase": 52007,
+    "auction_bid": 805447,
+    "auction": 53134,
+    "jail_pay": 42363,
+    "mortgage": 101039,
+    "debt_pay": 29380,
+    "redeem": 65638,
+    "jail_card": 13589,
+    "build": 219233,
+    "declare_bankruptcy": 10095,
+    "liquidate_group": 7096,
+    "express": 4999,
+    "trade_propose": 14043,
+    "trade_accept": 14017
+  },
+  "express_capped": 0,
+  "errors": [],
+  "campaign_passed": true,
+  "limitations": [
+    "Classic capped games are unfinished; no proof of liveness or balance.",
+    "Illustrative strategies, not human behavior or production bots.",
+    "Domain JSON sizes are not SDK envelope sizes or Firestore billing.",
+    "No browser rendering, network, AV or real-time performance measurements."
+  ]
+}

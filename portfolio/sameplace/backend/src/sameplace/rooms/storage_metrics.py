@@ -21,6 +21,7 @@ OPERATIONS = frozenset(
         "assistant",
         "calendar",
         "catalogue",
+        "edition_library",
         "other",
     }
 )
@@ -79,6 +80,8 @@ def operation_for(callback):
         return "assistant"
     if owner == "CalendarService":
         return "calendar"
+    if owner == "EditionLibrary":
+        return "edition_library"
     if owner == "CatalogueService":
         return "catalogue"
     return "other"

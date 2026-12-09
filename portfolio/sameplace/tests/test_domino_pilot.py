@@ -58,10 +58,7 @@ def test_installed_but_not_published_and_old_env_has_no_effect(monkeypatch):
     assert {
         m.module_id
         for m in registry.catalogue(lambda r: store.run(lambda u: check(u, ROOM, "guest", r)))
-    } == {
-        "preferans",
-        "domino",
-    }
+    } == {"preferans", "domino"}
 
 
 def test_room_opt_in_global_and_disable_preserve_saved_access():

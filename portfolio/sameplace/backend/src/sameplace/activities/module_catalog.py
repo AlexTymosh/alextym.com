@@ -19,6 +19,8 @@ class ModuleSpec:
     default_publication: Literal["coming_soon", "published", "disabled"] = "coming_soon"
     default_availability: Literal["room_opt_in", "global"] = "room_opt_in"
     retained_factories: tuple[Callable, ...] = ()
+    # Restricted previews require a platform-owner room grant for new sessions.
+    requires_room_grant_for_new: bool = False
 
     @property
     def implemented(self):
@@ -39,6 +41,12 @@ def _domino():
     from ..games.domino_activity.registration import domino_registration
 
     return domino_registration(test_only=False)
+
+
+def _oligarch():
+    from ..games.oligarch_activity.registration import oligarch_registration
+
+    return oligarch_registration()
 
 
 def _captains():
@@ -67,6 +75,15 @@ SPECS = (
         "games.domino_description",
         _domino,
         ("domino_classic",),
+    ),
+    ModuleSpec(
+        "oligarch",
+        "games",
+        "activities.oligarch.name",
+        "games.oligarch_description",
+        _oligarch,
+        ("oligarch_classic",),
+        requires_room_grant_for_new=True,
     ),
     ModuleSpec(
         "battle_of_captains",

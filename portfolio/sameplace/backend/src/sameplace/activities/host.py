@@ -886,6 +886,25 @@ class ActivityHost:
                         now,
                         allow_result=False,
                     )
+                elif callable(getattr(module, "resume_from_checkpoint", None)):
+                    # Opt-in: technical pause preserved the last committed snapshot and budget.
+                    # Legacy modules still resume without a state write. This hook is internal
+                    # and runs inside the same activation transaction, after authorization.
+                    transition = module.resume_from_checkpoint(
+                        state,
+                        CommandContext(ctx.viewer, now, seed, remaining),
+                    )
+                    require(
+                        isinstance(transition, Transition)
+                        and transition.remaining_ms == remaining
+                        and transition.result is None
+                        and not transition.events
+                        and not transition.notebook_pages
+                        and transition.retired_seats is None,
+                        503,
+                        "INVALID_MODULE_TRANSITION",
+                    )
+                    self._transition(unit, record, module, transition, idx, now, allow_result=False)
                 record["remaining_ms"] = remaining
                 record["deadline_ms"] = None if remaining is None else now + remaining
             elif action == "takeover":
@@ -1333,10 +1352,25 @@ class ActivityHost:
                 # Optional module read capability, not a game command or a second ACL.
                 child = child_rooms.by_session(unit, room["id"], activity_id)
                 reader = getattr(module, "project_notebook_page", None)
+                # A retired historical seat is not a controller. Only an explicit
+                # read-only module hook may expose its notebook, under the same ACL.
+                historical = self._historical_seat(record, actor.uid)
+                retired_reader = getattr(module, "project_retired_notebook_page", None)
+                retired_history = bool(
+                    historical
+                    and historical["seat_id"] in record.get("retired_seats", [])
+                    and callable(retired_reader)
+                )
+                subject = viewer
+                if retired_history:
+                    reader = retired_reader
+                    subject = historical["seat_id"]
                 require(
                     not live_packet
                     and (
-                        seat or (privileged_master and self._requires_organizer_controller(module))
+                        seat
+                        or retired_history
+                        or (privileged_master and self._requires_organizer_controller(module))
                     )
                     and proof.scope_members is not None
                     and child
@@ -1352,14 +1386,14 @@ class ActivityHost:
                 if getattr(module, "notebook_archive_page_size", None) is not None:
                     page = reader(
                         state,
-                        viewer,
+                        subject,
                         notebook_offset,
                         read_archived=lambda offset, count: notebook_archive.read_rows(
                             unit, record, module, offset, count
                         ),
                     )
                 else:
-                    page = reader(state, viewer, notebook_offset)
+                    page = reader(state, subject, notebook_offset)
                 content = {"notebook_page": page}
             elif (
                 not live_packet

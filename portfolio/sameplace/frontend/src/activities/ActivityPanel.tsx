@@ -8,7 +8,7 @@ import {command,failure,t,label} from "../social/helpers";
 import type {Snapshot} from "../social/types";
 import type {SessionSummary,ActivityManifest,LobbyConfiguration,SessionIntent,JsonValue} from "./wire.generated";
 import {RulesEditor} from "./RulesEditor";
-import {activityName,RulesReview} from "./client-adapters";
+import {activityName,adapterFor,RulesReview} from "./client-adapters";
 import {InviteTree,type InviteGuest} from "./InviteTree";
 import type {ActivityCatalogue} from "./Catalogue";
 import {ActivitySurface} from "./ActivitySurface";
@@ -120,7 +120,8 @@ export function SessionCard({session,people,self,module,slotFree,disabled,intent
   const [target,setTarget]=useState(""),[seatId,setSeatId]=useState(""),[transfer,setTransfer]=useState("");
   const controllers=[...session.seats,...(session.game_master?[session.game_master]:[])];
   const domino=session.module.module_id==="domino";
-  const retired=(seat:typeof controllers[number])=>domino&&activeSeatIds!==undefined&&seat.seat_id!=="game_master"&&!activeSeatIds.includes(seat.seat_id);
+  const retirementView=!!adapterFor(session.module)?.activeSeats;
+  const retired=(seat:typeof controllers[number])=>(domino||retirementView)&&activeSeatIds!==undefined&&seat.seat_id!=="game_master"&&!activeSeatIds.includes(seat.seat_id);
   const currentControllers=controllers.filter(s=>!retired(s)||s.participant_id===session.organizer);
   const mine=currentControllers.find(s=>s.participant_id===self);
   const assignment=session.config?.team_assignments;
@@ -132,6 +133,7 @@ export function SessionCard({session,people,self,module,slotFree,disabled,intent
   const name=(id:string)=>label(id,people.find(p=>p.id===id)?.nickname??"");
   const vote=session.vote_kind;
   const replacements=people.filter(p=>!controllers.some(s=>s.participant_id===p.id));
+  const replacementSeats=retirementView?session.seats.filter(s=>!retired(s)&&s.participant_id!==session.organizer):session.seats;
   return <article className={styles.proposal}>
     <strong>{module?t(module.display_name_key as MessageKey):activityName(session.module.module_id)}{!(autoContinue&&phase==="paused")&&<> — {t(`activity.phase_${phase}`)}</>}</strong>
     {!compatible&&<p>{t("activity.incompatible")}</p>}
@@ -140,7 +142,7 @@ export function SessionCard({session,people,self,module,slotFree,disabled,intent
     {!terminal&&compatible&&<>
       {mine&&["configuring","ready","paused"].includes(phase)&&!(autoContinue&&phase==="paused")&&<button type="button" data-prepare-primary={compactPreparation&&!mine.ready} disabled={disabled} onClick={()=>send(mine.ready?"unready":"ready")}>{t(mine.ready?"activity.unready":"activity.confirm")}</button>}
       {["configuring","ready"].includes(phase)&&<><button type="button" data-prepare-primary={compactPreparation&&phase==="ready"} disabled={disabled||!session.can_organize||phase!=="ready"} onClick={()=>send("start")}>{t("activity.start")}</button>{(!session.can_organize||phase!=="ready")&&<p>{t(!session.can_organize?"activity.organizer_required":"error.PLAYERS_NOT_READY")}</p>}</>}
-      {!autoContinue&&session.can_organize&&phase==="paused"&&<button type="button" disabled={disabled||!slotFree||(!domino||activeSeatIds!==undefined)&&currentControllers.some(s=>!s.ready)||!!vote} onClick={()=>send("resume")}>{t("activity.resume")}</button>}
+      {!autoContinue&&session.can_organize&&phase==="paused"&&<button type="button" disabled={disabled||!slotFree||(!(domino||retirementView)||activeSeatIds!==undefined)&&currentControllers.some(s=>!s.ready)||!!vote} onClick={()=>send("resume")}>{t("activity.resume")}</button>}
       {mine&&playing&&<button type="button" disabled={disabled} onClick={()=>send("takeover")}>{t("activity.takeover")}</button>}
       {!autoContinue&&mine&&playing&&module?.capabilities.pause&&<button type="button" disabled={disabled||!!vote} onClick={()=>send("pause_propose")}>{t("activity.pause")}</button>}
       {session.can_organize&&session.module.module_id!=="preferans"&&<button type="button" disabled={disabled||!!vote} onClick={()=>send("abandon_propose")}>{t("activity.abandon")}</button>}
@@ -149,7 +151,7 @@ export function SessionCard({session,people,self,module,slotFree,disabled,intent
       {session.module.module_id!=="preferans"&&session.can_confirm_review&&<button type="button" disabled={disabled} onClick={()=>send("review_confirm")}>{t("activity.confirm_result")}</button>}
       {session.can_accept_transfer&&<button type="button" disabled={disabled} onClick={()=>send("transfer_accept")}>{t("activity.accept_transfer")}</button>}
       {session.can_organize&&<details><summary>{t("activity.transfer")}</summary><select aria-label={t("activity.transfer")} value={transfer} onChange={e=>setTransfer(e.target.value)}><option value="">{t("activity.choose_guest")}</option>{people.filter(p=>p.id!==session.organizer).map(p=><option key={p.id} value={p.id}>{name(p.id)}</option>)}</select><button type="button" disabled={disabled||!transfer} onClick={()=>send("transfer_propose",{target:transfer})}>{t("activity.transfer")}</button></details>}
-      {session.can_organize&&phase==="paused"&&session.previous_phase==="running"&&module?.capabilities.replace_controller&&<details><summary>{t("activity.replace")}</summary><select aria-label={t("activity.replace_seat")} value={seatId} onChange={e=>setSeatId(e.target.value)}><option value="">{t("activity.replace_seat")}</option>{session.seats.map(s=><option key={s.seat_id} value={s.seat_id}>{name(s.participant_id)}</option>)}</select><select aria-label={t("activity.choose_guest")} value={target} onChange={e=>setTarget(e.target.value)}><option value="">{t("activity.choose_guest")}</option>{replacements.map(p=><option key={p.id} value={p.id}>{name(p.id)}</option>)}</select><button type="button" disabled={disabled||!target||!seatId||!!vote} onClick={()=>send("replacement_propose",{target,seat_id:seatId})}>{t("activity.replace")}</button></details>}
+      {session.can_organize&&phase==="paused"&&session.previous_phase==="running"&&module?.capabilities.replace_controller&&<details><summary>{t("activity.replace")}</summary><select aria-label={t("activity.replace_seat")} value={seatId} onChange={e=>setSeatId(e.target.value)}><option value="">{t("activity.replace_seat")}</option>{replacementSeats.map(s=><option key={s.seat_id} value={s.seat_id}>{name(s.participant_id)}</option>)}</select><select aria-label={t("activity.choose_guest")} value={target} onChange={e=>setTarget(e.target.value)}><option value="">{t("activity.choose_guest")}</option>{replacements.map(p=><option key={p.id} value={p.id}>{name(p.id)}</option>)}</select><button type="button" disabled={disabled||!target||!seatId||!replacementSeats.some(s=>s.seat_id===seatId)||!!vote} onClick={()=>send("replacement_propose",{target,seat_id:seatId})}>{t("activity.replace")}</button></details>}
     </>}
     {session.can_organize&&["completed","abandoned"].includes(phase)&&compatible&&<button type="button" disabled={disabled} onClick={()=>send("archive")}>{t("activity.archive")}</button>}
   </article>;

@@ -20,6 +20,7 @@ SlugPath = Annotated[
 
 
 class PrivateRoute(APIRoute):
+    max_body_bytes = 16384
     feature_enabled = staticmethod(lambda: True)
 
     def get_route_handler(self):
@@ -40,7 +41,7 @@ class PrivateRoute(APIRoute):
                     chunks = []
                     async for chunk in request.stream():
                         size += len(chunk)
-                        if size > 16384:
+                        if size > self.max_body_bytes:
                             raise HTTPException(413, "REQUEST_TOO_LARGE")
                         chunks.append(chunk)
                     body = b"".join(chunks)
@@ -77,6 +78,7 @@ def make_room_router(
     capacity_guard=None,
     activity_fence=None,
     activity_policy_guard=None,
+    edition_workshop_enabled=False,
 ):
     class EnabledRoute(PrivateRoute):
         feature_enabled = staticmethod(enabled)
@@ -163,6 +165,17 @@ def make_room_router(
         return policy_change(
             lambda: CatalogueService(rooms.store, activity_fence).licence(current, command), notify
         )
+
+    # Private Alpha: no hosted authoring endpoints in production composition.
+    # Explicit injection is reserved for isolated tests; no request/env override.
+    if edition_workshop_enabled:
+        from ..activities.edition_api import register_edition_routes
+        from ..activities.edition_library import MAX_WIRE_BYTES
+
+        class EditionWriteRoute(EnabledRoute):
+            max_body_bytes = MAX_WIRE_BYTES
+
+        register_edition_routes(router, actor, service, run, EditionWriteRoute)
 
     @router.get("/identity")
     def identity(current=Depends(actor), rooms=Depends(service)):

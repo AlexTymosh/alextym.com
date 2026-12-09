@@ -1,0 +1,12 @@
+{
+  "default": {
+    "edition_id": "zaporizhzhia",
+    "edition_version": 1,
+    "edition_digest": "c90933b0bbfc215031b049ce72bb06d4e3aa2e556c0a1692f504b98f17fe224d",
+    "multiplier": 100,
+    "full_group_with_mortgage": true,
+    "count_mortgaged_network": true,
+    "auction_ms": 15000,
+    "express_ms": null
+  }
+}
