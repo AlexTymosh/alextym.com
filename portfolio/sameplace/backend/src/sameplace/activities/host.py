@@ -1485,6 +1485,12 @@ class ActivityHost:
             reason = None
             if record["process_id"] != self.process_id or record["meeting_id"] != proof.meeting_id:
                 reason = "restart"
+            elif (
+                proof.scope_members is not None
+                and proof.scope_id
+                and proof.scope_activity != record["id"]
+            ):
+                return None
             elif not can(room, record["organizer"], "organizer") or not proof.live(
                 record["organizer"]
             ):
@@ -2148,6 +2154,21 @@ class ActivityHost:
             return True
 
         return execute(_unit) if _unit is not None else self.store.run(execute)
+
+    def maintain_retained(self, actor, slug, proof):
+        """Only terminal organizer succession; never reconcile or resume another game."""
+
+        def execute(unit):
+            room = self.rooms.authorized_room(unit, slug, actor)
+            self._epoch(unit)
+            self._present(room, actor, proof)
+            proof.require_activity(actor.uid, proof.scope_activity)
+            record = p.activity(unit, room["id"], proof.scope_activity)
+            if record["lifecycle"] != "completed" and not record.get("discarded"):
+                return False
+            return self._automatic_handoff(unit, room, proof)
+
+        return self.store.run(execute)
 
     def maintain_activity(self, actor, slug, proof, *, spaces):
         """Atomic maintenance on one buffered UoW; publish only after commit."""

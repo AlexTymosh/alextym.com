@@ -16,6 +16,8 @@ See [LAUNCH01 consent and discard follow-up](LAUNCH01_CONSENT_DISCARD_FOLLOWUP.m
 
 See [organizer succession follow-up](LAUNCH01_ORGANIZER_HANDOFF.md) for the next checkpoint and acceptance limits.
 
+See [cross-activity social locations](LAUNCH01_CROSS_ACTIVITY.md) for LAUNCH01E candidate behavior and acceptance limits.
+
 ## Acceptance boundary
 
 | Requirement | Status |
@@ -24,7 +26,7 @@ See [organizer succession follow-up](LAUNCH01_ORGANIZER_HANDOFF.md) for the next
 | L07–L10 | Same config retained; per-player material deltas and reviewed nonmaterial dealer change implemented in follow-up; complete launch recovery and multi-client UI/RTP acceptance outstanding |
 | L11–L14 | Candidate cancellation, next-party and logical discard; physical cleanup/history audit and all terminal views outstanding |
 | L15–L17 | Not implemented. Domino and Oligarch declare rankings=false; the live PreferansTable declares rankings=true but does not yet expose a valid partial-result evaluator. Do not invent ranking formulas or enable early-rated UI until module result policy and unanimous frozen-result vote are implemented and tested. |
-| L18–L19 | Candidate reversible next intent and same-room rematch. Cross-game switch preserving the remaining company's old social location is not implemented: the single live activity_space pointer needs an independent social-location registry. |
+| L18–L19 | Candidate reversible next intent, rematch and terminal cross-game invitation using a bounded retained-social-location registry. Individual consent, scoped media/chat/radio and exact source party fencing; integration and actual RTP acceptance remain open. |
 | L20 | Deputy appointment with explicit consent in modern preparation and scoped sessions; confirmed departure/grace, fresh ACL and module eligibility, automatic deputy handoff or explicit successor claim. Integration/browser acceptance pending; existing explicit transfer remains. |
 | L21–L23 | Legacy paths retained; full backward compatibility, recovery and mixed-release acceptance not verified. |
 

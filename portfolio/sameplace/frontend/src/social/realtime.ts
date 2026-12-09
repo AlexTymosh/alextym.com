@@ -15,6 +15,7 @@ function validSnapshot(value: unknown): value is Snapshot {
   const activity=v.activity_runtime;
   if(activity!==undefined&&(!activity||typeof activity!=="object"||typeof activity.connection_id!=="string"||!/^[a-f0-9]{32}$/.test(activity.connection_id)||!Number.isSafeInteger(activity.revision)||activity.revision<0||(activity.invitation!==undefined&&activity.invitation!==null&&(typeof activity.invitation!=="string"||!/^[a-f0-9]{32}$/.test(activity.invitation)))))return false;
   if(activity&&(activity.spaces!==undefined&&typeof activity.spaces!=="boolean"||activity.live_views!==undefined&&typeof activity.live_views!=="boolean"||activity.space!=null&&!validSpace(activity.space)))return false;
+  if(activity?.pending_space!=null&&(!validSpace(activity.pending_space)||activity.pending_space.state!=="invited"||activity.space?.state!=="joined"||activity.space.retained!==true||activity.pending_space.id===activity.space.id))return false;
   if(activity?.hints!==undefined&&(!validHints(activity.hints)||activity.hints.runtime_revision!==activity.revision||activity.hints.activity_id!==activity.space?.activity_id||activity.space?.state!=="joined"))return false;
   return v.type === "room.snapshot" && v.protocol_version === 1 && typeof v.meeting_id === "string" && typeof v.room_id === "string" && Number.isSafeInteger(v.sequence) && Number.isSafeInteger(v.chat_revision) && Number.isSafeInteger(v.room_revision) && Number.isSafeInteger(v.inbox_revision) && Array.isArray(v.people) && v.people.length <= 10 && Array.isArray(v.proposals) && v.proposals.length <= 8;
 }

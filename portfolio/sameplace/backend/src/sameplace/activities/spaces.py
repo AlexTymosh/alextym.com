@@ -14,6 +14,7 @@ from ..rooms.service import require
 from .lobby import NextGameLobby
 from .session_models import LobbyConfiguration
 from .organizer_handoff import DepartureGrace
+from .social_locations import joined_space, live_spaces
 
 INVITATION_TTL = 120
 
@@ -85,7 +86,14 @@ class SpaceRequest(Contract):
                     self.configuration is not None
                     and (self.resume_id is not None or self.configuration.module != self.module)
                 )
-                or self.expected_activity_id is not None
+                or (
+                    self.expected_activity_id is not None
+                    and (
+                        self.configuration is None
+                        or self.resume_id is not None
+                        or self.transition is None
+                    )
+                )
                 or len(set(self.recipients)) != len(self.recipients)
             ):
                 raise ValueError("Invalid space invitation")
@@ -334,8 +342,10 @@ def sync_joined_locations(space, people):
             person.role = "watch" if person.public_id in space.watchers else "visit"
 
 
-def space_members(meeting):
-    space = getattr(meeting, "activity_space", None)
+def space_members(meeting, space=None):
+    # Default deliberately means the single gameplay focus, for maintenance.
+    if space is None:
+        space = getattr(meeting, "activity_space", None)
     return {
         uid
         for uid, person in meeting.people.items()
@@ -345,17 +355,17 @@ def space_members(meeting):
 
 def channel(meeting, uid):
     """Stable channel key; legacy table location never grants space membership."""
-    space = getattr(meeting, "activity_space", None)
+    person = meeting.people[uid]
+    space = joined_space(meeting, person.public_id)
     if space is not None:
-        if meeting.people[uid].public_id in space.joined and not space.preparing_in_lounge:
-            return space.id
-        return "gossip" if meeting.people[uid].location == "gossip" else "lounge"
-    return meeting.people[uid].location
+        return "lounge" if space.preparing_in_lounge else space.id
+    if live_spaces(meeting):
+        return "gossip" if person.location == "gossip" else "lounge"
+    return person.location
 
 
 def isolated(meeting):
-    space = getattr(meeting, "activity_space", None)
     return bool(
-        (space is not None and space.isolate and not space.preparing_in_lounge)
+        any(space.isolate and not space.preparing_in_lounge for space in live_spaces(meeting))
         or getattr(meeting, "activity_isolated", False)
     )
