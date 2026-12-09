@@ -8,10 +8,10 @@ import {fileURLToPath} from "node:url";
 import {createRequire} from "node:module";
 const root=fileURLToPath(new URL("../../../",import.meta.url)),src=resolve(root,"portfolio/sameplace/frontend/src");
 const host=createRequire(resolve(root,"frontend/package.json")),out=mkdtempSync(join(tmpdir(),"sameplace-captains-board-"));
-let model,channelModule,avatars,art,SurfaceLifecycle;
+let model,channelModule,avatars,art,SurfaceLifecycle,effectsModule;
 try{
   execFileSync(process.execPath,[process.env.SAMEPLACE_TEST_TSC||host.resolve("typescript/bin/tsc"),"--strict","--target","ES5","--module","commonjs","--lib","ES2020,DOM","--rootDir",src,"--outDir",out,join(src,"activities/battle-of-captains-ui/board-view.ts"),join(src,"activities/realtime-channel.ts"),join(src,"activities/battle-of-captains-ui/avatar-model.ts")]);
-  const req=createRequire(import.meta.url);model=req(join(out,"activities/battle-of-captains-ui/board-model.js"));channelModule=req(join(out,"activities/realtime-channel.js"));avatars=req(join(out,"activities/battle-of-captains-ui/avatar-model.js"));art=req(join(out,"activities/battle-of-captains-ui/maritime-art.js"));({SurfaceLifecycle}=req(join(out,"activities/battle-of-captains-ui/surface-lifecycle.js")));
+  const req=createRequire(import.meta.url);model=req(join(out,"activities/battle-of-captains-ui/board-model.js"));channelModule=req(join(out,"activities/realtime-channel.js"));avatars=req(join(out,"activities/battle-of-captains-ui/avatar-model.js"));art=req(join(out,"activities/battle-of-captains-ui/maritime-art.js"));({SurfaceLifecycle}=req(join(out,"activities/battle-of-captains-ui/surface-lifecycle.js")));effectsModule=req(join(out,"activities/battle-of-captains-ui/visual-effects.js"));
 }finally{rmSync(out,{recursive:true,force:true});}
 const {boardFrame,activeSeat,authority,heading,keyHeading,fit,pointerHeading,waterArea,SteeringInput,SEAT_COLORS}=model;
 const {RealtimeChannel}=channelModule;
@@ -146,4 +146,36 @@ test("failed initialization remains a Canvas2D fallback",async()=>{
 test("revocation clears a mounted compositor before the next paint",async()=>{
   let visible=false;const surface=new SurfaceLifecycle();await surface.start(async()=>({draw(){visible=true;},clear(){visible=false;},dispose(){visible=false;}}));
   assert.equal(surface.draw({}),true);assert.equal(visible,true);surface.clear();assert.equal(visible,false);assert.equal(surface.draw({}),true);surface.dispose();assert.equal(visible,false);
+});
+
+const {VisualEffects,boostRings}=effectsModule;
+function effectFrame(b,extra={}){return boardFrame({phase:"live",code:null,snapshot:snap(b,{tick:b.tick,...extra})},"activity");}
+function effectBoard(tick=4,change={}){
+  const b=board();b.tick=tick;b.remaining_ticks=3600-tick;Object.assign(b.boats[0],change);
+  if(change.area===3)b.owners[3]=0;
+  return b;
+}
+test("cosmetic pulses come from confirmed area and cut counters, not prediction",()=>{
+  const e=new VisualEffects(),a=effectFrame(effectBoard()),b=effectFrame(effectBoard(5,{area:3,kills:1}));
+  const before=JSON.stringify(b);e.observe(a,b,100);const initial=e.rings(99,false),later=e.rings(425,false);
+  assert.equal(initial.length,2);assert.ok(later.every((r,i)=>r.radius>initial[i].radius&&r.alpha<initial[i].alpha));assert.equal(e.rings(750,false).length,0);assert.equal(JSON.stringify(b),before);
+});
+test("loss uses previous position and respawn uses new authorized position",()=>{
+  const e=new VisualEffects(),a=effectFrame(effectBoard()),b=effectFrame(effectBoard(5,{status:"respawning",position:null,deaths:1}));
+  e.observe(a,b,100);assert.deepEqual(e.rings(100,false).map(r=>[r.x,r.y]),[[.5,.5]]);
+  const c=effectFrame(effectBoard(6,{position:[384,384],deaths:1}));e.observe(b,c,200);assert.ok(e.rings(200,false).some(r=>r.x===1.5&&r.y===1.5));
+});
+test("pause, stale tick, changed authorization, summary and reduced motion clear pulses",()=>{
+  const a=effectFrame(effectBoard()),b=effectFrame(effectBoard(5,{area:3}));
+  const summary=effectFrame({tick:6,remaining_ticks:3594,areas:[3],boats:[{seat:0,status:"alive",kills:0}]},{role:"spectator"});
+  for(const next of [null,summary,effectFrame(effectBoard(6),{phase:"paused"}),effectFrame(effectBoard(6),{generation:2}),effectFrame(effectBoard(6),{epoch:"new"}),effectFrame(effectBoard(5)),effectFrame(effectBoard(12))]){
+    const e=new VisualEffects();e.observe(a,b,100);assert.equal(e.rings(100,false).length,1);e.observe(b,next,150);assert.equal(e.rings(150,false).length,0);
+  }
+  const e=new VisualEffects();e.observe(a,b,100);assert.equal(e.rings(100,true).length,0);assert.equal(e.rings(101,false).length,0);
+});
+test("repeated gains remain bounded and boost marker is authoritative",()=>{
+  const e=new VisualEffects();for(let i=0;i<50;i++)e.observe(effectFrame(effectBoard()),effectFrame(effectBoard(5,{area:3,kills:1})),i);
+  assert.equal(e.rings(50,false).length,2);
+  const boat=effectBoard(5,{boost_ticks:5}).boats[0],v={boat,position:[1,2]};
+  assert.equal(boostRings([v]).length,1);assert.equal(boostRings([{...v,boat:{...boat,boost_ticks:0}}]).length,0);
 });

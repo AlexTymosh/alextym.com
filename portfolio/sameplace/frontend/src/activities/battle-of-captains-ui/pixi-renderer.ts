@@ -26,7 +26,7 @@ export async function createPixiSurface(input:HTMLCanvasElement):Promise<GpuSurf
     await app.init({canvas,width:1,height:1,resolution:1,preference:["webgl"],backgroundAlpha:0,antialias:true,autoStart:false,sharedTicker:false});
   }catch(error){canvas.removeEventListener("webglcontextlost",onLoss);try{if(app.renderer)app.destroy({removeView:true},true);}catch{/* initialization may be incomplete */}throw error;}
   if(input.parentElement!==root){canvas.removeEventListener("webglcontextlost",onLoss);app.destroy({removeView:true},{children:true});throw Error("Board host was closed");}
-  const world=new Container(),content=new Container(),mask=new Graphics(),rings=new Graphics();
+  const world=new Container(),content=new Container(),mask=new Graphics(),rings=new Graphics(),feedback=new Graphics();
   const terrain=new Sprite(Texture.EMPTY),nets=new Sprite(Texture.EMPTY),boats=Array.from({length:8},()=>new Sprite(Texture.EMPTY));
   const boatTextures=new Map<number,Texture>();
   let terrainTexture:Texture|null=null,netTexture:Texture|null=null,terrainVersion=-1,netCanvas:HTMLCanvasElement|null=null;
@@ -39,7 +39,7 @@ export async function createPixiSurface(input:HTMLCanvasElement):Promise<GpuSurf
   }
   function clear(){
     if(disposed)return;hide();world.visible=false;
-    releaseMap();rings.clear();for(const boat of boats)boat.visible=false;
+    releaseMap();rings.clear();feedback.clear();for(const boat of boats)boat.visible=false;
     // Visibility is the synchronous privacy boundary. No authorized pixels
     // remain on screen even if the context has already failed.
     if(!lost)app.render();
@@ -54,7 +54,7 @@ export async function createPixiSurface(input:HTMLCanvasElement):Promise<GpuSurf
   try{
     root.appendChild(canvas);
     app.stage.addChild(world);world.addChild(content,mask);content.mask=mask;
-    content.addChild(terrain,nets,rings,...boats);
+    content.addChild(terrain,nets,feedback,rings,...boats);
     for(const boat of boats){boat.anchor.set(.5);boat.visible=false;}
     world.visible=false;
   }catch(error){try{dispose();}catch{/* fallback remains available */}throw error;}
@@ -96,6 +96,7 @@ export async function createPixiSurface(input:HTMLCanvasElement):Promise<GpuSurf
       lastBoard=board;
     }
     world.position.set(area.x,area.y);world.scale.set(area.scale);world.visible=true;
+    feedback.clear();for(const r of frame.effects)feedback.circle(r.x,r.y,r.radius).stroke({width:r.width,color:r.color,alpha:r.alpha});
     rings.clear();for(const sprite of boats)sprite.visible=false;
     for(const {boat,position} of frame.vessels){
       const sprite=boats[boat.seat],texture=vesselTexture(boat);sprite.texture=texture;sprite.width=BOAT_WORLD;sprite.height=BOAT_WORLD;

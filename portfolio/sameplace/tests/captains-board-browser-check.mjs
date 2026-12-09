@@ -13,8 +13,8 @@ const host=createRequire(resolve(root,"frontend/package.json")),out=mkdtempSync(
 let html;
 try{
   execFileSync(process.execPath,[process.env.SAMEPLACE_TEST_TSC||host.resolve("typescript/bin/tsc"),"--strict","--skipLibCheck","--target","ES2020","--module","commonjs","--lib","ES2020,DOM","--rootDir",src,"--outDir",out,join(src,"activities/battle-of-captains-ui/board-view.ts"),join(src,"activities/battle-of-captains-ui/pixi-renderer.ts"),join(src,"activities/realtime-channel.ts")]);
-  const files={surface:"activities/battle-of-captains-ui/surface-lifecycle.js",pixiRenderer:"activities/battle-of-captains-ui/pixi-renderer.js",art:"activities/battle-of-captains-ui/maritime-art.js",projection:"activities/battle-of-captains-ui/projection.js",model:"activities/battle-of-captains-ui/board-model.js",view:"activities/battle-of-captains-ui/board-view.js",channel:"activities/realtime-channel.js"};
-  const deps={surface:{},pixiRenderer:{"pixi.js":"pixiLib","./maritime-art":"art"},art:{},projection:{},model:{"./projection":"projection","./maritime-art":"art"},view:{"./board-model":"model","./maritime-art":"art","./surface-lifecycle":"surface"},channel:{}};
+  const files={effects:"activities/battle-of-captains-ui/visual-effects.js",surface:"activities/battle-of-captains-ui/surface-lifecycle.js",pixiRenderer:"activities/battle-of-captains-ui/pixi-renderer.js",art:"activities/battle-of-captains-ui/maritime-art.js",projection:"activities/battle-of-captains-ui/projection.js",model:"activities/battle-of-captains-ui/board-model.js",view:"activities/battle-of-captains-ui/board-view.js",channel:"activities/realtime-channel.js"};
+  const deps={effects:{"./maritime-art":"art"},surface:{},pixiRenderer:{"pixi.js":"pixiLib","./maritime-art":"art"},art:{},projection:{},model:{"./projection":"projection","./maritime-art":"art"},view:{"./board-model":"model","./maritime-art":"art","./surface-lifecycle":"surface","./visual-effects":"effects"},channel:{}};
   const definitions=Object.entries(files).map(([id,path])=>`${JSON.stringify(id)}:[function(module,exports,require){\n${readFileSync(join(out,path),"utf8")}\n},${JSON.stringify(deps[id])}]`).join(",\n");
   const fixture=JSON.parse(readFileSync(resolve(root,"portfolio/sameplace/tests/captains-board.fixture.json"),"utf8"));
   html=`<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Captains board verification</title><style>body{margin:20px;background:#edf1ed;font:16px system-ui}#board{max-width:1100px;margin:auto}#outside{margin:10px}</style></head><body><button id="outside">Outside board</button><main id="board"></main><script>
@@ -80,7 +80,7 @@ window.runPixiChecks=async()=>{
   const {createPixiSurface}=load('pixiRenderer');
   const messages=[];let renderer;const gpuChannel=new RealtimeChannel(value=>{messages.push(value);return true;},()=>renderer?.update());
   gpuChannel.setScope(scope);gpuChannel.attach();
-  let gpuPoses=[];renderer=mountCaptainsBoard(root,'activity',gpuChannel,value=>{gpuPoses=value;},{loadSurface:createPixiSurface});
+  let gpuPoses=[],effectPainted=false;renderer=mountCaptainsBoard(root,'activity',gpuChannel,value=>{gpuPoses=value;},{loadSurface:async canvas=>{const surface=await createPixiSurface(canvas);return {...surface,draw:frame=>{surface.draw(frame);if(frame.effects.length>=2)effectPainted=true;}};}});
   const input=root.querySelector('canvas');
   gpuChannel.receive(snapshot(frames[1]));
   const deadline=performance.now()+12000;
@@ -95,6 +95,13 @@ window.runPixiChecks=async()=>{
   const sx=Math.floor(rect.left+(rect.width-fixture.width*scale)/2+(sample%fixture.width+.5)*scale),sy=Math.floor(rect.top+(rect.height-fixture.height*scale)/2+(Math.floor(sample/fixture.width)+.5)*scale);
   check(await window.sampleCaptainsWater(sx,sy),'actual composited WebGL water pixels');
   check(gpuPoses.length===frames[1].boats.filter(b=>b.bot===null&&b.status==='alive').length,'GPU frame preserves avatar poses');
+  // Synthetic counter delta exercises the real installed compositor, not a live capture.
+  const feedbackFrame=structuredClone(fixture),feedbackBoat=feedbackFrame.boats.find(b=>b.status==='alive');
+  check(!!feedbackBoat,'alive boat for feedback fixture');feedbackBoat.kills++;feedbackBoat.boost_ticks=10;
+  feedbackFrame.tick++;feedbackFrame.remaining_ticks=Math.max(0,feedbackFrame.remaining_ticks-1);
+  gpuChannel.receive(snapshot(feedbackFrame));
+  await until(()=>effectPainted,'Pixi did not draw authorized feedback rings');
+  check(root.dataset.captainsRenderer==='pixi-webgl','feedback retains actual Pixi surface');
   input.focus();input.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyW',bubbles:true,cancelable:true}));
   await until(()=>messages.some(x=>x.type==='activity.realtime.input'&&x.payload.heading===12),'GPU keyboard input missing');
   const inputCount=messages.filter(x=>x.type==='activity.realtime.input').length;

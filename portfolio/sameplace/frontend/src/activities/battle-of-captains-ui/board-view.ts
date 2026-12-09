@@ -4,8 +4,9 @@ import {activeSeat,authority,avatarPose,boardFrame,CELL_UNIT,fit,pointerHeading,
 import type {BoatView,CaptainsBoard} from "./projection";
 import {paintTerrain,paintNet,paintVessel} from "./maritime-art";
 import {SurfaceLifecycle,type RenderSurface} from "./surface-lifecycle";
+import {VisualEffects,boostRings,paintEffectRings,type EffectRing} from "./visual-effects";
 /** Only a validated frame and the existing art cache cross the renderer boundary. */
-export type GpuFrame={board:CaptainsBoard;area:NonNullable<ReturnType<typeof fit>>;w:number;h:number;css:{x:number;y:number;width:number;height:number};terrain:HTMLCanvasElement;terrainVersion:number;seat:number|null;vessels:readonly {boat:BoatView;position:readonly [number,number]}[]};
+export type GpuFrame={board:CaptainsBoard;area:NonNullable<ReturnType<typeof fit>>;w:number;h:number;css:{x:number;y:number;width:number;height:number};terrain:HTMLCanvasElement;terrainVersion:number;seat:number|null;effects:readonly EffectRing[];vessels:readonly {boat:BoatView;position:readonly [number,number]}[]};
 export type GpuSurface=RenderSurface<GpuFrame>;
 
 type Channel=Pick<RealtimeChannel,"state"|"input">;
@@ -36,14 +37,16 @@ export function mountCaptainsBoard(root:HTMLElement,activityId:string,channel:Ch
   const context=canvas.getContext("2d"),cache=document.createElement("canvas"),cached=cache.getContext("2d");
   if(!context||!cached){root.replaceChildren(text("p",presentation.unavailable??"Canvas unavailable"));return {update:()=>{},dispose:()=>{root.style.display=previousDisplay;root.style.flexDirection=previousDirection;root.style.position=previousPosition;root.replaceChildren();}};}
   const gpu=new SurfaceLifecycle<GpuFrame>();let terrainVersion=0;
+  const effects=new VisualEffects(),reduced=window.matchMedia("(prefers-reduced-motion: reduce)");
   const steering=new SteeringInput();let disposed=false,raf=0,lastState:Channel["state"]|null=null,frame:BoardFrame|null=null,previous:CaptainsBoard|null=null,receivedAt=0,interval=0,cacheKey="",cachedOwners:number[]|null=null;
   const now=()=>performance.now();
   function resetCanvas(){context!.setTransform(1,0,0,1,0,0);context!.clearRect(0,0,canvas.width,canvas.height);}
-  function clear(){gpu.clear();onAvatars([]);steering.setAuthority(null);previous=null;cacheKey="";cachedOwners=null;cache.width=1;cache.height=1;resetCanvas();scores.replaceChildren();clock.textContent="--:--";}
+  function clear(){effects.clear();gpu.clear();onAvatars([]);steering.setAuthority(null);previous=null;cacheKey="";cachedOwners=null;cache.width=1;cache.height=1;resetCanvas();scores.replaceChildren();clock.textContent="--:--";}
   function update(){
     if(disposed)return;
     const state=channel.state;if(state===lastState)return;lastState=state;
     const old=frame;frame=boardFrame(state,activityId);
+    if(reduced.matches||document.hidden)effects.clear();else effects.observe(old,frame,now());
     // Hide the previous pose synchronously on every new authorization/snapshot.
     // A normal same-epoch tick keeps its last pose until the next paint.
     if(!frame||!old||frame.epoch!==old.epoch||frame.generation!==old.generation||frame.seat!==old.seat){gpu.clear();resetCanvas();onAvatars([]);}
@@ -61,7 +64,7 @@ export function mountCaptainsBoard(root:HTMLElement,activityId:string,channel:Ch
     const areas=frame.projection.kind==="board"?frame.projection.board.boats.map(b=>b.area):frame.projection.summary.areas;
     scores.replaceChildren(...data.boats.map((b,i)=>{const score=text("span",`${i+1}${current?.boats[i].bot?` (${current.boats[i].bot})`:""}  ${denominator?(100*areas[i]/denominator).toFixed(1)+"%":areas[i]+" cells"}  |  ${b.kills} cuts  |  ${b.status}`);score.style.cssText=`padding:5px 9px;border:2px solid ${SEAT_COLORS[i]};background:#fff2d9;border-radius:999px;font-size:.78rem;box-shadow:0 2px 3px #301a164d`;return score;}));
     }
-    if(!current){gpu.clear();onAvatars([]);previous=null;cacheKey="";cachedOwners=null;resetCanvas();}
+    if(!current){effects.clear();gpu.clear();onAvatars([]);previous=null;cacheKey="";cachedOwners=null;resetCanvas();}
     else if(presentation.loadSurface){const load=presentation.loadSurface;void gpu.start(()=>load(canvas));}
   }
   function paint(time:number){
@@ -91,20 +94,22 @@ export function mountCaptainsBoard(root:HTMLElement,activityId:string,channel:Ch
         if(pose)positions.push({...pose,x:pose.x+rect.left-rootRect.left,y:pose.y+rect.top-rootRect.top});
       }
     }
+    const rings=[...boostRings(vessels),...effects.rings(time,reduced.matches)];
     // Do not rasterize the entire frame on the CPU and then copy it to WebGL.
     // The GPU backend owns separate terrain/net textures and vessel sprites.
-    if(!gpu.draw({board,area,w,h,css:{x:rect.left-rootRect.left,y:rect.top-rootRect.top,width:rect.width,height:rect.height},terrain:cache,terrainVersion,seat:frame.seat,vessels})){
+    if(!gpu.draw({board,area,w,h,css:{x:rect.left-rootRect.left,y:rect.top-rootRect.top,width:rect.width,height:rect.height},terrain:cache,terrainVersion,seat:frame.seat,vessels,effects:rings})){
       const wood=context!.createLinearGradient(0,0,w,h);wood.addColorStop(0,"#b77b4d");wood.addColorStop(.5,"#755039");wood.addColorStop(1,"#523728");context!.fillStyle=wood;context!.fillRect(0,0,w,h);
       context!.drawImage(cache,area.x,area.y,board.width*area.scale,board.height*area.scale);
       context!.setTransform(area.scale,0,0,area.scale,area.x,area.y);
       context!.save();context!.beginPath();context!.rect(0,0,board.width,board.height);context!.clip();
       for(const b of board.boats)paintNet(context!,b,board.width);
+      paintEffectRings(context!,rings);
       for(const {boat,position} of vessels)paintVessel(context!,boat,position,frame.seat===boat.seat);
       context!.restore();
     }
     onAvatars(positions);
   }
-  function clearInput(){steering.clear();if(document.hidden)onAvatars([]);}
+  function clearInput(){steering.clear();if(document.hidden){effects.clear();onAvatars([]);}}
   function interactive(){return !document.hidden&&document.activeElement===canvas&&!canvas.closest("[inert]");}
   function keydown(e:KeyboardEvent){if(!interactive())return;update();if(steering.keyDown(e.code,e.repeat))e.preventDefault();}
   function keyup(e:KeyboardEvent){if(interactive()&&steering.keyUp(e.code))e.preventDefault();}
