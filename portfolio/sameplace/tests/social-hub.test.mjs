@@ -48,13 +48,24 @@ test("unknown presence is distinct from no visible participants",()=>{
 test("view and theme preferences validate unknown storage and retain defaults",()=>{
  for(const invalid of [null,undefined,"bad",false,{}, {sort:"invalid",view:"other",scheme:"other",mode:"bad"}]){
    assert.deepEqual(model.normalizeLibraryPreferences(invalid),{view:"grid",sort:"activity"});
-   assert.deepEqual(theme.normalizeHubAppearance(invalid),{scheme:"social",mode:"system"});
+   assert.deepEqual(theme.normalizeHubAppearance(invalid),{scheme:"blue",mode:"system",reduced_effects:false});
  }
  assert.deepEqual(model.normalizeLibraryPreferences({view:"list",sort:"recent"}),{view:"list",sort:"recent"});
- for(const scheme of theme.hubSchemes)for(const mode of theme.hubModes)assert.deepEqual(theme.normalizeHubAppearance({scheme,mode}),{scheme,mode});
+ for(const scheme of theme.hubSchemes)for(const mode of theme.hubModes)assert.deepEqual(theme.normalizeHubAppearance({scheme,mode}),{scheme,mode,reduced_effects:false});
 });
 test("new visual primitives remain scoped and no catalogue network polling is introduced",()=>{
  const css=readFileSync(join(src,"design-system/hub.module.css"),"utf8");assert.match(css,/\.hub\[data-social-hub\]/);assert.match(css,/prefers-color-scheme:dark/);assert.doesNotMatch(css,/:global\s*(?:\(|\{)|@import\b/);
  for(const name of ["SocialHubShell.tsx","RoomLibrary.tsx"]){const source=readFileSync(join(src,"rooms/catalogue",name),"utf8");assert.doesNotMatch(source,/setInterval\s*\(|new WebSocket\s*\(|getUserMedia\s*\(|["']social\/me["']/);}
  const library=readFileSync(join(src,"rooms/catalogue/RoomLibrary.tsx"),"utf8");assert.match(library,/prefetch=\{false\}/);assert.match(library,/rooms\/\$\{room\.slug\}\/favourite/);
+});
+
+test("migrates old scheme names without changing room preferences",()=>{
+  assert.deepEqual(theme.normalizeHubAppearance({scheme:"vor",mode:"dark"}),{scheme:"green",mode:"dark",reduced_effects:false});
+  assert.deepEqual(theme.normalizeHubAppearance({scheme:"social",mode:"light"}),{scheme:"blue",mode:"light",reduced_effects:false});
+  assert.equal(theme.normalizeAppearanceRecord({revision:-1}).revision,0);
+  assert.equal(theme.normalizeAppearanceRecord({revision:"10"}).revision,0);
+  const current=theme.normalizeAppearanceRecord({scheme:"lime",mode:"dark",revision:2,reduced_effects:true});
+  const stale=theme.normalizeAppearanceRecord({scheme:"green",revision:1});
+  assert.deepEqual(theme.acceptAppearance(current,stale),current);
+  assert.deepEqual(theme.acceptAppearance(stale,current),current);
 });

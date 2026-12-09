@@ -9,7 +9,7 @@ export type Contact = { circle?: "friend" | "colleague" | "acquaintance"; descri
 export type Profile = { public_id: string; nickname: string; avatar: string };
 export type Friend = Profile & { contact?: Contact; status: "incoming" | "outgoing" | "accepted" | "blocked"; presence: "hidden" | "online" | "not_in_meeting"; room?: { slug: string; name: string }; last_seen_ms?: number };
 export type Notice = { id: string; sender: string; nickname: string; slug: string; text: string; created_at_ms: number; read: boolean };
-export type Social = Profile & { questionnaire?:Questionnaire; account_name?: string; photo_url?: string|null; description?: string; directory_name?: string; discoverable?: boolean; privacy: Privacy; friends: Friend[]; favourites: string[]; recent: string[]; notices: Notice[] };
+export type Social = Profile & { appearance?: import("../design-system/hub-theme").AppearanceRecord; questionnaire?:Questionnaire; account_name?: string; photo_url?: string|null; description?: string; directory_name?: string; discoverable?: boolean; privacy: Privacy; friends: Friend[]; favourites: string[]; recent: string[]; notices: Notice[] };
 export type Person = { network_bad?:boolean; id: string; nickname: string; avatar: string; location: "lounge" | "table" | "gossip"; role: "visit" | "watch"; self: boolean };
 export type Proposal = { id: string; sender: string; location: "lounge" | "table" | "gossip"; role: "visit" | "watch" | "play"; responses: Record<string, "pending" | "accepted" | "declined" | "expired" | "cancelled"> };
 import type {HintProjection} from "../activities/defense-hints";
