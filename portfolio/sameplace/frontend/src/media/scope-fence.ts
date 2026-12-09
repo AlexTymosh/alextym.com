@@ -25,7 +25,7 @@ export function captureScope(fence: ScopeFence | null): string {
 }
 /** Synchronous cutover: do not wait for a React render or activity projection. */
 export function prunePeers<T>(links: Map<string,T>, allowed: ReadonlySet<string>, close: (id:string,link:T)=>void): void {
-  for (const [id,link] of links) {
+  for (const [id,link] of Array.from(links.entries())) {
     if (!allowed.has(id)) {
       close(id,link);
       links.delete(id);
