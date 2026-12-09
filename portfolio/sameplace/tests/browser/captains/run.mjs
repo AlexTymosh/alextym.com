@@ -16,8 +16,13 @@ const profileRaw=process.env.CAPTAINS_BROWSER_PROFILE_SECONDS;
 const profileSeconds=profileRaw===undefined?0:Number(profileRaw);
 assert.ok(profileRaw===undefined||Number.isInteger(profileSeconds)&&profileSeconds>=5&&profileSeconds<=30,"CAPTAINS_BROWSER_PROFILE_SECONDS must be 5-30");
 const controlled=process.env.CAPTAINS_BROWSER_PROFILE_CONTROL==="1";
+const soakRounds=Number(process.env.CAPTAINS_SOAK_ROUNDS??0);
+const soakSeconds=Number(process.env.CAPTAINS_SOAK_SECONDS??60);
+assert.ok(Number.isInteger(soakRounds)&&soakRounds>=0&&soakRounds<=20,"CAPTAINS_SOAK_ROUNDS must be 0-20");
+assert.ok(Number.isInteger(soakSeconds)&&soakSeconds>=10&&soakSeconds<=90,"CAPTAINS_SOAK_SECONDS must be 10-90");
 const hardware=process.env.CAPTAINS_BROWSER_GPU==="hardware";
 assert.ok(!controlled||profileSeconds,"Control profiling requires CAPTAINS_BROWSER_PROFILE_SECONDS");
+assert.ok(!soakRounds||hardware,"Soak requires headed default GPU selection");
 const args=process.argv.slice(2);assert.ok(args.length===0||args.length===2&&args[0]==="--players","Usage: run.mjs [--players 2,6,8]");
 const counts=(args[1]??"2,6,8").split(",").map(Number);assert.ok(counts.length&&counts.every(n=>[2,6,8].includes(n))&&new Set(counts).size===counts.length,"Invalid player counts");
 const host=createRequire(join(frontend,"package.json")),{chromium}=host("@playwright/test"),next=host.resolve("next/dist/bin/next");
@@ -51,7 +56,7 @@ async function build(){
 const id=i=>(i+1).toString(16).padStart(32,"0"),meeting="b".repeat(32),child="c".repeat(32);
 async function scenario(origin,count){
   const context=await browser.newContext({viewport:{width:1366,height:768},permissions:["camera","microphone"]});
-  if(profileSeconds)await context.addInitScript(installPeerProbe);
+  if(profileSeconds||soakRounds)await context.addInitScript(installPeerProbe);
   const pages=[],queues=Array.from({length:count},()=>Promise.resolve()),errors=[],unexpected=[];
   const tracks=Array.from({length:count},()=>({camera:false,microphone:false})),locations=Array(count).fill(child);let revision=1,open=false,closing=false,serial=0;
   const pairs=new Map();const key=(i,j)=>`${Math.min(i,j)}:${Math.max(i,j)}`;
@@ -219,6 +224,55 @@ async function scenario(origin,count){
       const after=await Promise.all(pages.map(stateOf));
       assert.ok(after.every((s,i)=>trackIds(s)===trackIds(prior[i])),"control changed room AV tracks");
       return {windows:details.length};
+    });
+    if(soakRounds)await check(`${count}:repeated-round-soak`,async()=>{
+      const p=page(),prior=await Promise.all(pages.map(stateOf));
+      const evidence={count,rounds:soakRounds,seconds:soakSeconds,controlled:true,gpuMode:"headed-default",windows:[],complete:false};
+      report.soaks??=[];report.soaks.push(evidence);save();
+      const assertRoomRetained=async()=>{
+        const current=await Promise.all(pages.map(stateOf));
+        for(let i=0;i<current.length;i++){
+          const s=current[i];assert.equal(trackIds(s),trackIds(prior[i]),`room tracks replaced on client ${i}`);
+          assert.equal(s.connections.length,count-1);assert.ok(s.connections.every(x=>x==="connected"));
+          assert.equal(s.radio.source,prior[i].radio.source,`radio source replaced on client ${i}`);
+          assert.ok(s.radio.source&&!s.radio.paused&&s.radio.ready>=2&&s.radioBlocked===0,"radio unhealthy");
+          assert.equal(s.relayFailures,0);assert.equal(s.status,"");
+        }
+      };
+      // Same co-located AV peers, one foreground renderer. No claim that this
+      // is a distributed room or that synthetic rounds are actual game results.
+      await Promise.all(pages.slice(1).map(q=>q.evaluate(()=>window.captainsFixture.show("none"))));
+      await Promise.all(pages.slice(1).map(q=>q.waitForFunction(()=>!document.querySelector('[data-captains-board]'))));
+      await p.bringToFront();
+      await p.waitForFunction(()=>{const r=window.captainsFixture.state().radio;return !r.paused&&r.ready>=2&&r.time>0;});
+      const layouts=[[true,false],[true,true],[false,true],[false,false]];
+      for(let i=0;i<soakRounds;i++){
+        const [top,floating]=layouts[i%layouts.length];
+        const row={round:i+1,top,floating,passed:false};evidence.windows.push(row);save();
+        try{
+          await p.evaluate(()=>window.captainsFixture.rematch());
+          await p.waitForFunction(()=>document.querySelector('[data-captains-renderer="pixi-webgl"]'),null,{timeout:30000});
+          await mode(top,floating);await p.bringToFront();
+          await p.evaluate(()=>window.captainsFixture.profileStart());await delay(1000);
+          try{row.measurement=await p.evaluate(measureBrowserWindow,{seconds:soakSeconds,expectedPeers:count-1,expectedVideos:count*(Number(top)+Number(floating))});}
+          finally{row.feed=await p.evaluate(()=>window.captainsFixture.profileStop());save();}
+          const m=row.measurement;assert.ok(m.ok,"invalid soak measurement");
+          assert.ok(m.gpu?.renderer&&!/swiftshader|llvmpipe|software rasterizer|basic render/i.test(m.gpu.renderer),"actual hardware renderer not established");
+          assert.ok(m.snapshots.hz>=8,"synthetic feed below 8 Hz");
+          // Frame cadence and video drop figures are evidence, not an automatic
+          // release verdict. Record excursions for review rather than hide them.
+          row.performanceWarning=m.frameCadence.fps<27||m.frameCadence.p95Ms>50;
+          await assertRoomRetained();
+          await p.evaluate(()=>window.captainsFixture.show("result"));
+          await p.waitForFunction(()=>document.querySelectorAll('[data-captains-result-seat]').length===8&&!document.querySelector('[data-captains-board]')&&!document.querySelector('[data-captains-pixi]')&&!document.querySelector('[data-captains-score-seat] video,[data-captains-boat-seat] video'));
+          await p.waitForFunction(n=>document.querySelectorAll('[data-test-voices] audio').length===n,count-1);
+          await assertRoomRetained();assert.deepEqual(errors,[]);assert.deepEqual(unexpected,[]);
+          row.passed=true;console.log(`Captains soak ${count}: round ${i+1}/${soakRounds} — ${m.frameCadence.fps} FPS, ${m.snapshots.hz} Hz`);
+        }catch(error){row.error=String(error).slice(0,2000);throw error;}finally{save();}
+      }
+      await Promise.all(pages.map(q=>q.evaluate(()=>window.captainsFixture.rematch())));
+      await mode(true,false);await assertRoomRetained();evidence.complete=true;save();
+      return {rounds:soakRounds,secondsPerRound:soakSeconds,warnings:evidence.windows.filter(w=>w.performanceWarning).length};
     });
     await check(`${count}:camera-fallback`,async()=>{const p=page(),other=pages[1];await other.evaluate(()=>window.captainsFixture.camera());await p.waitForFunction(()=>document.querySelector('[data-captains-score-seat="1"] img')&&!document.querySelector('[data-captains-score-seat="1"] video'),null,{timeout:15000});await other.evaluate(()=>window.captainsFixture.camera());await ready(p,count-1);await mode(true,false);});
     await check(`${count}:steering-pause-rematch-and-radio`,async()=>{const p=page();const before=await stateOf(p);await p.waitForFunction(()=>{const r=window.captainsFixture.state().radio;return !r.paused&&r.ready>=2&&r.time>0;},null,{timeout:15000});const old=await stateOf(p),canvas=p.locator('[data-captains-board] canvas[tabindex="0"]');await canvas.focus();await p.keyboard.down("ArrowUp");try{await p.waitForFunction(n=>window.captainsFixture.state().inputs>n,before.inputs);}finally{await p.keyboard.up("ArrowUp");}await p.evaluate(()=>window.captainsFixture.block(true));await p.waitForFunction(()=>document.querySelector('[data-captains-board]')?.closest('[inert]'));const blocked=await stateOf(p);await p.keyboard.down("Space");await delay(150);await p.keyboard.up("Space");assert.equal((await stateOf(p)).inputs,blocked.inputs,"pending transition accepted input");await p.evaluate(()=>window.captainsFixture.block(false));await p.waitForFunction(()=>!document.querySelector('[data-captains-board]')?.closest('[inert]'));await p.evaluate(()=>window.captainsFixture.step(2,true));const paused=await stateOf(p);await canvas.focus();await p.keyboard.down("Space");await delay(150);await p.keyboard.up("Space");assert.equal((await stateOf(p)).inputs,paused.inputs);await Promise.all(pages.map(q=>q.evaluate(()=>window.captainsFixture.rematch())));await mode(true,false);await p.waitForFunction(()=>document.querySelector('[data-captains-renderer="pixi-webgl"]'),null,{timeout:30000});const now=await stateOf(p);assert.equal(trackIds(now),trackIds(old),"rematch replaced media tracks");assert.equal(now.radio.source,old.radio.source,"rematch replaced radio source");assert.equal(now.radioBlocked,0);return {inputs:now.inputs,radioRetained:true};});
