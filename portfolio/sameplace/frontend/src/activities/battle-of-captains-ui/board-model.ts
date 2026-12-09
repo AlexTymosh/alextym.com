@@ -123,3 +123,30 @@ export function captainsHud(frame:BoardFrame|null):CaptainsHud|null {
   const seconds=Math.ceil(data.remaining_ticks/TICK_HZ);
   return {clock:`${Math.floor(seconds/60)}:${String(seconds%60).padStart(2,"0")}`,phase:frame.phase,seat:frame.seat,rows:data.boats.map(b=>({seat:b.seat,area:areas[b.seat],share:denominator?100*areas[b.seat]/denominator:null,status:b.status,bot:board?.boats[b.seat].bot??null,kills:b.kills,mine:frame.seat===b.seat,leading:leaders.length===1&&leaders[0].seat===b.seat}))};
 }
+
+export type HelmKey="lives"|"unlimited"|"respawn"|"respawn_wait"|"protected"|"boost_ready"|"boost_active"|"boost_cooldown"|"boost_blocked"|"net_suspended"|"paused"|"finished"|"transition";
+export type HelmItem={key:HelmKey;count?:number};
+/** Only the currently authorized human player's boat. Timers are server ticks,
+ * never interpolated locally, so pause/reconnect cannot invent readiness. */
+export function ownHelm(frame:BoardFrame|null,blocked=false):HelmItem[]{
+  if(!frame||frame.seat===null||frame.projection.kind!=="board")return [];
+  const board=frame.projection.board,boat=board.boats[frame.seat];
+  if(!boat||boat.seat!==frame.seat||boat.bot!==null||(boat.status!=="alive"&&boat.status!=="respawning"))return [];
+  const items:HelmItem[]=[boat.remaining_lives===null?{key:"unlimited"}:{key:"lives",count:boat.remaining_lives}];
+  const seconds=(ticks:number)=>Math.ceil(ticks/TICK_HZ);
+  if(board.finished)return [{key:"finished"},...items];
+  const paused=frame.phase==="paused"||board.paused;
+  if(blocked)items.push({key:"transition"});
+  if(paused)items.push({key:"paused"});
+  if(boat.status==="respawning"){
+    items.push(boat.respawn_ticks>0?{key:"respawn",count:seconds(boat.respawn_ticks)}:{key:"respawn_wait"});
+    return items;
+  }
+  if(boat.protected_ticks>0)items.push({key:"protected",count:seconds(boat.protected_ticks)});
+  if(boat.suspended)items.push({key:"net_suspended"});
+  if(blocked||paused||boat.protected_ticks>0)items.push({key:"boost_blocked"});
+  else if(boat.boost_ticks>0)items.push({key:"boost_active",count:seconds(boat.boost_ticks)});
+  else if(boat.cooldown_ticks>0)items.push({key:"boost_cooldown",count:seconds(boat.cooldown_ticks)});
+  else items.push({key:"boost_ready"});
+  return items;
+}

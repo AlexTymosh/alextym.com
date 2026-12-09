@@ -1,6 +1,6 @@
 /** Maritime Canvas2D art adapter. The host owns the RealtimeChannel. */
 import type {RealtimeChannel} from "../realtime-channel";
-import {activeSeat,authority,avatarPose,boardFrame,CELL_UNIT,fit,pointerHeading,SEAT_COLORS,SteeringInput,TICK_HZ,waterArea,type BoardFrame,type AvatarPose} from "./board-model";
+import {activeSeat,authority,avatarPose,boardFrame,CELL_UNIT,fit,pointerHeading,SEAT_COLORS,SteeringInput,TICK_HZ,waterArea,ownHelm,type HelmKey,type BoardFrame,type AvatarPose} from "./board-model";
 import type {BoatView,CaptainsBoard} from "./projection";
 import {paintTerrain,paintNet,paintVessel} from "./maritime-art";
 import {SurfaceLifecycle,type RenderSurface} from "./surface-lifecycle";
@@ -23,7 +23,7 @@ function boatPosition(boat:BoatView,previous:CaptainsBoard|null,fraction:number)
 }
 /** Mounts only into an explicitly supplied host-owned element. No navigation,
  * socket, API requests, global key handlers or renderer-level game authority. */
-export function mountCaptainsBoard(root:HTMLElement,activityId:string,channel:Channel,onAvatars:(positions:readonly AvatarPose[])=>void=()=>{},presentation:{externalHud?:boolean;help?:string;boardLabel?:string;unavailable?:string;loadSurface?:(canvas:HTMLCanvasElement)=>Promise<GpuSurface>}={}){
+export function mountCaptainsBoard(root:HTMLElement,activityId:string,channel:Channel,onAvatars:(positions:readonly AvatarPose[])=>void=()=>{},presentation:{externalHud?:boolean;help?:string;boardLabel?:string;unavailable?:string;helmLabel?:string;translateHelm?:(key:HelmKey,count?:number)=>string;loadSurface?:(canvas:HTMLCanvasElement)=>Promise<GpuSurface>}={}){
   const header=document.createElement("div"),clock=text("strong","--:--"),status=text("span","Waiting for authorized snapshot");
   header.style.cssText="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 12px;color:#f7ead3;background:linear-gradient(174deg,#a66f47,#65412e 52%,#855538);border:1px solid #b78b64;border-radius:12px 12px 0 0;text-shadow:0 1px 2px #39241b";
   header.append(text("strong","Battle of Captains"),clock,status);
@@ -33,19 +33,34 @@ export function mountCaptainsBoard(root:HTMLElement,activityId:string,channel:Ch
   const previousDisplay=root.style.display,previousDirection=root.style.flexDirection,previousPosition=root.style.position;
   root.style.display="flex";root.style.flexDirection="column";root.style.position="relative";
   if(presentation.externalHud){header.hidden=true;header.style.display="none";scores.hidden=true;scores.style.display="none";canvas.style.maxHeight="min(62dvh,720px)";}
-  root.replaceChildren(header,canvas,scores,help);
+  const helm=document.createElement("div");helm.dataset.captainsHelm="true";helm.hidden=true;helm.setAttribute("role","group");helm.setAttribute("aria-label",presentation.helmLabel??"Your boat status");
+  helm.style.cssText="display:none;order:1;box-sizing:border-box;min-width:0;flex-wrap:wrap;gap:4px;padding:4px 8px;background:#755039;color:#3c2c20;font-size:.75rem;line-height:1.25;font-variant-numeric:tabular-nums";
+  root.replaceChildren(header,canvas,scores,help,helm);
   const context=canvas.getContext("2d"),cache=document.createElement("canvas"),cached=cache.getContext("2d");
   if(!context||!cached){root.replaceChildren(text("p",presentation.unavailable??"Canvas unavailable"));return {update:()=>{},dispose:()=>{root.style.display=previousDisplay;root.style.flexDirection=previousDirection;root.style.position=previousPosition;root.replaceChildren();}};}
   const gpu=new SurfaceLifecycle<GpuFrame>();let terrainVersion=0;
   const effects=new VisualEffects(),reduced=window.matchMedia("(prefers-reduced-motion: reduce)");
   const steering=new SteeringInput();let disposed=false,raf=0,lastState:Channel["state"]|null=null,frame:BoardFrame|null=null,previous:CaptainsBoard|null=null,receivedAt=0,interval=0,cacheKey="",cachedOwners:number[]|null=null;
   const now=()=>performance.now();
+  const helmEnglish:Record<HelmKey,string>={lives:"Lives: {count}",unlimited:"Unlimited lives",respawn:"Respawn: {count}s",respawn_wait:"Awaiting respawn",protected:"Protection: {count}s",boost_ready:"Boost ready - Space",boost_active:"Boost: {count}s",boost_cooldown:"Boost cooldown: {count}s",boost_blocked:"Boost unavailable",net_suspended:"Net suspended - return to endpoint",paused:"Paused",finished:"Match finished",transition:"Awaiting location transition"};
+  let helmKey="",helmBlocked=false;
+  function renderHelm(current:BoardFrame|null){
+    helmBlocked=!!root.closest("[inert]");
+    const items=ownHelm(current,helmBlocked),key=JSON.stringify(items);
+    if(key===helmKey)return;helmKey=key;
+    helm.hidden=!items.length;helm.style.display=items.length?"flex":"none";
+    helm.replaceChildren(...items.map(item=>{
+      const chip=text("span",presentation.translateHelm?.(item.key,item.count)??helmEnglish[item.key].replace("{count}",String(item.count??0)));
+      chip.dataset.helmStatus=item.key;chip.style.cssText="box-sizing:border-box;max-width:100%;overflow-wrap:anywhere;padding:3px 7px;border:1px solid #b38e61;border-radius:5px;background:#f5e5c5";
+      return chip;
+    }));
+  }
   function resetCanvas(){context!.setTransform(1,0,0,1,0,0);context!.clearRect(0,0,canvas.width,canvas.height);}
-  function clear(){effects.clear();gpu.clear();onAvatars([]);steering.setAuthority(null);previous=null;cacheKey="";cachedOwners=null;cache.width=1;cache.height=1;resetCanvas();scores.replaceChildren();clock.textContent="--:--";}
+  function clear(){renderHelm(null);effects.clear();gpu.clear();onAvatars([]);steering.setAuthority(null);previous=null;cacheKey="";cachedOwners=null;cache.width=1;cache.height=1;resetCanvas();scores.replaceChildren();clock.textContent="--:--";}
   function update(){
     if(disposed)return;
     const state=channel.state;if(state===lastState)return;lastState=state;
-    const old=frame;frame=boardFrame(state,activityId);
+    const old=frame;frame=boardFrame(state,activityId);renderHelm(frame);
     if(reduced.matches||document.hidden)effects.clear();else effects.observe(old,frame,now());
     // Hide the previous pose synchronously on every new authorization/snapshot.
     // A normal same-epoch tick keeps its last pose until the next paint.
@@ -121,6 +136,7 @@ export function mountCaptainsBoard(root:HTMLElement,activityId:string,channel:Ch
   function focus(e:PointerEvent){if(e.button===0&&!canvas.closest("[inert]")){canvas.focus();mouse(e);}}
   function loop(time:number){
     if(disposed)return;update();
+    if(helmBlocked!==!!root.closest("[inert]"))renderHelm(frame);
     if(!document.hidden){
       paint(time);
       if(!interactive())steering.clear();

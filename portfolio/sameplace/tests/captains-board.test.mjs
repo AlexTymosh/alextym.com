@@ -235,3 +235,41 @@ test("requested unsupported output fails closed and stale device changes seriali
 test("six original PCM cues are deterministic, distinct and bounded",async()=>{
   const signatures=[];for(const cue of ["ready","gain","cut","loss","return","boost"]){const wave=cueWave(cue),bytes=Buffer.from(await wave.arrayBuffer());assert.equal(wave.type,"audio/wav");assert.equal(bytes.toString("ascii",0,4),"RIFF");assert.equal(bytes.toString("ascii",8,12),"WAVE");assert.equal(bytes.readUInt32LE(40),bytes.length-44);assert.ok(bytes.length<=8364);assert.deepEqual(bytes,Buffer.from(await cueWave(cue).arrayBuffer()));signatures.push(bytes.toString("base64"));}assert.equal(new Set(signatures).size,6);
 });
+
+const {ownHelm}=model;
+const helm=(changes={},extra={},blocked=false)=>ownHelm(effectFrame(effectBoard(4,changes),extra),blocked);
+test("own helm shows unlimited or configured lives and server boost readiness",()=>{
+  assert.deepEqual(helm(),[{key:"unlimited"},{key:"boost_ready"}]);
+  assert.deepEqual(helm({remaining_lives:3}),[{key:"lives",count:3},{key:"boost_ready"}]);
+});
+test("own helm uses exact server ticks and active boost wins over cooldown",()=>{
+  assert.deepEqual(helm({boost_ticks:31,cooldown_ticks:270}),[{key:"unlimited"},{key:"boost_active",count:2}]);
+  assert.deepEqual(helm({cooldown_ticks:1}),[{key:"unlimited"},{key:"boost_cooldown",count:1}]);
+  assert.deepEqual(helm({cooldown_ticks:0}),helm());
+});
+test("protection and suspended net are distinct and never imply boost ready",()=>{
+  assert.deepEqual(helm({protected_ticks:89,suspended:true}),[{key:"unlimited"},{key:"protected",count:3},{key:"net_suspended"},{key:"boost_blocked"}]);
+});
+test("respawn zero waits for an actual alive projection and does not advertise boost",()=>{
+  const dead={status:"respawning",position:null,remaining_lives:2,respawn_ticks:121};
+  assert.deepEqual(helm(dead),[{key:"lives",count:2},{key:"respawn",count:5}]);
+  assert.deepEqual(helm({...dead,respawn_ticks:0}),[{key:"lives",count:2},{key:"respawn_wait"}]);
+  assert.equal(helm({...dead,respawn_ticks:30},{phase:"paused"}).some(i=>i.key==="paused"),true);
+});
+test("pause, pending departure and terminal boards do not advertise readiness",()=>{
+  assert.deepEqual(helm({}, {phase:"paused"}),[{key:"unlimited"},{key:"paused"},{key:"boost_blocked"}]);
+  assert.deepEqual(helm({}, {},true),[{key:"unlimited"},{key:"transition"},{key:"boost_blocked"}]);
+  const b=effectBoard();b.finished=true;
+  assert.deepEqual(ownHelm(effectFrame(b)),[{key:"finished"},{key:"unlimited"}]);
+  const paused=effectBoard();paused.paused=true;
+  assert.ok(ownHelm(effectFrame(paused)).some(i=>i.key==="paused"));
+});
+test("own helm never exposes another seat, a spectator summary or stale authority",()=>{
+  assert.deepEqual(ownHelm(null),[]);
+  const frame=effectFrame(effectBoard());assert.ok(frame);
+  assert.deepEqual(ownHelm({...frame,seat:null,generation:null}),[]);
+  assert.deepEqual(ownHelm({...frame,seat:7}),[]);
+  assert.deepEqual(ownHelm(effectFrame(effectBoard(4,{status:"eliminated",position:null}))),[]);
+  const summary={tick:4,remaining_ticks:3596,areas:[2],boats:[{seat:0,status:"alive",kills:0}]};
+  assert.deepEqual(ownHelm({projection:{kind:"summary",summary},epoch:"epoch",tick:4,phase:"running",seat:null,generation:null}),[]);
+});

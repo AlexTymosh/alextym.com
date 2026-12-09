@@ -92,6 +92,31 @@ window.runChecks=async()=>{
   check(getComputedStyle(root.children[0]).display==='none'&&getComputedStyle(root.children[2]).display==='none','external HUD has no duplicate legacy panel');
   check(root.querySelector('canvas').getAttribute('aria-label')==='localized board'&&root.children[3].textContent==='localized help','external HUD localizes board controls');
   external.dispose();check(root.children.length===0,'external HUD teardown');
+  // Actual board DOM, a separate channel, and authoritative fixture mutations.
+  let helmMount;
+  const helmChannel=new RealtimeChannel(()=>true,()=>helmMount?.update());
+  helmChannel.setScope(scope);helmChannel.attach();
+  helmMount=mountCaptainsBoard(root,'activity',helmChannel,()=>{},{externalHud:true,helmLabel:'Boat status',translateHelm:(key,count)=>key+(count===undefined?'':':'+count)});
+  const helmNode=root.querySelector('[data-captains-helm]');
+  const helmHas=(key,count)=>Array.from(helmNode.children).some(n=>n.dataset.helmStatus===key&&(count===undefined||n.textContent===key+':'+count));
+  check(helmNode.hidden&&helmNode.textContent==='', 'helm starts without authority');
+  const live=JSON.parse(JSON.stringify(frames[1]));
+  const mine=live.boats[0];Object.assign(mine,{remaining_lives:3,boost_ticks:0,cooldown_ticks:0,protected_ticks:0,suspended:false});
+  const sendHelm=(extra={})=>{live.tick++;helmChannel.receive(snapshot(JSON.parse(JSON.stringify(live)),{...extra}));};
+  sendHelm();check(!helmNode.hidden&&helmHas('lives',3)&&helmHas('boost_ready'),'own helm displays lives and boost readiness');
+  Object.assign(mine,{boost_ticks:60,cooldown_ticks:300});sendHelm();check(helmHas('boost_active',2)&&!helmHas('boost_cooldown'),'active boost has priority');
+  mine.boost_ticks=0;mine.cooldown_ticks=31;sendHelm();check(helmHas('boost_cooldown',2),'authoritative cooldown');
+  Object.assign(mine,{protected_ticks:90,suspended:true});sendHelm();check(helmHas('protected',3)&&helmHas('net_suspended')&&helmHas('boost_blocked'),'shield and guest net visible');
+  Object.assign(mine,{protected_ticks:0,cooldown_ticks:0,suspended:false});sendHelm({phase:'paused'});check(helmHas('paused')&&!helmHas('boost_ready'),'pause suppresses boost readiness');
+  sendHelm();root.inert=true;await next();await next();check(helmHas('transition')&&!helmHas('boost_ready'),'pending transition suppresses readiness without new snapshot');
+  root.inert=false;await next();await next();check(helmHas('boost_ready')&&!helmHas('transition'),'transition clears without remount');
+  const prevWidth=root.style.width;root.style.width='300px';await next();check(helmNode.scrollWidth<=helmNode.clientWidth,'helm wraps in narrow container');root.style.width=prevWidth;
+  Object.assign(mine,{status:'respawning',position:null,remaining_lives:2,respawn_ticks:121});sendHelm();check(helmHas('lives',2)&&helmHas('respawn',5)&&!helmHas('boost_ready'),'respawn countdown');
+  mine.respawn_ticks=0;sendHelm();check(helmHas('respawn_wait')&&!helmHas('boost_ready'),'zero timer waits for alive confirmation');
+  helmChannel.receive({type:'activity.realtime.snapshot',activity_id:'activity',epoch:'epoch',tick:++live.tick,phase:'running',role:'spectator',projection:{tick:live.tick,remaining_ticks:live.remaining_ticks,areas:live.boats.map(b=>b.area),boats:live.boats.map(b=>({seat:b.seat,status:b.status,kills:b.kills}))}});
+  check(helmNode.hidden&&helmNode.textContent==='','spectator summary clears own helm');
+  helmChannel.setScope(null);check(helmNode.hidden&&helmNode.textContent==='','revocation retains no helm data');
+  helmMount.dispose();check(root.children.length===0,'helm teardown');
   return {assertions,inputs:inputs().length,boardPixels:pixelCap};
 };
 window.runPixiChecks=async()=>{
