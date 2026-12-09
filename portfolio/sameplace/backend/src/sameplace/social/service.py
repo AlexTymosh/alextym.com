@@ -2,8 +2,19 @@
 
 import json
 from uuid import uuid4
-from ..rooms.service import RoomService, require, member, can, user, policy, room_key, hash_value
+from ..rooms.service import (
+    RoomError,
+    RoomService,
+    require,
+    member,
+    can,
+    user,
+    policy,
+    room_key,
+    hash_value,
+)
 from .models import Privacy
+from .local_chat import LocalChatError
 from .directory_policy import eligible, profile_directory, update_directory
 from .company import visible, contact_for
 
@@ -356,6 +367,67 @@ class SocialService:
             return {"enabled": command.enabled}, True
 
         return self._command(actor, "favourite", slug, command, execute)
+
+    def local_chat(self, actor, slug, action, command):
+        # Fresh durable parent authorization, then a live membership/connection
+        # fence under Hub.lock. No database IO while the Hub is locked.
+        epoch = self.hub.version()
+
+        def authorize(unit):
+            room = self._room(unit, actor, slug)
+            return room["id"], can(room, actor.uid, "moderator")
+
+        room_id, moderate = self.store.run(authorize)
+        with self.hub.lock:
+            require(epoch == self.hub.version(), 409, "RETRY_REALTIME")
+            require(
+                self.hub.alive(slug, actor.uid, command.connection_id),
+                403,
+                "REALTIME_REVOKED",
+            )
+            meeting = self.hub.meetings[slug]
+            require(
+                meeting.room_id == room_id and meeting.id == command.meeting_id,
+                409,
+                "RETRY_REALTIME",
+            )
+            self.hub.sync_local_chat(meeting)
+            state = meeting.local_chat
+            person = meeting.people[actor.uid]
+            token = command.membership_id
+            try:
+                if action == "page":
+                    return state.read(actor.uid, token)
+                if action == "send":
+                    result, changed = state.send(
+                        actor.uid,
+                        token,
+                        command.request_id,
+                        person.public_id,
+                        person.nickname,
+                        command.text,
+                        self.hub.wall(),
+                        self.hub.clock(),
+                    )
+                else:
+                    require(action == "hide", 422, "INVALID_REQUEST")
+                    result, changed = state.hide(
+                        actor.uid,
+                        token,
+                        command.request_id,
+                        person.public_id,
+                        command.message_id,
+                        command.reason,
+                        moderate,
+                    )
+            except LocalChatError as error:
+                raise RoomError(error.status, error.code) from error
+            if changed:
+                # Local chat content never enters the common chat revision,
+                # activity revision, durable storage or media observer.
+                meeting.sequence += 1
+                self.hub.wakeups.notify(meeting.id)
+            return result
 
     def chat(self, actor, slug, before=None):
         now = self.now()

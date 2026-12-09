@@ -182,6 +182,41 @@ def test_chat_commit_notification_and_invalid_text(transport):
         assert response.status_code == 422 and "synthetic-secret" not in response.text
 
 
+def test_local_chat_http_metadata_and_revision_are_scoped(transport):
+    client, db, _ = transport
+    with client.websocket_connect(BASE + "/realtime", headers={"Origin": ORIGIN}) as ws:
+        initial = handshake(ws, ticket(client))
+        scope = initial["local_chat"]
+        proof = {
+            "meeting_id": initial["meeting_id"],
+            "connection_id": scope["connection_id"],
+            "membership_id": scope["membership_id"],
+        }
+        before = deepcopy(db.records)
+        request = key(**proof, text="local-only")
+        response = client.post(BASE + "/rooms/friday/chat/local_send", headers=OWNER, json=request)
+        assert response.status_code == 200, response.text
+        latest = ws.receive_json()
+        assert latest["sequence"] > initial["sequence"]
+        assert latest["chat_revision"] == initial["chat_revision"]
+        assert latest["local_chat"]["revision"] == scope["revision"] + 1
+        assert "local-only" not in str(latest)
+        page = client.post(BASE + "/rooms/friday/chat/local_page", headers=OWNER, json=proof)
+        assert page.status_code == 200, page.text
+        assert [m["text"] for m in page.json()["messages"]] == ["local-only"]
+        assert (
+            client.post(BASE + "/rooms/friday/chat/local_send", headers=OWNER, json=request).json()
+            == response.json()
+        )
+        assert (
+            client.post(
+                BASE + "/rooms/friday/chat/local_page", headers=GUEST, json=proof
+            ).status_code
+            == 403
+        )
+        assert db.records == before
+
+
 def test_quota_cooldown_shares_core_and_social_router(transport):
     client, db, state = transport
 

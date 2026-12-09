@@ -129,6 +129,28 @@ def test_full_roster_observer_and_two_rounds_in_same_room(monkeypatch, human_cou
                             timeout=10,
                         )
 
+                    def chat_scope(uid):
+                        snap = hub.snapshot("friday", uid, connections[uid])
+                        local = snap["local_chat"]
+                        return local["location_id"], {
+                            "meeting_id": snap["meeting_id"],
+                            "connection_id": local["connection_id"],
+                            "membership_id": local["membership_id"],
+                        }
+
+                    async def chat(action, uid, proof, *, expected=200, **fields):
+                        response = await client.post(
+                            "/sameplace/rooms/friday/chat/local_" + action,
+                            headers={"Authorization": uid},
+                            json={**proof, **fields},
+                        )
+                        assert response.status_code == expected, response.text
+                        return response.json()
+
+                    lounge, original_alice_chat = chat_scope("alice")
+                    assert lounge == "lounge"
+                    child_message = "synthetic-captains-local-chat"
+
                     invited = await post(
                         "space",
                         action="invite",
@@ -246,11 +268,39 @@ def test_full_roster_observer_and_two_rounds_in_same_room(monkeypatch, human_cou
                             accepted = await snapshot(uid, aid, lambda f: f.get("ack") == 1)
                             assert accepted["tick"] >= first["tick"]
 
+                        # ROOM01C: chat uses the existing membership fence, not the
+                        # game epoch. It must not reset the active game controller.
+                        location, alice_chat = chat_scope("alice")
+                        bob_location, bob_chat = chat_scope("bob")
+                        assert location == bob_location == space_id
+                        if round_index == 0:
+                            observer_location, observer_chat = chat_scope(observer)
+                            assert observer_location == "lounge"
+                            await chat("page", "alice", original_alice_chat, expected=409)
+                            await chat(
+                                "send",
+                                "alice",
+                                alice_chat,
+                                request_id=uuid4().hex,
+                                text=child_message,
+                            )
+                            outside = await chat("page", observer, observer_chat)
+                            assert not any(m["text"] == child_message for m in outside["messages"])
+                            await chat("page", observer, alice_chat, expected=403)
+                        inside = await chat("page", "bob", bob_chat)
+                        assert [m["text"] for m in inside["messages"]] == [child_message]
+
                         if round_index == 0:
                             # Late acceptance of the invitation after start is observation only.
                             await post(
                                 "space", observer, action="answer", space_id=space_id, accept=True
                             )
+                        observer_location, current_observer_chat = chat_scope(observer)
+                        assert observer_location == space_id
+                        if round_index == 0:
+                            await chat("page", observer, observer_chat, expected=409)
+                        inside = await chat("page", observer, current_observer_chat)
+                        assert [m["text"] for m in inside["messages"]] == [child_message]
                         await peers[observer].send({"type": PREFIX + "attach", "activity_id": aid})
                         watching = await snapshot(observer, aid)
                         assert watching["role"] == "spectator" and watching["epoch"] == epoch

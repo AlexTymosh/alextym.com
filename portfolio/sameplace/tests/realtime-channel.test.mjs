@@ -113,3 +113,17 @@ test("input rate error leaves authorized scene, authorization error clears it",(
   const {client}=live();client.receive({type:"activity.realtime.error",code:"INPUT_RATE_LIMIT"});assert.ok(client.state.snapshot);
   client.receive({type:"activity.realtime.error",code:"STALE_CONTROLLER"});assert.equal(client.state.snapshot,null);
 });
+
+test("location-chat revision updates leave a live game and its input sequence intact",()=>{
+  const {client,sent,advance}=live();
+  const room={type:"room.snapshot",room_id:scope.room,meeting_id:scope.meeting,room_revision:scope.roomRevision,sequence:12,chat_revision:4,activity_runtime:{connection_id:scope.connection,revision:scope.activityRevision,spaces:true,space:{id:scope.space,state:"joined",activity_id:scope.activity}},local_chat:{location_id:scope.space,membership_id:"c".repeat(32),connection_id:scope.connection,revision:0}};
+  assert.deepEqual(scopeFromRoom(room),scope);
+  const before=client.state;
+  assert.equal(client.input({heading:1}),true);
+  const chatUpdate={...room,sequence:13,local_chat:{...room.local_chat,revision:1}};
+  client.setScope(scopeFromRoom(chatUpdate));
+  assert.equal(client.state,before);
+  advance(40);assert.equal(client.input({heading:2}),true);assert.equal(sent.at(-1).seq,1);
+  client.setScope(scopeFromRoom({...chatUpdate,sequence:14,activity_runtime:{...room.activity_runtime,space:null}}));
+  assert.equal(client.state.snapshot,null);assert.equal(client.input({heading:3}),false);
+});
