@@ -83,9 +83,11 @@ class MediaState:
         # Called under Hub.lock on location / membership changes. No callbacks
         # into cleanup; keep channel changes atomic with the authoritative roster.
         if meeting.id in self.sessions:
-            self._reconcile(meeting, self.sessions[meeting.id])
+            return self._reconcile(meeting, self.sessions[meeting.id])
+        return False
 
     def _reconcile(self, meeting, session):
+        previous_count = len(session.endpoints)
         for uid, endpoint in list(session.endpoints.items()):
             person = meeting.people.get(uid)
             if not person or endpoint.connection not in person.connections:
@@ -104,6 +106,7 @@ class MediaState:
         valid = set(session.pairs.values())
         for endpoint in session.endpoints.values():
             endpoint.inbox = [frame for frame in endpoint.inbox if frame["pair"] in valid]
+        return len(session.endpoints) != previous_count
 
     def _meeting(self, slug, uid, connection):
         if not self.hub.alive(slug, uid, connection):
@@ -186,6 +189,9 @@ class MediaState:
             ):
                 del session.endpoints[uid]
                 self._reconcile(meeting, session)
+                # The account may still be present via a second tab. Do not
+                # wait for a roster change or the periodic socket fallback.
+                self.hub.wakeups.notify(meeting.id)
 
     def command(self, slug, uid, connection, frame, permission=None):
         """Return a stable error code (never echo SDP, ICE or credentials)."""

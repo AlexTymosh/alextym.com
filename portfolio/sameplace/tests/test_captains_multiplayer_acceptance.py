@@ -45,6 +45,83 @@ async def expect_error(peer, code):
     await asyncio.wait_for(read(), 10)
 
 
+async def verify_multitab_media(app, hub, world, peers, aid):
+    """Real SDK signaling on the existing sockets while Bob retains his game seat."""
+    alice, bob = peers["alice"], peers["bob"]
+    bob_id = p.public_id("bob")
+    original = deepcopy(world.record(aid)["seats"][1])
+
+    async def media_view(peer, predicate):
+        return await peer.until(lambda f: f["type"] == "media.state" and predicate(f), timeout=10)
+
+    def remote(frame):
+        return next((item for item in frame["peers"] if item["id"] == bob_id), None)
+
+    async def join(peer):
+        await peer.send({"type": "media.join", "scope_protocol": 2})
+        await media_view(peer, lambda f: f["joined"])
+
+    def check_controller():
+        record = world.record(aid)
+        assert record["lifecycle"] == "running"
+        for key in ("seat_id", "connection", "generation"):
+            assert record["seats"][1][key] == original[key]
+        assert hub.in_room("friday", "bob")
+
+    await join(alice)
+    await join(bob)
+    first = remote(await media_view(alice, lambda f: remote(f) is not None))["pair"]
+    passive = Peer(app, hub, "bob")
+    publisher = Peer(app, hub, "bob")
+    try:
+        await passive.connect()
+        await media_view(passive, lambda f: f["occupied"] and not f["joined"])
+        await passive.send({"type": "media.join", "scope_protocol": 2})
+        await passive.until(lambda f: f["type"] == "media.error" and f["code"] == "MEDIA_TAB_LIMIT")
+        await passive.close()
+        # A real tracks update proves the surviving endpoint is still active,
+        # not merely that Alice retained an obsolete media.state in the queue.
+        await bob.send({"type": "media.tracks", "microphone": True, "camera": True})
+        retained = await media_view(alice, lambda f: bool((remote(f) or {}).get("camera")))
+        assert remote(retained)["pair"] == first
+        check_controller()
+
+        await publisher.connect()
+        await media_view(publisher, lambda f: f["occupied"] and not f["joined"])
+        # Voluntary media-only handoff; this is not game-controller takeover.
+        await bob.send({"type": "media.leave"})
+        await media_view(alice, lambda f: remote(f) is None)
+        await media_view(publisher, lambda f: not f["occupied"] and not f["joined"])
+        await join(publisher)
+        second = remote(await media_view(alice, lambda f: remote(f) is not None))["pair"]
+        assert second != first
+        check_controller()
+
+        # The media owner disconnects, but Bob's original game socket survives.
+        await publisher.close()
+        await media_view(alice, lambda f: remote(f) is None)
+        check_controller()
+        await join(bob)
+        third = remote(await media_view(alice, lambda f: remote(f) is not None))["pair"]
+        assert third not in (first, second)
+        await alice.send(
+            {
+                "type": "media.signal",
+                "target": bob_id,
+                "pair": second,
+                "signal": {"kind": "offer", "sdp": "v=0\r\n"},
+            }
+        )
+        await alice.until(lambda f: f["type"] == "media.error" and f["code"] == "MEDIA_STALE_PEER")
+        check_controller()
+    finally:
+        await publisher.close()
+        await passive.close()
+    for peer in (bob, alice):
+        await peer.send({"type": "media.leave"})
+        await media_view(peer, lambda f: not f["joined"] and not f["occupied"])
+
+
 @pytest.mark.parametrize("human_count,bots", [(6, ["Normal", "Hard"]), (8, [])])
 def test_full_roster_observer_and_two_rounds_in_same_room(monkeypatch, human_count, bots):
     async def exercise():
@@ -93,7 +170,9 @@ def test_full_roster_observer_and_two_rounds_in_same_room(monkeypatch, human_cou
                 hub,
                 QuotaCircuit(),
                 RequestLimiter(),
-                media_enabled=lambda: False,
+                media_enabled=lambda: True,
+                ice_servers=lambda: [],
+                media_capacity=lambda: 10,
                 activity_runtime=runtime,
             )
         )
@@ -351,6 +430,13 @@ def test_full_roster_observer_and_two_rounds_in_same_room(monkeypatch, human_cou
                         assert len(world.record(aid)["seats"]) == human_count
 
                         if round_index == 0:
+                            await verify_multitab_media(app, hub, world, peers, aid)
+                            # Media ownership changes must not require a new
+                            # gameplay controller, generation or input sequence.
+                            await peers["bob"].send(steering(aid, epoch, 2))
+                            still_running = await snapshot("bob", aid, lambda f: f.get("ack") == 2)
+                            assert still_running["epoch"] == epoch
+                            assert still_running["seat"] == 1
                             # Stall only Bob's optional snapshot sends. The other
                             # socket must still receive control and new game data.
                             old_bob = peers["bob"]

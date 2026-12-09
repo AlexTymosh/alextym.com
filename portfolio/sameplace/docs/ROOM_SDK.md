@@ -12,6 +12,8 @@
 
 > ROOM01G adds [bounded private conversation recovery](ROOM01G_GOSSIP_RECOVERY.md). Recovery grants are tied to the original live conversation and authenticated participant, not the generic gossip location.
 
+> ROOM01H adds [multi-tab media ownership checks](ROOM01H_MULTITAB_MEDIA.md). Connection cleanup reconciles media endpoints even when another tab preserves account presence; the current one-publisher policy remains unchanged.
+
 ## 1. Scope
 
 The Room SDK is a boundary inside the existing SamePlace application, not a new service. It is composed with Room Core, Activity SDK and the Realtime Hub. Current code locations:
