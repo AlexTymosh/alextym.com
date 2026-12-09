@@ -16,14 +16,20 @@ export function confirmGameDeparture(activityId:string|null|undefined,lifecycle:
   return !departureNeedsConfirmation(activityId,lifecycle,role)||window.confirm("Партия ещё не закончена. Твой выход может приостановить игру или повлиять на её результат. Перейти?");
 }
 function title(row:NavigationRow){return row.kind==="activity"?activityName(row.moduleId??""):row.kind==="lounge"?"Гостиная":row.kind==="gossip"?"Уединение":"Игровой стол";}
-function Navigator({snapshot,model,room,packet,onCatalogue,onLeaveIntent,onGossipLeaveIntent,onLeaveRejected}:{snapshot:Snapshot;model:NavigationModel;room:Room;packet:ActivityUpdate|null;onCatalogue:()=>void;onLeaveIntent:()=>void;onGossipLeaveIntent:()=>void;onLeaveRejected:(id:string,connection:string)=>void}){
+type ResolveDeparture=(activityId:string,id:string,connection:string)=>{lifecycle:string;role:string}|null;
+function Navigator({snapshot,model,room,packet,onCatalogue,onLeaveIntent,onGossipLeaveIntent,onLeaveRejected,resolveDeparture}:{snapshot:Snapshot;model:NavigationModel;room:Room;packet:ActivityUpdate|null;onCatalogue:()=>void;onLeaveIntent:()=>void;onGossipLeaveIntent:()=>void;onLeaveRejected:(id:string,connection:string)=>void;resolveDeparture?:ResolveDeparture}){
   const [open,setOpen]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState("");
   const active=useRef<AbortController|null>(null);
   const retry=useRef<{key:string;requestId:string}|null>(null);
   useEffect(()=>()=>{active.current?.abort();active.current=null;},[]);
   async function move(action:LocationAction){
     if(active.current)return;
-    if(action.kind==="leave-activity"&&!confirmGameDeparture(model.current.activityId,packet?.session?.lifecycle,packet?.view?.role))return;
+    if(action.kind==="leave-activity"){
+      const activityId=model.current.activityId;
+      const realtime=activityId?resolveDeparture?.(activityId,action.id,action.connection):null;
+      const currentPacket=activityId&&packet?.session?.activity_id===activityId?packet:null;
+      if(!confirmGameDeparture(activityId,realtime?.lifecycle??currentPacket?.session?.lifecycle,realtime?.role??currentPacket?.view?.role))return;
+    }
     const key=JSON.stringify(action);
     const requestId=retry.current?.key===key?retry.current.requestId:command().request_id;
     const transition=transitionProof(snapshot,requestId);
@@ -77,8 +83,8 @@ function Navigator({snapshot,model,room,packet,onCatalogue,onLeaveIntent,onGossi
     </RoomDialog>}
   </div>;
 }
-export function LocationNavigator({snapshot,room,packet,onCatalogue,onLeaveIntent,onGossipLeaveIntent,onLeaveRejected}:{snapshot:Snapshot;room:Room;packet:ActivityUpdate|null;onCatalogue:()=>void;onLeaveIntent:()=>void;onGossipLeaveIntent:()=>void;onLeaveRejected:(id:string,connection:string)=>void}){
+export function LocationNavigator({snapshot,room,packet,onCatalogue,onLeaveIntent,onGossipLeaveIntent,onLeaveRejected,resolveDeparture}:{snapshot:Snapshot;room:Room;packet:ActivityUpdate|null;onCatalogue:()=>void;onLeaveIntent:()=>void;onGossipLeaveIntent:()=>void;onLeaveRejected:(id:string,connection:string)=>void;resolveDeparture?:ResolveDeparture}){
   const model=locationNavigation(snapshot);
   const scope=localChatScope(snapshot);
-  return model&&scope?<Navigator key={`${model.key}:${scope.membershipId}`} snapshot={snapshot} model={model} room={room} packet={packet} onCatalogue={onCatalogue} onLeaveIntent={onLeaveIntent} onGossipLeaveIntent={onGossipLeaveIntent} onLeaveRejected={onLeaveRejected}/>:null;
+  return model&&scope?<Navigator key={`${model.key}:${scope.membershipId}`} snapshot={snapshot} model={model} room={room} packet={packet} onCatalogue={onCatalogue} onLeaveIntent={onLeaveIntent} onGossipLeaveIntent={onGossipLeaveIntent} onLeaveRejected={onLeaveRejected} resolveDeparture={resolveDeparture}/>:null;
 }

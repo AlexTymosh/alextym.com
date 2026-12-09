@@ -281,7 +281,12 @@ class ActivityHost:
                 )
                 for s in record["seats"]
             ],
-            can_organize=self._organizer(room, record, actor.uid),
+            can_organize=self._organizer(room, record, actor.uid)
+            and (
+                record.get("realtime_marker") is None
+                or record["lifecycle"] not in p.PLAYING
+                or record["organizer"] == actor.uid
+            ),
             previous_phase=record.get("previous_phase"),
             pause_reason=record.get("pause_reason"),
             result_available=record.get("result_available", False),
@@ -326,8 +331,11 @@ class ActivityHost:
             self._access(unit, room, actor.uid, command.module)
             # A space requests a launch, but only the host may select atomic start.
             # Modules with explicit consent bind a configuring session instead.
-            atomic_start = start and not getattr(
-                self.registry.resolve_saved(command.module), "requires_explicit_ready", False
+            saved_module = self.registry.resolve_saved(command.module) if start else None
+            atomic_start = (
+                start
+                and saved_module.manifest().kind != "realtime"
+                and not getattr(saved_module, "requires_explicit_ready", False)
             )
             activity_id = p.digest(room["id"] + "\0" + actor.uid + "\0" + command.request_id)[:32]
             old = unit.get("activity_" + activity_id)
@@ -505,6 +513,7 @@ class ActivityHost:
         return self.store.run(read)
 
     def _require_continuity(self, room, record, proof, unit):
+        require(record.get("realtime_marker") is None, 409, "REALTIME_RUNTIME_REQUIRED")
         require(
             record["process_id"] == self.process_id and record["meeting_id"] == proof.meeting_id,
             409,
@@ -701,6 +710,12 @@ class ActivityHost:
     def _pause(self, unit, record, module, idx, now, seed, reason, technical):
         previous = record["lifecycle"]
         require(previous in p.PLAYING, 409, "INVALID_ACTIVITY_PHASE")
+        if record.get("realtime_marker") is not None:
+            require(technical, 409, "REALTIME_RUNTIME_REQUIRED")
+            from .realtime.host_lifecycle import interrupt_marked
+
+            interrupt_marked(self, unit, record, idx, now)
+            return
         # Technical interruption keeps the last proven snapshot and remaining budget.
         remaining = record["remaining_ms"]
         if record["deadline_ms"] is not None and (
@@ -745,6 +760,11 @@ class ActivityHost:
             organizer = self._organizer(room, record, actor.uid)
             seat = self._controller(record, actor.uid)
             action, phase = command.action, record["lifecycle"]
+            require(
+                record.get("realtime_marker") is None or phase not in p.PLAYING,
+                409,
+                "REALTIME_RUNTIME_REQUIRED",
+            )
             if proof.scope_id and record["module"]["module_id"] == "preferans":
                 require(
                     action not in {"pause_propose", "pause_accept", "pause_decline"},
@@ -821,6 +841,7 @@ class ActivityHost:
                         "ready" if all(s["ready"] for s in p.controllers(record)) else "configuring"
                     )
             elif action == "start":
+                require(module.manifest().kind != "realtime", 409, "REALTIME_RUNTIME_REQUIRED")
                 require(
                     self._access(
                         unit, room, actor.uid, ModuleRef.model_validate(record["module"])
@@ -1219,14 +1240,15 @@ class ActivityHost:
             if record["lifecycle"] not in p.PLAYING:
                 return None
             reason = None
+            realtime = record.get("realtime_marker") is not None
             if record["process_id"] != self.process_id or record["meeting_id"] != proof.meeting_id:
                 reason = "restart"
-            elif not can(room, record["organizer"], "organizer") or not proof.live(
-                record["organizer"]
+            elif not can(room, record["organizer"], "organizer") or (
+                not realtime and not proof.live(record["organizer"])
             ):
                 reason = "organizer_unavailable"
             elif any(
-                not member(room, seat["uid"]) or not proof.live(seat["uid"])
+                not member(room, seat["uid"]) or (not realtime and not proof.live(seat["uid"]))
                 for seat in p.controllers(record)
             ):
                 reason = "participant_unavailable"
@@ -1584,7 +1606,7 @@ class ActivityHost:
         if not idx["active"]:
             return None
         record = p.activity(unit, room["id"], idx["active"])
-        if record["lifecycle"] not in p.PLAYING:
+        if record["lifecycle"] not in p.PLAYING or record.get("realtime_marker") is not None:
             return None
         require(
             record["process_id"] == self.process_id and record["meeting_id"] == meeting_id,
@@ -1712,6 +1734,9 @@ class ActivityHost:
                 or record["process_id"] != self.process_id
                 or record["meeting_id"] != meeting_id
             ):
+                return False
+            # Live transport departures are owned by the realtime grace timer.
+            if record.get("realtime_marker") is not None:
                 return False
             if record["organizer"] in live_uids and all(
                 s["uid"] in live_uids for s in p.controllers(record)

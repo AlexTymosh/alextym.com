@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 from threading import Lock
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+from ..activities.realtime.metrics import realtime_metrics
 from .game_storage_metrics import GameStorageMetrics
 from .transition_metrics import transition_metrics
 
@@ -159,6 +160,7 @@ class StorageMetrics:
             ("\n".join(lines) + "\n").encode("ascii")
             + self.games.payload()
             + transition_metrics.payload()
+            + realtime_metrics.payload()
         )
 
 

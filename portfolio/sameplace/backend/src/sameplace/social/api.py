@@ -19,6 +19,12 @@ from .input_pump import InputPump, InputOverload
 from ..activities import live_projection
 from ..activities.singleflight import InflightReads
 from ..activities.projection_retry import ProjectionRetry
+from ..activities.realtime.socket_driver import (
+    PREFIX,
+    SocketCursor,
+    SocketDriver,
+    send_latest_snapshot,
+)
 from ..rooms.storage_metrics import storage_metrics
 from ..media.signaling import (
     MAX_MEDIA_FRAME,
@@ -173,6 +179,7 @@ def make_social_router(
     ):
         return run(lambda: experience.request_creator(current, command))
 
+    realtime_driver = None
     if activity_runtime is not None:
         from ..activities.api import make_activity_router
 
@@ -194,6 +201,12 @@ def make_social_router(
                 runtime=activity_runtime,
             )
         )
+
+        if activity_runtime.spaces and activity_runtime.registry.has_realtime_modules:
+            realtime_driver = SocketDriver(
+                hub, activity_host, lambda: enabled() and realtime_enabled()
+            )
+            router.add_event_handler("shutdown", realtime_driver.close)
 
     def assistant_service():
         def build():
@@ -553,6 +566,7 @@ def make_social_router(
         stage = "handshake"
         close_reason = "unknown"
         close_code = None
+        realtime_cursor = SocketCursor() if realtime_driver is not None else None
 
         async def emit(frame):
             async with send_lock:
@@ -677,6 +691,11 @@ def make_social_router(
                 stage = "projection"
                 if activity_runtime is not None:
                     key = live_projection.projection_key(snapshot)
+                    with hub.lock:
+                        meeting = hub.meetings.get(ticket.slug)
+                        realtime_scope = getattr(meeting, "realtime_scope", None)
+                    if realtime_scope and key is not None and key[4] == realtime_scope[0]:
+                        key = None
                     if key is None:
                         last_activity = None
                         projection_retry.ready(None, last_activity, hub.clock())
@@ -707,6 +726,18 @@ def make_social_router(
                         else:
                             # Obsolete proof or an in-flight revision change: do not spin at 1 Hz.
                             projection_retry.failed(hub.clock())
+                if realtime_driver is not None and realtime_cursor.fence is not None:
+                    packet = await realtime_driver.latest(
+                        current, ticket.slug, connection, realtime_cursor
+                    )
+                    notice = realtime_cursor.take_notice()
+                    if notice is not None:
+                        await emit(notice)
+                    if packet is not None:
+                        stage = "game_snapshot_send"
+                        await send_latest_snapshot(
+                            realtime_driver, realtime_cursor, packet, send_lock, socket.send_text
+                        )
                 stage = "maintenance"
                 if not initial_snapshot:
                     await maintain_activity()
@@ -715,6 +746,16 @@ def make_social_router(
                     stage = "handle_input"
                     frame = reader.result()
                     if (
+                        realtime_driver is not None
+                        and isinstance(frame.get("type"), str)
+                        and frame["type"].startswith(PREFIX)
+                    ):
+                        response = await realtime_driver.receive(
+                            current, ticket.slug, connection, realtime_cursor, frame
+                        )
+                        if response is not None:
+                            await emit(response)
+                    elif (
                         frame.get("type") == "activity.hint"
                         and activity_runtime is not None
                         and activity_runtime.spaces

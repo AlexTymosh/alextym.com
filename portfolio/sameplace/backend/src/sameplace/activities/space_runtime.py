@@ -29,7 +29,14 @@ def reconcile(hub, meeting):
     if space is None or getattr(meeting, "activity_space_mutating", False):
         return
     before = (set(space.joined), set(space.invited), space.predeal.revision)
-    space.reconcile({person.public_id for person in meeting.people.values()})
+    live = {person.public_id for person in meeting.people.values()}
+    retained = getattr(meeting, "realtime_scope", None)
+    if retained and retained[0] == space.activity_id:
+        # Preserve already joined human admission during transport loss. This
+        # does not make an absent UID live: HubPresence still uses connections.
+        # An explicit leave removes the ID from joined and cannot revive it here.
+        live.update(space.joined & retained[1])
+    space.reconcile(live)
     if (
         space.module.module_id == "preferans"
         and space.activity_id is None
@@ -244,7 +251,14 @@ def space_action(runtime, host, actor, slug, proof, body):
                 require(access.permits(), 404, "ACTIVITY_NOT_FOUND")
                 runtime.registry.resolve_saved(ref)
             else:
-                runtime.registry.activate(ref, access)
+                module = runtime.registry.activate(ref, access)
+                if not body.recipients:
+                    manifest = module.manifest()
+                    require(
+                        manifest.kind == "realtime" and 1 in manifest.players.allowed,
+                        422,
+                        "INVALID_ROSTER",
+                    )
             eligible = invitation_people(
                 unit, actor.uid, [u for u, _ in proof.connections if member(room, u)]
             )
@@ -495,6 +509,10 @@ def space_action(runtime, host, actor, slug, proof, body):
                         "exit" if action == "finish_exit" else "lounge",
                     )
                 space.leave(participant)
+                if action == "leave":
+                    from .realtime.departures import record_departure
+
+                    record_departure(meeting, participant)
             elif action == "watch":
                 space.watchers.add(participant)
             elif action == "close":

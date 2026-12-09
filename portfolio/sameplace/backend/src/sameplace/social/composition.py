@@ -15,6 +15,7 @@ from ..experience.creation import prepare_invitations
 from ..experience.places import attach_place
 from ..activities.runtime import ActivityRuntime
 from ..activities.registry import PRODUCTION_REGISTRY
+from ..activities.realtime.policy_guard import policy_change_guard
 
 
 def configured_realtime():
@@ -136,6 +137,7 @@ def make_room_router(
             limiter=limiter,
             prepare_create=prepare_create,
             activity_fence=activity_runtime.fence_room_change if activity_runtime.enabled else None,
+            activity_policy_guard=lambda: policy_change_guard(hub),
             capacity_guard=lambda slug, capacity: capacity_guard(hub, slug, capacity),
         )
     )

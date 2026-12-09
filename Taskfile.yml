@@ -469,6 +469,9 @@ tasks:
         portfolio/sameplace/tests/multiplayer/oligarch-policy.test.mjs
         portfolio/sameplace/tests/multiplayer/oligarch-load-policy.test.mjs
         portfolio/sameplace/tests/browser/oligarch/policy.test.mjs
+      - node --test portfolio/sameplace/tests/realtime-channel.test.mjs portfolio/sameplace/tests/captains-projection.test.mjs
+      - node --test portfolio/sameplace/tests/captains-board.test.mjs portfolio/sameplace/tests/captains-room01e.test.mjs portfolio/sameplace/tests/captains-room01f.test.mjs
+      - node --test portfolio/sameplace/tests/realtime-party.test.mjs portfolio/sameplace/tests/captains-rules.test.mjs
       - node portfolio/sameplace/tests/lint-frontend.mjs
 
   sameplace:multiplayer:
@@ -526,6 +529,7 @@ tasks:
       PLAYWRIGHT_USE_EXISTING_BUILD: "true"
     cmds:
       - npm run e2e
+      - node ../portfolio/sameplace/tests/captains-board-browser-check.mjs
 
   frontend:check:
     desc: Run all frontend checks for local development.

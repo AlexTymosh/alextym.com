@@ -5,6 +5,7 @@ import {validSpace} from "../activities/space-model";
 import {validHints} from "../activities/defense-hints";
 import {validActivityUpdate,type ActivityUpdate} from "../activities/live-projection";
 import { parseMedia, type MediaFrame, type Send } from "../media/types";
+import {RealtimeChannel,isRealtimeFrame,scopeFromRoom,type RealtimeState} from "../activities/realtime-channel";
 export type ConnectionStatus = "connecting" | "online" | "waiting" | "degraded" | "disabled" | "auth_required";
 export type DisconnectDiagnostics = {code:string;closeCode:number|null;pongAgeMs:number|null;timerLagMs:number;onlineMs:number;atMs:number;lastFrameAgeMs:number|null;visibility:string;browserOnline:boolean;traceId?:string;maxTimerLagMs?:number;lastPingAgeMs?:number|null;bufferedBytes?:number};
 type Ticket = { ticket: string; ws_url: string; protocol_version: number };
@@ -18,7 +19,7 @@ function validSnapshot(value: unknown): value is Snapshot {
   if(activity?.hints!==undefined&&(!validHints(activity.hints)||activity.hints.runtime_revision!==activity.revision||activity.hints.activity_id!==activity.space?.activity_id||activity.space?.state!=="joined"))return false;
   return v.type === "room.snapshot" && v.protocol_version === 1 && typeof v.meeting_id === "string" && typeof v.room_id === "string" && Number.isSafeInteger(v.sequence) && Number.isSafeInteger(v.chat_revision) && Number.isSafeInteger(v.room_revision) && Number.isSafeInteger(v.inbox_revision) && Array.isArray(v.people) && v.people.length <= 10 && Array.isArray(v.proposals) && v.proposals.length <= 8;
 }
-export function openMeeting(slug: string, roomId: string, handlers: { snapshot: (value: Snapshot) => void; status: (status: ConnectionStatus, code?: string) => void; denied: () => void; diagnostics?: (value: DisconnectDiagnostics) => void; networkBad?:()=>boolean; media?: (frame: MediaFrame) => void; activity?: (frame: ActivityUpdate) => void; transport?: (send: Send | null) => void }): () => void {
+export function openMeeting(slug: string, roomId: string, handlers: { snapshot: (value: Snapshot) => void; status: (status: ConnectionStatus, code?: string) => void; denied: () => void; diagnostics?: (value: DisconnectDiagnostics) => void; networkBad?:()=>boolean; media?: (frame: MediaFrame) => void; activity?: (frame: ActivityUpdate) => void; transport?: (send: Send | null) => void; realtime?: (state: RealtimeState) => void; realtimeChannel?: (channel: RealtimeChannel | null) => void }): () => void {
   let stopped = false, attempts = 0, socket: WebSocket | undefined;
   let retry: ReturnType<typeof setTimeout> | undefined, heartbeat: ReturnType<typeof setInterval> | undefined;
   let connectDeadline: ReturnType<typeof setTimeout> | undefined;
@@ -26,12 +27,14 @@ export function openMeeting(slug: string, roomId: string, handlers: { snapshot: 
   let request: AbortController | undefined;
   let lastPong = 0, onlineSince=0, timerLagMs=0,lastFrame=0,lastPing=0,maxTimerLagMs=0;
   let traceId="";
+  let realtimeChannel: RealtimeChannel | undefined;
   function clearSocket(reason?:string) {
     wakeCleanup?.();wakeCleanup=undefined;
     if (heartbeat) clearInterval(heartbeat);
     if (connectDeadline) clearTimeout(connectDeadline);
     heartbeat = undefined; connectDeadline = undefined;
     const old = socket; socket = undefined;
+    if(realtimeChannel){realtimeChannel.dispose();realtimeChannel=undefined;handlers.realtimeChannel?.(null);}
     handlers.transport?.(null);
     if (old) { old.onopen = null; old.onmessage = null; old.onclose = null; old.onerror = null;
       if(old.readyState===WebSocket.OPEN){const known=["HEARTBEAT_TIMEOUT","INVALID_SERVER_FRAME","WS_TRANSPORT_ERROR","SNAPSHOT_TIMEOUT"].includes(reason??"")?(reason??"CLIENT_RECONNECT"):"CLIENT_RECONNECT";old.close(reason?4000:1000,reason?known:"CLIENT_DISPOSED");}
@@ -79,12 +82,19 @@ export function openMeeting(slug: string, roomId: string, handlers: { snapshot: 
             if (!heartbeat) {
               const connection=data.activity_runtime?.connection_id;
               if(connection&&globalThis.crypto?.subtle)void crypto.subtle.digest("SHA-256",new TextEncoder().encode(connection)).then(hash=>{if(socket===current)traceId=Array.from(new Uint8Array(hash)).slice(0,6).map(n=>n.toString(16).padStart(2,"0")).join("");}).catch(()=>undefined);
-              handlers.transport?.(frame => {
+              const send:Send = frame => {
                 if (stopped || socket !== current || current.readyState !== WebSocket.OPEN || current.bufferedAmount > 262144) return false;
                 const message = JSON.stringify(frame);
                 if (new TextEncoder().encode(message).length > 32768) return false;
                 current.send(message); return true;
-              });
+              };
+              handlers.transport?.(send);
+              if(handlers.realtime||handlers.realtimeChannel){
+                // Reuse the room socket; leave more room for ping and media signaling.
+                realtimeChannel=new RealtimeChannel(frame=>current.bufferedAmount<=16384&&send(frame),handlers.realtime);
+                realtimeChannel.setScope(scopeFromRoom(data));
+                handlers.realtimeChannel?.(realtimeChannel);
+              }
               lastPong = Date.now();onlineSince=lastPong;let expected=lastPong+25000;
               const tick=(wakeup=false)=>{
                 if(socket!==current||stopped)return;
@@ -100,7 +110,10 @@ export function openMeeting(slug: string, roomId: string, handlers: { snapshot: 
               wakeCleanup=()=>{document.removeEventListener("visibilitychange",wake);window.removeEventListener("online",wake);window.removeEventListener("focus",wake);if(probeTimer)clearTimeout(probeTimer);};
               heartbeat=setInterval(()=>tick(),25000);
             }
+            realtimeChannel?.setScope(scopeFromRoom(data));
             attempts = 0; handlers.status("online"); handlers.snapshot(data);
+          } else if (isRealtimeFrame(data)) {
+            realtimeChannel?.receive(data);
           } else if (validActivityUpdate(data) && data.room_id === roomId && data.meeting_id === lastMeeting) {
             handlers.activity?.(data);
           } else if (data && typeof data === "object" && "type" in data) {

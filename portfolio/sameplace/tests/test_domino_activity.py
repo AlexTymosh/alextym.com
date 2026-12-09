@@ -22,6 +22,7 @@ def test_trusted_production_registration_and_test_only_isolation():
     production, _ = production_configuration()
     access = Access(True, True, True, False)
     expected = {spec.module_id for spec in SPECS if spec.implemented}
+    assert "domino" in expected
     assert {m.module_id for m in production.catalogue(lambda _: access)} == expected
 
 

@@ -45,6 +45,13 @@ function walk(path) {
   });
 }
 const source = resolve(root, "portfolio/sameplace/frontend/src");
+// Reviewed graphics exception: the lazy Captains renderer only, pinned in the host.
+const pixiEntry = resolve(source, "activities/battle-of-captains-ui/pixi-renderer.ts");
+const hostPackage = JSON.parse(read("frontend/package.json"));
+const hostLock = JSON.parse(read("frontend/package-lock.json"));
+assert.equal(hostPackage.dependencies["pixi.js"], "8.23.0", "PixiJS requires exact reviewed version");
+assert.equal(hostLock.packages[""].dependencies["pixi.js"], "8.23.0", "PixiJS lockfile pin");
+assert.equal(hostLock.packages["node_modules/pixi.js"].version, "8.23.0", "PixiJS resolved version");
 const declarations = /^[ \t]*(?:import|export)[ \t]+(?:type[ \t]+)?[\w*{}, \t\r\n]+?[ \t]+from[ \t]*["']([^"'\r\n]+)["']/gm;
 const sideEffects = /^[ \t]*import[ \t]*["']([^"'\r\n]+)["']/gm;
 const dynamic = /\b(?:import|require)\s*\(\s*["']([^"'\r\n]+)["']/g;
@@ -54,7 +61,7 @@ for (const file of walk(source)) {
     for (const pattern of [declarations, sideEffects, dynamic]) {
       for (const match of content.matchAll(pattern)) {
         const target = match[1];
-        assert.ok(target.startsWith(".") || /^(?:react|next)(?:\/.*)?$/.test(target), `Unreviewed dependency: ${file}: ${target}`);
+        assert.ok(target.startsWith(".") || /^(?:react|next)(?:\/.*)?$/.test(target) || (file === pixiEntry && target === "pixi.js"), `Unreviewed dependency: ${file}: ${target}`);
       }
     }
     assert.doesNotMatch(content, /\bdocument\.(?:documentElement|body)\b/, "Global DOM ownership is not allowed");

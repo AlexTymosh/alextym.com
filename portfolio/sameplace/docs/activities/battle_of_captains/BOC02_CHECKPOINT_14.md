@@ -1,0 +1,22 @@
+# BOC02 checkpoint 14: closed candidate board
+
+Base: CP13 (`5829487937254fe4943563e05616d89330bfd7f6`). Main: PR 376 (`4dc608b66c1c396c4fc9c95bab030d4759628d2a`).
+
+## Scope
+
+The first browser-visible diagnostic renderer consumes the existing RealtimeChannel and the validated Captains projection. It does not implement physics, own the WebSocket, call HTTP, store private state persistently, register another game or authorize any participant. The host must explicitly mount it into its own element and dispose it on unmount. It checks the exact activity and tick, rejects invalid player projections, and accepts the summary-only spectator projection without a map. The host-owned channel remains the only sender.
+
+- Canvas2D is a deliberately provisional technical baseline, not the approved final paper-cut art or the final PixiJS renderer. The full map is aspect-fitted, with a cached territory layer, land, protected bases, eight seat patterns, numbers, trails, boat markers, score cards and the authoritative remaining ticks.
+- Screen coordinates use the server's 256 fixed-point units and 16 clockwise headings. The mouse is translated through the letterbox, not through a stretched map. Keyboard focus is limited to the board; WASD and arrows steer, Space requests boost. Input uses the current channel and its existing rate limiter. One latest steering direction may be retried while authority and focus remain valid; rejected boost pulses are dropped rather than replayed. No command FIFO and no client-side physics.
+- Interpolate only short, consecutive same-authority snapshots; never extrapolate. Never interpolate a respawn/death, epoch change, controller change, pause, or large discontinuity. Clear private board and scores on stale or invalid authorization. Cancel pending local input on pause, loss of focus, hidden document, invalid state, changed authority or disposal.
+- Canvas backing store is limited to 2.4 million pixels, device pixel ratio to 2. Terrain cache is bounded by the existing 128x128-cell validator. The territory revision is checked against actual owners. No new library, provider, network timer, environment variable or production switch.
+
+## Verification
+
+14 board tests added to `frontend:sameplace-contract` as a separate command to reduce conflicts with other games. The strict TypeScript build covers the real board, parser and channel. A deterministic JSON fixture contains four genuine eight-boat engine projections (ticks 0, 60, 63, 120); a backend test regenerates and verifies every field. No independent client physics is introduced. The browser check compiles the exact sources, runs them in Chromium and checks painted pixels, score and time, focus, keyboard/boost, mouse, pause, generation, revocation, spectator summary and cleanup. It uses synthetic send capture, not a real WebSocket. Run via `node portfolio/sameplace/tests/captains-board-browser-check.mjs` with the existing frontend dependencies and Chromium installed. CI also invokes it from `frontend:e2e:built`. The `--emit-html <path>` option emits a test harness for manual debugging.
+
+Local verification: 53 TypeScript/Node tests (39 existing + 14 new), strict compilation, one Python fixture test against the extracted game sources, 16 Chromium assertions. The full repository and Ruff were not run locally. CI must validate the actual repository, the package fixture against the current engine, host ESLint and the Node Playwright runner.
+
+## Remaining integration and limitations
+
+Production catalogue parity deliberately remains unchanged. `test_activity_catalogue_registry` requires the frontend registry to match implemented backend modules exactly; registering the frontend candidate alone would violate ADR 0016, and registering both would permit publication before the workspace lifecycle is ready. The renderer is therefore a closed test candidate, not yet mounted from ActivityWorkspace. The next step is a generic realtime workspace route in the existing adapter registry, including start/attach, durable metadata refresh on revision, pause and terminal controls, plus joint backend/frontend registration only after acceptance. Do not publish yet. The technical view uses English diagnostic labels and schematic boat markers; Russian localization, final PixiJS graphics, physical scale and AV avatars are not delivered in this checkpoint. No production network or load claim follows from the browser replay.
