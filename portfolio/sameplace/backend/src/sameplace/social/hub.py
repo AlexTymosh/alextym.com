@@ -121,6 +121,11 @@ class Hub:
         if self.media_observer is not None:
             self.media_observer(meeting)
 
+    def _refresh_connection_media(self, meeting):
+        """A surviving tab keeps presence, not a departed tab's media endpoint."""
+        if self.media_observer is not None and self.media_observer(meeting):
+            self.wakeups.notify(meeting.id)
+
     def _cleanup(self):
         now = self.clock()
         for key in list(self.tickets):
@@ -132,6 +137,7 @@ class Hub:
                 self._touch(meeting)
             for uid, person in list(meeting.people.items()):
                 previous_quality = person.network_bad
+                previous_connections = len(person.connections)
                 for connection, expiry in list(person.connections.items()):
                     if expiry <= now:
                         del person.connections[connection]
@@ -140,6 +146,8 @@ class Hub:
                     self._remove(meeting, uid, recover_gossip=True)
                 elif previous_quality != person.network_bad:
                     self._touch(meeting)
+                elif len(person.connections) != previous_connections:
+                    self._refresh_connection_media(meeting)
             for proposal in meeting.proposals.values():
                 if proposal["deadline"] <= now:
                     for target, status in proposal["responses"].items():
@@ -306,6 +314,8 @@ class Hub:
                     self._remove(meeting, uid, recover_gossip=True)
                 elif previous_quality != person.network_bad:
                     self._touch(meeting)
+                else:
+                    self._refresh_connection_media(meeting)
 
     def alive(self, slug, uid, connection):
         with self.lock:

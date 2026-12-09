@@ -42,6 +42,10 @@ PR #392 merged with green application CI. [ROOM01F](ROOM01F_RECOVERY.md) fences 
 
 PR #393 merged with green application CI. [ROOM01G](ROOM01G_GOSSIP_RECOVERY.md) adds bounded private conversation return, without reviving an empty conversation or a lost process. Hosted acceptance, cross-tab races and full lifecycle coordination remain open.
 
+## ROOM01H follow-up
+
+PR #394 merged with green application CI. [ROOM01H](ROOM01H_MULTITAB_MEDIA.md) addresses surviving-tab endpoint cleanup and adds concurrent transition/publisher regression coverage. It does not certify actual browser RTP, cross-tab recovery hints or the complete ROOM01 lifecycle.
+
 ## Not complete — do not certify ROOM01 or deploy as accepted
 
 | Specification acceptance | Status |
@@ -51,7 +55,7 @@ PR #393 merged with green application CI. [ROOM01G](ROOM01G_GOSSIP_RECOVERY.md) 
 | R09–R10 | Existing authorization reused; concurrent revoke/transition, lost-response and idempotency tests not complete. |
 | R11 | Child recovery and bounded same-conversation gossip return supplied; all-empty/restart fallback, cross-tab races and end-to-end acceptance remain open. |
 | R12 | Local chat and radio implemented in #390/#391; hosted acceptance pending. |
-| R13 | Existing connection ownership reused; multi-tab transitions not verified. |
+| R13 | One-publisher policy retained; server-side concurrent join/move and disconnect/expiry regression tests added. Real multi-tab browser and recovery acceptance pending. |
 | R14 | Browser test changes supplied, but actual RTP acceptance has not run. |
 
 Other open work: shared LocationNavigator across all scenes; unified transition receipts/coordinator, scoped room metadata and source/target reconciliation; bounded transition metrics and Grafana panels; compatibility audit of all legacy consumers; document migration (ROOM_SDK, ROOM_LIFECYCLE, REALTIME_AND_MEDIA, superseding ADR 0016/0017 where necessary). LAUNCH01 and ROOM02 intentionally out of scope. No infrastructure expansion.
