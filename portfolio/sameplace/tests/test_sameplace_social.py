@@ -331,6 +331,39 @@ def test_location_radio_permission_and_membership_fence(context):
     assert social.store.records == before
 
 
+def test_guarded_location_command_replays_and_rejects_old_membership(context):
+    _, social, hub, owner, guest, _, _, _, _ = context
+    connection = enter(social, hub, guest)
+    proof = local_proof(hub, guest, connection)
+    request_id = uuid4().hex
+    request = m.Move(
+        request_id=request_id,
+        location="table",
+        transition={**proof, "location_id": "lounge", "request_id": request_id},
+    )
+    assert social.location(guest, "friday", "move", request) == {"ok": True}
+    assert social.location(guest, "friday", "move", request) == {"ok": True}
+    error(
+        "REQUEST_CONFLICT",
+        lambda: social.location(
+            guest, "friday", "move", request.model_copy(update={"location": "lounge"})
+        ),
+    )
+    social.location(guest, "friday", "move", cmd(m.Move, location="lounge"))
+    next_id = uuid4().hex
+    stale = m.Move(
+        request_id=next_id,
+        location="table",
+        transition={**proof, "location_id": "lounge", "request_id": next_id},
+    )
+    error("RETRY_REALTIME", lambda: social.location(guest, "friday", "move", stale))
+    assert social.location(guest, "friday", "move", request) == {"ok": True}
+    assert hub.snapshot("friday", guest.uid, connection)["local_chat"]["location_id"] == "lounge"
+    other = enter(social, hub, owner)
+    error("REALTIME_REVOKED", lambda: social.location(owner, "friday", "move", request))
+    hub.leave("friday", owner.uid, other)
+
+
 def test_chat_cursor_paging_and_rate_limit(context):
     _, social, hub, owner, guest, _, _, _, wall = context
     enter(social, hub, guest)
