@@ -22,7 +22,7 @@ from ..contracts.presentation_events import committed_events
 from ..rooms import child_rooms
 from ..rooms.service import RoomError, RoomService, can, member, require
 from ..rooms.store import attribute_game
-from . import controller_handoff, domino_trophy, notebook_archive
+from . import controller_handoff, domino_trophy, early_rated, notebook_archive
 from . import persistence as p
 from .ports import ActivityError, CommandContext, Transition, Viewer
 from .organizer_handoff import DEPUTY_ACTIONS, successor
@@ -404,6 +404,17 @@ class ActivityHost:
             and proof.scope_activity == record["id"]
             and proof.live(actor.uid)
         )
+        if vote.get("kind") == "early_rated":
+            current_vote = bool(
+                scoped
+                and early_rated.supported(module, record)
+                and early_rated.current(record, vote, self.now(), proof.scope_id)
+            )
+        rated_details = bool(
+            current_vote
+            and vote.get("kind") == "early_rated"
+            and (actor.uid in vote["eligible"] or actor.uid == record["organizer"])
+        )
         deputy = record.get("deputy") if scoped else None
         offer = record.get("deputy_offer") or {}
         offer_id = (
@@ -460,6 +471,18 @@ class ActivityHost:
             if current_vote and vote.get("kind") == "replacement"
             else None,
             discarded=record.get("discarded", False),
+            early_rated_available=bool(
+                scoped
+                and actor.uid == record["organizer"]
+                and can(room, actor.uid, "organizer")
+                and early_rated.supported(module, record)
+                and record.get("early_rated_next_ms", 0) <= self.now()
+                and (record["deadline_ms"] is None or record["deadline_ms"] > self.now())
+                and not current_vote
+            ),
+            early_rated_preview=vote["preview"] if rated_details else None,
+            early_rated_expires_ms=vote["expires_ms"] if rated_details else None,
+            early_rated_completed=record.get("early_rated_completed", False),
             deputy_id=p.public_id(deputy) if deputy else None,
             deputy_offer_id=p.public_id(offer_id) if offer_id else None,
             deputy_candidates=sorted(
@@ -807,7 +830,7 @@ class ActivityHost:
             idx["unfinished"].remove(record["id"])
         p.save_index(unit, record["room_id"], idx)
 
-    def _complete(self, unit, record, idx, result, now, module):
+    def _complete(self, unit, record, idx, result, now, module, *, early=False):
         require(isinstance(result, dict), 503, "INVALID_MODULE_RESULT")
         bounded_json(result, max_nodes=1024, max_text=8192)
         key = "activity_result_" + record["id"]
@@ -825,9 +848,12 @@ class ActivityHost:
                 "completed_ms": now,
                 "eligibility": record["eligibility"],
                 "ranking_family": ranking_family,
+                **({"completion_mode": "early_rated"} if early else {}),
                 "result_json": p.checked_json(result),
             },
         )
+        if early:
+            record["early_rated_completed"] = True
         record.update(
             lifecycle="completed",
             result_available=True,
@@ -949,6 +975,56 @@ class ActivityHost:
         for seat in p.controllers(record):
             seat.update(ready=False, connection=None, generation=seat["generation"] + 1)
 
+    def _early_rated_action(self, unit, record, module, idx, proof, actor, action, now):
+        require(proof.scope_id and proof.scope_members is not None, 403, "ACCESS_DENIED")
+        require(early_rated.supported(module, record), 409, "NOT_SUPPORTED")
+        require(idx["active"] == record["id"], 409, "ACTIVITY_SLOT_OCCUPIED")
+        voters = early_rated.electorate(record)
+        # Recheck every exact current controller, not merely a live browser tab.
+        for voter in voters:
+            p.check_lock(unit, record, voter)
+            require(voter["connection"] in proof.live(voter["uid"]), 409, "CONTROLLER_STALE")
+        if action == "early_rated_propose":
+            require(record["organizer"] == actor.uid, 403, "ACCESS_DENIED")
+            require(record.get("early_rated_next_ms", 0) <= now, 409, "VOTE_PENDING")
+            existing = record.get("vote") or {}
+            require(existing.get("expires_ms", 0) <= now, 409, "VOTE_PENDING")
+            require(
+                record["deadline_ms"] is None or now < record["deadline_ms"],
+                409,
+                "DEADLINE_EXPIRED",
+            )
+            # The trusted module, never the SDK or the browser, supplies the result.
+            result = module.early_rated_result(p.read_state(unit, record, module))
+            require(result is not None, 409, "NOT_SUPPORTED")
+            result_json = p.checked_json(result)
+            preview = module.project_result(p.JSON_OBJECT.validate_json(result_json, strict=True))
+            p.checked_json(preview, max_nodes=512, max_text=8192)
+            record["vote"] = early_rated.proposal(record, now, proof.scope_id, result_json, preview)
+            record["early_rated_next_ms"] = now + early_rated.VOTE_MS
+            return
+        vote = record.get("vote")
+        require(
+            early_rated.current(record, vote, now, proof.scope_id, revision=record["revision"] - 1),
+            409,
+            "VOTE_UNAVAILABLE",
+        )
+        require(actor.uid in vote["eligible"], 403, "ACCESS_DENIED")
+        if action == "early_rated_decline":
+            record["vote"] = None
+            return
+        require(actor.uid not in vote["accepted"], 409, "ALREADY_VOTED")
+        if early_rated.accept(record, vote, actor.uid):
+            self._complete(
+                unit,
+                record,
+                idx,
+                p.JSON_OBJECT.validate_json(vote["result_json"], strict=True),
+                now,
+                module,
+                early=True,
+            )
+
     def lifecycle(self, actor, slug, command: SessionIntent, proof: MeetingProof):
         proof.require_activity(actor.uid, command.activity_id)
         now, seed = self.now(), token_hex(32)
@@ -976,6 +1052,8 @@ class ActivityHost:
                 "pause_decline",
                 "abandon_accept",
                 "abandon_decline",
+                "early_rated_accept",
+                "early_rated_decline",
                 "takeover",
                 "review_confirm",
             }
@@ -1007,7 +1085,15 @@ class ActivityHost:
                     require(seat["connection"] == connection, 409, "CONTROLLER_STALE")
             record["revision"] += 1
             ctx = CommandContext(Viewer("spectator", spectator_mode="social_only"), now, seed)
-            if action in DEPUTY_ACTIONS:
+            # A successful unrelated lifecycle mutation atomically invalidates this vote.
+            if (
+                action not in early_rated.ACTIONS
+                and (record.get("vote") or {}).get("kind") == "early_rated"
+            ):
+                record["vote"] = None
+            if action in early_rated.ACTIONS:
+                self._early_rated_action(unit, record, module, idx, proof, actor, action, now)
+            elif action in DEPUTY_ACTIONS:
                 self._deputy_action(unit, room, record, module, proof, actor, command, now)
             elif action == "configure":
                 require(phase in {"configuring", "ready"}, 409, "INVALID_ACTIVITY_PHASE")
@@ -1825,6 +1911,11 @@ class ActivityHost:
                 "revision": saved["revision"],
                 "completed_ms": saved["completed_ms"],
                 "eligibility": saved["eligibility"],
+                **(
+                    {"completion_mode": "early_rated"}
+                    if saved.get("completion_mode") == "early_rated"
+                    else {}
+                ),
                 **({"history_scoped": True} if proof.scope_members is not None else {}),
                 "result": content,
             }
@@ -2138,6 +2229,8 @@ class ActivityHost:
             idx = p.index(unit, room["id"])
             require(idx["active"] == activity_id, 409, "ACTIVITY_SLOT_OCCUPIED")
             record["revision"] += 1
+            if (record.get("vote") or {}).get("kind") == "early_rated":
+                record["vote"] = None
             if callable(getattr(module, "on_deadline", None)):
                 ctx = CommandContext(Viewer("spectator", spectator_mode="social_only"), now, seed)
                 self._transition(

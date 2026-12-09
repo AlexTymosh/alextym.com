@@ -227,7 +227,7 @@ export type SessionIntent = {
   request_id: string;
   activity_id: string;
   expected_revision: number;
-  action: "configure" | "ready" | "unready" | "start" | "pause_propose" | "pause_accept" | "pause_decline" | "resume" | "early_discard" | "abandon_propose" | "abandon_accept" | "abandon_decline" | "archive" | "takeover" | "review_confirm" | "transfer_propose" | "transfer_accept" | "deputy_propose" | "deputy_accept" | "deputy_clear" | "organizer_claim" | "replacement_propose" | "replacement_accept" | "replacement_decline";
+  action: "configure" | "ready" | "unready" | "start" | "pause_propose" | "pause_accept" | "pause_decline" | "resume" | "early_discard" | "early_rated_propose" | "early_rated_accept" | "early_rated_decline" | "abandon_propose" | "abandon_accept" | "abandon_decline" | "archive" | "takeover" | "review_confirm" | "transfer_propose" | "transfer_accept" | "deputy_propose" | "deputy_accept" | "deputy_clear" | "organizer_claim" | "replacement_propose" | "replacement_accept" | "replacement_decline";
   roster?: Roster | null;
   target?: string | null;
   seat_id?: string | null;
@@ -247,7 +247,7 @@ export type SessionSummary = {
   compatible?: boolean;
   config?: Record<string, JsonValue> | null;
   game_master?: SeatSummary | null;
-  vote_kind?: "pause" | "abandon" | "replacement" | null;
+  vote_kind?: "pause" | "abandon" | "replacement" | "early_rated" | null;
   can_vote?: boolean;
   can_confirm_review?: boolean;
   can_accept_transfer?: boolean;
@@ -259,6 +259,10 @@ export type SessionSummary = {
   deputy_candidates?: Array<string>;
   can_accept_deputy?: boolean;
   can_claim_organizer?: boolean;
+  early_rated_available?: boolean;
+  early_rated_preview?: Record<string, JsonValue> | null;
+  early_rated_expires_ms?: number | null;
+  early_rated_completed?: boolean;
 };
 
 export type SpaceRequest = {

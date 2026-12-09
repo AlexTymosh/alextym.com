@@ -72,6 +72,9 @@ class SessionIntent(Contract):
         "pause_decline",
         "resume",
         "early_discard",
+        "early_rated_propose",
+        "early_rated_accept",
+        "early_rated_decline",
         "abandon_propose",
         "abandon_accept",
         "abandon_decline",
@@ -134,7 +137,7 @@ class SessionSummary(Contract):
     compatible: bool = True
     config: dict[str, JsonValue] | None = None
     game_master: SeatSummary | None = None
-    vote_kind: Literal["pause", "abandon", "replacement"] | None = None
+    vote_kind: Literal["pause", "abandon", "replacement", "early_rated"] | None = None
     can_vote: bool = False
     can_confirm_review: bool = False
     can_accept_transfer: bool = False
@@ -146,3 +149,7 @@ class SessionSummary(Contract):
     deputy_candidates: Annotated[list[OpaqueId], Field(max_length=10)] = Field(default_factory=list)
     can_accept_deputy: bool = False
     can_claim_organizer: bool = False
+    early_rated_available: bool = False
+    early_rated_preview: dict[str, JsonValue] | None = None
+    early_rated_expires_ms: int | None = None
+    early_rated_completed: bool = False
