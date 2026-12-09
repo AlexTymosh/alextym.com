@@ -38,6 +38,10 @@ PR #391 was merged after successful application CI. [ROOM01E](ROOM01E_TRANSITION
 
 PR #392 merged with green application CI. [ROOM01F](ROOM01F_RECOVERY.md) fences automatic child re-entry and deferred leave. This does not certify R11 or the full ROOM01 release gates.
 
+## ROOM01G follow-up
+
+PR #393 merged with green application CI. [ROOM01G](ROOM01G_GOSSIP_RECOVERY.md) adds bounded private conversation return, without reviving an empty conversation or a lost process. Hosted acceptance, cross-tab races and full lifecycle coordination remain open.
+
 ## Not complete — do not certify ROOM01 or deploy as accepted
 
 | Specification acceptance | Status |
@@ -45,7 +49,7 @@ PR #392 merged with green application CI. [ROOM01F](ROOM01F_RECOVERY.md) fences 
 | R01–R05 | Candidate changes; end-to-end behavior not verified. Invitation reissue and all cancellation cases still need verification. |
 | R06–R08 | Scope fence unit tests pass; actual UI and WebRTC cutover tests pending. |
 | R09–R10 | Existing authorization reused; concurrent revoke/transition, lost-response and idempotency tests not complete. |
-| R11 | Child hint, source-fenced re-entry and membership-bound queued leave; gossip/restart, cross-tab races and end-to-end acceptance remain open. |
+| R11 | Child recovery and bounded same-conversation gossip return supplied; all-empty/restart fallback, cross-tab races and end-to-end acceptance remain open. |
 | R12 | Local chat and radio implemented in #390/#391; hosted acceptance pending. |
 | R13 | Existing connection ownership reused; multi-tab transitions not verified. |
 | R14 | Browser test changes supplied, but actual RTP acceptance has not run. |

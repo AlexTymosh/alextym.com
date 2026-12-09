@@ -364,6 +364,123 @@ def test_guarded_location_command_replays_and_rejects_old_membership(context):
     hub.leave("friday", owner.uid, other)
 
 
+def _private_group(social, hub, owner, guest):
+    a = enter(social, hub, owner)
+    b = enter(social, hub, guest)
+    proposal = social.location(
+        owner,
+        "friday",
+        "propose",
+        cmd(m.Proposal, location="gossip", role="visit", recipients=[public_id(guest.uid)]),
+    )["id"]
+    for actor in (guest, owner):
+        social.location(
+            actor, "friday", "answer", cmd(m.ProposalAnswer, proposal_id=proposal, accept=True)
+        )
+    return a, b
+
+
+def _private_return(hub, actor, connection, token):
+    snapshot = hub.snapshot("friday", actor.uid, connection)
+    request_id = uuid4().hex
+    return m.GossipRecover(
+        request_id=request_id,
+        recovery_id=token,
+        transition={
+            "request_id": request_id,
+            "meeting_id": snapshot["meeting_id"],
+            "connection_id": connection,
+            "membership_id": snapshot["local_chat"]["membership_id"],
+            "location_id": snapshot["local_chat"]["location_id"],
+        },
+    )
+
+
+def test_private_return_exact_group_and_replay(context):
+    _, social, hub, owner, guest, third, _, _, _ = context
+    a, b = _private_group(social, hub, owner, guest)
+    snapshot = hub.snapshot("friday", guest.uid, b)
+    token = snapshot["gossip_recovery"]["id"]
+    hub.leave("friday", guest.uid, b)
+    c = enter(social, hub, third)
+    assert hub.snapshot("friday", third.uid, c)["gossip_recovery"] is None
+    error(
+        "PROPOSAL_INVALID",
+        lambda: social.location(
+            third, "friday", "recover_gossip", _private_return(hub, third, c, token)
+        ),
+    )
+    hub.leave("friday", third.uid, c)
+    b = enter(social, hub, guest)
+    snapshot = hub.snapshot("friday", guest.uid, b)
+    assert snapshot["gossip_recovery"] == {"state": "available", "id": token}
+    request = _private_return(hub, guest, b, token)
+    assert social.location(guest, "friday", "recover_gossip", request) == {"ok": True}
+    assert social.location(guest, "friday", "recover_gossip", request) == {"ok": True}
+    after = hub.snapshot("friday", guest.uid, b)
+    assert after["media_scope"]["location_id"] == "gossip"
+    assert after["gossip_recovery"]["state"] == "inside"
+    assert after["gossip_recovery"]["id"] != token
+    social.location(guest, "friday", "move", cmd(m.Move, location="lounge"))
+    hub.leave("friday", guest.uid, b)
+    b = enter(social, hub, guest)
+    assert hub.snapshot("friday", guest.uid, b)["gossip_recovery"] is None
+    assert hub.snapshot("friday", owner.uid, a)["media_scope"]["location_id"] == "gossip"
+
+
+def test_private_return_expires_when_group_ends(context):
+    _, social, hub, owner, guest, _, _, _, _ = context
+    a, b = _private_group(social, hub, owner, guest)
+    token = hub.snapshot("friday", guest.uid, b)["gossip_recovery"]["id"]
+    hub.leave("friday", guest.uid, b)
+    social.location(owner, "friday", "move", cmd(m.Move, location="lounge"))
+    b = enter(social, hub, guest)
+    assert hub.snapshot("friday", guest.uid, b)["gossip_recovery"] is None
+    error(
+        "PROPOSAL_INVALID",
+        lambda: social.location(
+            guest, "friday", "recover_gossip", _private_return(hub, guest, b, token)
+        ),
+    )
+    assert hub.snapshot("friday", owner.uid, a)["media_scope"]["location_id"] == "lounge"
+
+
+def test_private_return_reauthorizes_block_and_revocation(context):
+    _, social, hub, owner, guest, _, _, _, _ = context
+    _, b = _private_group(social, hub, owner, guest)
+    token = hub.snapshot("friday", guest.uid, b)["gossip_recovery"]["id"]
+    hub.leave("friday", guest.uid, b)
+    social.friend(owner, cmd(m.Friend, target=public_id(guest.uid), action="block"))
+    b = enter(social, hub, guest)
+    error(
+        "ACCESS_DENIED",
+        lambda: social.location(
+            guest, "friday", "recover_gossip", _private_return(hub, guest, b, token)
+        ),
+    )
+    hub.invalidate("friday", guest.uid)
+    b = enter(social, hub, guest)
+    assert hub.snapshot("friday", guest.uid, b)["gossip_recovery"] is None
+
+
+def test_private_return_waits_for_last_connection(context):
+    _, social, hub, owner, guest, _, _, _, _ = context
+    _, b = _private_group(social, hub, owner, guest)
+    c = enter(social, hub, guest)
+    token = hub.snapshot("friday", guest.uid, b)["gossip_recovery"]["id"]
+    hub.leave("friday", guest.uid, b)
+    assert hub.snapshot("friday", guest.uid, c)["gossip_recovery"] == {
+        "state": "inside",
+        "id": token,
+    }
+    hub.leave("friday", guest.uid, c)
+    b = enter(social, hub, guest)
+    assert hub.snapshot("friday", guest.uid, b)["gossip_recovery"] == {
+        "state": "available",
+        "id": token,
+    }
+
+
 def test_chat_cursor_paging_and_rate_limit(context):
     _, social, hub, owner, guest, _, _, _, wall = context
     enter(social, hub, guest)

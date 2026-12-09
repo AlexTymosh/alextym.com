@@ -15,6 +15,7 @@ from ..rooms.service import require
 from ..experience.book import project_book
 from .wakeup import Wakeups
 from .local_chat import LocalChat
+from .gossip_recovery import GossipRecovery
 from .transition_fence import TransitionLedger, classify_location
 from .transition import check_transition, commit_transition
 from ..rooms.transition_metrics import transition_metrics
@@ -81,6 +82,7 @@ class Meeting:
     activity_retry_after: float = 0.0
     activity_hints: object | None = None
     local_chat: LocalChat = field(default_factory=LocalChat, repr=False)
+    gossip_recovery: GossipRecovery = field(default_factory=GossipRecovery, repr=False)
     local_radio: LocationRadio = field(default_factory=LocationRadio, repr=False)
 
 
@@ -108,6 +110,7 @@ class Hub:
             previous = meeting.local_chat.memberships.get(uid)
             if previous is not None and previous[0] != location:
                 transition_metrics.move(classify_location(previous[0]), classify_location(location))
+        meeting.gossip_recovery.sync(locations, self.clock())
         meeting.local_chat.sync(locations)
         meeting.local_radio.sync(meeting.local_chat)
 
@@ -134,7 +137,7 @@ class Hub:
                         del person.connections[connection]
                         person.quality_reports.pop(connection, None)
                 if not person.connections:
-                    self._remove(meeting, uid)
+                    self._remove(meeting, uid, recover_gossip=True)
                 elif previous_quality != person.network_bad:
                     self._touch(meeting)
             for proposal in meeting.proposals.values():
@@ -150,8 +153,12 @@ class Hub:
             ):
                 del self.meetings[slug]
 
-    def _remove(self, meeting, uid):
+    def _remove(self, meeting, uid, *, recover_gossip=False):
         person = meeting.people.pop(uid)
+        if recover_gossip and person.location == "gossip":
+            meeting.gossip_recovery.disconnect(uid, self.clock())
+        else:
+            meeting.gossip_recovery.revoke(uid)
         if meeting.book and meeting.book["controller"] == uid:
             meeting.book = None
         for proposal in meeting.proposals.values():
@@ -278,6 +285,10 @@ class Hub:
             for key, meeting in self.meetings.items():
                 if slug is None or key == slug:
                     meeting.room_revision += 1
+                    if uid is None:
+                        meeting.gossip_recovery.clear()
+                    else:
+                        meeting.gossip_recovery.revoke(uid)
                     self._touch(meeting)
                     for user in list(meeting.people):
                         if uid is None or user == uid:
@@ -292,7 +303,7 @@ class Hub:
                 del person.connections[connection]
                 person.quality_reports.pop(connection, None)
                 if not person.connections:
-                    self._remove(meeting, uid)
+                    self._remove(meeting, uid, recover_gossip=True)
                 elif previous_quality != person.network_bad:
                     self._touch(meeting)
 
@@ -377,6 +388,9 @@ class Hub:
                 "type": "room.snapshot",
                 "media_scope": project_media_scope(meeting, uid),
                 "local_chat": meeting.local_chat.metadata(uid, connection),
+                "gossip_recovery": meeting.gossip_recovery.metadata(
+                    uid, meeting.local_chat.memberships[uid][0], self.clock()
+                ),
                 "local_radio_revision": meeting.local_radio.revision(
                     meeting.local_chat.memberships[uid][0]
                 ),
@@ -472,8 +486,12 @@ class Hub:
                 "answer": self.answer,
                 "cancel": self.cancel,
                 "move": self.move,
+                "recover_gossip": self.recover_gossip,
             }[action]
             result = handler(slug, uid, command)
+            if action != "recover_gossip" and uid in meeting.gossip_recovery.departed:
+                meeting.gossip_recovery.forget_return(uid)
+                self._touch(meeting)
             person.commands[command.request_id] = (fingerprint, deepcopy(result))
             commit_transition(person, "social", command, checked)
             if len(person.commands) > 64:
@@ -546,7 +564,11 @@ class Hub:
                 if command.accept and proposal["location"] == "gossip":
                     from .gossip import accept
 
+                    require(
+                        meeting.gossip_recovery.accepts(proposal["id"]), 409, "PROPOSAL_INVALID"
+                    )
                     accept(meeting, person, proposal)
+                    meeting.gossip_recovery.enter(uid, proposal["id"])
                 elif command.accept and person.location == "gossip":
                     from .gossip import cancel_departing
 
@@ -571,6 +593,42 @@ class Hub:
             for key, value in proposal["responses"].items():
                 if value == "pending":
                     proposal["responses"][key] = "cancelled"
+            self._touch(meeting)
+            return {"ok": True}
+
+    def recover_gossip(self, slug, uid, command):
+        from .gossip import eligible
+
+        with self.lock:
+            meeting = self._meeting(slug, uid)
+            person = meeting.people[uid]
+            proof = command.transition
+            require(
+                proof is not None
+                and proof.location_id == "lounge"
+                and eligible(meeting, person)
+                and not meeting.activity_space_mutating,
+                409,
+                "RETRY_REALTIME",
+            )
+            space = meeting.activity_space
+            require(not space or not space.pending(person.public_id), 409, "PROPOSAL_INVALID")
+            require(
+                not any(
+                    p["responses"].get(person.public_id) == "pending"
+                    for p in meeting.proposals.values()
+                ),
+                409,
+                "PROPOSAL_INVALID",
+            )
+            self.sync_local_chat(meeting)
+            require(
+                any(p.location == "gossip" for p in meeting.people.values())
+                and meeting.gossip_recovery.recover(uid, command.recovery_id, self.clock()),
+                409,
+                "PROPOSAL_INVALID",
+            )
+            person.location, person.role = "gossip", "visit"
             self._touch(meeting)
             return {"ok": True}
 

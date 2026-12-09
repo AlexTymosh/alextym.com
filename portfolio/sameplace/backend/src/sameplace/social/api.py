@@ -476,6 +476,7 @@ def make_social_router(
         "answer": m.ProposalAnswer,
         "cancel": m.ProposalCancel,
         "move": m.Move,
+        "recover_gossip": m.GossipRecover,
     }.items():
         register(action, model)
 

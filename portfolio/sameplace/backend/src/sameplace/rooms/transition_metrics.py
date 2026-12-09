@@ -10,6 +10,7 @@ GUARDS = {"stale", "revoked", "conflict", "replayed", "committed"}
 LOCATIONS = {"lounge", "table", "gossip", "activity"}
 ACTIONS = {
     "move",
+    "recover_gossip",
     "answer",
     "propose",
     "cancel",
