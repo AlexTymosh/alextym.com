@@ -1,10 +1,11 @@
 /** Renderer-facing, authorized view and input geometry. No game simulation. */
 import type {RealtimeState} from "../realtime-channel";
 import {parseCaptainsProjection,type CaptainsProjection} from "./projection";
+import {MARITIME_COLORS} from "./maritime-art";
 
 export const CELL_UNIT = 256;
 export const TICK_HZ = 30;
-export const SEAT_COLORS = ["#c74e48","#2676cb","#cf9c29","#2e9870","#9056b5","#d87835","#227b89","#7c6253"] as const;
+export const SEAT_COLORS = MARITIME_COLORS;
 export type BoardFrame = {projection:CaptainsProjection;epoch:string;tick:number;phase:"running"|"paused";seat:number|null;generation:number|null};
 export type Steering = {heading:number;boost:boolean};
 

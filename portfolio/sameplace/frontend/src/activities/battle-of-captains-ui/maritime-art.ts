@@ -1,0 +1,151 @@
+/** BOC04 maritime paper-cut art. World units are authoritative grid cells.
+ * No input, networking, timers, simulation, image downloads or state mutation.
+ */
+export const MOTIFS = ["anchor", "fish", "shell", "leaf", "waves", "wheel", "compass", "lifebuoy"] as const;
+export const MARITIME_COLORS = ["#df645b", "#438bc8", "#e6ad35", "#70aa57", "#a176cb", "#dc8754", "#45afb6", "#696da5"] as const;
+const CELL_UNIT=256;
+type Grid={width:number;height:number;owners:readonly number[];protected:readonly number[]};
+type Vessel={seat:number;heading:number;protected_ticks:number;anchor:number|null;path:readonly number[];position:readonly [number,number]|null;suspended:boolean};
+const TAU=2*Math.PI;
+function circle(c:CanvasRenderingContext2D,x:number,y:number,r:number){c.beginPath();c.arc(x,y,r,0,TAU);}
+function line(c:CanvasRenderingContext2D,...points:number[]){c.beginPath();c.moveTo(points[0],points[1]);for(let i=2;i<points.length;i+=2)c.lineTo(points[i],points[i+1]);c.stroke();}
+function polygon(c:CanvasRenderingContext2D,...points:number[]){c.beginPath();c.moveTo(points[0],points[1]);for(let i=2;i<points.length;i+=2)c.lineTo(points[i],points[i+1]);c.closePath();c.fill();}
+function motif(c:CanvasRenderingContext2D,seat:number){
+  c.lineWidth=.11;c.lineCap="round";c.lineJoin="round";
+  switch(seat){
+    case 0: // anchor
+      circle(c,0,-.37,.12);c.stroke();line(c,0,-.24,0,.47);line(c,-.28,-.12,.28,-.12);
+      c.beginPath();c.moveTo(-.51,.11);c.bezierCurveTo(-.49,.62,.49,.62,.51,.11);c.stroke();
+      polygon(c,-.51,.02,-.65,.23,-.36,.19);polygon(c,.51,.02,.65,.23,.36,.19);break;
+    case 1: // fish
+      c.beginPath();c.moveTo(-.48,0);c.quadraticCurveTo(-.07,-.57,.39,0);c.quadraticCurveTo(-.07,.57,-.48,0);c.fill();
+      polygon(c,.32,0,.63,-.33,.63,.33);break;
+    case 2: // scallop shell
+      c.beginPath();c.moveTo(0,.53);c.lineTo(-.59,-.12);c.quadraticCurveTo(-.71,-.34,-.48,-.36);c.quadraticCurveTo(-.43,-.57,-.23,-.48);c.quadraticCurveTo(0,-.70,.23,-.48);c.quadraticCurveTo(.43,-.57,.48,-.36);c.quadraticCurveTo(.71,-.34,.59,-.12);c.closePath();c.fill();
+      c.globalCompositeOperation="destination-out";c.lineWidth=.045;for(const a of [-.38,-.19,0,.19,.38])line(c,0,.36,a,-.29);break;
+    case 3: // tropical leaf
+      c.rotate(-.45);c.beginPath();c.moveTo(-.05,.59);c.bezierCurveTo(-.66,.24,-.62,-.41,.09,-.64);c.bezierCurveTo(.71,-.26,.53,.35,-.05,.59);c.fill();
+      c.globalCompositeOperation="destination-out";c.lineWidth=.055;line(c,-.05,.5,.03,-.39);for(const y of [-.23,-.02,.2]){line(c,0,y,-.31,y-.14);line(c,0,y,.32,y-.14);}break;
+    case 4: // waves
+      for(const y of [-.3,0,.3]){c.beginPath();c.moveTo(-.68,y);c.bezierCurveTo(-.45,y-.34,-.23,y+.34,0,y);c.bezierCurveTo(.23,y-.34,.45,y+.34,.68,y);c.stroke();}break;
+    case 5: // ship wheel
+      circle(c,0,0,.39);c.stroke();circle(c,0,0,.11);c.fill();for(let i=0;i<8;i++){const a=i*TAU/8;line(c,.13*Math.cos(a),.13*Math.sin(a),.56*Math.cos(a),.56*Math.sin(a));}break;
+    case 6: // compass rose
+      circle(c,0,0,.42);c.stroke();for(let i=0;i<4;i++){c.save();c.rotate(i*TAU/4);polygon(c,0,-.69,.12,-.12,0,0,-.12,-.12);c.restore();}break;
+    case 7: // life ring
+      circle(c,0,0,.42);c.lineWidth=.23;c.stroke();c.globalCompositeOperation="destination-out";c.lineWidth=.07;for(let i=0;i<4;i++){const a=(i+.5)*TAU/4;line(c,.27*Math.cos(a),.27*Math.sin(a),.57*Math.cos(a),.57*Math.sin(a));}break;
+  }
+}
+let waterTile:HTMLCanvasElement|undefined,grainTile:HTMLCanvasElement|undefined;
+const patternTiles:HTMLCanvasElement[]=[];
+function tile(size:number){const canvas=document.createElement("canvas");canvas.width=canvas.height=size;return canvas;}
+function repeating(c:CanvasRenderingContext2D,source:HTMLCanvasElement,worldSize:number){
+  const pattern=c.createPattern(source,"repeat");if(!pattern)return null;
+  pattern.setTransform(new DOMMatrix().scale(worldSize/source.width));return pattern;
+}
+function water(){
+  if(waterTile)return waterTile;
+  const t=tile(128),c=t.getContext("2d")!;const data=c.createImageData(128,128);
+  // Periodic waves and fine seeded texture, no discontinuity at tile edges.
+  let seed=37;for(let y=0;y<128;y++)for(let x=0;x<128;x++){
+    seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+    const a=x*TAU/128,b=y*TAU/128,v=3*Math.sin(a+3*b)+2*Math.sin(2*a-5*b)+1.2*Math.cos(7*a+3*b)+(seed/4294967296-.5)*4;
+    const i=(y*128+x)*4;data.data[i]=28+v;data.data[i+1]=112+v;data.data[i+2]=137+v;data.data[i+3]=255;
+  }c.putImageData(data,0,0);waterTile=t;return t;
+}
+function grain(){
+  if(grainTile)return grainTile;const t=tile(64),c=t.getContext("2d")!,data=c.createImageData(64,64);
+  let seed=123;for(let i=0;i<data.data.length;i+=4){seed=(Math.imul(seed,1664525)+1013904223)>>>0;const v=seed>>>24;data.data[i]=data.data[i+1]=data.data[i+2]=v<128?0:255;data.data[i+3]=v%17;}
+  c.putImageData(data,0,0);grainTile=t;return t;
+}
+function pattern(seat:number){
+  if(patternTiles[seat])return patternTiles[seat];const t=tile(96),c=t.getContext("2d")!;
+  c.translate(48,48);c.scale(53,53);c.fillStyle=c.strokeStyle="rgba(255,249,216,.38)";motif(c,seat);patternTiles[seat]=t;return t;
+}
+/** Exposed edge segments only: never draw internal cell grid lines in territory.
+ * Cell ownership remains exact; paths contain no visual smoothing that steals water. */
+export function exposedEdges(grid:Grid,owner:number):number[][] {
+  const {width:w,height:h,owners}=grid;const edges:number[][]=[];
+  for(let i=0;i<owners.length;i++){if(owners[i]!==owner)continue;const x=i%w,y=Math.floor(i/w);
+    if(y===0||owners[i-w]!==owner)edges.push([x,y,x+1,y]);
+    if(x===w-1||owners[i+1]!==owner)edges.push([x+1,y,x+1,y+1]);
+    if(y===h-1||owners[i+w]!==owner)edges.push([x+1,y+1,x,y+1]);
+    if(x===0||owners[i-1]!==owner)edges.push([x,y+1,x,y]);
+  }return edges;
+}
+function paintLand(c:CanvasRenderingContext2D,grid:Grid){
+  const {width:w,height:h,owners}=grid,seen=new Set<number>();
+  // Group contiguous land cells. Art is clipped to each exact component mask.
+  for(let start=0;start<owners.length;start++){
+    if(owners[start]!==-2||seen.has(start))continue;
+    const cells=[start],shape=new Path2D();seen.add(start);
+    let left=w,right=0,top=h,bottom=0;
+    for(let j=0;j<cells.length;j++){
+      const i=cells[j],x=i%w,y=Math.floor(i/w);shape.rect(x,y,1,1);
+      left=Math.min(left,x);right=Math.max(right,x+1);top=Math.min(top,y);bottom=Math.max(bottom,y+1);
+      const adjacent=[x>0?i-1:-1,x+1<w?i+1:-1,y>0?i-w:-1,y+1<h?i+w:-1];
+      for(const n of adjacent)if(n>=0&&owners[n]===-2&&!seen.has(n)){seen.add(n);cells.push(n);}
+    }
+    c.save();c.clip(shape);const shade=c.createLinearGradient(left,top,right,bottom);shade.addColorStop(0,"#f3d4a2");shade.addColorStop(.55,"#c5a27d");shade.addColorStop(1,"#81674f");c.fillStyle=shade;c.fillRect(left,top,right-left,bottom-top);
+    // Irregular stone facets, not a separate island sprite in every cell.
+    for(const i of cells){const x=i%w,y=Math.floor(i/w),n=((i*73)%29)/29;
+      c.fillStyle=n>.5?"#ac8a68":"#d9b88a";polygon(c,x-.18,y+.38,x+.31+n*.2,y+.07,x+1.13,y+.51,x+.91,y+1.17,x+.13,y+.94);
+    }
+    // Vegetation concentrated on the raised top and away from the lower cliffs.
+    for(const i of cells){const x=i%w,y=Math.floor(i/w),n=((i*47)%31)/31;
+      if(y+.5>bottom-(bottom-top)*.25&&bottom-top>1)continue;
+      const cx=x+.24+n*.47,cy=y+.22+n*.18,r=.31+n*.16;
+      c.fillStyle="#536b3a";circle(c,cx+.05,cy+.11,r);c.fill();c.fillStyle="#829b4d";circle(c,cx,cy,r*.88);c.fill();c.fillStyle="#a8b968";circle(c,cx-.09,cy-.11,r*.51);c.fill();
+    }
+    c.fillStyle=repeating(c,grain(),3.3)??"transparent";c.fillRect(left,top,right-left,bottom-top);c.restore();
+  }
+  const shore=new Path2D();for(const [x1,y1,x2,y2] of exposedEdges(grid,-2)){shore.moveTo(x1,y1);shore.lineTo(x2,y2);}c.strokeStyle="rgba(249,236,200,.85)";c.lineWidth=.10;c.stroke(shore);
+}
+export function paintTerrain(c:CanvasRenderingContext2D,grid:Grid){
+  const {width:w,height:h,owners}=grid;c.save();c.clearRect(0,0,w,h);c.fillStyle=repeating(c,water(),8)??"#247b90";c.fillRect(0,0,w,h);
+  const light=c.createLinearGradient(0,0,w,h);light.addColorStop(0,"rgba(133,229,207,.23)");light.addColorStop(1,"rgba(7,44,69,.21)");c.fillStyle=light;c.fillRect(0,0,w,h);
+  // A faint nautical chart grid is a decorative aid, not a new rule.
+  c.strokeStyle="rgba(206,244,236,.10)";c.lineWidth=.035;c.beginPath();for(let x=0;x<=w;x+=3){c.moveTo(x,0);c.lineTo(x,h);}for(let y=0;y<=h;y+=3){c.moveTo(0,y);c.lineTo(w,y);}c.stroke();
+  for(let seat=0;seat<MARITIME_COLORS.length;seat++){
+    const shape=new Path2D();let any=false;
+    // Horizontal spans reduce path complexity and avoid fill seams.
+    for(let y=0;y<h;y++)for(let x=0;x<w;){if(owners[y*w+x]!==seat){x++;continue;}const start=x;while(x<w&&owners[y*w+x]===seat)x++;shape.rect(start,y,x-start,1);any=true;}
+    if(!any)continue;
+    c.fillStyle=MARITIME_COLORS[seat];c.fill(shape);c.save();c.clip(shape);
+    c.fillStyle=repeating(c,pattern(seat),2.7)??MARITIME_COLORS[seat];c.fillRect(0,0,w,h);
+    c.fillStyle=repeating(c,grain(),3.3)??"transparent";c.fillRect(0,0,w,h);c.restore();
+    const edge=new Path2D();for(const [x1,y1,x2,y2] of exposedEdges(grid,seat)){edge.moveTo(x1,y1);edge.lineTo(x2,y2);}
+    c.lineCap="round";c.lineJoin="round";c.strokeStyle="rgba(12,44,53,.31)";c.lineWidth=.20;c.save();c.translate(.035,.07);c.stroke(edge);c.restore();
+    c.strokeStyle="#fff0cc";c.lineWidth=.105;c.stroke(edge);
+  }
+  paintLand(c,grid);
+  c.lineWidth=.10;c.strokeStyle="#f9e5af";for(const i of grid.protected)c.strokeRect(i%w+.12,Math.floor(i/w)+.12,.76,.76);
+  c.restore();
+}
+function center(i:number,width:number):[number,number]{return [i%width+.5,Math.floor(i/width)+.5];}
+export function paintNet(c:CanvasRenderingContext2D,boat:Vessel,width:number){
+  if(boat.anchor===null||!boat.path.length)return;
+  c.save();c.lineJoin=c.lineCap="round";c.beginPath();c.moveTo(...center(boat.anchor,width));for(const i of boat.path)c.lineTo(...center(i,width));
+  if(boat.position&&!boat.suspended)c.lineTo(boat.position[0]/CELL_UNIT,boat.position[1]/CELL_UNIT);
+  c.lineWidth=.28;c.strokeStyle="rgba(10,52,67,.30)";c.stroke();c.lineWidth=.13;c.strokeStyle="#e7d3ab";c.stroke();
+  c.setLineDash([.30,.13]);c.lineWidth=.24;c.strokeStyle=MARITIME_COLORS[boat.seat];c.stroke();
+  c.setLineDash([.24,.19]);c.lineWidth=.07;c.strokeStyle="rgba(255,255,226,.72)";c.stroke();c.setLineDash([]);
+  if(boat.suspended){const [x,y]=center(boat.path[boat.path.length-1],width);circle(c,x,y,.19);c.fillStyle="#fff0cc";c.fill();c.strokeStyle=MARITIME_COLORS[boat.seat];c.lineWidth=.09;c.stroke();}c.restore();
+}
+function hull(c:CanvasRenderingContext2D){c.beginPath();c.moveTo(.88,0);c.bezierCurveTo(.49,-.38,.03,-.46,-.58,-.36);c.quadraticCurveTo(-.87,0,-.58,.36);c.bezierCurveTo(.03,.46,.49,.38,.88,0);c.closePath();}
+export function paintVessel(c:CanvasRenderingContext2D,boat:Vessel,position:readonly [number,number],mine:boolean){
+  const [x,y]=position;c.save();c.translate(x,y);
+  if(mine||boat.protected_ticks){circle(c,0,0,.94);c.strokeStyle=mine?"#fff1c8":"rgba(255,255,255,.7)";c.lineWidth=.09;c.stroke();}
+  c.rotate(boat.heading*Math.PI/8);
+  // Wake, shadow, coloured hull side, wooden rim and interior. No enlarged hitbox.
+  c.strokeStyle="rgba(236,255,248,.6)";c.lineWidth=.07;c.lineCap="round";for(const sign of [-1,1]){c.beginPath();c.moveTo(-.52,sign*.29);c.quadraticCurveTo(-1.02,sign*.39,-1.38,sign*.53);c.stroke();}
+  c.save();c.translate(-.03,.12);hull(c);c.fillStyle="rgba(13,39,45,.36)";c.fill();c.restore();
+  c.save();c.translate(0,.08);hull(c);c.fillStyle=MARITIME_COLORS[boat.seat];c.fill();c.strokeStyle="#6d472d";c.lineWidth=.06;c.stroke();c.restore();
+  hull(c);const wood=c.createLinearGradient(0,-.45,0,.45);wood.addColorStop(0,"#f5d39c");wood.addColorStop(.5,"#b77a43");wood.addColorStop(1,"#f0c58b");c.fillStyle=wood;c.fill();c.strokeStyle="#ffe0aa";c.lineWidth=.10;c.stroke();
+  c.save();c.scale(.77,.68);hull(c);c.fillStyle="#795036";c.fill();c.clip();c.strokeStyle="#bf8a57";c.lineWidth=.06;for(const xx of [-.48,-.15,.18,.49])line(c,xx,-.42,xx,.42);c.restore();
+  c.fillStyle="#e6b981";c.fillRect(-.33,-.28,.17,.56);c.fillRect(.13,-.29,.14,.58);c.restore();
+  // Upright pennant and seat number remain legible regardless of boat heading.
+  c.save();c.translate(x,y);c.strokeStyle="#f5d399";c.lineWidth=.065;line(c,-.15,-.1,-.15,-.76);
+  c.fillStyle=MARITIME_COLORS[boat.seat];c.beginPath();c.moveTo(-.15,-.75);c.quadraticCurveTo(.12,-.84,.43,-.66);c.lineTo(.35,-.40);c.quadraticCurveTo(.07,-.55,-.15,-.49);c.closePath();c.fill();
+  c.font="bold .29px system-ui,sans-serif";c.textAlign="center";c.textBaseline="middle";c.fillStyle="#fff8e4";c.fillText(String(boat.seat+1),.12,-.63);c.restore();
+}

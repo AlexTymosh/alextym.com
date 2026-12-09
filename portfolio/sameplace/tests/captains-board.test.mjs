@@ -8,15 +8,17 @@ import {fileURLToPath} from "node:url";
 import {createRequire} from "node:module";
 const root=fileURLToPath(new URL("../../../",import.meta.url)),src=resolve(root,"portfolio/sameplace/frontend/src");
 const host=createRequire(resolve(root,"frontend/package.json")),out=mkdtempSync(join(tmpdir(),"sameplace-captains-board-"));
-let model,channelModule,avatars;
+let model,channelModule,avatars,art;
 try{
   execFileSync(process.execPath,[process.env.SAMEPLACE_TEST_TSC||host.resolve("typescript/bin/tsc"),"--strict","--target","ES5","--module","commonjs","--lib","ES2020,DOM","--rootDir",src,"--outDir",out,join(src,"activities/battle-of-captains-ui/board-view.ts"),join(src,"activities/realtime-channel.ts"),join(src,"activities/battle-of-captains-ui/avatar-model.ts")]);
-  const req=createRequire(import.meta.url);model=req(join(out,"activities/battle-of-captains-ui/board-model.js"));channelModule=req(join(out,"activities/realtime-channel.js"));avatars=req(join(out,"activities/battle-of-captains-ui/avatar-model.js"));
+  const req=createRequire(import.meta.url);model=req(join(out,"activities/battle-of-captains-ui/board-model.js"));channelModule=req(join(out,"activities/realtime-channel.js"));avatars=req(join(out,"activities/battle-of-captains-ui/avatar-model.js"));art=req(join(out,"activities/battle-of-captains-ui/maritime-art.js"));
 }finally{rmSync(out,{recursive:true,force:true});}
 const {boardFrame,activeSeat,authority,heading,keyHeading,fit,pointerHeading,waterArea,SteeringInput,SEAT_COLORS}=model;
 const {RealtimeChannel}=channelModule;
 const {avatarRoster,avatarSource}=avatars;
 const {avatarPose}=model;
+test("maritime identities have one shared palette and eight motifs",()=>{assert.deepEqual(SEAT_COLORS,art.MARITIME_COLORS);assert.equal(new Set(art.MOTIFS).size,8);});
+test("exposed edges omit internal lines and do not wrap rows",()=>{const grid={width:3,height:2,owners:[0,0,-1,-1,-1,0],protected:[]};const before=JSON.stringify(grid);const edges=art.exposedEdges(grid,0);assert.equal(edges.length,10);assert.ok(!edges.some(e=>e[0]===1&&e[2]===1&&Math.min(e[1],e[3])===0));assert.equal(JSON.stringify(grid),before);});
 const board=()=>({tick:3,remaining_ticks:3597,paused:false,finished:false,map_revision:0,width:4,height:4,owners:[0,0,-2,-1,...Array(12).fill(-1)],protected:[0,1],boats:[{seat:0,bot:null,status:"alive",position:[128,128],heading:0,area:2,path:[3],anchor:1,suspended:false,remaining_lives:null,protected_ticks:0,respawn_ticks:0,boost_ticks:0,cooldown_ticks:0,kills:0,deaths:0}]});
 const snap=(projection=board(),extra={})=>({type:"activity.realtime.snapshot",activity_id:"activity",epoch:"epoch",tick:3,phase:"running",role:"player",seat:0,generation:1,ack:-1,projection,...extra});
 const state=snapshot=>({phase:"live",code:null,snapshot});

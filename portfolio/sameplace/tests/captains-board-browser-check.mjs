@@ -13,8 +13,8 @@ const host=createRequire(resolve(root,"frontend/package.json")),out=mkdtempSync(
 let html;
 try{
   execFileSync(process.execPath,[process.env.SAMEPLACE_TEST_TSC||host.resolve("typescript/bin/tsc"),"--strict","--target","ES2020","--module","commonjs","--lib","ES2020,DOM","--rootDir",src,"--outDir",out,join(src,"activities/battle-of-captains-ui/board-view.ts"),join(src,"activities/realtime-channel.ts")]);
-  const files={projection:"activities/battle-of-captains-ui/projection.js",model:"activities/battle-of-captains-ui/board-model.js",view:"activities/battle-of-captains-ui/board-view.js",channel:"activities/realtime-channel.js"};
-  const deps={projection:{},model:{"./projection":"projection"},view:{"./board-model":"model"},channel:{}};
+  const files={art:"activities/battle-of-captains-ui/maritime-art.js",projection:"activities/battle-of-captains-ui/projection.js",model:"activities/battle-of-captains-ui/board-model.js",view:"activities/battle-of-captains-ui/board-view.js",channel:"activities/realtime-channel.js"};
+  const deps={art:{},projection:{},model:{"./projection":"projection","./maritime-art":"art"},view:{"./board-model":"model","./maritime-art":"art"},channel:{}};
   const definitions=Object.entries(files).map(([id,path])=>`${JSON.stringify(id)}:[function(module,exports,require){\n${readFileSync(join(out,path),"utf8")}\n},${JSON.stringify(deps[id])}]`).join(",\n");
   const fixture=JSON.parse(readFileSync(resolve(root,"portfolio/sameplace/tests/captains-board.fixture.json"),"utf8"));
   html=`<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Captains board verification</title><style>body{margin:20px;background:#edf1ed;font:16px system-ui}#board{max-width:1100px;margin:auto}#outside{margin:10px}</style></head><body><button id="outside">Outside board</button><main id="board"></main><script>
@@ -40,6 +40,16 @@ window.runChecks=async()=>{
   check(root.textContent.includes('1:58'),'authoritative timer');
   check(poses.length===frames[1].boats.filter(b=>b.bot===null&&b.status==='alive').length,'poses only for living human boats');
   check(poses.every(p=>Number.isFinite(p.x)&&Number.isFinite(p.y)&&p.size>=26&&p.size<=48),'finite CSS avatar geometry');
+  const {MOTIFS,MARITIME_COLORS,exposedEdges,paintTerrain,paintNet}=load("art");
+  check(MOTIFS.length===8&&new Set(MOTIFS).size===8&&new Set(MARITIME_COLORS).size===8,"distinct maritime seat identities");
+  const small={width:4,height:4,owners:[0,0,-1,-1,...Array(12).fill(-1)],protected:[]};
+  check(exposedEdges(small,0).length===6,"only exposed territory edges");
+  const artCanvas=document.createElement("canvas");artCanvas.width=artCanvas.height=64;const artCtx=artCanvas.getContext("2d");artCtx.scale(16,16);
+  const before=JSON.stringify(small);paintTerrain(artCtx,small);const firstPixel=Array.from(artCtx.getImageData(8,8,1,1).data);
+  check(JSON.stringify(small)===before,"art never mutates ownership");small.owners[0]=1;paintTerrain(artCtx,small);
+  check(firstPixel.join(",")!==Array.from(artCtx.getImageData(8,8,1,1).data).join(","),"changed ownership repaints");
+  artCtx.clearRect(0,0,4,4);paintNet(artCtx,{seat:1,heading:0,protected_ticks:0,anchor:0,path:[1],position:[896,128],suspended:true},4);
+  check(artCtx.getImageData(56,8,1,1).data[3]===0&&artCtx.getImageData(24,8,1,1).data[3]>0,"suspended net stops at its endpoint");
   const pixelCap=board.width*board.height;check(pixelCap<=2400000,'bounded canvas backing store');
   board.focus();key('keydown','KeyW');await until(()=>inputs().length===1,'keyboard input missing');
   check(inputs()[0].payload.heading===12&&inputs()[0].seq===0,'keyboard heading and seq');
