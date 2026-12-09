@@ -7,6 +7,7 @@ const good={camera:true,microphone:true,error:"",relayFailures:0,connections:Arr
 const videos=Array(6).fill({width:640,height:360,paused:false,frames:4});
 const layout={cells:40,seats:6,documentWidth:390,viewportWidth:390,stageWidth:920,stageHeight:920,scrollClientWidth:380,scrollWidth:940};
 test("six participants have 15 symmetric unique peer pairs and opposite offerers",()=>{
+  assert.equal(mediaState(0,tracks).scope_revision,1);assert.equal(mediaState(0,tracks).mode,"location");
   const ids=new Set();for(let i=0;i<6;i++)for(let j=i+1;j<6;j++){const a=mediaState(i,tracks).peers.find(x=>x.id===participantId(j)),b=mediaState(j,tracks).peers.find(x=>x.id===participantId(i));assert.equal(a.pair,b.pair);assert.notEqual(a.offerer,b.offerer);ids.add(a.pair);}assert.equal(ids.size,15);
 });
 test("relay only a matching local pair; reject self and unknown peers",()=>{

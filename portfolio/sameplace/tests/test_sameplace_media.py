@@ -40,7 +40,7 @@ def setup():
 
 
 def join(media, uid, connection):
-    return media.command("room-one", uid, connection, {"type": "media.join"})
+    return media.command("room-one", uid, connection, {"type": "media.join", "scope_protocol": 2})
 
 
 def view(media, uid, connection):
@@ -54,6 +54,26 @@ def offer(target, pair):
         "pair": pair,
         "signal": {"kind": "offer", "sdp": "v=0\r\n"},
     }
+
+
+def test_scope_protocol_and_snapshot_revision_are_required(setup):
+    hub, media, conn, _ = setup
+    assert media.command("room-one", "a", conn["a"], {"type": "media.join"}) == "MEDIA_INVALID"
+    assert join(media, "a", conn["a"]) is None
+    assert join(media, "b", conn["b"]) is None
+    snap = hub.snapshot("room-one", "a", conn["a"])
+    assert snap["media_scope"]["peers"] == ["b" * 32]
+    assert snap["media_scope"]["revision"] == snap["sequence"]
+    assert view(media, "a", conn["a"])["scope_revision"] == snap["sequence"]
+    hub.move("room-one", "b", Move(request_id=uuid4().hex, location="table"))
+    assert media.state("room-one", "a", conn["a"], expected_sequence=snap["sequence"]) is None
+    assert hub.snapshot("room-one", "a", conn["a"])["media_scope"]["peers"] == []
+    assert (
+        media.command(
+            "room-one", "a", conn["a"], {"type": "media.mode", "mode": "room"}, {"channel": True}
+        )
+        == "MEDIA_DENIED"
+    )
 
 
 def test_signal_is_private_bounded_and_bound_to_pair(setup):
@@ -194,14 +214,15 @@ def test_queue_bound_and_invalid_payload(setup):
     assert len(media.state("room-one", "b", conn["b"])[1]) == 96
 
 
-def test_room_wide_moves_keep_same_peer_connection(setup):
+def test_location_move_revokes_pair_even_with_legacy_mode(setup):
     hub, media, conn, _ = setup
     join(media, "a", conn["a"])
     join(media, "b", conn["b"])
     pair = view(media, "a", conn["a"])["peers"][0]["pair"]
     hub.move("room-one", "b", Move(request_id=uuid4().hex, location="table"))
     hub.fence("room-one")
-    assert view(media, "a", conn["a"])["peers"][0]["pair"] == pair
+    assert not view(media, "a", conn["a"])["peers"]
+    assert media.command("room-one", "a", conn["a"], offer("b" * 32, pair)) == "MEDIA_STALE_PEER"
 
 
 def test_initial_trial_capacity_is_bounded(monkeypatch, setup):
@@ -238,6 +259,14 @@ def test_gossip_invitation_restricts_media_even_in_room_mode(setup):
     hub.location_command(
         "room-one",
         "b",
+        "answer",
+        ProposalAnswer(request_id=uuid4().hex, proposal_id=proposal["id"], accept=True),
+    )
+    assert [p["id"] for p in view(media, "a", conn["a"])["peers"]] == ["c" * 32]
+    assert view(media, "b", conn["b"])["peers"] == []
+    hub.location_command(
+        "room-one",
+        "a",
         "answer",
         ProposalAnswer(request_id=uuid4().hex, proposal_id=proposal["id"], accept=True),
     )

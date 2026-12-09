@@ -634,6 +634,17 @@ def make_social_router(
                 if revision != last:
                     await emit(snapshot)
                     last = revision
+                stage = "media"
+                media_result = media.state(
+                    ticket.slug, ticket.uid, connection, expected_sequence=snapshot["sequence"]
+                )
+                if media_result is not None:
+                    media_view, signals = media_result
+                    if media_view != last_media:
+                        await emit(media_view or {"type": "media.disabled"})
+                        last_media = media_view
+                    for signal in signals:
+                        await emit(signal)
                 stage = "projection"
                 if activity_runtime is not None:
                     key = live_projection.projection_key(snapshot)
@@ -667,13 +678,6 @@ def make_social_router(
                         else:
                             # Obsolete proof or an in-flight revision change: do not spin at 1 Hz.
                             projection_retry.failed(hub.clock())
-                stage = "media"
-                media_view, signals = media.state(ticket.slug, ticket.uid, connection)
-                if media_view != last_media:
-                    await emit(media_view or {"type": "media.disabled"})
-                    last_media = media_view
-                for signal in signals:
-                    await emit(signal)
                 stage = "maintenance"
                 if not initial_snapshot:
                     await maintain_activity()

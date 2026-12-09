@@ -1,3 +1,4 @@
+import {acceptsMediaState,captureScope,MEDIA_SCOPE_PROTOCOL,prunePeers,readScopeFence,type ScopeFence} from "./scope-fence";
 import { emptyView, type MediaProvider, type MediaView, type MediaFrame, type MediaState, type Peer, type Send, type Signal, type TrackKind } from "./types";
 
 import { processBackground,type EffectMode,type ProcessedVideo } from "./effects";
@@ -21,30 +22,35 @@ export class MeshProvider implements MediaProvider {
   private resumePlan:{meeting:string;scope:string;until:number;audio:boolean;video:boolean;devices:Partial<Record<TrackKind,string>>;background:Background}|null=null;
   private resumeJoin=false;
   private resumeRunning=false;
-  private gossipPeers:Set<string>|null=null;
-  /** Applied before media.state when the authoritative room snapshot changes. */
-  restrictGossip(people:{id:string;self:boolean;location:string}[],scope:string){
+  private scopeFence:ScopeFence|null=null;
+  /** Called synchronously for every authoritative room snapshot, before UI.
+   * Missing/malformed authorization means no allowed remote peers. */
+  applyRoomScope(value:unknown,meetingId:string,revision:number){
+    const next=readScopeFence(value,meetingId,revision);
+    if(this.scopeFence?.meetingId===meetingId&&revision<this.scopeFence.revision)return;
+    this.scopeFence=next;
+    const scope=captureScope(next),allowed=next?.peers??new Set<string>();
     if(this.resumeRunning&&this.resumePlan&&this.resumePlan.scope!==scope){
       this.generation++;this.pending.clear();this.stop("audio");this.stop("video");this.clearResume();
     }
     const enteringLounge=this.mediaScope!==scope&&scope==="lounge";
     this.mediaScope=scope;
+    prunePeers(this.links,allowed,(id,link)=>{this.close(link);delete this.view.remote[id];delete this.view.connections[id];});
+    if(this.view.state)this.view.state={...this.view.state,peers:this.view.state.peers.filter(p=>allowed.has(p.id))};
     if(enteringLounge&&this.tracks.has("video")){const effect=captureEffect(this.roomVideoPolicy,scope);if(effect!=="none"&&this.view.effect!==effect)void this.setBackground(effect);}
-    const self=people.find(p=>p.self);
-    this.gossipPeers=new Set(self?people.filter(p=>!p.self&&(p.location==="gossip")===(self.location==="gossip")).map(p=>p.id):[]);
-    for(const [id,link] of Array.from(this.links.entries()))if(!this.gossipPeers.has(id)){this.close(link);this.links.delete(id);delete this.view.remote[id];delete this.view.connections[id];}
-    if(this.view.state)this.view.state={...this.view.state,peers:this.view.state.peers.filter(p=>this.gossipPeers?.has(p.id))};
-    this.maybeResume();this.emit();
+    // Wait for the media.state matching this exact room revision before joining
+    // or restoring capture. Normal intra-root moves keep local tracks intact.
+    this.emit();
   }
   private clearResume(){if(this.resumeTimer)clearTimeout(this.resumeTimer);this.resumeTimer=undefined;this.resumePlan=null;this.resumeJoin=false;this.resumeRunning=false;this.view.restoring=false;}
   private maybeResume(){
     const plan=this.resumePlan,state=this.view.state;
-    if(!plan||!state)return;
+    if(!plan||!state||!acceptsMediaState(this.scopeFence,state))return;
     if(plan.meeting!==state.meeting_id||Date.now()>plan.until||state.occupied){this.clearResume();return;}
     this.view.restoring=true;
     if(plan.scope!==this.mediaScope)return;
     if(state.joined){void this.restoreMedia();return;}
-    if(!this.resumeJoin){this.resumeJoin=true;if(!this.transmit({type:"media.join"})){this.clearResume();this.error("MEDIA_UNAVAILABLE");}}
+    if(!this.resumeJoin){this.resumeJoin=true;if(!this.transmit({type:"media.join",scope_protocol:MEDIA_SCOPE_PROTOCOL})){this.clearResume();this.error("MEDIA_UNAVAILABLE");}}
   }
   private async restoreMedia(){
     const plan=this.resumePlan;
@@ -78,11 +84,11 @@ export class MeshProvider implements MediaProvider {
       this.resumePlan={meeting:state.meeting_id,scope:this.mediaScope,until:Date.now()+300000,audio:this.tracks.has("audio"),video:this.tracks.has("video"),devices:{...this.devices},background:{...this.background}};
       this.resumeTimer=setTimeout(()=>{this.clearResume();this.emit();},300000);
     }
-    this.send=null;this.resumeJoin=false;this.resumeRunning=false;this.gossipPeers=null;this.mediaScope="";
+    this.send=null;this.resumeJoin=false;this.resumeRunning=false;this.scopeFence=null;this.mediaScope="";
     this.reset();this.send=send;if(send)this.emit();
   }
   private transmit(frame:object):boolean {return !!this.send?.(frame);}
-  join(){if(!this.view.state||this.view.state.occupied)return;this.clearResume();this.view.status="";if(!this.transmit({type:"media.join"}))this.error("MEDIA_UNAVAILABLE");}
+  join(){if(!this.view.state||!acceptsMediaState(this.scopeFence,this.view.state)||this.view.state.occupied)return;this.clearResume();this.view.status="";if(!this.transmit({type:"media.join",scope_protocol:MEDIA_SCOPE_PROTOCOL}))this.error("MEDIA_UNAVAILABLE");}
   leave(){this.clearResume();this.transmit({type:"media.leave"});const state=this.view.state;this.reset();if(state){this.view.state={...state,joined:false,peers:[]};this.emit();}}
   mode(mode:MediaState["mode"]){this.transmit({type:"media.mode",mode});}
   moderate(target:string,muted:boolean){if(muted)this.transmit({type:"media.mute",target,muted:true});}
@@ -124,9 +130,9 @@ export class MeshProvider implements MediaProvider {
     finally{if(generation===this.generation)this.pending.delete(kind);}
   }
   receive(frame:MediaFrame){if(this.ended||!this.send)return;if(frame.type==="media.disabled"){this.clearResume();this.reset();return;}if(frame.type==="media.error"){if(this.resumePlan&&!this.view.state?.joined)this.clearResume();this.error(frame.code);return;}if(frame.type==="media.state"){
+      if(!acceptsMediaState(this.scopeFence,frame))return;
       if(this.view.state&&this.view.state.meeting_id!==frame.meeting_id){this.clearResume();this.reset();}
       if(this.resumePlan&&(this.resumePlan.meeting!==frame.meeting_id||Date.now()>this.resumePlan.until||frame.occupied))this.clearResume();
-      if(this.gossipPeers)frame={...frame,peers:frame.peers.filter(p=>this.gossipPeers?.has(p.id))};
       if(!frame.joined&&this.view.state?.joined){this.clearResume();this.reset();}this.view.state=frame;
       if(this.resumePlan)this.view.restoring=true;
       if(frame.joined&&frame.mute_request){
@@ -144,7 +150,7 @@ export class MeshProvider implements MediaProvider {
       else if(this.timer){clearInterval(this.timer);this.timer=null;}
       this.maybeResume();this.emit();return;
     }
-    const link=this.links.get(frame.from);if(!link||link.spec.pair!==frame.pair)return;this.enqueue(link,()=>this.signal(link,frame.signal));
+    const link=this.links.get(frame.from);if(!this.scopeFence?.peers.has(frame.from)||!link||link.spec.pair!==frame.pair)return;this.enqueue(link,()=>this.signal(link,frame.signal));
   }
   private enqueue(link:Link,work:()=>Promise<void>){link.queue=link.queue.then(async()=>{if(!link.closed)await work();}).catch(()=>{if(!link.closed)this.error("MEDIA_CONNECTION_FAILED");});}
   private relay(link:Link,signal:Signal){if(!link.closed&&!this.transmit({type:"media.signal",target:link.spec.id,pair:link.spec.pair,signal}))this.error("MEDIA_UNAVAILABLE");}

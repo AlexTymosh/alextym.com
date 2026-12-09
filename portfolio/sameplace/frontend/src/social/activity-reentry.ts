@@ -36,6 +36,10 @@ export class ActivityReentry {
   leaveIntent(id?: string) { const target = id ?? this.target ?? this.suppressed; this.cancel(); this.suppressed = target; }
   isLeaving(id: string): boolean { return this.suppressed === id; }
   dispose() { this.disposed = true; this.cancel(); }
+  restoreHint(id:string,existingOnly:boolean) {
+    if(this.disposed||!(/^[a-f0-9]{32}$/).test(id))return;
+    this.cancel();this.target=id;this.existingOnly=existingOnly;this.returning=true;
+  }
   disconnected() {
     if (this.disposed) return;
     this.clear(); this.connection = null;
@@ -78,6 +82,13 @@ export class ActivityReentry {
 /** Recovery is a transport state, not a paused game or an incomplete projection. */
 export function dominoRecoveryVisible(visit:boolean, status:string, reconnectPending:boolean, joined:boolean, denied:boolean, failed:boolean):boolean {
   return visit && !denied && !failed && (status === "connecting" || status === "degraded" || status === "online" && reconnectPending && !joined);
+}
+export type LocationHint={id:string;existingOnly:boolean};
+export function readLocationHint(storage:Pick<Storage,"getItem">,key:string):LocationHint|null {
+  try{const raw=storage.getItem(key);if(!raw)return null;const v=JSON.parse(raw) as LocationHint;return v&&typeof v.id==="string"&&/^[a-f0-9]{32}$/.test(v.id)&&typeof v.existingOnly==="boolean"?v:null;}catch{return null;}
+}
+export function rememberLocation(storage:Pick<Storage,"getItem"|"setItem"|"removeItem">,key:string,value:LocationHint|null):void {
+  try{if(!value){storage.removeItem(key);return;}const raw=JSON.stringify(value);if(storage.getItem(key)!==raw)storage.setItem(key,raw);}catch{/* optional storage */}
 }
 export function pendingExit(storage:Pick<Storage,"getItem">, key:string):string|null {
   try { const id=storage.getItem(key); return id && id.length<=128 ? id : null; } catch { return null; }

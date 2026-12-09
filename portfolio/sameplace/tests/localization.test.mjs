@@ -125,9 +125,11 @@ const {parseMedia}=requireCompiled("./media/types.js");
 const {DEFAULT_AUDIO,normalizeAudio,musicGain,busGain}=requireCompiled("./media/preferences.js");
 const {MeshProvider}=requireCompiled("./media/mesh.js");
 const mid="d".repeat(32),pid="b".repeat(32),pair="c".repeat(32);
-const mediaState=(overrides={})=>({type:"media.state",meeting_id:mid,mode:"room",joined:true,occupied:false,muted:false,peers:[{id:pid,pair,offerer:true,muted:false,microphone:false,camera:false}],ice_servers:[],...overrides});
+const mediaState=(overrides={})=>({type:"media.state",meeting_id:mid,scope_revision:1,mode:"location",joined:true,occupied:false,muted:false,peers:[{id:pid,pair,offerer:true,muted:false,microphone:false,camera:false}],ice_servers:[],...overrides});
 test("SP05 media parser rejects foreign meeting, bad peer, TURN and oversized SDP",()=>{
-  assert.ok(parseMedia(mediaState(),mid));assert.equal(parseMedia(mediaState(),"other"),null);
+  assert.ok(parseMedia(mediaState(),mid));
+  assert.equal(parseMedia(mediaState({mode:"room"}),mid),null);
+  assert.equal(parseMedia(mediaState({scope_revision:undefined}),mid),null);assert.equal(parseMedia(mediaState(),"other"),null);
   assert.equal(parseMedia(mediaState({ice_servers:[{urls:"turn:example.invalid"}]}),mid),null);
   assert.equal(parseMedia(mediaState({peers:[{id:"bad",pair}]}),mid),null);
   assert.equal(parseMedia({type:"media.signal",from:pid,pair,signal:{kind:"offer",sdp:"x".repeat(24001)}},mid),null);
@@ -160,7 +162,11 @@ test("SP05 controller uses one offer, explicit capture, moderator mute and teard
   Object.defineProperty(globalThis,"MediaStream",{configurable:true,value:Stream});Object.defineProperty(globalThis,"RTCPeerConnection",{configurable:true,value:FakePeer});
   const provider=new MeshProvider(value=>{view=value;});
   try{
-    provider.transport(frame=>{sent.push(frame);return true;});provider.receive(mediaState());
+    provider.transport(frame=>{sent.push(frame);return true;});
+    provider.receive(mediaState());
+    assert.equal(peers.length,0);
+    provider.applyRoomScope({protocol:2,location_id:"lounge",revision:1,peers:[pid]},mid,1);
+    provider.receive(mediaState());
     await new Promise(resolve=>setImmediate(resolve));assert.equal(captures,0);assert.equal(sent.filter(f=>f.signal?.kind==="offer").length,1);
     await provider.toggle("audio");const track=view.local.getTracks()[0];assert.equal(captures,1);assert.equal(view.microphone,true);
     provider.receive(mediaState({muted:true}));assert.equal(track.readyState,"ended");assert.equal(view.microphone,false);
