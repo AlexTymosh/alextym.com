@@ -141,7 +141,7 @@ try{
   const initial=await owner.ok("/activities/catalogue");const item=initial.items.find(x=>x.id==="oligarch");assert.equal(item.publication,"coming_soon");
   await owner.ok("/rooms",key({slug:"harness-room",name:"Oligarch harness",capacity:6,activities:{inherit_global:true,included:["oligarch"],excluded:[]}}));
   for(const c of clients.slice(1)){const r=await owner.ok("/rooms/harness-room");const invitation=await owner.ok("/rooms/harness-room/invite",key({version:r.version,target_kind:"uid",target:c.uid}));await c.ok("/redeem",key({token:invitation.invitation_token}));}
-  for(const c of clients)await c.connect();await until("six lounge members",async()=>{const s=await Promise.all(clients.map(snap));return s.every(x=>x?.people.length===6&&x.people.every(p=>p.location==="lounge"));});await mediaGroups([clients],"room");
+  for(const c of clients)await c.connect();await until("six lounge members",async()=>{const s=await Promise.all(clients.map(snap));return s.every(x=>x?.people.length===6&&x.people.every(p=>p.location==="lounge"));});await mediaGroups([clients],"location");
   const before=await owner.activityOk("status",{});assert.equal(before.catalogue.items.find(x=>x.id==="oligarch").can_launch,false);
   await owner.ok("/admin/activity_catalogue",key({revision:initial.revision,activity:"oligarch",policy:{publication:"published",availability:"room_opt_in",licensing:"free"}}));
   const ungranted=await owner.activityOk("status",{});const denied=ungranted.catalogue.items.find(x=>x.id==="oligarch");assert.equal(denied.can_launch,false);assert.equal(denied.reason,"licence_required");assert.ok(!ungranted.modules.some(x=>x.module_id==="oligarch"));

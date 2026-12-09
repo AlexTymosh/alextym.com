@@ -70,13 +70,13 @@ def test_addressed_media_frames_share_room_socket_without_storage_writes():
         a.send_json({"type": "auth", "ticket": ticket("a")})
         get_frame(a, "room.snapshot")
         get_frame(a, "media.state")
-        a.send_json({"type": "media.join"})
+        a.send_json({"type": "media.join", "scope_protocol": 2})
         get_frame(a, "media.state", lambda v: v["joined"])
         with client.websocket_connect(BASE + "/realtime", headers={"Origin": ORIGIN}) as b:
             b.send_json({"type": "auth", "ticket": ticket("b")})
             get_frame(b, "room.snapshot")
             get_frame(b, "media.state")
-            b.send_json({"type": "media.join"})
+            b.send_json({"type": "media.join", "scope_protocol": 2})
             other = get_frame(b, "media.state", lambda v: v["joined"] and len(v["peers"]) == 1)[
                 "peers"
             ][0]
@@ -99,10 +99,8 @@ def test_addressed_media_frames_share_room_socket_without_storage_writes():
             assert db.records == before
             b.send_json({"type": "media.mode", "mode": "location"})
             assert get_frame(b, "media.error")["code"] == "MEDIA_DENIED"
-            a.send_json({"type": "media.mode", "mode": "location"})
-            assert (
-                get_frame(b, "media.state", lambda v: v["mode"] == "location")["mode"] == "location"
-            )
+            a.send_json({"type": "media.mode", "mode": "room"})
+            assert get_frame(a, "media.error")["code"] == "MEDIA_DENIED"
             enabled["media"] = False
             assert get_frame(b, "media.disabled") == {"type": "media.disabled"}
             b.send_json({"type": "ping"})

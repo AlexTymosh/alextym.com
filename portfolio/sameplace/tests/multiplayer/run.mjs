@@ -141,19 +141,19 @@ try{
     const s=await allSnapshots(x=>x?.people.length===6,"six joined lounge participants");
     assert.equal(new Set(s.map(x=>selfOf(x).id)).size,6);
     assert.ok(s.every(x=>x.people.every(p=>p.location==="lounge")));
-    await mediaGroups([clients],"room");
+    await mediaGroups([clients],"location");
     const status=await owner.activityOk("status",{});
     const m=status.modules.find(x=>x.module_id==="preferans");assert.ok(m,"Preferans manifest unavailable");
     module=Object.fromEntries(["module_id","module_version","contract_version","state_schema_version","rules_schema_version"].map(k=>[k,m[k]]));
     return {participants:6,mediaSignalingPeersPerClient:5};
   });
-  await scenario("invitation, decline, organizer last, lounge continuity",async()=>{
+  await scenario("invitation, decline, organizer last, isolated entry",async()=>{
     const recipients=await Promise.all(clients.slice(1).map(async x=>selfOf(await stateOf(x)).id));
     const r=await owner.activityOk("space",{action:"invite",module,recipients,isolate:true});spaceId=r.space.id;
     await Promise.all(clients.map(x=>waitSpace(x,s=>s?.id===spaceId&&s.state==="invited","invitation received")));
     await outsider.activityOk("space",{action:"answer",space_id:spaceId,accept:false});
     for(const guest of group.slice(1)){await guest.activityOk("space",{action:"answer",space_id:spaceId,accept:true});await waitSpace(guest,s=>s?.state==="joined","acceptance confirmed");}
-    const before=await stateOf(b);assert.ok(before.people.every(x=>x.location==="lounge"));assert.equal(before.activity_runtime.space.activity_id,null);
+    const before=await stateOf(b);assert.equal(before.people.filter(x=>x.location==="table").length,4);assert.equal(before.activity_runtime.space.activity_id,null);
     assert.equal((await spaceOf(owner)).state,"invited");
     await owner.activityOk("space",{action:"answer",space_id:spaceId,accept:true});
     await waitSpace(owner,s=>s?.members.length===5,"five admitted participants");
@@ -162,10 +162,10 @@ try{
     await owner.activityOk("space",{action:"seat_roster",space_id:spaceId,seat_revision:s.predeal.revision,seat_roster:roster});
     await waitSpace(owner,s=>rosterMatches(s,roster),"authoritative seats");
     const ready=await spaceOf(owner);roster=ready.predeal.order;
-    await allSnapshots(x=>x?.people.every(p=>p.location==="lounge"),"all remain in lounge before start");
+    await allSnapshots(x=>x?.people.filter(p=>p.location==="table").length===5,"five independently entered before start");
     await until("declined invitation cleared",async()=>!(await spaceOf(outsider)));
-    await mediaGroups([clients],"room");
-    return {admitted:5,declined:1,canonicalSeats:3,mediaStayedInLounge:true};
+    await mediaGroups([group,[outsider]],"location");
+    return {admitted:5,declined:1,canonicalSeats:3,mediaSwitchedOnAcceptance:true};
   });
   await scenario("preparation disconnect and existing-only reentry",async()=>{
     const old=(await stateOf(b)).activity_runtime.connection_id;
@@ -177,8 +177,8 @@ try{
     const s=await spaceOf(owner);
     if(!rosterMatches(s,roster))await owner.activityOk("space",{action:"seat_roster",space_id:spaceId,seat_revision:s.predeal.revision,seat_roster:roster});
     await waitSpace(owner,s=>rosterMatches(s,roster),"restored canonical roster");
-    assert.ok((await stateOf(b)).people.every(p=>p.location==="lounge"));
-    await mediaGroups([clients],"room");
+    assert.equal((await stateOf(b)).people.filter(p=>p.location==="table").length,5);
+    await mediaGroups([group,[outsider]],"location");
     return {sameSpace:true};
   });
   async function startParty(){
