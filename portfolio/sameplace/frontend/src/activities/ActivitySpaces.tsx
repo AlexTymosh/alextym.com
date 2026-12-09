@@ -16,7 +16,7 @@ import {PredealSeats} from "./PredealSeats.ru";
 import {validPool} from "./predeal-preview";
 import {FinishChoices,finishLabels} from "./FinishChoices.ru";
 import {moduleReference,RulesEditor} from "./RulesEditor";
-import {ActivityPreparation} from "./ActivityPreparation.ru";
+import {ActivityPreparation,type ConditionChange} from "./ActivityPreparation.ru";
 import preparationStyles from "./preparation.module.css";
 import {activityName,adapterFor,supportsManifest,RulesReview} from "./client-adapters";
 import {launchReason} from "./catalogue-availability";
@@ -33,7 +33,7 @@ import styles from "./activity-space.module.css";
 
 type Guest={id:string;name:string;intent:"play"|"watch"|"company"|"undecided";selected:boolean;invitable?:boolean;technical_ready?:boolean};
 type RoomRow={id:string;module:ModuleRef;activity_id:string|null;phase:SessionSummary["lifecycle"];occupants:number;can_enter:boolean};
-type Status={room_directory?:RoomRow[];slot_occupied?:boolean;can_organize:boolean;space_open:boolean;catalogue:ActivityCatalogue;modules:ActivityManifest[];saved_modules?:ActivityManifest[];session_page:{active:SessionSummary|null;sessions:SessionSummary[];next_offset:number|null};lobby:{revision:number;proposal_id:string|null;configuration:LobbyConfiguration|null;people:Guest[];my_intent?:Guest["intent"];promoting:boolean;launch_protocol?:boolean;conditions_revision?:number}};
+type Status={room_directory?:RoomRow[];slot_occupied?:boolean;can_organize:boolean;space_open:boolean;catalogue:ActivityCatalogue;modules:ActivityManifest[];saved_modules?:ActivityManifest[];session_page:{active:SessionSummary|null;sessions:SessionSummary[];next_offset:number|null};lobby:{revision:number;proposal_id:string|null;configuration:LobbyConfiguration|null;people:Guest[];my_intent?:Guest["intent"];promoting:boolean;launch_protocol?:boolean;conditions_revision?:number;pending_rule_changes?:ConditionChange[]}};
 function name(ref:ModuleRef){return activityName(ref.module_id);}
 function same(a:ModuleRef,b:ModuleRef){return a.module_id===b.module_id&&a.module_version===b.module_version&&a.contract_version===b.contract_version&&a.state_schema_version===b.state_schema_version&&a.rules_schema_version===b.rules_schema_version;}
 function useStatus(room:Room,snapshot:Snapshot,streaming=false,recovering=false){

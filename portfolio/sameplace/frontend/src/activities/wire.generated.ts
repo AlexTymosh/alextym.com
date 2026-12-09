@@ -144,6 +144,7 @@ export type LobbyRequest = {
   connection_id: string;
   action: "view" | "propose" | "configure" | "intent" | "select" | "promote" | "technical_ready" | "cancel_preparation" | "invite" | "cancel" | "watch_active";
   expected_revision?: number | null;
+  launch_revision?: number | null;
   roster?: Roster | null;
   configuration?: LobbyConfiguration | null;
   intent?: "play" | "company" | "undecided" | "watch" | null;

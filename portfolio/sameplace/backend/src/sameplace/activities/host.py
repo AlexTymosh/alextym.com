@@ -508,8 +508,13 @@ class ActivityHost:
                 )
 
             page_count = len(ids)
-            if include_id in idx["ids"] and include_id not in ids:
-                ids = [*ids, include_id]
+            if include_id and include_id not in ids:
+                if include_id in idx["ids"]:
+                    ids = [*ids, include_id]
+                elif scoped:
+                    child = child_rooms.by_session(unit, room["id"], include_id)
+                    if child and p.public_id(actor.uid) in child["grants"]:
+                        ids = [*ids, include_id]
             for activity_id in ids:
                 record = p.activity(unit, room["id"], activity_id)
                 ref = ModuleRef.model_validate(record["module"])
@@ -939,7 +944,23 @@ class ActivityHost:
                 require(proof.scope_id and record["organizer"] == actor.uid, 403, "ACCESS_DENIED")
                 require(phase in p.PLAYING | {"paused"}, 409, "INVALID_ACTIVITY_PHASE")
                 require(not record.get("result_available"), 409, "RESULT_ALREADY_EXISTS")
+                # A discarded game must not consume a user-history slot or hide
+                # older completed parties. Preserve the direct terminal receipt
+                # and the current child binding independently of the history index.
+                if record["id"] in idx["ids"]:
+                    idx["ids"].remove(record["id"])
                 self._finish_slot(unit, record, idx, True)
+                # The existing Store port supports set, not delete. Atomically
+                # replace the current state with a content-free tombstone, without
+                # a new collection or a scan of historical notebook pages.
+                if record["state_revision"] is not None:
+                    unit.set(
+                        "activity_state_" + record["id"],
+                        {
+                            "revision": record["revision"],
+                            "discarded": True,
+                        },
+                    )
                 for controller in p.controllers(record):
                     controller.update(
                         ready=False, connection=None, generation=controller["generation"] + 1

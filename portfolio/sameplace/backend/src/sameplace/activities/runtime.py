@@ -45,6 +45,7 @@ class LobbyRequest(Contract):
         "watch_active",
     ]
     expected_revision: Annotated[int, Field(ge=0)] | None = None
+    launch_revision: Annotated[int, Field(ge=0)] | None = None
     roster: Roster | None = None
     configuration: LobbyConfiguration | None = None
     intent: Literal["play", "company", "undecided", "watch"] | None = None
@@ -56,6 +57,8 @@ class LobbyRequest(Contract):
     def validate_fields(self) -> Self:
         if (self.action != "view") != (self.expected_revision is not None):
             raise ValueError("Revision required for mutation")
+        if (self.action == "technical_ready") != (self.launch_revision is not None):
+            raise ValueError("Launch revision required only for technical readiness")
         if (self.action in {"configure", "invite"}) != (
             self.roster is not None or self.configuration is not None
         ) or (self.roster is not None and self.configuration is not None):

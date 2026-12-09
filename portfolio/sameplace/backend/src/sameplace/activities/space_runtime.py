@@ -751,7 +751,10 @@ def lobby_action(runtime, host, actor, slug, proof, body):
                 require(not space.busy, 409, "LOBBY_PROMOTING")
             if body.action == "technical_ready":
                 lobby.acknowledge(
-                    participant, body.expected_revision, proof.actor_connection(actor.uid)
+                    participant,
+                    body.expected_revision,
+                    proof.actor_connection(actor.uid),
+                    launch_revision=body.launch_revision,
                 )
             elif body.action == "cancel_preparation":
                 require(lobby.invitation_flow, 409, "NOT_SUPPORTED")
@@ -763,11 +766,28 @@ def lobby_action(runtime, host, actor, slug, proof, body):
                 space.predeal.reset()
             elif body.action == "configure":
                 require(not space.predeal.proposal, 409, "VOTE_PENDING")
+                previous = lobby.published_config
                 updated = lobby.propose(
                     participant, body.expected_revision, organizer=True, roster=config
                 )
                 if updated != body.expected_revision:
-                    space.watchers.clear()
+                    # Game-rule edits are not consent to change a spectator's
+                    # disclosure level. Preserve explicit watch only under the same policy.
+                    if (
+                        not lobby.invitation_flow
+                        or previous is None
+                        or previous.module != config.module
+                        or previous.spectator_mode != config.spectator_mode
+                    ):
+                        space.watchers.clear()
+                    if (
+                        lobby.invitation_flow
+                        and previous is not None
+                        and space.module.module_id == "preferans"
+                        and previous.config.get("dealer") != config.config.get("dealer")
+                        and space.predeal.order
+                    ):
+                        space.predeal.configure_dealer(config.config.get("dealer", 2))
             elif body.action == "intent":
                 if body.intent == "watch":
                     require(
