@@ -35,6 +35,9 @@ class HubPresence:
                 scope_id=meeting.activity_space.id
                 if self.spaces and meeting.activity_space
                 else None,
+                departed_public_ids=meeting.activity_space.confirmed_departures()
+                if self.spaces and meeting.activity_space
+                else (),
                 scope_activity=meeting.activity_space.activity_id
                 if self.spaces and meeting.activity_space
                 else None,

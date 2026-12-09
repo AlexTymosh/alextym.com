@@ -14,6 +14,8 @@ Base: `68892ddbd717d07ea4f1ca0f87328c625e883b94` (#397). Product authority: [Lif
 
 See [LAUNCH01 consent and discard follow-up](LAUNCH01_CONSENT_DISCARD_FOLLOWUP.md). The active PreferansTable v0.2.0 manifest enables rankings (the v0.1.0 base adapter does not). Its normal settlement explicitly rejects an incomplete pool, and existing house rules do not define a general partial-pool ranking formula. Do not enable early-rated completion using the normal evaluator until a verified partial-result policy exists. Domino and Oligarch do not enable rankings. This corrects the earlier blanket ranking statement below.
 
+See [organizer succession follow-up](LAUNCH01_ORGANIZER_HANDOFF.md) for the next checkpoint and acceptance limits.
+
 ## Acceptance boundary
 
 | Requirement | Status |
@@ -23,7 +25,7 @@ See [LAUNCH01 consent and discard follow-up](LAUNCH01_CONSENT_DISCARD_FOLLOWUP.m
 | L11–L14 | Candidate cancellation, next-party and logical discard; physical cleanup/history audit and all terminal views outstanding |
 | L15–L17 | Not implemented. Domino and Oligarch declare rankings=false; the live PreferansTable declares rankings=true but does not yet expose a valid partial-result evaluator. Do not invent ranking formulas or enable early-rated UI until module result policy and unanimous frozen-result vote are implemented and tested. |
 | L18–L19 | Candidate reversible next intent and same-room rematch. Cross-game switch preserving the remaining company's old social location is not implemented: the single live activity_space pointer needs an independent social-location registry. |
-| L20 | Deputy appointment and automatic authorized handoff not implemented. Existing explicit transfer remains. |
+| L20 | Deputy appointment with explicit consent in modern preparation and scoped sessions; confirmed departure/grace, fresh ACL and module eligibility, automatic deputy handoff or explicit successor claim. Integration/browser acceptance pending; existing explicit transfer remains. |
 | L21–L23 | Legacy paths retained; full backward compatibility, recovery and mixed-release acceptance not verified. |
 
 No changes to media protocol, Room SDK transport, game engines or rating formulas. No new Firestore collection; rule acknowledgment writes use existing logic. Preparation status refresh may add reads; measure before making a cost claim. Full CI, actual UI, multiplayer, RTP and hosted acceptance remain mandatory. Full checkout was not available during candidate generation. Pure policy tests 10/10; six lobby regression tests on the exact pinned lobby source with minimal test contracts 6/6; three pure TS model tests using the exact pinned original and ES5 target 3/3. The rest of the package is not integration-tested. Do not merge this checkpoint as a completed LAUNCH01. Continue the remaining work in the same branch/PR; do not create a separate merge just for this checkpoint.

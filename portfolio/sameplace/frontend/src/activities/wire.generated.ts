@@ -142,9 +142,10 @@ export type LobbyConfiguration = {
 
 export type LobbyRequest = {
   connection_id: string;
-  action: "view" | "propose" | "configure" | "intent" | "select" | "promote" | "technical_ready" | "cancel_preparation" | "invite" | "cancel" | "watch_active";
+  action: "view" | "propose" | "configure" | "intent" | "select" | "promote" | "technical_ready" | "cancel_preparation" | "deputy_propose" | "deputy_accept" | "deputy_clear" | "organizer_claim" | "invite" | "cancel" | "watch_active";
   expected_revision?: number | null;
   launch_revision?: number | null;
+  target?: string | null;
   roster?: Roster | null;
   configuration?: LobbyConfiguration | null;
   intent?: "play" | "company" | "undecided" | "watch" | null;
@@ -226,7 +227,7 @@ export type SessionIntent = {
   request_id: string;
   activity_id: string;
   expected_revision: number;
-  action: "configure" | "ready" | "unready" | "start" | "pause_propose" | "pause_accept" | "pause_decline" | "resume" | "early_discard" | "abandon_propose" | "abandon_accept" | "abandon_decline" | "archive" | "takeover" | "review_confirm" | "transfer_propose" | "transfer_accept" | "replacement_propose" | "replacement_accept" | "replacement_decline";
+  action: "configure" | "ready" | "unready" | "start" | "pause_propose" | "pause_accept" | "pause_decline" | "resume" | "early_discard" | "abandon_propose" | "abandon_accept" | "abandon_decline" | "archive" | "takeover" | "review_confirm" | "transfer_propose" | "transfer_accept" | "deputy_propose" | "deputy_accept" | "deputy_clear" | "organizer_claim" | "replacement_propose" | "replacement_accept" | "replacement_decline";
   roster?: Roster | null;
   target?: string | null;
   seat_id?: string | null;
@@ -253,6 +254,11 @@ export type SessionSummary = {
   replacement_target?: string | null;
   replacement_seat_id?: string | null;
   discarded?: boolean;
+  deputy_id?: string | null;
+  deputy_offer_id?: string | null;
+  deputy_candidates?: Array<string>;
+  can_accept_deputy?: boolean;
+  can_claim_organizer?: boolean;
 };
 
 export type SpaceRequest = {

@@ -25,6 +25,7 @@ from . import space_runtime, defense_hints
 from .spaces import space_members
 from .registry import Access
 from .ports import ActivityError
+from .organizer_handoff import DEPUTY_ACTIONS
 from ..rooms.service import RoomError
 from .session_models import LobbyConfiguration, Roster
 
@@ -40,12 +41,17 @@ class LobbyRequest(Contract):
         "promote",
         "technical_ready",
         "cancel_preparation",
+        "deputy_propose",
+        "deputy_accept",
+        "deputy_clear",
+        "organizer_claim",
         "invite",
         "cancel",
         "watch_active",
     ]
     expected_revision: Annotated[int, Field(ge=0)] | None = None
     launch_revision: Annotated[int, Field(ge=0)] | None = None
+    target: OpaqueId | None = None
     roster: Roster | None = None
     configuration: LobbyConfiguration | None = None
     intent: Literal["play", "company", "undecided", "watch"] | None = None
@@ -57,6 +63,8 @@ class LobbyRequest(Contract):
     def validate_fields(self) -> Self:
         if (self.action != "view") != (self.expected_revision is not None):
             raise ValueError("Revision required for mutation")
+        if (self.action == "deputy_propose") != (self.target is not None):
+            raise ValueError("Target required only for deputy proposal")
         if (self.action == "technical_ready") != (self.launch_revision is not None):
             raise ValueError("Launch revision required only for technical readiness")
         if (self.action in {"configure", "invite"}) != (
@@ -238,6 +246,7 @@ class ActivityRuntime:
                 proof.scope_members,
                 proof.scope_id,
                 proof.scope_activity,
+                proof.departed_public_ids,
                 meeting.activity_revision,
                 meeting.room_revision,
             )
@@ -323,11 +332,17 @@ class ActivityRuntime:
             return space_runtime.lobby_action(self, host, actor, slug, proof, body)
         if self.targeted:
             require(
-                body.action not in {"technical_ready", "cancel_preparation"}, 422, "NOT_SUPPORTED"
+                body.action not in {"technical_ready", "cancel_preparation"} | DEPUTY_ACTIONS,
+                422,
+                "NOT_SUPPORTED",
             )
             return targeted_action(self, host, actor, slug, proof, body)
 
-        require(body.action not in {"technical_ready", "cancel_preparation"}, 422, "NOT_SUPPORTED")
+        require(
+            body.action not in {"technical_ready", "cancel_preparation"} | DEPUTY_ACTIONS,
+            422,
+            "NOT_SUPPORTED",
+        )
 
         # Membership and organizer capability are read fresh, outside Hub lock.
         def read(unit):

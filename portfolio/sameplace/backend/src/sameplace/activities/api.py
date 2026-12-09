@@ -240,6 +240,7 @@ def make_activity_router(
                 offset=body.offset,
                 limit=body.limit,
                 scoped=bool(runtime and runtime.spaces),
+                proof=proof,
             ),
         )
 
@@ -386,7 +387,7 @@ def make_activity_router(
                     LobbyRequest(connection_id=body.connection_id, action="view"),
                 )
                 sessions = host.list_sessions(
-                    actor, slug, include_id=proof.scope_activity, scoped=runtime.spaces
+                    actor, slug, include_id=proof.scope_activity, scoped=runtime.spaces, proof=proof
                 )
                 host.authorize_response(actor, slug, sessions)
                 return {

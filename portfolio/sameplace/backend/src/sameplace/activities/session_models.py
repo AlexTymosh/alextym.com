@@ -80,6 +80,10 @@ class SessionIntent(Contract):
         "review_confirm",
         "transfer_propose",
         "transfer_accept",
+        "deputy_propose",
+        "deputy_accept",
+        "deputy_clear",
+        "organizer_claim",
         "replacement_propose",
         "replacement_accept",
         "replacement_decline",
@@ -92,7 +96,7 @@ class SessionIntent(Contract):
     def validate_payload(self) -> Self:
         if (self.action == "configure") != (self.roster is not None):
             raise ValueError("Configuration required only for configure")
-        if (self.action in {"transfer_propose", "replacement_propose"}) != (
+        if (self.action in {"transfer_propose", "replacement_propose", "deputy_propose"}) != (
             self.target is not None
         ):
             raise ValueError("Target required only for a transfer or replacement proposal")
@@ -137,3 +141,8 @@ class SessionSummary(Contract):
     replacement_target: OpaqueId | None = None
     replacement_seat_id: Identifier | None = None
     discarded: bool = False
+    deputy_id: OpaqueId | None = None
+    deputy_offer_id: OpaqueId | None = None
+    deputy_candidates: Annotated[list[OpaqueId], Field(max_length=10)] = Field(default_factory=list)
+    can_accept_deputy: bool = False
+    can_claim_organizer: bool = False

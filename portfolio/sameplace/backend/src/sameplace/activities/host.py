@@ -25,6 +25,7 @@ from ..rooms.store import attribute_game
 from . import controller_handoff, domino_trophy, notebook_archive
 from . import persistence as p
 from .ports import ActivityError, CommandContext, Transition, Viewer
+from .organizer_handoff import DEPUTY_ACTIONS, successor
 from .registry import Access, Registry, module_ref
 from .rankings import apply_rankings, table_rankings as read_table_rankings
 from .session_models import (
@@ -53,6 +54,7 @@ class MeetingProof:
     scope_members: tuple[str, ...] | None = None
     scope_id: str | None = None
     scope_activity: str | None = None
+    departed_public_ids: tuple[str, ...] = ()
 
     def live(self, uid):
         if self.scope_members is not None and uid not in self.scope_members:
@@ -150,6 +152,132 @@ class ActivityHost:
         return bool(
             can(room, uid, "organizer") and (record["organizer"] == uid or room["owner_uid"] == uid)
         )
+
+    def _succession_child(self, unit, room, record, proof):
+        if (
+            not proof.scope_id
+            or proof.scope_members is None
+            or proof.scope_activity != record["id"]
+        ):
+            return None
+        child = child_rooms.by_session(unit, room["id"], record["id"])
+        return child if child and child["id"] == proof.scope_id else None
+
+    def _eligible_successor(self, unit, room, record, module, proof, child, uid):
+        if not (
+            uid
+            and child
+            and uid != record["organizer"]
+            and proof.live(uid)
+            and can(room, uid, "organizer")
+            and p.public_id(uid) in child["grants"]
+        ):
+            return False
+        if self._requires_organizer_controller(module) and not self._controller(record, uid):
+            return False
+        return self.access_for(
+            unit, room, uid, ModuleRef.model_validate(record["module"])
+        ).permits()
+
+    @staticmethod
+    def _organizer_departed(record, proof):
+        return (
+            not proof.live(record["organizer"])
+            and p.public_id(record["organizer"]) in proof.departed_public_ids
+        )
+
+    def _change_organizer(self, unit, record, target):
+        # Retired administrative controller is the only seat lock affected by
+        # this operation. Never transfer the former organizer's private seat.
+        p.transfer_retired_organizer(unit, record)
+        record.update(organizer=target, transfer=None, vote=None, deputy=None, deputy_offer=None)
+
+    def _deputy_action(self, unit, room, record, module, proof, actor, command, now):
+        child = self._succession_child(unit, room, record, proof)
+        require(child and p.public_id(actor.uid) in child["grants"], 404, "ACTIVITY_NOT_FOUND")
+        require(record["lifecycle"] != "archived", 409, "INVALID_ACTIVITY_PHASE")
+        if record["lifecycle"] in p.PLAYING:
+            require(
+                record["meeting_id"] == proof.meeting_id
+                and record["process_id"] == self.process_id,
+                409,
+                "ACTIVITY_RECOVERY_REQUIRED",
+            )
+        action = command.action
+        if action in {"deputy_propose", "deputy_clear"}:
+            require(record["organizer"] == actor.uid and can(room, actor.uid, "organizer"))
+        if action == "deputy_propose":
+            target = next(
+                (uid for uid in room["members"] if p.public_id(uid) == command.target), None
+            )
+            require(
+                self._eligible_successor(unit, room, record, module, proof, child, target),
+                422,
+                "INVALID_ROSTER",
+            )
+            record["deputy_offer"] = {"target": target, "expires_ms": now + VOTE_MS}
+        elif action == "deputy_accept":
+            offer = record.get("deputy_offer") or {}
+            require(
+                offer.get("target") == actor.uid and offer.get("expires_ms", 0) > now,
+                409,
+                "TRANSFER_UNAVAILABLE",
+            )
+            require(
+                proof.live(record["organizer"]) and can(room, record["organizer"], "organizer"),
+                409,
+                "TRANSFER_UNAVAILABLE",
+            )
+            require(self._eligible_successor(unit, room, record, module, proof, child, actor.uid))
+            record.update(deputy=actor.uid, deputy_offer=None)
+        elif action == "deputy_clear":
+            record.update(deputy=None, deputy_offer=None)
+        else:
+            require(self._organizer_departed(record, proof), 409, "TRANSFER_UNAVAILABLE")
+            deputy = record.get("deputy")
+            eligible = {
+                uid
+                for uid in (actor.uid, deputy)
+                if self._eligible_successor(unit, room, record, module, proof, child, uid)
+            }
+            target = successor(
+                record["organizer"], {record["organizer"]}, eligible, deputy, actor.uid
+            )
+            require(target == actor.uid, 409, "TRANSFER_UNAVAILABLE")
+            self._change_organizer(unit, record, target)
+
+    def _automatic_handoff(self, unit, room, proof):
+        # Also works for paused and completed bound sessions whose active slot
+        # is already free. No polling: the existing maintenance key changes on grace expiry.
+        if (
+            not proof.departed_public_ids
+            or not proof.scope_activity
+            or not proof.scope_id
+            or proof.scope_members is None
+        ):
+            return False
+        record = p.activity(unit, room["id"], proof.scope_activity)
+        if record["lifecycle"] == "archived" or not self._organizer_departed(record, proof):
+            return False
+        deputy = record.get("deputy")
+        if not deputy:
+            return False
+        child = self._succession_child(unit, room, record, proof)
+        try:
+            module = self.registry.resolve_saved(ModuleRef.model_validate(record["module"]))
+        except ActivityError:
+            return False
+        if not self._eligible_successor(unit, room, record, module, proof, child, deputy):
+            return False
+        # A stale live runtime must not modify a newly started session.
+        if record["lifecycle"] in p.PLAYING and (
+            record["meeting_id"] != proof.meeting_id or record["process_id"] != self.process_id
+        ):
+            return False
+        record["revision"] += 1
+        self._change_organizer(unit, record, deputy)
+        p.save_activity(unit, record)
+        return True
 
     def _module(self, unit, room, uid, record):
         ref = ModuleRef.model_validate(record["module"])
@@ -259,16 +387,38 @@ class ActivityHost:
         bounded_json(config, max_nodes=512, max_text=8192)
         return configuration.model_copy(update={"config": config}, deep=True)
 
-    def _summary(self, room, actor, record):
+    def _summary(self, room, actor, record, proof=None):
         compatible = True
+        module = None
         try:
-            self.registry.resolve_saved(ModuleRef.model_validate(record["module"]))
+            module = self.registry.resolve_saved(ModuleRef.model_validate(record["module"]))
         except ActivityError:
             compatible = False
         vote = record.get("vote") or {}
         transfer = record.get("transfer") or {}
         master = record.get("game_master")
         current_vote = vote.get("expires_ms", 0) > self.now()
+        scoped = bool(
+            proof
+            and proof.scope_id
+            and proof.scope_activity == record["id"]
+            and proof.live(actor.uid)
+        )
+        deputy = record.get("deputy") if scoped else None
+        offer = record.get("deputy_offer") or {}
+        offer_id = (
+            offer.get("target") if scoped and offer.get("expires_ms", 0) > self.now() else None
+        )
+        eligible = (
+            scoped
+            and compatible
+            and record["lifecycle"] != "archived"
+            and can(room, actor.uid, "organizer")
+            and (
+                not self._requires_organizer_controller(module)
+                or self._controller(record, actor.uid) is not None
+            )
+        )
         return SessionSummary(
             activity_id=record["id"],
             module=ModuleRef.model_validate(record["module"]),
@@ -310,6 +460,25 @@ class ActivityHost:
             if current_vote and vote.get("kind") == "replacement"
             else None,
             discarded=record.get("discarded", False),
+            deputy_id=p.public_id(deputy) if deputy else None,
+            deputy_offer_id=p.public_id(offer_id) if offer_id else None,
+            deputy_candidates=sorted(
+                p.public_id(uid)
+                for uid in (proof.scope_members or ())
+                if uid != actor.uid
+                and proof.live(uid)
+                and can(room, uid, "organizer")
+                and (
+                    not self._requires_organizer_controller(module)
+                    or self._controller(record, uid) is not None
+                )
+            )
+            if eligible and actor.uid == record["organizer"]
+            else [],
+            can_accept_deputy=bool(
+                eligible and offer_id == actor.uid and proof.live(record["organizer"])
+            ),
+            can_claim_organizer=bool(eligible and self._organizer_departed(record, proof)),
         )
 
     def create(
@@ -321,9 +490,11 @@ class ActivityHost:
         *,
         start=False,
         launch_connections=None,
+        deputy_uid=None,
     ):
         now, seed = self.now(), token_hex(32)
         require(launch_connections is None or start, 403, "ACCESS_DENIED")
+        require(deputy_uid is None or (start and proof.scope_id), 403, "ACCESS_DENIED")
         if start:
             # Only a server-captured activity-space consent can request atomic start.
             require(proof.scope_members is not None and proof.scope_id, 403, "ACCESS_DENIED")
@@ -424,6 +595,11 @@ class ActivityHost:
                 "eligibility": "human_only",
                 "occupancy": [],
             }
+            if deputy_uid:
+                # A deputy's optional appointment must not prevent an otherwise valid start.
+                child = child_rooms.by_session(unit, room["id"], activity_id)
+                if self._eligible_successor(unit, room, record, module, proof, child, deputy_uid):
+                    record["deputy"] = deputy_uid
             idx["active"] = activity_id
             idx["ids"].append(activity_id)
             idx["unfinished"].append(activity_id)
@@ -476,7 +652,9 @@ class ActivityHost:
 
         return self.store.run(execute)
 
-    def list_sessions(self, actor, slug, *, offset=0, limit=20, include_id=None, scoped=False):
+    def list_sessions(
+        self, actor, slug, *, offset=0, limit=20, include_id=None, scoped=False, proof=None
+    ):
         require(
             type(offset) is int
             and 0 <= offset <= p.MAX_SESSIONS
@@ -521,7 +699,7 @@ class ActivityHost:
                 if record.get("discarded") and activity_id != include_id:
                     continue
                 if admitted(record) and self.access_for(unit, room, actor.uid, ref).permits():
-                    rows.append(self._summary(room, actor, record).model_dump())
+                    rows.append(self._summary(room, actor, record, proof).model_dump())
             # Do not leak the ID of an active but unentitled module.
             active = None
             if idx["active"]:
@@ -532,7 +710,7 @@ class ActivityHost:
                         unit, room, actor.uid, ModuleRef.model_validate(record["module"])
                     ).permits()
                 ):
-                    active = self._summary(room, actor, record).model_dump()
+                    active = self._summary(room, actor, record, proof).model_dump()
             return {
                 "active": active,
                 "sessions": rows,
@@ -809,7 +987,7 @@ class ActivityHost:
                 if prior:
                     return prior
                 require(vote.get("kind") == "replacement" and actor.uid in vote.get("eligible", []))
-            elif action == "transfer_accept":
+            elif action == "transfer_accept" or action in DEPUTY_ACTIONS:
                 require(can(room, actor.uid, "organizer"))
             else:
                 require(organizer)
@@ -818,7 +996,7 @@ class ActivityHost:
                 return old
             require(record["revision"] == command.expected_revision, 409, "STALE_VERSION")
             idx = p.index(unit, room["id"])
-            if phase in p.PLAYING and action not in {
+            if phase in p.PLAYING and action not in DEPUTY_ACTIONS | {
                 "transfer_propose",
                 "transfer_accept",
                 "early_discard",
@@ -829,7 +1007,9 @@ class ActivityHost:
                     require(seat["connection"] == connection, 409, "CONTROLLER_STALE")
             record["revision"] += 1
             ctx = CommandContext(Viewer("spectator", spectator_mode="social_only"), now, seed)
-            if action == "configure":
+            if action in DEPUTY_ACTIONS:
+                self._deputy_action(unit, room, record, module, proof, actor, command, now)
+            elif action == "configure":
                 require(phase in {"configuring", "ready"}, 409, "INVALID_ACTIVITY_PHASE")
                 require(
                     command.roster.module == ModuleRef.model_validate(record["module"]),
@@ -1127,8 +1307,7 @@ class ActivityHost:
                 )
                 if self._requires_organizer_controller(module):
                     require(self._controller(record, actor.uid) is not None, 422, "INVALID_ROSTER")
-                    p.transfer_retired_organizer(unit, record)
-                record.update(organizer=actor.uid, transfer=None)
+                self._change_organizer(unit, record, actor.uid)
             elif action == "archive":
                 require(phase in {"completed", "abandoned"}, 409, "INVALID_ACTIVITY_PHASE")
                 record["lifecycle"] = "archived"
@@ -1529,7 +1708,7 @@ class ActivityHost:
                 else ()
             )
             return {
-                "session": self._summary(room, actor, record).model_dump(mode="json"),
+                "session": self._summary(room, actor, record, proof).model_dump(mode="json"),
                 "view": projected.model_dump(mode="json"),
                 "events": [event.model_dump(mode="json") for event in events],
                 "presentations": [
@@ -1976,9 +2155,15 @@ class ActivityHost:
         recover_timing, resume_timing, deadline_timing = ((now, token_hex(32)) for _ in range(3))
 
         def execute(unit):
+            changed = False
+            if spaces and proof.scope_activity and proof.live(actor.uid):
+                room = self.rooms.authorized_room(unit, slug, actor)
+                self._epoch(unit)
+                self._present(room, actor, proof)
+                changed = self._automatic_handoff(unit, room, proof)
             changed = (
                 self.reconcile(actor, slug, proof, _unit=unit, _timing=recover_timing) is not None
-            )
+            ) or changed
             if spaces and self.resume_admitted_preferans(
                 actor, slug, proof, _unit=unit, _timing=resume_timing
             ):

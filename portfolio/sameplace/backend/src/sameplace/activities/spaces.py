@@ -13,6 +13,7 @@ from .predeal import PredealSeats
 from ..rooms.service import require
 from .lobby import NextGameLobby
 from .session_models import LobbyConfiguration
+from .organizer_handoff import DepartureGrace
 
 INVITATION_TTL = 120
 
@@ -153,6 +154,37 @@ class ActivitySpace:
         self.lobby = NextGameLobby(meeting_id, clock=clock)
         self.busy = False
         self.predeal = PredealSeats(clock)
+        self.departures = DepartureGrace(clock)
+        self.reported_departures = ()
+        self.deputy = None
+        self.deputy_offer = None
+
+    def confirmed_departures(self):
+        confirmed = set(self.departures.confirmed(self.joined))
+        # The invited organizer may explicitly decline or let the invitation
+        # expire without entering. Do not treat waiting for their arrival as leave.
+        if (
+            self.activity_id is None
+            and self.sender not in self.joined
+            and self.sender not in self.departures.deadlines
+            and (
+                self.sender in self.declined
+                or self.sender in self.expired
+                or (self.sender in self.invitation_ids and self.clock() >= self.deadline)
+            )
+        ):
+            confirmed.add(self.sender)
+        return tuple(sorted(confirmed))
+
+    def handoff_preparation(self, target):
+        # Called by the runtime only after fresh organizer ACL/scope checks.
+        self.sender = target
+        self.require_sender_confirmation = True
+        self.deputy = None
+        self.deputy_offer = None
+        self.declined.update(self.invited)
+        self.invited.clear()
+        self.lobby.revision += 1
 
     def sync_predeal(self):
         before = list(self.predeal.order)
@@ -202,6 +234,7 @@ class ActivitySpace:
         require(not self.busy, 409, "LOBBY_PROMOTING")
         require(person in self.joined, 404, "LOBBY_NOT_FOUND")
         self.joined.remove(person)
+        self.departures.leave(person, voluntary=True)
         self.watchers.discard(person)
         self.rematch.discard(person)
         self.reconcile_launch_members()
@@ -209,6 +242,7 @@ class ActivitySpace:
     def reconcile(self, live):
         if self.busy:
             return
+        self.departures.reconcile(self.joined, live)
         self.joined.intersection_update(live)
         self.invited.intersection_update(live)
         self.watchers.intersection_update(self.joined)
@@ -292,6 +326,7 @@ class ActivitySpace:
 
 def sync_joined_locations(space, people):
     """Keep presence/media location separate from the consent roster."""
+    space.departures.arrive(space.joined)
     location = "lounge" if space.preparing_in_lounge else "table"
     for person in people:
         if person.public_id in space.joined:
