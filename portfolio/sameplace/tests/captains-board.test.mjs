@@ -19,6 +19,24 @@ const {avatarRoster,avatarSource}=avatars;
 const {avatarPose}=model;
 test("maritime identities have one shared palette and eight motifs",()=>{assert.deepEqual(SEAT_COLORS,art.MARITIME_COLORS);assert.equal(new Set(art.MOTIFS).size,8);});
 test("exposed edges omit internal lines and do not wrap rows",()=>{const grid={width:3,height:2,owners:[0,0,-1,-1,-1,0],protected:[]};const before=JSON.stringify(grid);const edges=art.exposedEdges(grid,0);assert.equal(edges.length,10);assert.ok(!edges.some(e=>e[0]===1&&e[2]===1&&Math.min(e[1],e[3])===0));assert.equal(JSON.stringify(grid),before);});
+test("rounded boundary loops preserve every edge across all 512 binary 3x3 grids",()=>{
+  for(let mask=0;mask<512;mask++){
+    const grid={width:3,height:3,owners:Array.from({length:9},(_,i)=>mask&(1<<i)?0:-1),protected:[]};
+    const original=JSON.stringify(grid),expected=art.exposedEdges(grid,0).map(e=>e.join(",")).sort(),actual=[];
+    for(const loop of art.boundaryLoops(grid,0)){
+      assert.deepEqual(loop[0],loop.at(-1));
+      for(let i=1;i<loop.length;i++)actual.push([...loop[i-1],...loop[i]].join(","));
+    }
+    assert.deepEqual(actual.sort(),expected,`mask ${mask}`);assert.equal(JSON.stringify(grid),original);
+  }
+});
+test("contour holes and diagonally touching territories remain separate",()=>{
+  const hole={width:3,height:3,owners:[0,0,0,0,-1,0,0,0,0],protected:[]};
+  const diagonal={width:2,height:2,owners:[0,-1,-1,0],protected:[]};
+  assert.equal(art.boundaryLoops(hole,0).length,2);
+  assert.equal(art.boundaryLoops(diagonal,0).length,2);
+  assert.deepEqual(art.boundaryLoops(hole,7),[]);
+});
 const board=()=>({tick:3,remaining_ticks:3597,paused:false,finished:false,map_revision:0,width:4,height:4,owners:[0,0,-2,-1,...Array(12).fill(-1)],protected:[0,1],boats:[{seat:0,bot:null,status:"alive",position:[128,128],heading:0,area:2,path:[3],anchor:1,suspended:false,remaining_lives:null,protected_ticks:0,respawn_ticks:0,boost_ticks:0,cooldown_ticks:0,kills:0,deaths:0}]});
 const snap=(projection=board(),extra={})=>({type:"activity.realtime.snapshot",activity_id:"activity",epoch:"epoch",tick:3,phase:"running",role:"player",seat:0,generation:1,ack:-1,projection,...extra});
 const state=snapshot=>({phase:"live",code:null,snapshot});

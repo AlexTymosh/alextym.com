@@ -73,8 +73,66 @@ export function exposedEdges(grid:Grid,owner:number):number[][] {
     if(x===0||owners[i-1]!==owner)edges.push([x,y+1,x,y]);
   }return edges;
 }
+/** Closed edge loops; rightmost turn keeps diagonally touching components
+ * separate. Every exposed unit edge is consumed once, including holes. */
+export function boundaryLoops(grid:Grid,owner:number):number[][][] {
+  const edges=exposedEdges(grid,owner),stride=grid.width+1;
+  const starts=new Map<number,number[]>(),used=new Uint8Array(edges.length);
+  const key=(x:number,y:number)=>y*stride+x;
+  const direction=(e:number[])=>e[2]>e[0]?0:e[3]>e[1]?1:e[2]<e[0]?2:3;
+  edges.forEach((e,i)=>{const k=key(e[0],e[1]),list=starts.get(k);if(list)list.push(i);else starts.set(k,[i]);});
+  const loops:number[][][]=[];
+  for(let i=0;i<edges.length;i++){
+    if(used[i])continue;
+    const first=edges[i],loop=[[first[0],first[1]]];let next=i;
+    while(!used[next]){
+      const e=edges[next];used[next]=1;loop.push([e[2],e[3]]);
+      if(e[2]===first[0]&&e[3]===first[1])break;
+      const choices=starts.get(key(e[2],e[3]))??[],d=direction(e);
+      // Prefer a right turn, straight, left, then reversal.
+      const priority=[1,0,3,2];let found=-1,best=5;
+      for(const candidate of choices){if(used[candidate])continue;const rank=priority.indexOf((direction(edges[candidate])-d+4)%4);if(rank<best){found=candidate;best=rank;}}
+      if(found<0)break;next=found;
+    }
+    if(loop.length>3&&loop[0][0]===loop[loop.length-1][0]&&loop[0][1]===loop[loop.length-1][1])loops.push(loop);
+  }return loops;
+}
+/** Round corners only within a fraction of one logical cell. Ownership fill
+ * remains an exact mask; the rounded path is a decorative edge, not a hitbox. */
+function roundedEdges(grid:Grid,owner:number):Path2D {
+  const path=new Path2D(),radius=.20;
+  for(const loop of boundaryLoops(grid,owner)){
+    const count=loop.length-1;
+    for(let i=0;i<count;i++){
+      const a=loop[(i+count-1)%count],b=loop[i],d=loop[(i+1)%count];
+      const x=b[0]+(a[0]-b[0])*radius,y=b[1]+(a[1]-b[1])*radius;
+      const ex=b[0]+(d[0]-b[0])*radius,ey=b[1]+(d[1]-b[1])*radius;
+      if(i===0)path.moveTo(x,y);else path.lineTo(x,y);
+      path.quadraticCurveTo(b[0],b[1],ex,ey);
+    }path.closePath();
+  }return path;
+}
+function ellipse(c:CanvasRenderingContext2D,x:number,y:number,rx:number,ry:number,color:string){c.beginPath();c.ellipse(x,y,rx,ry,0,0,TAU);c.fillStyle=color;c.fill();}
+function lighthouse(c:CanvasRenderingContext2D,x:number,y:number,size:number){
+  c.save();c.translate(x,y);c.scale(size,size);
+  ellipse(c,.12,.36,.48,.17,"#61534277");ellipse(c,0,.27,.34,.14,"#aa845a");
+  const tower=new Path2D();tower.moveTo(-.24,.23);tower.lineTo(-.15,-.56);tower.lineTo(.15,-.56);tower.lineTo(.24,.23);tower.closePath();
+  c.save();c.clip(tower);c.fillStyle="#f6e2ba";c.fillRect(-.25,-.57,.5,.82);c.fillStyle="#bd523c";c.fillRect(-.26,-.46,.52,.22);c.fillRect(-.26,-.04,.52,.23);
+  const shade=c.createLinearGradient(-.24,0,.24,0);shade.addColorStop(0,"#fff9d333");shade.addColorStop(.6,"#0000");shade.addColorStop(1,"#39251b66");c.fillStyle=shade;c.fillRect(-.25,-.6,.5,.9);c.restore();
+  ellipse(c,0,-.53,.23,.09,"#805237");c.fillStyle="#493b2a";c.fillRect(-.16,-.76,.32,.22);c.fillStyle="#ffe0a0";c.fillRect(-.115,-.73,.23,.15);c.fillStyle="#79412d";c.fillRect(-.025,-.75,.05,.19);
+  c.fillStyle="#b74f35";polygon(c,-.25,-.76,0,-.99,.25,-.76);ellipse(c,0,-.76,.25,.06,"#8c402d");ellipse(c,0,-1,.035,.04,"#f6cc86");c.restore();
+}
+function cabin(c:CanvasRenderingContext2D,x:number,y:number,size:number){
+  c.save();c.translate(x,y);c.scale(size,size);ellipse(c,.10,.28,.49,.19,"#614a3366");
+  c.fillStyle="#b68453";polygon(c,-.40,-.20,.22,-.36,.42,-.16,.42,.30,-.40,.30);
+  c.fillStyle="#8e5638";polygon(c,.22,-.36,.42,-.16,.42,.30,.22,.21);
+  c.fillStyle="#513b28";c.fillRect(-.13,-.06,.17,.35);c.fillStyle="#f5d08a";c.fillRect(-.33,-.04,.12,.13);
+  c.fillStyle="#c45d44";polygon(c,-.49,-.16,-.19,-.58,.34,-.64,.51,-.29,.20,-.12);
+  c.strokeStyle="#f4d0a2";c.lineWidth=.055;for(const k of [0,.13,.26,.39])line(c,-.41+k,-.22,-.15+k,-.55);
+  c.fillStyle="#e1b77b";c.fillRect(-.48,.29,.95,.12);c.strokeStyle="#a27349";c.lineWidth=.035;for(const k of [-.32,-.13,.06,.25])line(c,k,.29,k,.41);c.restore();
+}
 function paintLand(c:CanvasRenderingContext2D,grid:Grid){
-  const {width:w,height:h,owners}=grid,seen=new Set<number>();
+  const {width:w,height:h,owners}=grid,seen=new Set<number>();let landmarks=0;
   // Group contiguous land cells. Art is clipped to each exact component mask.
   for(let start=0;start<owners.length;start++){
     if(owners[start]!==-2||seen.has(start))continue;
@@ -97,9 +155,14 @@ function paintLand(c:CanvasRenderingContext2D,grid:Grid){
       const cx=x+.24+n*.47,cy=y+.22+n*.18,r=.31+n*.16;
       c.fillStyle="#536b3a";circle(c,cx+.05,cy+.11,r);c.fill();c.fillStyle="#829b4d";circle(c,cx,cy,r*.88);c.fill();c.fillStyle="#a8b968";circle(c,cx-.09,cy-.11,r*.51);c.fill();
     }
-    c.fillStyle=repeating(c,grain(),3.3)??"transparent";c.fillRect(left,top,right-left,bottom-top);c.restore();
+    c.fillStyle=repeating(c,grain(),3.3)??"transparent";c.fillRect(left,top,right-left,bottom-top);
+    // Only place scenery on an interior 3x3 land patch. Keep it clipped to
+    // server land; it cannot cover a valid boat or a network trail in water.
+    if(landmarks<2){const site=cells.find(i=>{const x=i%w,y=Math.floor(i/w);if(x<1||x>=w-1||y<1||y>=h-1)return false;for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++)if(owners[i+dy*w+dx]!==-2)return false;return true;});
+      if(site!==undefined){const x=site%w+.5,y=Math.floor(site/w)+.65;if(landmarks===0)lighthouse(c,x,y,1.35);else cabin(c,x,y,1.45);landmarks++;}}
+    c.restore();
   }
-  const shore=new Path2D();for(const [x1,y1,x2,y2] of exposedEdges(grid,-2)){shore.moveTo(x1,y1);shore.lineTo(x2,y2);}c.strokeStyle="rgba(249,236,200,.85)";c.lineWidth=.10;c.stroke(shore);
+  const shore=roundedEdges(grid,-2);c.strokeStyle="rgba(240,254,239,.43)";c.lineWidth=.22;c.stroke(shore);c.strokeStyle="rgba(249,236,200,.93)";c.lineWidth=.115;c.stroke(shore);
 }
 export function paintTerrain(c:CanvasRenderingContext2D,grid:Grid){
   const {width:w,height:h,owners}=grid;c.save();c.clearRect(0,0,w,h);c.fillStyle=repeating(c,water(),8)??"#247b90";c.fillRect(0,0,w,h);
@@ -114,9 +177,9 @@ export function paintTerrain(c:CanvasRenderingContext2D,grid:Grid){
     c.fillStyle=MARITIME_COLORS[seat];c.fill(shape);c.save();c.clip(shape);
     c.fillStyle=repeating(c,pattern(seat),2.7)??MARITIME_COLORS[seat];c.fillRect(0,0,w,h);
     c.fillStyle=repeating(c,grain(),3.3)??"transparent";c.fillRect(0,0,w,h);c.restore();
-    const edge=new Path2D();for(const [x1,y1,x2,y2] of exposedEdges(grid,seat)){edge.moveTo(x1,y1);edge.lineTo(x2,y2);}
-    c.lineCap="round";c.lineJoin="round";c.strokeStyle="rgba(12,44,53,.31)";c.lineWidth=.20;c.save();c.translate(.035,.07);c.stroke(edge);c.restore();
-    c.strokeStyle="#fff0cc";c.lineWidth=.105;c.stroke(edge);
+    const edge=roundedEdges(grid,seat);
+    c.lineCap="round";c.lineJoin="round";c.strokeStyle="rgba(12,44,53,.38)";c.lineWidth=.26;c.save();c.translate(.035,.07);c.stroke(edge);c.restore();
+    c.strokeStyle="#d1a772";c.lineWidth=.19;c.stroke(edge);c.strokeStyle="#fff0cc";c.lineWidth=.105;c.stroke(edge);
   }
   paintLand(c,grid);
   c.lineWidth=.10;c.strokeStyle="#f9e5af";for(const i of grid.protected)c.strokeRect(i%w+.12,Math.floor(i/w)+.12,.76,.76);
@@ -128,8 +191,8 @@ export function paintNet(c:CanvasRenderingContext2D,boat:Vessel,width:number){
   c.save();c.lineJoin=c.lineCap="round";c.beginPath();c.moveTo(...center(boat.anchor,width));for(const i of boat.path)c.lineTo(...center(i,width));
   if(boat.position&&!boat.suspended)c.lineTo(boat.position[0]/CELL_UNIT,boat.position[1]/CELL_UNIT);
   c.lineWidth=.28;c.strokeStyle="rgba(10,52,67,.30)";c.stroke();c.lineWidth=.13;c.strokeStyle="#e7d3ab";c.stroke();
-  c.setLineDash([.30,.13]);c.lineWidth=.24;c.strokeStyle=MARITIME_COLORS[boat.seat];c.stroke();
-  c.setLineDash([.24,.19]);c.lineWidth=.07;c.strokeStyle="rgba(255,255,226,.72)";c.stroke();c.setLineDash([]);
+  c.setLineDash([.43,.16]);c.lineWidth=.30;c.strokeStyle=MARITIME_COLORS[boat.seat];c.stroke();
+  c.setLineDash([.34,.25]);c.lineWidth=.08;c.strokeStyle="rgba(255,255,226,.72)";c.stroke();c.setLineDash([]);
   if(boat.suspended){const [x,y]=center(boat.path[boat.path.length-1],width);circle(c,x,y,.19);c.fillStyle="#fff0cc";c.fill();c.strokeStyle=MARITIME_COLORS[boat.seat];c.lineWidth=.09;c.stroke();}c.restore();
 }
 function hull(c:CanvasRenderingContext2D){c.beginPath();c.moveTo(.88,0);c.bezierCurveTo(.49,-.38,.03,-.46,-.58,-.36);c.quadraticCurveTo(-.87,0,-.58,.36);c.bezierCurveTo(.03,.46,.49,.38,.88,0);c.closePath();}
@@ -140,10 +203,13 @@ export function paintVessel(c:CanvasRenderingContext2D,boat:Vessel,position:read
   // Wake, shadow, coloured hull side, wooden rim and interior. No enlarged hitbox.
   c.strokeStyle="rgba(236,255,248,.6)";c.lineWidth=.07;c.lineCap="round";for(const sign of [-1,1]){c.beginPath();c.moveTo(-.52,sign*.29);c.quadraticCurveTo(-1.02,sign*.39,-1.38,sign*.53);c.stroke();}
   c.save();c.translate(-.03,.12);hull(c);c.fillStyle="rgba(13,39,45,.36)";c.fill();c.restore();
-  c.save();c.translate(0,.08);hull(c);c.fillStyle=MARITIME_COLORS[boat.seat];c.fill();c.strokeStyle="#6d472d";c.lineWidth=.06;c.stroke();c.restore();
+  c.save();c.translate(0,.17);hull(c);c.fillStyle=MARITIME_COLORS[boat.seat];c.fill();c.strokeStyle="#6d472d";c.lineWidth=.06;c.stroke();c.restore();
   hull(c);const wood=c.createLinearGradient(0,-.45,0,.45);wood.addColorStop(0,"#f5d39c");wood.addColorStop(.5,"#b77a43");wood.addColorStop(1,"#f0c58b");c.fillStyle=wood;c.fill();c.strokeStyle="#ffe0aa";c.lineWidth=.10;c.stroke();
   c.save();c.scale(.77,.68);hull(c);c.fillStyle="#795036";c.fill();c.clip();c.strokeStyle="#bf8a57";c.lineWidth=.06;for(const xx of [-.48,-.15,.18,.49])line(c,xx,-.42,xx,.42);c.restore();
-  c.fillStyle="#e6b981";c.fillRect(-.33,-.28,.17,.56);c.fillRect(.13,-.29,.14,.58);c.restore();
+  c.fillStyle="#e6b981";c.fillRect(-.33,-.28,.17,.56);c.fillRect(.13,-.29,.14,.58);
+  c.strokeStyle="#6e492f";c.lineWidth=.045;line(c,-.33,.24,-.16,.24);line(c,.13,.24,.27,.24);
+  ellipse(c,.55,0,.13,.09,"#d6a56a");ellipse(c,-.51,0,.09,.09,"#f4d294");
+  c.strokeStyle="rgba(231,255,248,.55)";c.lineWidth=.04;for(const sign of [-1,1]){c.beginPath();c.moveTo(-.77,sign*.19);c.quadraticCurveTo(-1.04,sign*.20,-1.28,sign*.30);c.stroke();}c.restore();
   // Upright pennant and seat number remain legible regardless of boat heading.
   c.save();c.translate(x,y);c.strokeStyle="#f5d399";c.lineWidth=.065;line(c,-.15,-.1,-.15,-.76);
   c.fillStyle=MARITIME_COLORS[boat.seat];c.beginPath();c.moveTo(-.15,-.75);c.quadraticCurveTo(.12,-.84,.43,-.66);c.lineTo(.35,-.40);c.quadraticCurveTo(.07,-.55,-.15,-.49);c.closePath();c.fill();
