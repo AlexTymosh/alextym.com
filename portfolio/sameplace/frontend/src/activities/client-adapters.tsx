@@ -27,6 +27,7 @@ export type ClientAdapter={
   moduleVersion:string;loaderKey:string;label:MessageKey;description:MessageKey;art:readonly string[];
   Surface:ComponentType<SurfaceProps>;Waiting?:ComponentType<WaitingProps>;requiresWorkspace?:boolean;
   RealtimeBoard?:ComponentType<RealtimeBoardProps>;
+  Result?:ComponentType<{result:Record<string,JsonValue>;eligibility:string}>;
   Rules:ComponentType<RuleProps>;Review?:ComponentType<RuleReviewProps>;Consent?:ComponentType<ConsentProps>;
   preferredCount?:number;confirmConfig?:boolean;organizerMustPlay?:boolean;ownsGameChrome?:boolean;
   activeSeats?:(view:AuthorizedView,session:SessionSummary)=>readonly string[]|undefined;

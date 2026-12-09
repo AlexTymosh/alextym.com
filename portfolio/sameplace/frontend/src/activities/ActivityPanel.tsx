@@ -111,7 +111,7 @@ export function ActivityPanel({room,snapshot,onLounge}:{room:Room;snapshot:Snaps
       {row.result_available&&<button type="button" disabled={disabled} onClick={()=>setViewResult(row.activity_id)}>{t("activity.result")}</button>}
     </div>)}{sessions.next_offset!==null&&<button type="button" disabled={disabled} onClick={()=>void moreHistory()}>{t("activity.more_history")}</button>}</section>}
     </div>
-    {fresh&&resultSession&&<ResultCard key={`${connection}:${resultSession.activity_id}`} slug={room.slug} connection={connection} id={resultSession.activity_id} close={()=>setViewResult(null)}/>}
+    {fresh&&resultSession&&<ResultCard key={`${connection}:${resultSession.activity_id}`} slug={room.slug} connection={connection} id={resultSession.activity_id} module={resultSession.module} close={()=>setViewResult(null)}/>}
     {(loadError||error)&&<p role="alert">{loadError||error} <button type="button" onClick={()=>{setError("");setLoadError("");setRefresh(n=>n+1);}}>{t("room.refresh")}</button></p>}
   </section>;
 }
@@ -157,8 +157,14 @@ export function SessionCard({session,people,self,module,slotFree,disabled,intent
   </article>;
 }
 
-export function ResultCard({slug,connection,id,close}:{slug:string;connection:string;id:string;close:()=>void}) {
+type ResultCardProps={slug:string;connection:string;id:string;module?:SessionSummary["module"];close:()=>void};
+export function ResultCard(props:ResultCardProps){
+  // Revoke the old presentation synchronously on a different result/scope.
+  return <LoadedResultCard key={JSON.stringify([props.slug,props.connection,props.id,props.module??null])} {...props}/>;
+}
+function LoadedResultCard({slug,connection,id,module,close}:ResultCardProps){
+  const Result=module?adapterFor(module)?.Result:undefined;
   const [result,setResult]=useState<{result:Record<string,JsonValue>;eligibility:string}|null>(null),[error,setError]=useState("");
   useEffect(()=>{const abort=new AbortController();void roomRequest<{result:Record<string,JsonValue>;eligibility:string}>(`rooms/${slug}/activity/result`,{connection_id:connection,activity_id:id},abort.signal).then(value=>{if(!abort.signal.aborted)setResult(value);}).catch(cause=>{if(!abort.signal.aborted)setError(failure(cause));});return()=>abort.abort();},[slug,connection,id]);
-  return <section className={styles.panel}><h4>{t("activity.result")}</h4>{result?<><pre>{JSON.stringify(result.result,null,2)}</pre><p>{t(result.eligibility==="human_only"?"activity.human_rank":"activity.unrated")}</p></>:<p role="status">{error||t("activity.loading_view")}</p>}<button type="button" onClick={close}>{t("company.close")}</button></section>;
+  return <section className={styles.panel}><h4>{t("activity.result")}</h4>{result?<>{Result?<Result result={result.result} eligibility={result.eligibility}/>:<><pre>{JSON.stringify(result.result,null,2)}</pre><p>{t(result.eligibility==="human_only"?"activity.human_rank":"activity.unrated")}</p></>}</>:<p role="status">{error||t("activity.loading_view")}</p>}<button type="button" onClick={close}>{t("company.close")}</button></section>;
 }
