@@ -5,6 +5,7 @@ from typing import Annotated, Literal
 from pydantic import Field, StringConstraints, model_validator
 
 from ..rooms.models import Command, Model, Name
+from ..social.models import LocalChatAccess
 from .catalog import ASSETS, BACKGROUNDS, LIGHTS, SKINS, SURFACES
 
 Location = Literal["lounge", "table"]
@@ -83,6 +84,21 @@ class SaveTemplate(Command):
 class DeleteTemplate(Command):
     template_id: Identifier
     revision: int = Field(ge=1)
+
+
+class LocalMusicCommand(Command, LocalChatAccess):
+    revision: int = Field(ge=0)
+    action: Literal["select", "play", "pause", "stop", "seek"]
+    source_id: Identifier | None = None
+    position_ms: int | None = Field(default=None, ge=0, le=3600000)
+
+    @model_validator(mode="after")
+    def validate_action(self):
+        if (self.action == "select") != (self.source_id is not None):
+            raise ValueError("Source required only for selection")
+        if (self.action == "seek") != (self.position_ms is not None):
+            raise ValueError("Position required only for seek")
+        return self
 
 
 class MusicCommand(Command):

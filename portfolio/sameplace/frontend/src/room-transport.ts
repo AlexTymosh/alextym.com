@@ -30,7 +30,7 @@ export function roomOperation(method: string, parts: string[], authoringEnabled 
   if (method === "POST" && parts.length === 4 && parts[2] === "activity" && ["create", "intent", "command", "view", "list", "lobby", "space", "catalogue", "status", "result", "presentations", "template_list", "template_create", "template_revise", "template_read"].includes(parts[3])) return parts.join("/");
   if (method === "GET" && parts.length === 3 && ["chat", "recipients", "decor", "people_profiles"].includes(parts[2])) return parts.join("/");
   if (method === "POST" && parts.length === 3 && (actions.has(parts[2]) || ["favourite", "ping", "ticket", "invite_friend", "assistant", "assistant_consent", "book", "place", "video_preferences"].includes(parts[2]))) return parts.join("/");
-  if (method === "POST" && parts.length === 4 && parts[2] === "decor" && ["publish", "save_template", "delete_template", "music"].includes(parts[3])) return parts.join("/");
+  if (method === "POST" && parts.length === 4 && parts[2] === "decor" && ["publish", "save_template", "delete_template", "music", "local_music_page", "local_music"].includes(parts[3])) return parts.join("/");
   if (method === "POST" && parts.length === 4 && ((parts[2] === "chat" && ["page", "send", "hide", "cleanup", "local_page", "local_send", "local_hide"].includes(parts[3])) || (parts[2] === "location" && ["propose", "answer", "cancel", "move"].includes(parts[3])))) return parts.join("/");
   return null;
 }

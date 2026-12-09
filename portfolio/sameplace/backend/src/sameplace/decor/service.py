@@ -3,10 +3,11 @@
 from copy import deepcopy
 from uuid import uuid4
 
-from ..rooms.service import RoomService, can, hash_value, require
+from ..rooms.service import RoomError, RoomService, can, hash_value, require
 from ..social.service import public_id
 from .catalog import catalogue, preset
 from .sources import sources
+from .location_radio import RadioError
 
 MAX_TEMPLATES = 12
 
@@ -176,6 +177,55 @@ class DecorService:
             command,
             execute,
         )
+
+    def location_music(self, hub, actor, slug, command, *, change=False):
+        registry = self.registry()
+        epoch = hub.version()
+
+        def authorize(unit):
+            room = self.rooms.authorized_room(unit, slug, actor)
+            dj = can(room, actor.uid, "dj")
+            require(not change or dj)
+            # Preserve existing durable lounge/table defaults. Runtime changes
+            # use only the meeting-local channel and never write this document.
+            return room["id"], dj, self._state(unit, room, registry)["music"]
+
+        room_id, dj, seeds = self.store.run(authorize)
+        with hub.lock:
+            require(epoch == hub.version(), 409, "RETRY_REALTIME")
+            require(hub.alive(slug, actor.uid, command.connection_id), 403, "REALTIME_REVOKED")
+            meeting = hub.meetings[slug]
+            require(
+                meeting.room_id == room_id and meeting.id == command.meeting_id,
+                409,
+                "RETRY_REALTIME",
+            )
+            hub.sync_local_chat(meeting)
+            location, token = meeting.local_chat.memberships[actor.uid]
+            require(token == command.membership_id, 409, "RETRY_REALTIME")
+            seed = seeds.get(location, seeds["room"])
+            now = hub.wall()
+            if not change:
+                return meeting.local_radio.page(location, token, seed, registry, dj, now)
+            try:
+                result, changed = meeting.local_radio.change(
+                    location,
+                    actor.uid,
+                    token,
+                    command,
+                    seed,
+                    registry,
+                    meeting.people[actor.uid].public_id,
+                    now,
+                )
+            except RadioError as error:
+                raise RoomError(error.status, error.code) from error
+            if changed:
+                # No activity revision, media observer, durable write or global
+                # decor invalidation. Only the current scope sees the revision.
+                meeting.sequence += 1
+                hub.wakeups.notify(meeting.id)
+            return result
 
     def music(self, actor, slug, command):
         registry = self.registry()

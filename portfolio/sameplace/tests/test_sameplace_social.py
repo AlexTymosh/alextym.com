@@ -277,6 +277,60 @@ def test_local_chat_scope_switch_and_common_chat_independence(context):
     )
 
 
+def test_location_radio_permission_and_membership_fence(context):
+    from sameplace.decor.models import LocalMusicCommand
+    from sameplace.decor.service import DecorService
+
+    _, social, hub, owner, guest, _, stranger, _, _ = context
+    decor = DecorService(social.store)
+    a = enter(social, hub, owner)
+    b = enter(social, hub, guest)
+    first = local_proof(hub, owner, a)
+    old = local_proof(hub, guest, b)
+    before = dict(social.store.records)
+    initial = decor.location_music(hub, owner, "friday", m.LocalChatAccess(**first))
+    assert initial["can_dj"] and initial["state"]["revision"] == 0
+    request = cmd(LocalMusicCommand, **first, revision=0, action="select", source_id="test_retro")
+    receipt = decor.location_music(hub, owner, "friday", request, change=True)
+    assert decor.location_music(hub, owner, "friday", request, change=True) == receipt
+    assert hub.snapshot("friday", guest.uid, b)["local_radio_revision"] == 1
+    assert not decor.location_music(hub, guest, "friday", m.LocalChatAccess(**old))["can_dj"]
+    error(
+        "ACCESS_DENIED",
+        lambda: decor.location_music(
+            hub,
+            guest,
+            "friday",
+            cmd(LocalMusicCommand, **old, revision=1, action="stop"),
+            change=True,
+        ),
+    )
+    social.location(owner, "friday", "move", cmd(m.Move, location="table"))
+    error(
+        "RETRY_REALTIME", lambda: decor.location_music(hub, owner, "friday", request, change=True)
+    )
+    new = local_proof(hub, owner, a)
+    assert (
+        decor.location_music(hub, owner, "friday", m.LocalChatAccess(**new))["state"]["revision"]
+        == 0
+    )
+    assert hub.snapshot("friday", guest.uid, b)["local_radio_revision"] == 1
+    social.location(owner, "friday", "move", cmd(m.Move, location="lounge"))
+    error(
+        "RETRY_REALTIME", lambda: decor.location_music(hub, owner, "friday", request, change=True)
+    )
+    error(
+        "ROOM_NOT_FOUND",
+        lambda: decor.location_music(hub, stranger, "friday", m.LocalChatAccess(**first)),
+    )
+    hub.leave("friday", owner.uid, a)
+    error(
+        "REALTIME_REVOKED",
+        lambda: decor.location_music(hub, owner, "friday", m.LocalChatAccess(**new)),
+    )
+    assert social.store.records == before
+
+
 def test_chat_cursor_paging_and_rate_limit(context):
     _, social, hub, owner, guest, _, _, _, wall = context
     enter(social, hub, guest)

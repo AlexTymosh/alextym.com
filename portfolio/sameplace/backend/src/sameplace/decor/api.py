@@ -7,7 +7,8 @@ from ..rooms.models import Actor
 from ..rooms.rate_limit import RequestLimiter
 from ..rooms.service import RoomError
 from ..rooms.store import FirestoreStore
-from .models import DeleteTemplate, MusicCommand, PublishScene, SaveTemplate
+from .models import DeleteTemplate, LocalMusicCommand, MusicCommand, PublishScene, SaveTemplate
+from ..social.models import LocalChatAccess
 from .service import DecorService
 
 
@@ -34,7 +35,12 @@ def make_decor_router(identify, database_provider, enabled, hub, circuit, limite
         if remaining:
             raise HTTPException(503, "STORAGE_UNAVAILABLE", headers={"Retry-After": str(remaining)})
         current = run(lambda: Actor.model_validate(identify(request)))
-        if not (limiter if request.method == "POST" else reads).allow(current.uid):
+        selected = (
+            limiter
+            if request.method == "POST" and not request.url.path.endswith("/decor/local_music_page")
+            else reads
+        )
+        if not selected.allow(current.uid):
             raise HTTPException(429, "RATE_LIMIT", headers={"Retry-After": "60"})
         return current
 
@@ -66,6 +72,18 @@ def make_decor_router(identify, database_provider, enabled, hub, circuit, limite
         slug: SlugPath, command: DeleteTemplate, current=Depends(actor), decor=Depends(service)
     ):
         return run(lambda: decor.template(current, slug, command, delete=True))
+
+    @router.post("/rooms/{slug}/decor/local_music_page")
+    def local_music_page(
+        slug: SlugPath, command: LocalChatAccess, current=Depends(actor), decor=Depends(service)
+    ):
+        return run(lambda: decor.location_music(hub, current, slug, command))
+
+    @router.post("/rooms/{slug}/decor/local_music")
+    def local_music(
+        slug: SlugPath, command: LocalMusicCommand, current=Depends(actor), decor=Depends(service)
+    ):
+        return run(lambda: decor.location_music(hub, current, slug, command, change=True))
 
     @router.post("/rooms/{slug}/decor/music")
     def music(
