@@ -1,5 +1,7 @@
 # Room SDK — implementation and extension contract
 
+> Current product standard: [Room & Activity Lifecycle v2.0](SAMEPLACE_ROOM_ACTIVITY_LIFECYCLE_SPECIFICATION.ru.md). ROOM01 (#388) requires individual entry and strict media scope protocol 2; the legacy `isolate` flag no longer enables shared AV. [ROOM01B](ROOM01B_NAVIGATION_AND_MEDIA.md) describes the navigation follow-up. Historical details below that conflict with the approved standard or implementation status must not be used as new contracts.
+
 ## 1. Scope
 
 The Room SDK is a boundary inside the existing SamePlace application, not a new service. It is composed with Room Core, Activity SDK and the Realtime Hub. Current code locations:
@@ -32,7 +34,7 @@ Use the existing authenticated `/rooms/{slug}/activity/space` endpoint and BFF a
 
 | Action | Fields | Authorization and result |
 | --- | --- | --- |
-| invite | module, recipients, isolate; optional resume_id | Organizer, exact available module or compatible saved session, all recipients eligible; persist child and owner's grant, enter sender, send addressed pending notices |
+| invite | module, recipients, isolate; optional resume_id | Organizer, exact available module or compatible saved session, all recipients eligible; persist child and owner's grant, keep sender in the source until separate acceptance, send addressed pending notices |
 | answer | space_id, accept | Valid pending notice, or compatible duplicate response. On accept recheck parent ACL, entitlement, inviter role, blocking relationship and saved phase; commit grant; enter. Decline has no grant write. |
 | join | space_id | Fresh parent ACL, durable grant or proven legacy saved controller/organizer; exact module compatibility; slot constraints. No new invitation or seat. |
 | leave | space_id | Current live membership; remove presence only, preserve grant and session; technical pause if a required controller departed |

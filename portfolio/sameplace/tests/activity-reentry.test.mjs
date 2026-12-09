@@ -17,7 +17,7 @@ const {ActivityReentry,reentryDelay,dominoRecoveryVisible,pendingExit,rememberEx
 const flush=()=>new Promise(resolve=>setImmediate(resolve));
 function fixture(){
   const pending=[],timers=[];let failed=0;
-  const controller=new ActivityReentry((id,connection,signal)=>new Promise((resolve,reject)=>pending.push({id,connection,signal,resolve,reject})),()=>failed++,(run,delay)=>{const t={run,delay,cancelled:false};timers.push(t);return()=>{t.cancelled=true;};});
+  const controller=new ActivityReentry((id,connection,signal,existingOnly)=>new Promise((resolve,reject)=>pending.push({id,connection,signal,existingOnly,resolve,reject})),()=>failed++,(run,delay)=>{const t={run,delay,cancelled:false};timers.push(t);return()=>{t.cancelled=true;};});
   const joined=()=>controller.observe({connection:"one",child:{id:"table",state:"joined"}});
   const reconnect=async(connection="two")=>{controller.disconnected();controller.observe({connection,child:null});await flush();};
   const fire=async delay=>{const timer=timers.find(t=>!t.cancelled&&t.delay===delay);assert.ok(timer,`timer ${delay}`);timer.cancelled=true;timer.run();await flush();};
@@ -62,6 +62,14 @@ test("final successful HTTP response still waits for authoritative snapshot",asy
   f.controller.observe({connection:"two",child:{id:"table",state:"joined"}});assert.equal(f.failed(),0);f.controller.dispose();
 });
 
+test("automatic preparation recovery is existing-only for every module",async()=>{
+  for(const module_id of ["preferans","domino","oligarch","future_module"]){
+    const f=fixture();f.controller.observe({connection:"one",child:{id:"table",state:"joined",module:{module_id},activity_id:null}});await f.reconnect();
+    assert.equal(f.pending[0].existingOnly,true,module_id);f.controller.dispose();
+    const g=fixture();g.controller.observe({connection:"one",child:{id:"table",state:"joined",module:{module_id},activity_id:"party"}});await g.reconnect();
+    assert.equal(g.pending[0].existingOnly,false,module_id);g.controller.dispose();
+  }
+});
 test("online pause and ordinary projection gaps never hide exit",()=>{
   assert.equal(dominoRecoveryVisible(true,"online",false,true,false,false),false);
   assert.equal(dominoRecoveryVisible(true,"online",true,true,false,false),false);
