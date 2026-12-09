@@ -87,6 +87,20 @@ class ChatHide(Command):
     reason: Annotated[str, StringConstraints(strip_whitespace=True, max_length=120)] = ""
 
 
+class LocalChatAccess(Model):
+    meeting_id: PublicID
+    connection_id: PublicID
+    membership_id: PublicID
+
+
+class LocalChatSend(ChatSend, LocalChatAccess):
+    pass
+
+
+class LocalChatHide(ChatHide, LocalChatAccess):
+    pass
+
+
 class Ping(Command):
     recipients: list[PublicID] = Field(min_length=1, max_length=10)
     channel: Literal["internal", "email", "sms"]

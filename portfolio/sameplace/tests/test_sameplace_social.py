@@ -228,6 +228,55 @@ def test_chat_expiry_plain_text_idempotency_and_moderation(context):
     assert social.cleanup_chat(owner, "friday")["removed"] == 2
 
 
+def local_proof(hub, actor, connection):
+    snapshot = hub.snapshot("friday", actor.uid, connection)
+    scope = snapshot["local_chat"]
+    return {
+        "meeting_id": snapshot["meeting_id"],
+        "connection_id": scope["connection_id"],
+        "membership_id": scope["membership_id"],
+    }
+
+
+def test_local_chat_scope_switch_and_common_chat_independence(context):
+    _, social, hub, owner, guest, _, stranger, _, _ = context
+    a = enter(social, hub, owner)
+    b = enter(social, hub, guest)
+    old = local_proof(hub, guest, b)
+    first = local_proof(hub, owner, a)
+    request = cmd(m.LocalChatSend, **old, text="lounge-private")
+    assert social.local_chat(guest, "friday", "send", request) == social.local_chat(
+        guest, "friday", "send", request
+    )
+    assert [
+        m["text"]
+        for m in social.local_chat(owner, "friday", "page", m.LocalChatAccess(**first))["messages"]
+    ] == ["lounge-private"]
+    assert social.chat(owner, "friday")["messages"] == []
+    social.location(guest, "friday", "move", cmd(m.Move, location="table"))
+    error("RETRY_REALTIME", lambda: social.local_chat(guest, "friday", "send", request))
+    new = local_proof(hub, guest, b)
+    assert social.local_chat(guest, "friday", "page", m.LocalChatAccess(**new))["messages"] == []
+    social.local_chat(guest, "friday", "send", cmd(m.LocalChatSend, **new, text="table-only"))
+    assert (
+        len(social.local_chat(owner, "friday", "page", m.LocalChatAccess(**first))["messages"]) == 1
+    )
+    social.location(guest, "friday", "move", cmd(m.Move, location="lounge"))
+    error(
+        "RETRY_REALTIME",
+        lambda: social.local_chat(guest, "friday", "page", m.LocalChatAccess(**old)),
+    )
+    error(
+        "ROOM_NOT_FOUND",
+        lambda: social.local_chat(stranger, "friday", "page", m.LocalChatAccess(**old)),
+    )
+    hub.leave("friday", guest.uid, b)
+    error(
+        "REALTIME_REVOKED",
+        lambda: social.local_chat(guest, "friday", "page", m.LocalChatAccess(**new)),
+    )
+
+
 def test_chat_cursor_paging_and_rate_limit(context):
     _, social, hub, owner, guest, _, _, _, wall = context
     enter(social, hub, guest)
