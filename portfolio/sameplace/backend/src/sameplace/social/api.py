@@ -112,7 +112,11 @@ def make_social_router(
     def actor(request: Request, _available=Depends(available)):
         try:
             current = Actor.model_validate(identify(request))
-            selected_limiter = limiter if request.method == "POST" else read_limiter
+            selected_limiter = (
+                limiter
+                if request.method == "POST" and not request.url.path.endswith("/chat/local_page")
+                else read_limiter
+            )
             if not selected_limiter.allow(current.uid):
                 raise HTTPException(429, "RATE_LIMIT", headers={"Retry-After": "60"})
             return current
@@ -412,6 +416,30 @@ def make_social_router(
         slug: SlugPath, command: m.ChatHide, current=Depends(actor), social=Depends(service)
     ):
         return run(lambda: social.hide(current, slug, command))
+
+    @router.post("/rooms/{slug}/chat/local_page")
+    def local_chat_page(
+        slug: SlugPath, command: m.LocalChatAccess, current=Depends(actor), social=Depends(service)
+    ):
+        if not realtime_enabled():
+            raise HTTPException(503, "REALTIME_DISABLED")
+        return run(lambda: social.local_chat(current, slug, "page", command))
+
+    @router.post("/rooms/{slug}/chat/local_send")
+    def local_chat_send(
+        slug: SlugPath, command: m.LocalChatSend, current=Depends(actor), social=Depends(service)
+    ):
+        if not realtime_enabled():
+            raise HTTPException(503, "REALTIME_DISABLED")
+        return run(lambda: social.local_chat(current, slug, "send", command))
+
+    @router.post("/rooms/{slug}/chat/local_hide")
+    def local_chat_hide(
+        slug: SlugPath, command: m.LocalChatHide, current=Depends(actor), social=Depends(service)
+    ):
+        if not realtime_enabled():
+            raise HTTPException(503, "REALTIME_DISABLED")
+        return run(lambda: social.local_chat(current, slug, "hide", command))
 
     @router.post("/rooms/{slug}/chat/cleanup")
     def chat_cleanup(

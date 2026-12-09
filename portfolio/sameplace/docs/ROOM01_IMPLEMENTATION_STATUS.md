@@ -22,6 +22,10 @@ The Oligarch merge changed `Taskfile.yml` and `ActivitySpaces.tsx` in the ROOM01
 
 The original candidate was merged in PR #388; application CI passed before merge, not the optional real media transition acceptance. See [ROOM01B](ROOM01B_NAVIGATION_AND_MEDIA.md) for new scope, remaining limitations and checks. This historical document is not a claim of full ROOM01 completion.
 
+## ROOM01C follow-up
+
+PR #389 was merged after successful application CI. The next checkpoint [ROOM01C](ROOM01C_LOCATION_CHAT.md) implements candidate B09/R12 local chat; common history remains intact. Independent radio, complete transition coordination and actual backend AV acceptance remain outstanding. See that checkpoint for verification limits.
+
 ## Not complete — do not certify ROOM01 or deploy as accepted
 
 | Specification acceptance | Status |

@@ -1,0 +1,13 @@
+.drawer{position:absolute;z-index:40;top:8px;right:8px;bottom:8px;width:min(420px,calc(100% - 16px));overflow:auto;background:var(--surface,#f5efe4);color:var(--foreground,#262626);border:1px solid #94846b;border-radius:9px;box-shadow:0 8px 30px #0005;padding:12px;box-sizing:border-box}
+.drawer[hidden],.drawer [hidden]{display:none!important}
+.header,.tabs,.description{display:flex;align-items:center;gap:8px;justify-content:space-between;margin-bottom:10px}
+.header button{font-size:1.35rem;min-width:36px}
+.tabs button{flex:1;min-height:36px}
+.tabs button[aria-pressed=true]{border-color:#4e8c68;background:#4e8c6826;font-weight:600}
+.local{display:grid;gap:8px}
+.description{font-size:.8rem;line-height:1.4}
+.local ol{max-height:48dvh;min-height:80px;overflow:auto}
+.local textarea{width:100%;resize:vertical}
+.toolbar{display:flex;align-items:center;gap:6px;flex:none;min-width:0;background:#283535;padding-right:8px}
+.toolbar>div{flex:1;min-width:0}
+.trigger{display:flex;align-items:center;gap:5px;white-space:nowrap;min-height:32px;padding:4px 10px;border:1px solid #a49372;border-radius:6px;background:#263433;color:#fff5df;font:inherit;cursor:pointer}

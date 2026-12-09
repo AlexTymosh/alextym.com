@@ -2,6 +2,8 @@
 
 > Current product standard: [Room & Activity Lifecycle v2.0](SAMEPLACE_ROOM_ACTIVITY_LIFECYCLE_SPECIFICATION.ru.md). ROOM01 (#388) requires individual entry and strict media scope protocol 2; the legacy `isolate` flag no longer enables shared AV. [ROOM01B](ROOM01B_NAVIGATION_AND_MEDIA.md) describes the navigation follow-up. Historical details below that conflict with the approved standard or implementation status must not be used as new contracts.
 
+> ROOM01C adds an independent, bounded meeting-local chat with a fresh live membership generation, separate common history and current-location-only authorization. See [ROOM01C location chat](ROOM01C_LOCATION_CHAT.md). Radio and full transition reconciliation remain outstanding.
+
 ## 1. Scope
 
 The Room SDK is a boundary inside the existing SamePlace application, not a new service. It is composed with Room Core, Activity SDK and the Realtime Hub. Current code locations:

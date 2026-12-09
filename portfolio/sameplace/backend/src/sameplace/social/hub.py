@@ -14,6 +14,7 @@ from copy import deepcopy
 from ..rooms.service import require
 from ..experience.book import project_book
 from .wakeup import Wakeups
+from .local_chat import LocalChat
 
 TICKET_SECONDS = 25
 LEASE_SECONDS = 90
@@ -74,6 +75,7 @@ class Meeting:
     activity_due_owner: str | None = None
     activity_retry_after: float = 0.0
     activity_hints: object | None = None
+    local_chat: LocalChat = field(default_factory=LocalChat, repr=False)
 
 
 class Hub:
@@ -92,7 +94,13 @@ class Hub:
         self.capacity_edits: set[str] = set()
         self.wakeups = Wakeups()
 
+    def sync_local_chat(self, meeting):
+        from ..activities.spaces import channel
+
+        meeting.local_chat.sync({uid: channel(meeting, uid) for uid in meeting.people})
+
     def _touch(self, meeting):
+        self.sync_local_chat(meeting)
         meeting.sequence += 1
         self.wakeups.notify(meeting.id)
         if self.media_observer is not None:
@@ -351,10 +359,12 @@ class Hub:
             meeting = self.meetings[slug]
             from ..media.scope import project_media_scope
 
+            self.sync_local_chat(meeting)
             return {
                 "protocol_version": 1,
                 "type": "room.snapshot",
                 "media_scope": project_media_scope(meeting, uid),
+                "local_chat": meeting.local_chat.metadata(uid, connection),
                 "quality_reporting": True,
                 "room_id": meeting.room_id,
                 "meeting_id": meeting.id,
