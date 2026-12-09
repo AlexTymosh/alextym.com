@@ -107,3 +107,19 @@ export class SteeringInput {
     this.lastSent=next;return true;
   }
 }
+export type HudSeat={seat:number;area:number;share:number|null;status:"alive"|"respawning"|"eliminated"|"dnf";bot:"Easy"|"Normal"|"Hard"|null;kills:number;mine:boolean;leading:boolean};
+export type CaptainsHud={clock:string;phase:"running"|"paused";seat:number|null;rows:HudSeat[]};
+/** Derived only from the authorized projection. A summary has no denominator,
+ * roster or bot identity; an area leader is not a match winner. */
+export function captainsHud(frame:BoardFrame|null):CaptainsHud|null {
+  if(!frame)return null;
+  const board=frame.projection.kind==="board"?frame.projection.board:null;
+  const data=frame.projection.kind==="board"?frame.projection.board:frame.projection.summary;
+  const areas=frame.projection.kind==="board"?frame.projection.board.boats.map(b=>b.area):frame.projection.summary.areas;
+  const denominator=board?waterArea(board.owners):0;
+  const eligible=data.boats.filter(b=>b.status==="alive"||b.status==="respawning");
+  const max=eligible.length?Math.max(...eligible.map(b=>areas[b.seat])):0;
+  const leaders=eligible.filter(b=>areas[b.seat]===max&&max>0);
+  const seconds=Math.ceil(data.remaining_ticks/TICK_HZ);
+  return {clock:`${Math.floor(seconds/60)}:${String(seconds%60).padStart(2,"0")}`,phase:frame.phase,seat:frame.seat,rows:data.boats.map(b=>({seat:b.seat,area:areas[b.seat],share:denominator?100*areas[b.seat]/denominator:null,status:b.status,bot:board?.boats[b.seat].bot??null,kills:b.kills,mine:frame.seat===b.seat,leading:leaders.length===1&&leaders[0].seat===b.seat}))};
+}

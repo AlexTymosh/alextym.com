@@ -18,18 +18,19 @@ function boatPosition(boat:BoatView,previous:CaptainsBoard|null,fraction:number)
 }
 /** Mounts only into an explicitly supplied host-owned element. No navigation,
  * socket, API requests, global key handlers or renderer-level game authority. */
-export function mountCaptainsBoard(root:HTMLElement,activityId:string,channel:Channel,onAvatars:(positions:readonly AvatarPose[])=>void=()=>{}){
+export function mountCaptainsBoard(root:HTMLElement,activityId:string,channel:Channel,onAvatars:(positions:readonly AvatarPose[])=>void=()=>{},presentation:{externalHud?:boolean;help?:string;boardLabel?:string;unavailable?:string}={}){
   const header=document.createElement("div"),clock=text("strong","--:--"),status=text("span","Waiting for authorized snapshot");
   header.style.cssText="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 12px;color:#f7ead3;background:linear-gradient(174deg,#a66f47,#65412e 52%,#855538);border:1px solid #b78b64;border-radius:12px 12px 0 0;text-shadow:0 1px 2px #39241b";
   header.append(text("strong","Battle of Captains"),clock,status);
-  const canvas=document.createElement("canvas");canvas.tabIndex=0;canvas.setAttribute("aria-label","Captains board. Focus to steer with WASD, arrows or mouse. Space boosts.");canvas.style.cssText="display:block;width:100%;height:auto;aspect-ratio:16/10;background:#553c2e;border:0;outline-offset:-3px;order:2;touch-action:manipulation";
+  const canvas=document.createElement("canvas");canvas.tabIndex=0;canvas.setAttribute("aria-label",presentation.boardLabel??"Captains board. Focus to steer with WASD, arrows or mouse. Space boosts.");canvas.style.cssText="display:block;width:100%;height:auto;aspect-ratio:16/10;background:#553c2e;border:0;outline-offset:-3px;order:2;touch-action:manipulation";
   const scores=document.createElement("div");scores.style.cssText="display:flex;flex-wrap:wrap;gap:6px;padding:8px;background:linear-gradient(#845638,#61402d);color:#392f25;order:1";
-  const help=text("p","Click the board to focus. WASD / arrows / mouse to steer; Space to boost.");help.style.cssText="margin:0;padding:8px 12px;background:#f2e8d5;color:#392f25;order:3;border-radius:0 0 10px 10px";
+  const help=text("p",presentation.help??"Click the board to focus. WASD / arrows / mouse to steer; Space to boost.");help.style.cssText="margin:0;padding:8px 12px;background:#f2e8d5;color:#392f25;order:3;border-radius:0 0 10px 10px";
   const previousDisplay=root.style.display,previousDirection=root.style.flexDirection;
   root.style.display="flex";root.style.flexDirection="column";
+  if(presentation.externalHud){header.hidden=true;header.style.display="none";scores.hidden=true;scores.style.display="none";canvas.style.maxHeight="min(62dvh,720px)";}
   root.replaceChildren(header,canvas,scores,help);
   const context=canvas.getContext("2d"),cache=document.createElement("canvas"),cached=cache.getContext("2d");
-  if(!context||!cached){root.replaceChildren(text("p","Canvas unavailable"));return {update:()=>{},dispose:()=>{root.style.display=previousDisplay;root.style.flexDirection=previousDirection;root.replaceChildren();}};}
+  if(!context||!cached){root.replaceChildren(text("p",presentation.unavailable??"Canvas unavailable"));return {update:()=>{},dispose:()=>{root.style.display=previousDisplay;root.style.flexDirection=previousDirection;root.replaceChildren();}};}
   const steering=new SteeringInput();let disposed=false,raf=0,lastState:Channel["state"]|null=null,frame:BoardFrame|null=null,previous:CaptainsBoard|null=null,receivedAt=0,interval=0,cacheKey="",cachedOwners:number[]|null=null;
   const now=()=>performance.now();
   function resetCanvas(){context!.setTransform(1,0,0,1,0,0);context!.clearRect(0,0,canvas.width,canvas.height);}
@@ -50,9 +51,11 @@ export function mountCaptainsBoard(root:HTMLElement,activityId:string,channel:Ch
     steering.setAuthority(authority(frame));
     const seconds=Math.ceil(data.remaining_ticks/TICK_HZ);clock.textContent=`${Math.floor(seconds/60)}:${String(seconds%60).padStart(2,"0")}`;
     status.textContent=frame.phase==="paused"?"Paused":frame.seat===null?"Spectator":`Captain ${frame.seat+1}`;
+    if(!presentation.externalHud){
     const denominator=current?waterArea(current.owners):0;
     const areas=frame.projection.kind==="board"?frame.projection.board.boats.map(b=>b.area):frame.projection.summary.areas;
     scores.replaceChildren(...data.boats.map((b,i)=>{const score=text("span",`${i+1}${current?.boats[i].bot?` (${current.boats[i].bot})`:""}  ${denominator?(100*areas[i]/denominator).toFixed(1)+"%":areas[i]+" cells"}  |  ${b.kills} cuts  |  ${b.status}`);score.style.cssText=`padding:5px 9px;border:2px solid ${SEAT_COLORS[i]};background:#fff2d9;border-radius:999px;font-size:.78rem;box-shadow:0 2px 3px #301a164d`;return score;}));
+    }
     if(!current){onAvatars([]);previous=null;cacheKey="";cachedOwners=null;resetCanvas();}
   }
   function paint(time:number){

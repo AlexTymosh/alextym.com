@@ -100,3 +100,29 @@ test("avatar geometry uses CSS pixels, bounds, and top-edge flip",()=>{
   assert.ok(edge.x>=edge.size/2&&edge.y>=edge.size/2);
   assert.equal(avatarPose(0,[0,0],a,0,400,1600,800),null);
 });
+test("HUD uses exact water denominator and authoritative timer",()=>{
+  const f=boardFrame(state(snap()),"activity"),hud=model.captainsHud(f);
+  assert.equal(hud.clock,"2:00");assert.equal(hud.rows.length,1);
+  assert.equal(hud.rows[0].share,200/15);assert.equal(hud.rows[0].mine,true);
+  assert.equal(hud.rows[0].leading,true);assert.equal(model.captainsHud(null),null);
+});
+test("summary HUD uses cells, never guesses a percentage or bot identity",()=>{
+  const projection={tick:3,remaining_ticks:29,areas:[3,4],boats:[{seat:0,status:"alive",kills:1},{seat:1,status:"alive",kills:0}]};
+  const f=boardFrame(state({type:"activity.realtime.snapshot",activity_id:"activity",epoch:"epoch",tick:3,phase:"paused",role:"spectator",projection}),"activity");
+  const hud=model.captainsHud(f);assert.equal(hud.clock,"0:01");assert.equal(hud.phase,"paused");
+  assert.equal(hud.seat,null);assert.deepEqual(hud.rows.map(r=>[r.area,r.share,r.bot,r.mine]),[[3,null,null,false],[4,null,null,false]]);
+});
+test("area leadership excludes retired seats, does not declare a winner or break ties",()=>{
+  const f={projection:{kind:"summary",summary:{tick:3,remaining_ticks:0,areas:[4,4,10,11],boats:[{seat:0,status:"alive",kills:4},{seat:1,status:"respawning",kills:0},{seat:2,status:"eliminated",kills:9},{seat:3,status:"dnf",kills:20}]}},phase:"running",seat:null};
+  assert.deepEqual(model.captainsHud(f).rows.map(r=>r.leading),[false,false,false,false]);
+  f.projection.summary.areas[0]=5;
+  assert.deepEqual(model.captainsHud(f).rows.map(r=>r.leading),[true,false,false,false]);
+});
+test("eight-seat HUD retains bot slots and own seat in authoritative order",()=>{
+  const b=board(),boat=b.boats[0];b.owners=[0,1,2,3,4,5,6,7,-2,...Array(7).fill(-1)];b.protected=[0,1];
+  b.boats=Array.from({length:8},(_,i)=>({...boat,seat:i,bot:i===0?null:"Hard",area:1,path:[],anchor:null}));
+  const hud=model.captainsHud(boardFrame(state(snap(b)),"activity"));
+  assert.equal(hud.rows.length,8);assert.deepEqual(hud.rows.map(r=>r.seat),[0,1,2,3,4,5,6,7]);
+  assert.equal(hud.rows[7].bot,"Hard");assert.deepEqual(hud.rows.filter(r=>r.mine).map(r=>r.seat),[0]);
+  assert.ok(hud.rows.every(r=>r.share===100/15&&!r.leading));
+});

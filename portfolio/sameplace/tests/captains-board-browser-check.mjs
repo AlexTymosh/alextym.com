@@ -69,6 +69,10 @@ window.runChecks=async()=>{
   board.focus();key('keydown','KeyD');await sleep(60);check(inputs().length===3,'spectator input blocked');
   channel.receive({type:'activity.realtime.unavailable',activity_id:'activity',code:'REALTIME_REVOKED'});check(root.children[2].children.length===0,'definitive denial clears scores');
   mounted.dispose();check(root.children.length===0,'dispose removes DOM');
+  const external=mountCaptainsBoard(root,'activity',channel,()=>{},{externalHud:true,help:'localized help',boardLabel:'localized board'});
+  check(getComputedStyle(root.children[0]).display==='none'&&getComputedStyle(root.children[2]).display==='none','external HUD has no duplicate legacy panel');
+  check(root.querySelector('canvas').getAttribute('aria-label')==='localized board'&&root.children[3].textContent==='localized help','external HUD localizes board controls');
+  external.dispose();check(root.children.length===0,'external HUD teardown');
   return {assertions,inputs:inputs().length,boardPixels:pixelCap};
 };
 </script></body></html>`;
