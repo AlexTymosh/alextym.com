@@ -20,7 +20,7 @@
 .name{font-weight:600;padding:2px 0}
 .score{display:block;font-variant-numeric:tabular-nums;font-size:clamp(.8rem,1.4vw,1.15rem);line-height:1.2;overflow-wrap:anywhere}
 .stage{position:relative;min-width:0}
-.overlay{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.overlay{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:2}
 .marker{position:absolute;left:0;top:0;display:grid;place-items:center;border:2px solid;border-radius:50%;box-sizing:border-box;overflow:hidden;background:#f5ead4;color:#342c24;box-shadow:0 2px 4px #0005;font-size:.6rem;pointer-events:none}
 .marker[hidden]{display:none!important}
 .marker>span,.face>span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

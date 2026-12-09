@@ -50,7 +50,7 @@ export const CaptainsBoard=memo(function CaptainsBoard({activityId,channel,seats
         if(pose){node.style.width=`${pose.size}px`;node.style.height=`${pose.size}px`;node.style.transform=`translate3d(${pose.x-pose.size/2}px,${pose.y-pose.size/2}px,0)`;}
       }
     };
-    const renderer=mountCaptainsBoard(root.current,activityId,channel,place,{externalHud:true,help:t("captains.hud.help"),boardLabel:t("captains.hud.board"),unavailable:t("activity.renderer_unavailable")});
+    const renderer=mountCaptainsBoard(root.current,activityId,channel,place,{externalHud:true,help:t("captains.hud.help"),boardLabel:t("captains.hud.board"),unavailable:t("activity.renderer_unavailable"),loadSurface:canvas=>import("./pixi-renderer").then(module=>module.createPixiSurface(canvas))});
     const unsubscribe=channel.subscribe(renderer.update);
     return()=>{unsubscribe();renderer.dispose();};
   },[activityId,channel]);

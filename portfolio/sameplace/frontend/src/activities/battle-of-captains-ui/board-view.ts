@@ -3,6 +3,10 @@ import type {RealtimeChannel} from "../realtime-channel";
 import {activeSeat,authority,avatarPose,boardFrame,CELL_UNIT,fit,pointerHeading,SEAT_COLORS,SteeringInput,TICK_HZ,waterArea,type BoardFrame,type AvatarPose} from "./board-model";
 import type {BoatView,CaptainsBoard} from "./projection";
 import {paintTerrain,paintNet,paintVessel} from "./maritime-art";
+import {SurfaceLifecycle,type RenderSurface} from "./surface-lifecycle";
+/** Only a validated frame and the existing art cache cross the renderer boundary. */
+export type GpuFrame={board:CaptainsBoard;area:NonNullable<ReturnType<typeof fit>>;w:number;h:number;css:{x:number;y:number;width:number;height:number};terrain:HTMLCanvasElement;terrainVersion:number;seat:number|null;vessels:readonly {boat:BoatView;position:readonly [number,number]}[]};
+export type GpuSurface=RenderSurface<GpuFrame>;
 
 type Channel=Pick<RealtimeChannel,"state"|"input">;
 const MAX_PIXELS=2_400_000;
@@ -18,30 +22,31 @@ function boatPosition(boat:BoatView,previous:CaptainsBoard|null,fraction:number)
 }
 /** Mounts only into an explicitly supplied host-owned element. No navigation,
  * socket, API requests, global key handlers or renderer-level game authority. */
-export function mountCaptainsBoard(root:HTMLElement,activityId:string,channel:Channel,onAvatars:(positions:readonly AvatarPose[])=>void=()=>{},presentation:{externalHud?:boolean;help?:string;boardLabel?:string;unavailable?:string}={}){
+export function mountCaptainsBoard(root:HTMLElement,activityId:string,channel:Channel,onAvatars:(positions:readonly AvatarPose[])=>void=()=>{},presentation:{externalHud?:boolean;help?:string;boardLabel?:string;unavailable?:string;loadSurface?:(canvas:HTMLCanvasElement)=>Promise<GpuSurface>}={}){
   const header=document.createElement("div"),clock=text("strong","--:--"),status=text("span","Waiting for authorized snapshot");
   header.style.cssText="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 12px;color:#f7ead3;background:linear-gradient(174deg,#a66f47,#65412e 52%,#855538);border:1px solid #b78b64;border-radius:12px 12px 0 0;text-shadow:0 1px 2px #39241b";
   header.append(text("strong","Battle of Captains"),clock,status);
   const canvas=document.createElement("canvas");canvas.tabIndex=0;canvas.setAttribute("aria-label",presentation.boardLabel??"Captains board. Focus to steer with WASD, arrows or mouse. Space boosts.");canvas.style.cssText="display:block;width:100%;height:auto;aspect-ratio:16/10;background:#553c2e;border:0;outline-offset:-3px;order:2;touch-action:manipulation";
   const scores=document.createElement("div");scores.style.cssText="display:flex;flex-wrap:wrap;gap:6px;padding:8px;background:linear-gradient(#845638,#61402d);color:#392f25;order:1";
   const help=text("p",presentation.help??"Click the board to focus. WASD / arrows / mouse to steer; Space to boost.");help.style.cssText="margin:0;padding:8px 12px;background:#f2e8d5;color:#392f25;order:3;border-radius:0 0 10px 10px";
-  const previousDisplay=root.style.display,previousDirection=root.style.flexDirection;
-  root.style.display="flex";root.style.flexDirection="column";
+  const previousDisplay=root.style.display,previousDirection=root.style.flexDirection,previousPosition=root.style.position;
+  root.style.display="flex";root.style.flexDirection="column";root.style.position="relative";
   if(presentation.externalHud){header.hidden=true;header.style.display="none";scores.hidden=true;scores.style.display="none";canvas.style.maxHeight="min(62dvh,720px)";}
   root.replaceChildren(header,canvas,scores,help);
   const context=canvas.getContext("2d"),cache=document.createElement("canvas"),cached=cache.getContext("2d");
-  if(!context||!cached){root.replaceChildren(text("p",presentation.unavailable??"Canvas unavailable"));return {update:()=>{},dispose:()=>{root.style.display=previousDisplay;root.style.flexDirection=previousDirection;root.replaceChildren();}};}
+  if(!context||!cached){root.replaceChildren(text("p",presentation.unavailable??"Canvas unavailable"));return {update:()=>{},dispose:()=>{root.style.display=previousDisplay;root.style.flexDirection=previousDirection;root.style.position=previousPosition;root.replaceChildren();}};}
+  const gpu=new SurfaceLifecycle<GpuFrame>();let terrainVersion=0;
   const steering=new SteeringInput();let disposed=false,raf=0,lastState:Channel["state"]|null=null,frame:BoardFrame|null=null,previous:CaptainsBoard|null=null,receivedAt=0,interval=0,cacheKey="",cachedOwners:number[]|null=null;
   const now=()=>performance.now();
   function resetCanvas(){context!.setTransform(1,0,0,1,0,0);context!.clearRect(0,0,canvas.width,canvas.height);}
-  function clear(){onAvatars([]);steering.setAuthority(null);previous=null;cacheKey="";cachedOwners=null;cache.width=1;cache.height=1;resetCanvas();scores.replaceChildren();clock.textContent="--:--";}
+  function clear(){gpu.clear();onAvatars([]);steering.setAuthority(null);previous=null;cacheKey="";cachedOwners=null;cache.width=1;cache.height=1;resetCanvas();scores.replaceChildren();clock.textContent="--:--";}
   function update(){
     if(disposed)return;
     const state=channel.state;if(state===lastState)return;lastState=state;
     const old=frame;frame=boardFrame(state,activityId);
     // Hide the previous pose synchronously on every new authorization/snapshot.
     // A normal same-epoch tick keeps its last pose until the next paint.
-    if(!frame||!old||frame.epoch!==old.epoch||frame.generation!==old.generation||frame.seat!==old.seat)onAvatars([]);
+    if(!frame||!old||frame.epoch!==old.epoch||frame.generation!==old.generation||frame.seat!==old.seat){gpu.clear();resetCanvas();onAvatars([]);}
     if(!frame){clear();status.textContent=state.code?`Unavailable: ${state.code}`:"Waiting for authorized snapshot";return;}
     const data=frame.projection.kind==="board"?frame.projection.board:frame.projection.summary;
     const oldBoard=old?.projection.kind==="board"?old.projection.board:null;
@@ -56,7 +61,8 @@ export function mountCaptainsBoard(root:HTMLElement,activityId:string,channel:Ch
     const areas=frame.projection.kind==="board"?frame.projection.board.boats.map(b=>b.area):frame.projection.summary.areas;
     scores.replaceChildren(...data.boats.map((b,i)=>{const score=text("span",`${i+1}${current?.boats[i].bot?` (${current.boats[i].bot})`:""}  ${denominator?(100*areas[i]/denominator).toFixed(1)+"%":areas[i]+" cells"}  |  ${b.kills} cuts  |  ${b.status}`);score.style.cssText=`padding:5px 9px;border:2px solid ${SEAT_COLORS[i]};background:#fff2d9;border-radius:999px;font-size:.78rem;box-shadow:0 2px 3px #301a164d`;return score;}));
     }
-    if(!current){onAvatars([]);previous=null;cacheKey="";cachedOwners=null;resetCanvas();}
+    if(!current){gpu.clear();onAvatars([]);previous=null;cacheKey="";cachedOwners=null;resetCanvas();}
+    else if(presentation.loadSurface){const load=presentation.loadSurface;void gpu.start(()=>load(canvas));}
   }
   function paint(time:number){
     if(!frame||frame.projection.kind!=="board"){onAvatars([]);return;}
@@ -66,50 +72,58 @@ export function mountCaptainsBoard(root:HTMLElement,activityId:string,channel:Ch
     const w=Math.max(1,Math.floor(rect.width*dpr)),h=Math.max(1,Math.floor(rect.height*dpr));
     if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}
     const area=fit(w,h,board.width,board.height);if(!area)return;
-    resetCanvas();const wood=context!.createLinearGradient(0,0,w,h);wood.addColorStop(0,"#b77b4d");wood.addColorStop(.5,"#755039");wood.addColorStop(1,"#523728");context!.fillStyle=wood;context!.fillRect(0,0,w,h);
+    resetCanvas();
     const key=JSON.stringify([frame.epoch,board.width,board.height,board.map_revision]);
     // In addition to revision, compare the bounded owner grid: never trust a
     // stale cache after reconnect, retirement, or an inconsistent revision.
     if(cacheKey!==key||!cachedOwners||cachedOwners.some((v,i)=>v!==board.owners[i])){
-      const density=Math.min(16,Math.floor(Math.sqrt(MAX_PIXELS/(board.width*board.height))));cache.width=board.width*density;cache.height=board.height*density;cached!.setTransform(density,0,0,density,0,0);paintTerrain(cached!,board);cacheKey=key;cachedOwners=board.owners.slice();
+      const density=Math.min(16,Math.floor(Math.sqrt(MAX_PIXELS/(board.width*board.height))));cache.width=board.width*density;cache.height=board.height*density;cached!.setTransform(density,0,0,density,0,0);paintTerrain(cached!,board);cacheKey=key;cachedOwners=board.owners.slice();terrainVersion++;
     }
-    context!.drawImage(cache,area.x,area.y,board.width*area.scale,board.height*area.scale);
-    context!.setTransform(area.scale,0,0,area.scale,area.x,area.y);
-    context!.save();context!.beginPath();context!.rect(0,0,board.width,board.height);context!.clip();
-    for(const b of board.boats)paintNet(context!,b,board.width);
     const fraction=interval?Math.max(0,Math.min(1,(time-receivedAt)/interval)):1;
-    const positions:AvatarPose[]=[];
+    const positions:AvatarPose[]=[],vessels:{boat:BoatView;position:readonly [number,number]}[]=[];
     const rootRect=root.getBoundingClientRect();
     for(const b of board.boats){
       const pos=boatPosition(b,previous,fraction);
       if(!pos)continue;
-      paintVessel(context!,b,pos,frame.seat===b.seat);
+      vessels.push({boat:b,position:pos});
       if(b.bot===null&&b.status==="alive"){
         const pose=avatarPose(b.seat,pos,area,rect.width,rect.height,w,h);
         if(pose)positions.push({...pose,x:pose.x+rect.left-rootRect.left,y:pose.y+rect.top-rootRect.top});
       }
     }
-    context!.restore();
+    // Do not rasterize the entire frame on the CPU and then copy it to WebGL.
+    // The GPU backend owns separate terrain/net textures and vessel sprites.
+    if(!gpu.draw({board,area,w,h,css:{x:rect.left-rootRect.left,y:rect.top-rootRect.top,width:rect.width,height:rect.height},terrain:cache,terrainVersion,seat:frame.seat,vessels})){
+      const wood=context!.createLinearGradient(0,0,w,h);wood.addColorStop(0,"#b77b4d");wood.addColorStop(.5,"#755039");wood.addColorStop(1,"#523728");context!.fillStyle=wood;context!.fillRect(0,0,w,h);
+      context!.drawImage(cache,area.x,area.y,board.width*area.scale,board.height*area.scale);
+      context!.setTransform(area.scale,0,0,area.scale,area.x,area.y);
+      context!.save();context!.beginPath();context!.rect(0,0,board.width,board.height);context!.clip();
+      for(const b of board.boats)paintNet(context!,b,board.width);
+      for(const {boat,position} of vessels)paintVessel(context!,boat,position,frame.seat===boat.seat);
+      context!.restore();
+    }
     onAvatars(positions);
   }
   function clearInput(){steering.clear();if(document.hidden)onAvatars([]);}
-  function keydown(e:KeyboardEvent){if(document.hidden||document.activeElement!==canvas)return;update();if(steering.keyDown(e.code,e.repeat))e.preventDefault();}
-  function keyup(e:KeyboardEvent){if(document.activeElement===canvas&&steering.keyUp(e.code))e.preventDefault();}
+  function interactive(){return !document.hidden&&document.activeElement===canvas&&!canvas.closest("[inert]");}
+  function keydown(e:KeyboardEvent){if(!interactive())return;update();if(steering.keyDown(e.code,e.repeat))e.preventDefault();}
+  function keyup(e:KeyboardEvent){if(interactive()&&steering.keyUp(e.code))e.preventDefault();}
   function mouse(e:PointerEvent){
-    if(document.activeElement!==canvas||document.hidden)return;update();
+    if(!interactive())return;update();
     const seat=activeSeat(frame);if(seat===null||frame?.projection.kind!=="board")return;
     const b=frame.projection.board,p=b.boats[seat].position;if(p)steering.point(pointerHeading(canvas.getBoundingClientRect(),b.width,b.height,p,e.clientX,e.clientY));
   }
-  function focus(e:PointerEvent){if(e.button===0){canvas.focus();mouse(e);}}
+  function focus(e:PointerEvent){if(e.button===0&&!canvas.closest("[inert]")){canvas.focus();mouse(e);}}
   function loop(time:number){
     if(disposed)return;update();
     if(!document.hidden){
       paint(time);
-      const seat=activeSeat(frame);if(seat!==null&&frame?.projection.kind==="board"&&document.activeElement===canvas){steering.flush(frame.projection.board.boats[seat].heading,value=>channel.input(value));}
+      if(!interactive())steering.clear();
+      const seat=activeSeat(frame);if(seat!==null&&frame?.projection.kind==="board"&&interactive()){steering.flush(frame.projection.board.boats[seat].heading,value=>channel.input(value));}
     }
     raf=requestAnimationFrame(loop);
   }
   canvas.addEventListener("keydown",keydown);canvas.addEventListener("keyup",keyup);canvas.addEventListener("pointerdown",focus);canvas.addEventListener("pointermove",mouse);canvas.addEventListener("blur",clearInput);window.addEventListener("blur",clearInput);document.addEventListener("visibilitychange",clearInput);
   update();raf=requestAnimationFrame(loop);
-  return {update,dispose(){if(disposed)return;disposed=true;cancelAnimationFrame(raf);clear();canvas.removeEventListener("keydown",keydown);canvas.removeEventListener("keyup",keyup);canvas.removeEventListener("pointerdown",focus);canvas.removeEventListener("pointermove",mouse);canvas.removeEventListener("blur",clearInput);window.removeEventListener("blur",clearInput);document.removeEventListener("visibilitychange",clearInput);root.style.display=previousDisplay;root.style.flexDirection=previousDirection;root.replaceChildren();}};
+  return {update,dispose(){if(disposed)return;disposed=true;cancelAnimationFrame(raf);clear();gpu.dispose();canvas.removeEventListener("keydown",keydown);canvas.removeEventListener("keyup",keyup);canvas.removeEventListener("pointerdown",focus);canvas.removeEventListener("pointermove",mouse);canvas.removeEventListener("blur",clearInput);window.removeEventListener("blur",clearInput);document.removeEventListener("visibilitychange",clearInput);root.style.display=previousDisplay;root.style.flexDirection=previousDirection;root.style.position=previousPosition;root.replaceChildren();}};
 }

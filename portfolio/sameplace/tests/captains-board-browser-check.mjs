@@ -12,14 +12,14 @@ const root=fileURLToPath(new URL("../../../",import.meta.url)),src=resolve(root,
 const host=createRequire(resolve(root,"frontend/package.json")),out=mkdtempSync(join(tmpdir(),"sameplace-captains-browser-"));
 let html;
 try{
-  execFileSync(process.execPath,[process.env.SAMEPLACE_TEST_TSC||host.resolve("typescript/bin/tsc"),"--strict","--target","ES2020","--module","commonjs","--lib","ES2020,DOM","--rootDir",src,"--outDir",out,join(src,"activities/battle-of-captains-ui/board-view.ts"),join(src,"activities/realtime-channel.ts")]);
-  const files={art:"activities/battle-of-captains-ui/maritime-art.js",projection:"activities/battle-of-captains-ui/projection.js",model:"activities/battle-of-captains-ui/board-model.js",view:"activities/battle-of-captains-ui/board-view.js",channel:"activities/realtime-channel.js"};
-  const deps={art:{},projection:{},model:{"./projection":"projection","./maritime-art":"art"},view:{"./board-model":"model","./maritime-art":"art"},channel:{}};
+  execFileSync(process.execPath,[process.env.SAMEPLACE_TEST_TSC||host.resolve("typescript/bin/tsc"),"--strict","--skipLibCheck","--target","ES2020","--module","commonjs","--lib","ES2020,DOM","--rootDir",src,"--outDir",out,join(src,"activities/battle-of-captains-ui/board-view.ts"),join(src,"activities/battle-of-captains-ui/pixi-renderer.ts"),join(src,"activities/realtime-channel.ts")]);
+  const files={surface:"activities/battle-of-captains-ui/surface-lifecycle.js",pixiRenderer:"activities/battle-of-captains-ui/pixi-renderer.js",art:"activities/battle-of-captains-ui/maritime-art.js",projection:"activities/battle-of-captains-ui/projection.js",model:"activities/battle-of-captains-ui/board-model.js",view:"activities/battle-of-captains-ui/board-view.js",channel:"activities/realtime-channel.js"};
+  const deps={surface:{},pixiRenderer:{"pixi.js":"pixiLib","./maritime-art":"art"},art:{},projection:{},model:{"./projection":"projection","./maritime-art":"art"},view:{"./board-model":"model","./maritime-art":"art","./surface-lifecycle":"surface"},channel:{}};
   const definitions=Object.entries(files).map(([id,path])=>`${JSON.stringify(id)}:[function(module,exports,require){\n${readFileSync(join(out,path),"utf8")}\n},${JSON.stringify(deps[id])}]`).join(",\n");
   const fixture=JSON.parse(readFileSync(resolve(root,"portfolio/sameplace/tests/captains-board.fixture.json"),"utf8"));
   html=`<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Captains board verification</title><style>body{margin:20px;background:#edf1ed;font:16px system-ui}#board{max-width:1100px;margin:auto}#outside{margin:10px}</style></head><body><button id="outside">Outside board</button><main id="board"></main><script>
 const definitions={${definitions}},cache={};
-function load(id){if(cache[id])return cache[id].exports;const [fn,deps]=definitions[id]??[];if(!fn)throw Error('Unknown module '+id);const m={exports:{}};cache[id]=m;fn(m,m.exports,key=>load(deps[key]));return m.exports;}
+function load(id){if(id==="pixiLib")return globalThis.PIXI;if(cache[id])return cache[id].exports;const [fn,deps]=definitions[id]??[];if(!fn)throw Error('Unknown module '+id);const m={exports:{}};cache[id]=m;fn(m,m.exports,key=>load(deps[key]));return m.exports;}
 const frames=${JSON.stringify(fixture)};
 const {RealtimeChannel}=load('channel'),{mountCaptainsBoard}=load('view');
 const scope={room:'room',meeting:'meeting',connection:'conn',space:'space',activity:'activity',roomRevision:1,activityRevision:1};
@@ -75,16 +75,74 @@ window.runChecks=async()=>{
   external.dispose();check(root.children.length===0,'external HUD teardown');
   return {assertions,inputs:inputs().length,boardPixels:pixelCap};
 };
+window.runPixiChecks=async()=>{
+  mounted.dispose();
+  const {createPixiSurface}=load('pixiRenderer');
+  const messages=[];let renderer;const gpuChannel=new RealtimeChannel(value=>{messages.push(value);return true;},()=>renderer?.update());
+  gpuChannel.setScope(scope);gpuChannel.attach();
+  let gpuPoses=[];renderer=mountCaptainsBoard(root,'activity',gpuChannel,value=>{gpuPoses=value;},{loadSurface:createPixiSurface});
+  const input=root.querySelector('canvas');
+  gpuChannel.receive(snapshot(frames[1]));
+  const deadline=performance.now()+12000;
+  while(root.dataset.captainsRenderer!=='pixi-webgl'){if(performance.now()>deadline)throw Error('Actual Pixi WebGL did not initialize');await next();}
+  const gpu=root.querySelector('[data-captains-pixi]');
+  check(!!gpu&&gpu!==input&&getComputedStyle(gpu).pointerEvents==='none','GPU surface leaves input ownership unchanged');
+  check(gpu.width===input.width&&gpu.height===input.height&&gpu.width*gpu.height<=2400000,'GPU pixel budget and fit match input');
+  check(!!(gpu.getContext('webgl2')||gpu.getContext('webgl')),'actual WebGL context');
+  const fixture=frames[1],rect=input.getBoundingClientRect(),scale=Math.min(rect.width/fixture.width,rect.height/fixture.height);
+  const sample=fixture.owners.findIndex((owner,i)=>owner===-1&&i%fixture.width>2&&i%fixture.width<fixture.width-3&&Math.floor(i/fixture.width)>2&&Math.floor(i/fixture.width)<fixture.height-3&&fixture.boats.every(b=>!b.path.includes(i)&&(!b.position||Math.hypot(b.position[0]/256-(i%fixture.width+.5),b.position[1]/256-(Math.floor(i/fixture.width)+.5))>3)));
+  check(sample>=0,'fixture contains a clear water sample');
+  const sx=Math.floor(rect.left+(rect.width-fixture.width*scale)/2+(sample%fixture.width+.5)*scale),sy=Math.floor(rect.top+(rect.height-fixture.height*scale)/2+(Math.floor(sample/fixture.width)+.5)*scale);
+  check(await window.sampleCaptainsWater(sx,sy),'actual composited WebGL water pixels');
+  check(gpuPoses.length===frames[1].boats.filter(b=>b.bot===null&&b.status==='alive').length,'GPU frame preserves avatar poses');
+  input.focus();input.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyW',bubbles:true,cancelable:true}));
+  await until(()=>messages.some(x=>x.type==='activity.realtime.input'&&x.payload.heading===12),'GPU keyboard input missing');
+  const inputCount=messages.filter(x=>x.type==='activity.realtime.input').length;
+  root.inert=true;input.dispatchEvent(new KeyboardEvent('keydown',{code:'Space',bubbles:true,cancelable:true}));await sleep(80);
+  check(messages.filter(x=>x.type==='activity.realtime.input').length===inputCount,'pending departure inert fence suppresses input');
+  root.inert=false;input.focus();await sleep(80);
+  check(messages.filter(x=>x.type==='activity.realtime.input').length===inputCount,'no steering replay after inert fence');
+  gpuChannel.setScope({...scope,roomRevision:2});renderer.update();
+  check(getComputedStyle(gpu).visibility==='hidden'&&!root.dataset.captainsRenderer&&gpuPoses.length===0,'GPU revocation hides prior frame synchronously');
+  check(input.getContext('2d').getImageData(0,0,1,1).data[3]===0,'fallback buffer cleared on revocation');
+  gpuChannel.receive(snapshot(frames[2],{generation:2}));
+  await until(()=>root.dataset.captainsRenderer==='pixi-webgl','GPU did not resume after new authorization');
+  // Exercise the actual loss handler. The browser context is not deliberately lost
+  // in CI: the synthetic event deterministically tests application fallback.
+  gpu.dispatchEvent(new Event('webglcontextlost',{cancelable:true}));
+  check(getComputedStyle(gpu).visibility==='hidden','loss hides GPU surface immediately');
+  await until(()=>!root.querySelector('[data-captains-pixi]'),'GPU fallback did not dispose failed surface');
+  check(input.getContext('2d').getImageData(Math.floor(input.width/2),Math.floor(input.height/2),1,1).data[3]===255,'Canvas2D paints after GPU loss');
+  renderer.dispose();check(root.children.length===0,'GPU board teardown');
+  let resolveLate,lateDisposed=0;
+  const late=new Promise(resolve=>{resolveLate=resolve;});
+  const closing=mountCaptainsBoard(root,'activity',gpuChannel,()=>{},{loadSurface:()=>late});
+  await Promise.resolve();closing.dispose();resolveLate({draw(){throw Error('late renderer drawn');},clear(){},dispose(){lateDisposed++;}});
+  await next();check(lateDisposed===1&&root.children.length===0,'late initialization disposed exactly once');
+  return {assertions};
+};
+
 </script></body></html>`;
 }finally{rmSync(out,{recursive:true,force:true});}
 if(process.argv[2]==="--emit-html"){
   assert.ok(process.argv[3],"Expected output path");writeFileSync(process.argv[3],html,"utf8");
 }else{
-  const {chromium}=host("@playwright/test"),browser=await chromium.launch({headless:true});
+  const {chromium}=host("@playwright/test"),browser=await chromium.launch({headless:true,args:["--use-gl=angle","--use-angle=swiftshader","--enable-unsafe-swiftshader"]});
   try{
     const page=await browser.newPage({viewport:{width:1280,height:900},deviceScaleFactor:1});
     const errors=[];page.on("pageerror",error=>errors.push(String(error)));
     await page.setContent(html);const result=await page.evaluate(()=>window.runChecks());
+    // The npm package's local browser build, never a runtime CDN or mock.
+    const pixi=resolve(host.resolve("pixi.js"),"../../dist/pixi.min.js");
+    await page.addScriptTag({path:pixi});
+    assert.equal(await page.evaluate(()=>globalThis.PIXI.VERSION),"8.23.0");
+    await page.exposeFunction("sampleCaptainsWater",async (x,y)=>{
+      const pixel=await page.screenshot({clip:{x,y,width:1,height:1}});
+      const rgba=await host("sharp")(pixel).raw().toBuffer();
+      return rgba[1]>rgba[0]+25&&rgba[2]>rgba[0]+25;
+    });
+    const gpuResult=await page.evaluate(()=>window.runPixiChecks());
+    console.log("Captains Pixi browser check passed",gpuResult);
     assert.equal(result.inputs,3);assert.deepEqual(errors,[]);console.log("Captains browser check passed",result);
   }finally{await browser.close();}
 }

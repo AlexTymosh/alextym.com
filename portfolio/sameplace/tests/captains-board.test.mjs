@@ -8,10 +8,10 @@ import {fileURLToPath} from "node:url";
 import {createRequire} from "node:module";
 const root=fileURLToPath(new URL("../../../",import.meta.url)),src=resolve(root,"portfolio/sameplace/frontend/src");
 const host=createRequire(resolve(root,"frontend/package.json")),out=mkdtempSync(join(tmpdir(),"sameplace-captains-board-"));
-let model,channelModule,avatars,art;
+let model,channelModule,avatars,art,SurfaceLifecycle;
 try{
   execFileSync(process.execPath,[process.env.SAMEPLACE_TEST_TSC||host.resolve("typescript/bin/tsc"),"--strict","--target","ES5","--module","commonjs","--lib","ES2020,DOM","--rootDir",src,"--outDir",out,join(src,"activities/battle-of-captains-ui/board-view.ts"),join(src,"activities/realtime-channel.ts"),join(src,"activities/battle-of-captains-ui/avatar-model.ts")]);
-  const req=createRequire(import.meta.url);model=req(join(out,"activities/battle-of-captains-ui/board-model.js"));channelModule=req(join(out,"activities/realtime-channel.js"));avatars=req(join(out,"activities/battle-of-captains-ui/avatar-model.js"));art=req(join(out,"activities/battle-of-captains-ui/maritime-art.js"));
+  const req=createRequire(import.meta.url);model=req(join(out,"activities/battle-of-captains-ui/board-model.js"));channelModule=req(join(out,"activities/realtime-channel.js"));avatars=req(join(out,"activities/battle-of-captains-ui/avatar-model.js"));art=req(join(out,"activities/battle-of-captains-ui/maritime-art.js"));({SurfaceLifecycle}=req(join(out,"activities/battle-of-captains-ui/surface-lifecycle.js")));
 }finally{rmSync(out,{recursive:true,force:true});}
 const {boardFrame,activeSeat,authority,heading,keyHeading,fit,pointerHeading,waterArea,SteeringInput,SEAT_COLORS}=model;
 const {RealtimeChannel}=channelModule;
@@ -125,4 +125,25 @@ test("eight-seat HUD retains bot slots and own seat in authoritative order",()=>
   assert.equal(hud.rows.length,8);assert.deepEqual(hud.rows.map(r=>r.seat),[0,1,2,3,4,5,6,7]);
   assert.equal(hud.rows[7].bot,"Hard");assert.deepEqual(hud.rows.filter(r=>r.mine).map(r=>r.seat),[0]);
   assert.ok(hud.rows.every(r=>r.share===100/15&&!r.leading));
+});
+// The optional compositor is independent of game and media authority.
+test("optional renderer falls back and disposes once on drawing failure",async()=>{
+  const surface=new SurfaceLifecycle();let draws=0,clears=0,disposes=0;
+  await surface.start(async()=>({draw(){draws++;throw Error("lost");},clear(){clears++;},dispose(){disposes++;}}));
+  surface.clear();assert.equal(clears,1);assert.equal(surface.draw({}),false);assert.equal(surface.draw({}),false);surface.dispose();surface.dispose();assert.equal(draws,1);assert.equal(disposes,1);
+});
+test("late renderer is never adopted after unmount",async()=>{
+  let resolve,disposed=0,drawn=0;const surface=new SurfaceLifecycle();
+  const pending=surface.start(()=>new Promise(done=>{resolve=done;}));await Promise.resolve();surface.dispose();
+  resolve({draw(){drawn++;},clear(){},dispose(){disposed++;}});await pending;
+  assert.equal(surface.draw({}),false);assert.equal(drawn,0);assert.equal(disposed,1);
+});
+test("failed initialization remains a Canvas2D fallback",async()=>{
+  let failures=0,starts=0;const surface=new SurfaceLifecycle(()=>failures++);
+  await surface.start(async()=>{starts++;throw Error("no WebGL");});await surface.start(async()=>{starts++;throw Error("unexpected retry");});
+  assert.equal(surface.draw({}),false);assert.equal(failures,1);assert.equal(starts,1);surface.dispose();
+});
+test("revocation clears a mounted compositor before the next paint",async()=>{
+  let visible=false;const surface=new SurfaceLifecycle();await surface.start(async()=>({draw(){visible=true;},clear(){visible=false;},dispose(){visible=false;}}));
+  assert.equal(surface.draw({}),true);assert.equal(visible,true);surface.clear();assert.equal(visible,false);assert.equal(surface.draw({}),true);surface.dispose();assert.equal(visible,false);
 });
