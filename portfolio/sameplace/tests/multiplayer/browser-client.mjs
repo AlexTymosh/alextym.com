@@ -33,6 +33,13 @@ export class BrowserClient {
     await this.page.evaluate(({uid, nonce}) => {
       document.querySelector("h1").textContent = `SamePlace simulator: ${uid}`;
       window.harness = {snapshot:null, packet:null, media:null, updates:0, errors:[], socket:null, timer:null, authorization:`Harness ${nonce}:${uid}`};
+      // Test adapter for the source-fenced production ActivityReentry controller.
+      window.harness.recoverySource=s=>{
+        const local=s?.local_chat,scope=s?.media_scope,connection=s?.activity_runtime?.connection_id;
+        const opaque=value=>typeof value==="string"&&/^[a-f0-9]{32}$/.test(value);
+        if(!local||!scope||scope.protocol!==2||scope.revision!==s.sequence||scope.location_id!==local.location_id||!opaque(s.meeting_id)||!opaque(connection)||connection!==local.connection_id||!opaque(local.membership_id)||(!["lounge","table","gossip"].includes(local.location_id)&&!opaque(local.location_id)))return null;
+        return {key:`${s.meeting_id}:${connection}:${local.membership_id}`,meetingId:s.meeting_id,connectionId:connection,membershipId:local.membership_id,locationId:local.location_id};
+      };
     }, {uid:this.uid, nonce:this.nonce});
   }
   async request(path, body, {retryRateLimit=true}={}) {
@@ -59,7 +66,7 @@ export class BrowserClient {
     assert.equal(result.status, 200, `Client ${this.number}: ${path} returned ${result.status} (${code(result)})`);
     return result.body;
   }
-  async connect() {
+  async connect({joinMedia=true}={}) {
     const ticket = await this.ok("/rooms/harness-room/ticket", {origin:this.origin});
     await this.page.evaluate(ticket => {
       const h = window.harness;
@@ -67,6 +74,12 @@ export class BrowserClient {
       const ws = new WebSocket(`ws://${location.host}/api/sameplace/realtime`);
       h.socket=ws;
       ws.onopen=()=>{
+        h.mesh?.transport(frame=>{
+          if(h.socket!==ws||ws.readyState!==WebSocket.OPEN||ws.bufferedAmount>262144)return false;
+          const message=JSON.stringify(frame);
+          if(new TextEncoder().encode(message).length>32768)return false;
+          ws.send(message);return true;
+        });
         ws.send(JSON.stringify({type:"auth",ticket}));
         h.timer=setInterval(()=>{if(ws.readyState===WebSocket.OPEN) ws.send('{"type":"ping"}');},10000);
       };
@@ -75,19 +88,24 @@ export class BrowserClient {
         const f=JSON.parse(e.data);
         if(f.type==="room.snapshot") {
           h.snapshot=f;
-          h.reentry?.observe({connection:f.activity_runtime?.connection_id,child:f.activity_runtime?.space});
+          h.mesh?.applyRoomScope(f.media_scope,f.meeting_id,f.sequence);
+          h.reentry?.observe({connection:f.activity_runtime?.connection_id,child:f.activity_runtime?.space,source:h.recoverySource(f)});
         }
         if(f.type==="activity.update") { h.packet=f; h.updates++; }
         if(f.type==="media.state")h.media=f;
+        if(h.mesh&&h.snapshot&&h.parseMedia){const media=h.parseMedia(f,h.snapshot.meeting_id);if(media)h.mesh.receive(media);}
         if(f.type==="error"||f.type==="media.error") { h.errors.push(f.code); if(h.errors.length>20)h.errors.shift(); }
         const panel=document.querySelector("pre");
         if(panel){const snap=h.snapshot,view=h.packet?.view;panel.textContent=JSON.stringify({connected:ws.readyState===WebSocket.OPEN,people:snap?.people.length,location:snap?.people.find(p=>p.self)?.location,admission:snap?.activity_runtime?.space?.state??null,role:view?.role,phase:view?.lifecycle,revision:view?.revision,round:view?.view?.round_no,handCount:view?.view?.hand?.length,mediaPeers:h.media?.peers.length,updates:h.updates,errors:h.errors},null,2);}
       };
-      ws.onclose=()=>{if(h.socket===ws){h.reentry?.disconnected();clearInterval(h.timer);const panel=document.querySelector("pre");if(panel)panel.textContent="Disconnected";}};
+      ws.onclose=()=>{if(h.socket===ws){h.mesh?.transport(null);h.reentry?.disconnected();clearInterval(h.timer);const panel=document.querySelector("pre");if(panel)panel.textContent="Disconnected";}};
     }, ticket.ticket);
     await until(`client ${this.number} initial snapshot`, async()=> (await this.state()).snapshot);
-    await this.page.evaluate(()=>window.harness.socket.send(JSON.stringify({type:"media.join",scope_protocol:2})));
-    await until(`client ${this.number} media signaling joined`,async()=>(await this.state()).media?.joined);
+    if(joinMedia){
+      await until(`client ${this.number} initial media state`,async()=>(await this.state()).media);
+      await this.page.evaluate(()=>{const h=window.harness;if(h.mesh)h.mesh.join();else h.socket.send(JSON.stringify({type:"media.join",scope_protocol:2}));});
+      await until(`client ${this.number} media signaling joined`,async()=>(await this.state()).media?.joined);
+    }
   }
   async state() {
     return this.page.evaluate(()=>{const h=window.harness;return {snapshot:h.snapshot,packet:h.packet,media:h.media,updates:h.updates,errors:h.errors,socketState:h.socket?.readyState??3};});
@@ -130,17 +148,17 @@ export class BrowserClient {
       const h=window.harness;
       h.reentry?.dispose();h.reentryRequests=0;h.reentryFailed=false;
       const {ActivityReentry}=await import(moduleUrl);
-      h.reentry=new ActivityReentry(async (id,connection,signal,existingOnly)=>{
+      h.reentry=new ActivityReentry(async (id,connection,signal,existingOnly,transition)=>{
         h.reentryRequests++;
         const response=await fetch("/api/sameplace/rooms/harness-room/activity/space",{
           method:"POST",cache:"no-store",headers:{authorization:h.authorization,"content-type":"application/json"},
-          body:JSON.stringify({connection_id:connection,action:"join",space_id:id,...(existingOnly?{existing_only:true}:{})}),signal,
+          body:JSON.stringify({connection_id:connection,action:"join",space_id:id,transition,...(existingOnly?{existing_only:true}:{})}),signal,
         });
         const body=await response.json().catch(()=>null);
         if(!response.ok)throw Object.assign(new Error("HTTP"),{status:response.status,code:body?.detail,retryAfterSeconds:Number(response.headers.get("Retry-After"))||0});
         return body;
       },()=>{h.reentryFailed=true;});
-      h.reentry.observe({connection:h.snapshot?.activity_runtime?.connection_id,child:h.snapshot?.activity_runtime?.space});
+      h.reentry.observe({connection:h.snapshot?.activity_runtime?.connection_id,child:h.snapshot?.activity_runtime?.space,source:h.recoverySource(h.snapshot)});
     },moduleUrl);
   }
   async finishAutomaticReentry() {

@@ -14,6 +14,8 @@
 
 > ROOM01H adds [multi-tab media ownership checks](ROOM01H_MULTITAB_MEDIA.md). Connection cleanup reconciles media endpoints even when another tab preserves account presence; the current one-publisher policy remains unchanged.
 
+> ROOM01I adds a [real local transport acceptance harness](ROOM01I_RTP_ACCEPTANCE.md) using the production mesh and local ASGI server. This is verification infrastructure, not a certification.
+
 ## 1. Scope
 
 The Room SDK is a boundary inside the existing SamePlace application, not a new service. It is composed with Room Core, Activity SDK and the Realtime Hub. Current code locations:
