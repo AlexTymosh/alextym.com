@@ -40,7 +40,7 @@ window.runChecks=async()=>{
   check(root.textContent.includes('1:58'),'authoritative timer');
   check(poses.length===frames[1].boats.filter(b=>b.bot===null&&b.status==='alive').length,'poses only for living human boats');
   check(poses.every(p=>Number.isFinite(p.x)&&Number.isFinite(p.y)&&p.size>=26&&p.size<=48),'finite CSS avatar geometry');
-  const {MOTIFS,MARITIME_COLORS,exposedEdges,paintTerrain,paintNet}=load("art");
+  const {MOTIFS,MARITIME_COLORS,exposedEdges,paintTerrain,paintNet,paintVessel}=load("art");
   check(MOTIFS.length===8&&new Set(MOTIFS).size===8&&new Set(MARITIME_COLORS).size===8,"distinct maritime seat identities");
   const small={width:4,height:4,owners:[0,0,-1,-1,...Array(12).fill(-1)],protected:[]};
   check(exposedEdges(small,0).length===6,"only exposed territory edges");
@@ -50,6 +50,25 @@ window.runChecks=async()=>{
   check(firstPixel.join(",")!==Array.from(artCtx.getImageData(8,8,1,1).data).join(","),"changed ownership repaints");
   artCtx.clearRect(0,0,4,4);paintNet(artCtx,{seat:1,heading:0,protected_ticks:0,anchor:0,path:[1],position:[896,128],suspended:true},4);
   check(artCtx.getImageData(56,8,1,1).data[3]===0&&artCtx.getImageData(24,8,1,1).data[3]>0,"suspended net stops at its endpoint");
+  const textureCanvas=document.createElement("canvas");textureCanvas.width=384;textureCanvas.height=192;const textureCtx=textureCanvas.getContext("2d");textureCtx.scale(16,16);
+  const textured={width:24,height:12,owners:Array.from({length:288},(_,i)=>Math.floor((i%24)/3)),protected:[]};
+  for(let y=4;y<7;y++)for(let x=10;x<13;x++)textured.owners[y*24+x]=-2;
+  textured.owners[3*24+1]=-1;
+  const materialBefore=JSON.stringify(textured);
+  paintTerrain(textureCtx,textured);const materialA=textureCtx.getImageData(0,0,384,192).data;
+  paintTerrain(textureCtx,textured);const materialB=textureCtx.getImageData(0,0,384,192).data;
+  check(materialA.every((v,i)=>v===materialB[i]),"material repaint is deterministic within the browser");
+  check(JSON.stringify(textured)===materialBefore,"all eight materials and island preserve input grid");
+  check(materialB.every((v,i)=>i%4!==3||v===255),"terrain remains opaque even at pattern cut-outs");
+  const samples=Array.from({length:8},(_,seat)=>Array.from(textureCtx.getImageData((seat*3+1.5)*16,16,1,1).data).join(","));
+  check(new Set(samples).size===8,"eight distinct rendered seat colours");
+  for(let seat=0;seat<8;seat++)for(let heading=0;heading<16;heading++){
+    const vessel=document.createElement("canvas");vessel.width=vessel.height=128;const vc=vessel.getContext("2d");vc.setTransform(32,0,0,32,64,64);
+    paintVessel(vc,{seat,heading,protected_ticks:0},[0,0],false);
+    const rgba=vc.getImageData(0,0,128,128).data;
+    if(rgba[4*(64*128+64)+3]===0||rgba[3]!==0||rgba[4*(128*128-1)+3]!==0)throw Error("invalid vessel alpha or pivot");
+  }
+  check(true,"all 128 vessel variants render with transparent corners and occupied centre");
   const pixelCap=board.width*board.height;check(pixelCap<=2400000,'bounded canvas backing store');
   board.focus();key('keydown','KeyW');await until(()=>inputs().length===1,'keyboard input missing');
   check(inputs()[0].payload.heading===12&&inputs()[0].seq===0,'keyboard heading and seq');

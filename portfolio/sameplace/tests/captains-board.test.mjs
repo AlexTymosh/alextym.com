@@ -179,3 +179,17 @@ test("repeated gains remain bounded and boost marker is authoritative",()=>{
   const boat=effectBoard(5,{boost_ticks:5}).boats[0],v={boat,position:[1,2]};
   assert.equal(boostRings([v]).length,1);assert.equal(boostRings([{...v,boat:{...boat,boost_ticks:0}}]).length,0);
 });
+
+test("maritime texture sizes stay bounded and periodic water signal has no seam",()=>{
+  assert.deepEqual(art.ART_RESOURCES,{water:{pixels:256,world:8},paper:{pixels:128,world:3.3},motif:{pixels:192,world:5.4}});
+  let lo=Infinity,hi=-Infinity;
+  for(let y=0;y<=32;y++)for(let x=0;x<=32;x++){
+    const a=x/32,b=y/32,v=art.waterTone(a,b);
+    assert.ok(Number.isFinite(v)&&Math.abs(v)<=19);
+    assert.ok(Math.abs(v-art.waterTone(a+1,b))<1e-9);
+    assert.ok(Math.abs(v-art.waterTone(a,b+1))<1e-9);
+    lo=Math.min(lo,v);hi=Math.max(hi,v);
+  }
+  assert.ok(hi-lo>10,"visible but bounded surface variation");
+  assert.ok(256**2+128**2+8*192**2<400000,"retained material pixels only");
+});
