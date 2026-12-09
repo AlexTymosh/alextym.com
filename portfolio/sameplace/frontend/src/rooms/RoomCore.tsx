@@ -19,7 +19,10 @@ import type { Social } from "../social/types";
 import { RoomTiles } from "./RoomTiles";
 import {PalettePicker,usePalette} from "../design-system/Palette";
 import {useHubAppearance} from "../design-system/useHubAppearance";
-import {AppHeader,canManagePlatform} from "../design-system/PlatformPrimitives";
+import {AppHeader,canManagePlatform,PlatformButton,PlatformField,PlatformInput,PlatformPageHeader,PlatformPageLayout} from "../design-system/PlatformPrimitives";
+import platformStyles from "../design-system/platform.module.css";
+import {RoomCover} from "./catalogue/RoomCover";
+import {CatalogueAdmin} from "../activities/PlatformCatalogueAdmin";
 import {DesignGallery} from "../design-system/DesignGallery";
 import hubStyles from "../design-system/hub.module.css";
 import {SocialHubShell,HubSearch,useHubRail,type HubPage} from "./catalogue/SocialHubShell";
@@ -34,7 +37,7 @@ import {CreatorRequestPanel} from "../experience/Panels";
 import {CirclePicker,type Selection} from "../experience/CirclePicker";
 import {BackdropPicker,templateBackdrop} from "../experience/Backdrop";
 import {PlaceChoice,PlacesPanel} from "../experience/Places";
-import {CatalogueSettings,CatalogueAdmin,defaultActivities,type RoomActivities} from "../activities/Catalogue";
+import {CatalogueSettings,defaultActivities,type RoomActivities} from "../activities/Catalogue";
 import {GamesCatalogue} from "../activities/GamesCatalogue";
 
 const t = createTranslator("ru");
@@ -77,34 +80,68 @@ function Login({ authenticate,onAuthenticated }: { authenticate: Authenticate;on
     </form>{notice && <p role="status">{notice}</p>}
   </FormPanel>;
 }
-function RoomForm({ initial, busy, ceiling, onSubmit, onInterior, onCapacity }: { initial?: Room; busy: boolean; ceiling: number; onInterior?:(interior:Interior)=>void; onCapacity?:(capacity:number)=>void; onSubmit: (data: { name: string; slug: string; capacity: number; interior: Interior; activities:RoomActivities } & Partial<Selection> & {place_id?:string|null;new_place_name?:string|null}) => void }) {
+function RoomForm({ initial, busy, ceiling, onSubmit, onInterior, onCapacity, studio=false }: { initial?: Room; busy: boolean; ceiling: number; onInterior?:(interior:Interior)=>void; onCapacity?:(capacity:number)=>void; studio?:boolean; onSubmit: (data: { name: string; slug: string; capacity: number; interior: Interior; activities:RoomActivities } & Partial<Selection> & {place_id?:string|null;new_place_name?:string|null}) => void }) {
   const [name, setName] = useState(initial?.name ?? ""); const [slug, setSlug] = useState(initial?.slug ?? "");
   const [capacity, setCapacity] = useState(initial?.capacity ?? Math.min(3, ceiling)); const [interior, setInterior] = useState<Interior>(initial?.interior ?? "window_house");
   const [activities,setActivities]=useState<RoomActivities>(initial?.activities??defaultActivities);
   const [selection,setSelection]=useState<Selection>({invite_groups:[],invite_targets:[]});
   const [place,setPlace]=useState(""),[newPlaceName,setNewPlaceName]=useState("");
-  return <form className={styles.form} onSubmit={e => { e.preventDefault(); onSubmit({ name, slug, capacity, interior,activities,...(!initial?{...selection,place_id:place||null,new_place_name:newPlaceName.trim()||null}:{}) }); }}>
-    <label>{t("room.name")}<input required maxLength={80} value={name} onChange={e => setName(e.target.value)} /></label>
-    <label>{t("room.slug")}<input required minLength={3} maxLength={48} pattern="[a-z0-9][a-z0-9-]*[a-z0-9]" disabled={!!initial} value={slug} onChange={e => setSlug(e.target.value)} /></label>
-    <label>{t("room.capacity")}<input required type="number" min={2} max={interior==="gazebo_v19"?Math.min(6,ceiling):ceiling} value={capacity} onChange={e => {const value=Number(e.target.value);setCapacity(value);onCapacity?.(value);}} /></label>
-    <label>{t("room.interior")}<select value={interior} onChange={e => {const value=e.target.value as Interior;setInterior(value);onInterior?.(value);if(value==="gazebo_v19"&&capacity>6){setCapacity(6);onCapacity?.(6);}}}>{(initial&&!INTERIORS.includes(initial.interior)?[initial.interior,...INTERIORS]:INTERIORS).map(id => <option key={id} value={id}>{t(`interior.${id}`)}</option>)}</select></label>
+  const [step,setStep]=useState(0),[quick,setQuick]=useState(false);
+  const studioMode=studio&&!initial;
+  const formRef=useRef<HTMLFormElement>(null),stepLabels=["platform.studio_basics","platform.studio_interior","platform.studio_access","platform.studio_activities"] as const;
+  const choices=(initial&&!INTERIORS.includes(initial.interior)?[initial.interior,...INTERIORS]:INTERIORS);
+  function chooseInterior(value:Interior){setInterior(value);onInterior?.(value);if(value==="gazebo_v19"&&capacity>6){setCapacity(6);onCapacity?.(6);}}
+  function invalidControl(root:ParentNode|null){return root?Array.from(root.querySelectorAll<HTMLInputElement|HTMLSelectElement|HTMLTextAreaElement>("input,select,textarea")).find(input=>input.willValidate&&!input.validity.valid):undefined;}
+  function next(){const invalid=invalidControl(formRef.current?.querySelector(`[data-studio-step="${step}"]`)??null);if(invalid){invalid.reportValidity();return;}setStep(old=>Math.min(3,old+1));}
+  function submit(e:FormEvent<HTMLFormElement>){e.preventDefault();if(busy)return;if(studioMode){if(!quick&&step<3){next();return;}const invalid=invalidControl(e.currentTarget);if(invalid){const section=invalid.closest<HTMLElement>("[data-studio-step]");if(!quick&&section){setStep(Number(section.dataset.studioStep));requestAnimationFrame(()=>invalid.reportValidity());}else invalid.reportValidity();return;}}
+    onSubmit({name,slug,capacity,interior,activities,...(!initial?{...selection,place_id:place||null,new_place_name:newPlaceName.trim()||null}:{})});
+  }
+  if(!studioMode)return <form className={styles.form} onSubmit={submit}>
+    <label>{t("room.name")}<input required maxLength={80} value={name} onChange={e=>setName(e.target.value)}/></label>
+    <label>{t("room.slug")}<input required minLength={3} maxLength={48} pattern="[a-z0-9][a-z0-9-]*[a-z0-9]" disabled={!!initial} value={slug} onChange={e=>setSlug(e.target.value)}/></label>
+    <label>{t("room.capacity")}<input required type="number" min={2} max={interior==="gazebo_v19"?Math.min(6,ceiling):ceiling} value={capacity} onChange={e=>{const value=Number(e.target.value);setCapacity(value);onCapacity?.(value);}}/></label>
+    <label>{t("room.interior")}<select value={interior} onChange={e=>chooseInterior(e.target.value as Interior)}>{choices.map(id=><option key={id} value={id}>{t(`interior.${id}`)}</option>)}</select></label>
     {!initial&&<><PlaceChoice place={place} newName={newPlaceName} onPlace={setPlace} onName={setNewPlaceName}/><CirclePicker value={selection} onChange={setSelection}/></>}
     <CatalogueSettings value={activities} onChange={setActivities}/>
-    <button type="submit" disabled={busy}>{t(initial ? "room.save" : "room.create")}</button>
+    <button type="submit" disabled={busy}>{t(initial?"room.save":"room.create")}</button>
+  </form>;
+  return <form ref={formRef} className={platformStyles.experienceForm} onSubmit={submit} noValidate>
+    <div className={platformStyles.experienceActions}><PlatformButton variant="quiet" aria-pressed={!quick} onClick={()=>setQuick(false)}>{t("platform.studio_guided")}</PlatformButton><PlatformButton variant="quiet" aria-pressed={quick} onClick={()=>setQuick(true)}>{t("platform.studio_quick")}</PlatformButton></div>
+    {!quick&&<ol className={platformStyles.studioSteps} aria-label={t("platform.studio_guided")}>{stepLabels.map((key,index)=><li key={key} aria-current={index===step?"step":undefined}><span>{index+1}</span>{t(key)}</li>)}</ol>}
+    <section hidden={!quick&&step!==0} data-studio-step="0" className={platformStyles.experienceForm}><h3>{t(stepLabels[0])}</h3>
+      <PlatformField label={t("room.name")}><PlatformInput required maxLength={80} value={name} onChange={e=>setName(e.target.value)}/></PlatformField>
+      <PlatformField label={t("room.slug")}><PlatformInput required minLength={3} maxLength={48} pattern="[a-z0-9](?:[a-z0-9]|-)*[a-z0-9]" value={slug} onChange={e=>setSlug(e.target.value)}/></PlatformField>
+      <PlatformField label={t("room.capacity")}><PlatformInput required type="number" min={2} max={interior==="gazebo_v19"?Math.min(6,ceiling):ceiling} value={capacity} onChange={e=>{const value=Number(e.target.value);setCapacity(value);onCapacity?.(value);}}/></PlatformField>
+    </section>
+    <section hidden={!quick&&step!==1} data-studio-step="1" className={platformStyles.experienceForm}><h3>{t(stepLabels[1])}</h3>
+      <div className={platformStyles.studioChoices} role="group" aria-label={t("room.interior")}>{choices.map(id=><button type="button" className={platformStyles.studioChoice} aria-pressed={id===interior} key={id} onClick={()=>chooseInterior(id)}><span className={platformStyles.studioCover}><RoomCover interior={id}/></span><span>{t(`interior.${id}`)}</span></button>)}</div>
+    </section>
+    <section hidden={!quick&&step!==2} data-studio-step="2" className={platformStyles.experienceForm}><h3>{t(stepLabels[2])}</h3><PlaceChoice place={place} newName={newPlaceName} onPlace={setPlace} onName={setNewPlaceName}/><CirclePicker value={selection} onChange={setSelection}/></section>
+    <section hidden={!quick&&step!==3} data-studio-step="3" className={platformStyles.experienceForm}><h3>{t(stepLabels[3])}</h3><CatalogueSettings value={activities} onChange={setActivities}/><div className={platformStyles.studioSummary}><strong>{name}</strong><span>{slug}</span><span>{t(`interior.${interior}`)} · {t("hub.capacity",{count:capacity})}</span></div></section>
+    <div className={platformStyles.experienceActions}>{!quick&&step>0&&<PlatformButton disabled={busy} onClick={()=>setStep(old=>old-1)}>{t("platform.previous")}</PlatformButton>}{quick||step===3?<PlatformButton variant="primary" disabled={busy} type="submit">{t("room.create")}</PlatformButton>:<PlatformButton variant="primary" disabled={busy} onClick={next}>{t("platform.next")}</PlatformButton>}</div>
   </form>;
 }
 function PlatformAdmin({ identity, busy, run }: { identity: Identity; busy: boolean; run: (path: string, body: object) => Promise<void> }) {
   const [uid, setUid] = useState(""); const [limits, setLimits] = useState<Limits>(identity.limits);
-  return <FormPanel title={t("admin.title")}>
-    <form className={styles.form} onSubmit={e => { e.preventDefault(); void run("admin/approval", { ...command(), uid, approved: true }); }}>
-      <label>{t("admin.uid")}<input required maxLength={128} value={uid} onChange={e => setUid(e.target.value)} /></label>
-      <button disabled={busy}>{t("admin.approve")}</button><button type="button" disabled={busy || !uid} onClick={() => void run("admin/approval", { ...command(), uid, approved: false })}>{t("admin.revoke")}</button>
-    </form>
-    <form className={styles.form} onSubmit={e => { e.preventDefault(); void run("admin/limits", { ...command(), ...limits }); }}>
-      {(Object.keys(limits) as (keyof Limits)[]).map(key => <label key={key}>{t(`limit.${key}`)}<input required type="number" min={key === "storage_rooms" || key === "active_rooms" ? 1 : 2} max={{storage_rooms:300,active_rooms:30,active_participants:100,capacity_ceiling:10}[key]} value={limits[key]} onChange={e => setLimits(old => ({ ...old, [key]: Number(e.target.value) }))} /></label>)}
-      <button disabled={busy}>{t("room.save")}</button>
-    </form><p>{t("admin.pending")}</p><CatalogueAdmin/>
-  </FormPanel>;
+  return <PlatformPageLayout>
+    <PlatformPageHeader title={t("admin.title")}/>
+    <div className={platformStyles.experienceZones}>
+      <section className={platformStyles.experiencePanel}><h3>{t("platform.creator_access")}</h3>
+        <form className={platformStyles.experienceForm} onSubmit={e=>{e.preventDefault();if(uid.trim())void run("admin/approval",{...command(),uid:uid.trim(),approved:true});}}>
+          <PlatformField label={t("admin.uid")}><PlatformInput required maxLength={128} value={uid} onChange={e=>setUid(e.target.value)} disabled={busy}/></PlatformField>
+          <PlatformButton variant="primary" type="submit" disabled={busy||!uid.trim()}>{t("admin.approve")}</PlatformButton>
+          <PlatformButton disabled={busy||!uid.trim()} onClick={()=>{if(window.confirm(t("platform.confirm_revoke")))void run("admin/approval",{...command(),uid:uid.trim(),approved:false});}}>{t("admin.revoke")}</PlatformButton>
+        </form>
+      </section>
+      <section className={platformStyles.experiencePanel}><h3>{t("platform.limits")}</h3>
+        <form className={platformStyles.experienceForm} onSubmit={e=>{e.preventDefault();void run("admin/limits",{...command(),...limits});}}>
+          {(Object.keys(limits) as (keyof Limits)[]).map(key=><PlatformField key={key} label={t(`limit.${key}`)}><PlatformInput required type="number" min={key==="storage_rooms"||key==="active_rooms"?1:2} max={{storage_rooms:300,active_rooms:30,active_participants:100,capacity_ceiling:10}[key]} value={limits[key]} onChange={e=>setLimits(old=>({...old,[key]:Number(e.target.value)}))} disabled={busy}/></PlatformField>)}
+          <PlatformButton variant="primary" type="submit" disabled={busy}>{t("room.save")}</PlatformButton>
+        </form>
+      </section>
+    </div>
+    <CatalogueAdmin/>
+  </PlatformPageLayout>;
 }
 function MemberRow({ item, person, owner, busy, action }: { person?: RoomPerson; item: NonNullable<Room["members"]>[number]; owner: boolean; busy: boolean; action: (name: string, data: object) => void }) {
   const [roles, setRoles] = useState<Role[]>(item.roles);
@@ -270,10 +307,10 @@ export function SamePlaceRoomCore({ slug, token, authenticate, signOut }: Props)
     {loading&&<p className={styles.message} role="status">{t("room.loading")}</p>}{error&&<p className={styles.message} role="alert">{error}</p>}
     {!loading&&!identity&&<div className={styles.auth}><Login authenticate={authenticate}/></div>}
     {identity&&(token?<div className={styles.auth}><FormPanel title={t("invite.accept_title")}><p>{t("invite.accept_description")}</p><button disabled={busy} onClick={()=>void run("redeem",{...command(),token})}>{t("invite.accept")}</button></FormPanel></div>:room?room.status==="active"?<MeetingPanel key={room.id} uid={identity.uid} room={room} profiles={profiles} onProfiles={setProfiles} scale={scale} onDenied={denyRoom} onRoomChange={refreshRoom} invite={invite} reauthenticate={done=><Login authenticate={authenticate} onAuthenticated={async()=>{const next=await roomRequest<{uid:string}>("identity");if(next.uid!==identity.uid){window.location.reload();return;}done();}}/>}/>:<div className={styles.content}>{admin}</div>:catalogue?<SocialHubShell platformOwner={platformOwner} page={page} filter={hubFilter} collapsed={hubRail.collapsed} onToggle={hubRail.toggle} onNavigate={hubNavigate} groups={groupControls} selectedGroup={selectedGroup} onGroup={selectGroup} activity={page==="places"&&socialRail.open?<SocialActivity account={hubAccount} calendar={socialActivity.calendar} rooms={loadedCatalogueRevision===revision?catalogue.rooms:[]} now={now} onClose={socialRail.toggle} onFriends={()=>hubNavigate("friends")} onCalendar={()=>hubNavigate("calendar")}/>:undefined}><div className={`${styles.content} ${page==="friends"?styles.friendsContent:""}`} style={{zoom:scale/100}}>
-      {page==="platform"?(platformOwner?<><PlatformAdmin identity={identity} busy={busy} run={run}/><DesignGallery/></>:<p role="alert">{t("error.ACCESS_DENIED")}</p>):page==="places"?<><div className={hubStyles.catalogueHeading}><div><h2>{hubFilter==="group"?(groupHeading(groupSnapshot??emptyGroups,selectedGroup)??t("hub.groups")):t(hubFilter==="places"?"hub.common_places":`hub.${hubFilter}`)}</h2><p>{t("foundation.motto")}</p></div><div className={hubStyles.headingActions}><button type="button" aria-expanded={socialRail.open} onClick={socialRail.toggle}><HubIcon name="friends"/>{t("hub.social_activity")}</button><button type="button" disabled={busy||groupsBusy} onClick={()=>{setRevision(n=>n+1);setAccountRevision(n=>n+1);}}><HubIcon name="retry"/>{t("room.refresh")}</button>{catalogue.can_create&&<button type="button" className={hubStyles.primary} onClick={()=>hubNavigate("workshop")}><HubIcon name="add"/>{t("room.create")}</button>}</div></div>{hubFilter==="places"?<PlacesPanel canCreate={catalogue.can_create||catalogue.rooms.some(r=>r.can_design)} rooms={catalogue.rooms} sharedAccount={hubAccount.data}/>:<RoomLibrary key={identity.uid} rooms={catalogue.rooms} account={hubAccount.data} accountError={hubAccount.error} onRetry={()=>setAccountRevision(n=>n+1)} filter={hubFilter==="group"?"all":hubFilter} groups={groupControls} selectedGroup={hubFilter==="group"?selectedGroup:null} refreshVersion={revision} query={hubQuery} onReset={()=>{setHubQuery("");hubNavigate("places","all");}} onFavouriteChanged={updateFavourite} renderEditor={(slug,close)=><OffRoomEditor extendedAccess slug={slug} close={close} changed={()=>setRevision(n=>n+1)} identity={identity} ManagementPanel={RoomManagement}/>}/>}</>:
+      {page==="platform"?(platformOwner?<><PlatformAdmin identity={identity} busy={busy} run={run}/><DesignGallery/></>:<p role="alert">{t("error.ACCESS_DENIED")}</p>):page==="places"?<><div className={hubStyles.catalogueHeading} data-default-library={hubFilter==="all"}>{hubFilter!=="all"&&<h2>{hubFilter==="group"?(groupHeading(groupSnapshot??emptyGroups,selectedGroup)??t("hub.groups")):t(hubFilter==="places"?"hub.common_places":`hub.${hubFilter}`)}</h2>}<div className={hubStyles.headingActions}><button type="button" aria-expanded={socialRail.open} onClick={socialRail.toggle}><HubIcon name="friends"/>{t("hub.social_activity")}</button><button type="button" disabled={busy||groupsBusy} onClick={()=>{setRevision(n=>n+1);setAccountRevision(n=>n+1);}}><HubIcon name="retry"/>{t("room.refresh")}</button>{catalogue.can_create&&<button type="button" className={hubStyles.primary} onClick={()=>hubNavigate("workshop")}><HubIcon name="add"/>{t("room.create")}</button>}</div></div>{hubFilter==="places"?<PlacesPanel canCreate={catalogue.can_create||catalogue.rooms.some(r=>r.can_design)} rooms={catalogue.rooms} sharedAccount={hubAccount.data}/>:<RoomLibrary key={identity.uid} rooms={catalogue.rooms} account={hubAccount.data} accountError={hubAccount.error} onRetry={()=>setAccountRevision(n=>n+1)} filter={hubFilter==="group"?"all":hubFilter} groups={groupControls} selectedGroup={hubFilter==="group"?selectedGroup:null} refreshVersion={revision} query={hubQuery} onReset={()=>{setHubQuery("");hubNavigate("places","all");}} onFavouriteChanged={updateFavourite} renderEditor={(slug,close)=><OffRoomEditor extendedAccess slug={slug} close={close} changed={()=>setRevision(n=>n+1)} identity={identity} ManagementPanel={RoomManagement}/>}/>}</>:
       page==="friends"||page==="profile"||page==="notifications"?<>{page!=="friends"&&<div className={styles.intro}><div><h2>{t(`retro.${page}`)}</h2></div></div>}<SocialPanel key={page} mode={page==="friends"?"company":page} expanded onProfile={setAccount} sharedAccount={hubAccount} sharedInvitations={socialActivity.invitations} onInvitationAccepted={()=>setRevision(n=>n+1)}/>{page==="profile"&&<Link href="/settings">{t("modern.site_settings")}</Link>}</>:
-      page==="calendar"?<><div className={styles.intro}><h2>{t("retro.calendar")}</h2></div><Calendar rooms={catalogue.rooms} sharedCalendar={socialActivity.calendar} sharedAccount={hubAccount}/></>:page==="games"?<GamesCatalogue/>:page==="statistics"?<FormPanel title={t(`retro.${page}`)}><p>{t("company.in_development")}</p></FormPanel>:
-      <><div className={styles.intro}><div><h2>{t("retro.workshop")}</h2><p>{t("retro.workshop_note")}</p></div></div><div className={styles.workshop}><aside>{catalogue.can_create?<FormPanel title={t("room.create")}><RoomForm busy={busy} ceiling={identity.limits.capacity_ceiling} onInterior={setDraftInterior} onCapacity={setDraftCapacity} onSubmit={data=>void run("rooms",{...command(),...data})}/></FormPanel>:<><p>{t("room.approval_required")}</p><CreatorRequestPanel/></>}</aside><section className={styles.workshopPreview}><h3>{t("retro.interior_preview")}</h3><TemplatePreview scene={draftScene} capacity={Math.min(draftCapacity,identity.limits.capacity_ceiling)}/><p>{t("company.designer_note")}</p><BackdropPicker key={draftInterior} assetKey={templateBackdrop(identity.uid,draftInterior)}/></section></div><RoomTiles rooms={catalogue.rooms} workshop onChanged={()=>setRevision(n=>n+1)} renderEditor={(slug,close)=><OffRoomEditor slug={slug} close={close} changed={()=>setRevision(n=>n+1)} identity={identity} ManagementPanel={RoomManagement}/>}/></>}
+      page==="calendar"?<Calendar rooms={catalogue.rooms} sharedCalendar={socialActivity.calendar} sharedAccount={hubAccount}/>:page==="games"?<GamesCatalogue/>:page==="statistics"?<FormPanel title={t(`retro.${page}`)}><p>{t("company.in_development")}</p></FormPanel>:
+      <><PlatformPageHeader title={t("retro.workshop")}/><p className={platformStyles.experienceHint}>{t("retro.workshop_note")}</p><div className={platformStyles.studioLayout}><section className={platformStyles.experiencePanel}>{catalogue.can_create?<><h3>{t("room.create")}</h3><RoomForm studio busy={busy} ceiling={identity.limits.capacity_ceiling} onInterior={setDraftInterior} onCapacity={setDraftCapacity} onSubmit={data=>void run("rooms",{...command(),...data})}/></>:<><p>{t("room.approval_required")}</p><CreatorRequestPanel/></>}</section><section className={platformStyles.studioPreview}><h3>{t("retro.interior_preview")}</h3><TemplatePreview scene={draftScene} capacity={Math.min(draftCapacity,identity.limits.capacity_ceiling)}/><p>{t("company.designer_note")}</p><BackdropPicker key={draftInterior} assetKey={templateBackdrop(identity.uid,draftInterior)}/></section></div><PlatformPageHeader title={t("platform.manage_spaces")}/><RoomTiles rooms={catalogue.rooms} workshop onChanged={()=>setRevision(n=>n+1)} renderEditor={(slug,close)=><OffRoomEditor slug={slug} close={close} changed={()=>setRevision(n=>n+1)} identity={identity} ManagementPanel={RoomManagement}/>}/></>}
     </div></SocialHubShell>:slug&&!loading?<div className={styles.content}><FormPanel title={t("ui.room_access_title")}><p>{t("ui.room_access_note")}</p><InvitationInbox revision={revision} slug={slug} onAccepted={()=>{setError("");setRevision(n=>n+1);}}/><Link href={`${ROOM_ROOT}/rooms`}>{t("retro.places")}</Link><button onClick={()=>setRevision(n=>n+1)}>{t("room.refresh")}</button></FormPanel></div>:null)}
   </section>;
 

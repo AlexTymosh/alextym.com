@@ -30,9 +30,9 @@ function RoomPresence({room}:{room:RoomSummary}){
 function RoomCard({room,favourite,busy,profileReady,onFavourite,onEdit,onInspect}:{onInspect:()=>void;room:RoomSummary;favourite:boolean;busy:boolean;profileReady:boolean;onFavourite:()=>void;onEdit?:()=>void}){
  const [copied,setCopied]=useState(false);
  const link=`${ROOM_ROOT}/r/${room.slug}`;
- return <article className={styles.card}>
+ return <article className={styles.card} data-room-entry="true">
   <div className={styles.preview}><RoomCover interior={room.interior}/></div>
-  <div className={styles.cardBody}><div className={styles.cardHeading}><h3><button className={styles.roomName} type="button" onClick={onInspect}>{room.name}</button></h3><div className={styles.cardTools}>
+  <div className={styles.cardBody}><div className={styles.cardHeading}><h3>{room.name}</h3><div className={styles.cardTools}>
    <button type="button" className={styles.iconButton} aria-pressed={favourite} disabled={!profileReady||busy} aria-label={t(favourite?"social.remove_favourite":"social.add_favourite")} title={t(favourite?"social.remove_favourite":"social.add_favourite")} onClick={onFavourite}><HubIcon name="star"/></button>
    <details data-dismiss-outside="true" className={styles.cardMenu}><summary aria-label={t("hub.room_actions")} title={t("hub.room_actions")}><HubIcon name="more"/></summary><div className={styles.menuPopup}>
      <button type="button" onClick={e=>{const menu=e.currentTarget.closest("details");if(menu)menu.open=false;onInspect();}}>{t("hub.inspector")}</button>
@@ -42,7 +42,7 @@ function RoomCard({room,favourite,busy,profileReady,onFavourite,onEdit,onInspect
    </div></details>
   </div></div><p className={styles.meta}>{interiorLabel(room)} · {t("hub.capacity",{count:room.capacity})}</p>
   {!!room.architects?.length&&<p className={styles.meta}>{t("ui.architect")}: {room.architects.join(", ")}</p>}
-  <RoomPresence room={room}/><Link className={styles.primary} href={link} prefetch={false}><HubIcon name="door"/>{t("retro.enter")}</Link></div>
+  <RoomPresence room={room}/><Link className={`${styles.primary} ${styles.enterRoom}`} href={link} prefetch={false} aria-label={t("platform.enter_room",{name:room.name})}><HubIcon name="door"/>{t("retro.enter")}</Link></div>
  </article>;
 }
 export function RoomLibrary({rooms,account,accountError,onRetry,filter,query,onReset,onFavouriteChanged,renderEditor,groups,selectedGroup,refreshVersion=0}:{groups?:GroupControlsProps;selectedGroup?:string|null;refreshVersion?:number;rooms:RoomSummary[];account:Social|null;accountError:string;onRetry:()=>void;filter:RoomFilter;query:string;onReset:()=>void;onFavouriteChanged:(id:string,enabled:boolean)=>void;renderEditor?:(slug:string,close:()=>void)=>ReactNode}){
