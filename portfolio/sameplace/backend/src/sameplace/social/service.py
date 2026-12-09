@@ -13,7 +13,7 @@ from ..rooms.service import (
     room_key,
     hash_value,
 )
-from .models import Privacy
+from .models import Appearance, Privacy
 from .local_chat import LocalChatError
 from ..rooms.transition_metrics import transition_metrics
 from .directory_policy import eligible, profile_directory, update_directory
@@ -225,6 +225,7 @@ class SocialService:
                 **public(person),
                 "privacy": person["privacy"],
                 "friends": friends,
+                "appearance": Appearance.model_validate(person.get("appearance", {})).model_dump(),
                 **profile_directory(person),
                 "account_name": account.get("name", ""),
                 "photo_url": account.get("photo_url"),
@@ -235,6 +236,26 @@ class SocialService:
             }
 
         return self.store.run(read)
+
+    def set_appearance(self, actor, command):
+        """Private preference update; no profile broadcast or room revision change."""
+        require(command.account_uid == actor.uid, 403, "ACCESS_DENIED")
+
+        def execute(unit):
+            person = self._scope(unit, actor)
+            current = Appearance.model_validate(person.get("appearance", {}))
+            if command.revision != current.revision:
+                return {"appearance": current.model_dump(), "conflict": True}
+            desired = command.model_dump(exclude={"account_uid"})
+            if current.revision > 0 and desired == current.model_dump():
+                return {"appearance": current.model_dump(), "conflict": False}
+            require(current.revision < 9007199254740991, 409, "STALE_VERSION")
+            desired["revision"] += 1
+            person["appearance"] = desired
+            save(unit, person)
+            return {"appearance": desired, "conflict": False}
+
+        return self.store.run(execute)
 
     def set_profile(self, actor, command):
         def execute(unit, now, previous):

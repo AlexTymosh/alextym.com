@@ -34,3 +34,7 @@ TV: primary media/content module with permission/licensing checks and synchroniz
 ## 5. Prohibited shortcuts
 
 No game engine controls the Room or parent ACL. No animation controls server rules. No independent WebRTC mesh or WebSocket for a presentation. No global DOM ownership, direct Firebase browser access, raw secret state projections, fake player readiness, hidden unsupported buttons, or silent mass migrations. No changes to the frozen legacy Preferans project. Reuse behavior through explicit adapters and tests, not copy/paste of a whole standalone app's infrastructure.
+
+## Platform design boundary (2026-12-09)
+
+The [Modern Spatial Glass contract](MODERN_SPATIAL_GLASS.md) governs platform controls and supersedes conflicting historical platform style instructions. It does not recolor scene artwork, replace the Room/Activity SDK contracts, or alter the protected Domino and Preferans presentation. Verify scope and baseline screenshots before acceptance.

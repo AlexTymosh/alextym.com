@@ -44,6 +44,9 @@ jobs:
       - name: Run repository hygiene checks
         run: task repo:check
 
+      - name: SamePlace design architecture guard
+        run: node --test portfolio/sameplace/tests/design-architecture.test.mjs
+
       - name: Run project config checks
         run: task config:check
 

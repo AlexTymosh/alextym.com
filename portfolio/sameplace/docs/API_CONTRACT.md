@@ -134,3 +134,9 @@ Authenticated `GET /sameplace/activities/catalogue`; platform Owner-only `POST /
 ## SH02 — personal groups
 
 `GET social/catalogue` includes optional `room_groups: {revision,groups:[{id,name,room_ids}]}` and authorized `place_name`. `POST social/room_groups` accepts `request_id`, `revision`, `action` and exact action arguments: create(name), rename(group_id,name), delete(group_id), add/remove(group_id,room_id), move(group_id,direction). Returns current projected group snapshot. Scope is the authenticated actor, no caller UID. 409 stale revision or name/limit conflict; 404 unavailable group/room. Exact replays use existing durable receipt, returning current authorized projection. No GET per group. See SOCIAL_HUB_SH02.
+
+## Private platform appearance (Modern Spatial Glass)
+
+`GET /social/me` includes `appearance: {scheme, mode, reduced_effects, revision}`. Missing stored data defaults to blue/system/false/revision 0. The field is not included in public directory or room presence projections.
+
+`POST /social/appearance` accepts strict JSON `{account_uid, scheme, mode, reduced_effects, revision}`. `scheme`: green/blue/turquoise/lime; `mode`: system/light/dark; boolean reduced_effects; nonnegative integer expected revision. It uses the existing authenticated social permission scope. `account_uid` must match the authenticated actor (a consistency fence, not an authorization credential). Response `{appearance, conflict}`. A stale revision returns the current record with conflict true and no write. Identical confirmed choices are no-ops. No new polling or hub broadcast. Standard authorization, validation, quota and same-origin proxy rules still apply.
