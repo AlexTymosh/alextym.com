@@ -1,6 +1,7 @@
 "use client";
 import {DIFFICULTIES,defaults,maxBots,parseRules,readRules,type CaptainsRules,type Difficulty} from "./rules-model";
 import type {JsonValue} from "../wire.generated";
+import {CaptainsTutorial} from "./CaptainsTutorial.ru";
 const labels:Record<Difficulty,string>={Easy:"Лёгкий",Normal:"Обычный",Hard:"Сложный"};
 export function CaptainsRules({raw,onChange,count}:{raw:string;onChange:(value:string)=>void;count:number}){
   const rules=parseRules(raw,count);
@@ -23,7 +24,7 @@ export function CaptainsRules({raw,onChange,count}:{raw:string;onChange:(value:s
 export function CaptainsRulesReview({config,expanded=false}:{config:Record<string,JsonValue>;expanded?:boolean}){
   const rules=readRules(config,1);
   if(!rules)return <p role="alert">Не удалось прочитать правила партии.</p>;
-  return <details open={expanded||undefined}><summary>Правила партии</summary>
+  return <><details open={expanded||undefined}><summary>Правила партии</summary>
     <dl>
       <dt>Длительность</dt><dd>{rules.duration} сек.</dd>
       <dt>Досрочная победа</dt><dd>{rules.early_percent===null?"Отключена":`Более ${rules.early_percent}% акватории`}</dd>
@@ -32,5 +33,5 @@ export function CaptainsRulesReview({config,expanded=false}:{config:Record<strin
       <dt>Скорость</dt><dd>{rules.speed}</dd>
       <dt>Боты</dt><dd>{rules.bots.length?rules.bots.map(bot=>labels[bot]).join(", "):"Нет"}</dd>
     </dl>
-  </details>;
+  </details><CaptainsTutorial/></>;
 }
