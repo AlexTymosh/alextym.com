@@ -5,8 +5,8 @@ import {nextLobbyAction,partyPolicy,StartRequest,type PartySession} from "./real
 import {t} from "../social/helpers";
 import type {WorkspaceMedia} from "./PreferansSurface.ru";
 
-export type RealtimeBoardMedia=Pick<WorkspaceMedia,"media"|"people"|"profiles"|"showFps">;
-export type RealtimeBoardProps={activityId:string;channel:RealtimeChannel;seats:PartySession["seats"];self?:string;workspace?:RealtimeBoardMedia};
+export type RealtimeBoardMedia=Pick<WorkspaceMedia,"media"|"people"|"profiles"|"showFps">&{audio?:import("../media/preferences").AudioPreferences};
+export type RealtimeBoardProps={activityId:string;channel:RealtimeChannel;seats:PartySession["seats"];self?:string;workspace?:RealtimeBoardMedia;suspended?:boolean};
 type Rematch={members:readonly string[];accepted:readonly string[];canOrganize:boolean;onAction:(action:"again"|"restart")=>void};
 type Props={rematch?:Rematch;channel:RealtimeChannel|null;scope:RealtimeScope|null;session:PartySession|null;fresh:boolean;self?:string;watching:boolean;busy:boolean;Board:ComponentType<RealtimeBoardProps>;workspace?:RealtimeBoardMedia;controls:ReactNode;result:(close:()=>void)=>ReactNode;onReady:(ready:boolean)=>void;onWatch:()=>void;onLeave:()=>Promise<boolean|null>;onRefresh:()=>void;title:string};
 const EMPTY:RealtimeState=Object.freeze({phase:"idle",snapshot:null,code:null});
@@ -56,7 +56,7 @@ export function RealtimeParty({channel,scope,session,fresh,self,watching,busy,Bo
     {policy.canAttach&&<button type="button" onClick={attach}>{state.phase==="attaching"?"Повторить подключение":"Подключиться к партии"}</button>}
     {policy.canPause&&<button type="button" onClick={pause}>{policy.paused?"Продолжить":"Пауза"}</button>}
     {(localError||state.code)&&<p role="alert">{localError||state.code}</p>}
-    {policy.showBoard&&channel&&scope&&session&&<div inert={busy||leaving} style={{minWidth:0}}><Board key={`${scope.connection}:${scope.activity}`} activityId={scope.activity} channel={channel} seats={session.seats} self={self} workspace={workspace}/></div>}
+    {policy.showBoard&&channel&&scope&&session&&<div inert={busy||leaving} style={{minWidth:0}}><Board key={`${scope.connection}:${scope.activity}`} activityId={scope.activity} channel={channel} seats={session.seats} self={self} workspace={workspace} suspended={busy||leaving}/></div>}
     {policy.valid&&session&&["completed","abandoned","archived"].includes(session.lifecycle)&&<><p role="status">{session.lifecycle==="completed"?"Партия завершена":"Партия прервана"}</p>{session.result_available&&(showResult?result(()=>setShowResult(false)):<button type="button" onClick={()=>setShowResult(true)}>Результат</button>)}{session.lifecycle==="completed"&&rematch&&<div data-realtime-rematch="true"><p>{t("space.next_lobby_info")}</p><button type="button" disabled={!nextAction} onClick={()=>{if(nextAction)rematch.onAction(nextAction);}}>{t(nextAction==="restart"?"space.next_lobby_open":"space.next_lobby_consent")}</button>{!nextAction&&!busy&&!leaving&&<p role="status">{t("space.rematch_wait")}</p>}</div>}</>}
   </section>;
 }

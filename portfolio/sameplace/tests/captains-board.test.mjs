@@ -8,10 +8,10 @@ import {fileURLToPath} from "node:url";
 import {createRequire} from "node:module";
 const root=fileURLToPath(new URL("../../../",import.meta.url)),src=resolve(root,"portfolio/sameplace/frontend/src");
 const host=createRequire(resolve(root,"frontend/package.json")),out=mkdtempSync(join(tmpdir(),"sameplace-captains-board-"));
-let model,channelModule,avatars,art,SurfaceLifecycle,effectsModule;
+let model,channelModule,avatars,art,SurfaceLifecycle,effectsModule,audioModule;
 try{
-  execFileSync(process.execPath,[process.env.SAMEPLACE_TEST_TSC||host.resolve("typescript/bin/tsc"),"--strict","--target","ES5","--module","commonjs","--lib","ES2020,DOM","--rootDir",src,"--outDir",out,join(src,"activities/battle-of-captains-ui/board-view.ts"),join(src,"activities/realtime-channel.ts"),join(src,"activities/battle-of-captains-ui/avatar-model.ts")]);
-  const req=createRequire(import.meta.url);model=req(join(out,"activities/battle-of-captains-ui/board-model.js"));channelModule=req(join(out,"activities/realtime-channel.js"));avatars=req(join(out,"activities/battle-of-captains-ui/avatar-model.js"));art=req(join(out,"activities/battle-of-captains-ui/maritime-art.js"));({SurfaceLifecycle}=req(join(out,"activities/battle-of-captains-ui/surface-lifecycle.js")));effectsModule=req(join(out,"activities/battle-of-captains-ui/visual-effects.js"));
+  execFileSync(process.execPath,[process.env.SAMEPLACE_TEST_TSC||host.resolve("typescript/bin/tsc"),"--strict","--target","ES5","--module","commonjs","--lib","ES2020,DOM","--rootDir",src,"--outDir",out,join(src,"activities/battle-of-captains-ui/board-view.ts"),join(src,"activities/realtime-channel.ts"),join(src,"activities/battle-of-captains-ui/avatar-model.ts"),join(src,"activities/battle-of-captains-ui/game-audio.ts")]);
+  const req=createRequire(import.meta.url);model=req(join(out,"activities/battle-of-captains-ui/board-model.js"));channelModule=req(join(out,"activities/realtime-channel.js"));avatars=req(join(out,"activities/battle-of-captains-ui/avatar-model.js"));art=req(join(out,"activities/battle-of-captains-ui/maritime-art.js"));({SurfaceLifecycle}=req(join(out,"activities/battle-of-captains-ui/surface-lifecycle.js")));effectsModule=req(join(out,"activities/battle-of-captains-ui/visual-effects.js"));audioModule=req(join(out,"activities/battle-of-captains-ui/game-audio.js"));
 }finally{rmSync(out,{recursive:true,force:true});}
 const {boardFrame,activeSeat,authority,heading,keyHeading,fit,pointerHeading,waterArea,SteeringInput,SEAT_COLORS}=model;
 const {RealtimeChannel}=channelModule;
@@ -192,4 +192,46 @@ test("maritime texture sizes stay bounded and periodic water signal has no seam"
   }
   assert.ok(hi-lo>10,"visible but bounded surface variation");
   assert.ok(256**2+128**2+8*192**2<400000,"retained material pixels only");
+});
+
+const {cueBetween,cueWave,CuePlayer,GameFeedback}=audioModule;
+test("sound cues use only consecutive authorized own-boat counters",()=>{
+  const old=effectFrame(effectBoard());
+  assert.equal(cueBetween(old,effectFrame(effectBoard(5,{area:3}))),"gain");
+  assert.equal(cueBetween(old,effectFrame(effectBoard(5,{kills:1,area:3}))),"cut");
+  assert.equal(cueBetween(old,effectFrame(effectBoard(5,{boost_ticks:10}))),"boost");
+  const loss=effectFrame(effectBoard(5,{status:"respawning",position:null,deaths:1}));
+  assert.equal(cueBetween(old,loss),"loss");
+  assert.equal(cueBetween(loss,effectFrame(effectBoard(6,{deaths:1}))),"return");
+  for(const next of [null,old,effectFrame(effectBoard(11,{kills:1})),effectFrame(effectBoard(5,{kills:1}),{generation:2}),effectFrame(effectBoard(5,{kills:1}),{phase:"paused"}),effectFrame(effectBoard(5,{kills:1}),{epoch:"another"}),{...old,seat:null}])assert.equal(cueBetween(old,next),null);
+});
+test("feedback clears immediately at revocation, hidden or departure and never replays",()=>{
+  const cues=[];let stops=0;const f=new GameFeedback({play:cue=>cues.push(cue),stop:()=>stops++});
+  f.observe(effectFrame(effectBoard()),true);f.observe(effectFrame(effectBoard(5,{kills:1})),true);
+  assert.deepEqual(cues,["cut"]);const before=stops;f.observe(null,true);assert.ok(stops>before);
+  f.observe(effectFrame(effectBoard(6,{kills:2})),true);f.observe(effectFrame(effectBoard(7,{kills:3})),false);f.observe(effectFrame(effectBoard(8,{kills:4})),true);
+  assert.deepEqual(cues,["cut"]);f.observe(effectFrame(effectBoard(9,{kills:5})),true);assert.deepEqual(cues,["cut","cut"]);
+});
+function audioFixture(){
+  let now=0,blocked=0;const pending=[],released=[],failures=[],played=[];
+  const node={volume:0,muted:true,src:"",pause(){},removeAttribute(){this.src="";},load(){},play(){played.push(this.src);return new Promise((resolve,reject)=>pending.push({resolve,reject}));}};
+  const p=new CuePlayer(node,()=>blocked++,value=>failures.push(value),cue=>`blob:${cue}`,url=>released.push(url),()=>now);
+  const prefs={voices:85,music:45,ambient:15,game:50,masterMute:false,musicMute:false,duck:true,microphone:"",camera:"",output:""};
+  return {p,node,prefs,pending,released,failures,played,blocked:()=>blocked,advance:()=>{now+=200;}};
+}
+test("local opt-in, game gain, throttling and master mute stop the old source",()=>{
+  const f=audioFixture();f.p.configure(f.prefs);f.p.play("gain");assert.equal(f.played.length,0);
+  f.p.setEnabled(true);f.p.play("gain");f.p.play("boost");assert.deepEqual(f.played,["blob:gain"]);assert.equal(f.node.volume,.125);
+  f.p.configure({...f.prefs,musicMute:true});assert.equal(f.node.muted,false);f.p.configure({...f.prefs,masterMute:true});assert.equal(f.node.src,"");assert.equal(f.node.muted,true);assert.deepEqual(f.released,["blob:gain"]);f.advance();f.p.play("cut");assert.equal(f.played.length,1);
+  f.p.configure({...f.prefs,game:0});assert.equal(f.node.muted,true);f.p.dispose();f.p.play("cut");assert.equal(f.played.length,1);
+});
+test("late play rejection cannot disable the new cue; current rejection requires reenable",async()=>{
+  const f=audioFixture();f.p.configure(f.prefs);f.p.setEnabled(true);f.p.play("gain");f.advance();f.p.play("cut");f.pending[0].reject(Error("old"));await Promise.resolve();assert.equal(f.blocked(),0);assert.equal(f.node.src,"blob:cut");f.pending[1].reject(Error("current"));await Promise.resolve();assert.equal(f.blocked(),1);assert.equal(f.node.src,"");f.advance();f.p.play("gain");assert.equal(f.played.length,2);
+});
+test("requested unsupported output fails closed and stale device changes serialize",async()=>{
+  const f=audioFixture();f.p.configure({...f.prefs,output:"headset"});f.p.setEnabled(true);await new Promise(resolve=>setImmediate(resolve));assert.deepEqual(f.failures,[true]);f.p.play("gain");assert.equal(f.played.length,0);
+  const g=audioFixture(),switches=[],pending=[];g.node.setSinkId=id=>{switches.push(id);return new Promise(resolve=>pending.push(resolve));};g.p.configure({...g.prefs,output:"A"});await Promise.resolve();g.p.configure({...g.prefs,output:"B"});g.p.setEnabled(true);g.p.play("gain");assert.equal(g.played.length,0);pending.shift()();await new Promise(resolve=>setImmediate(resolve));assert.deepEqual(switches,["A","B"]);pending.shift()();await new Promise(resolve=>setImmediate(resolve));g.p.play("gain");assert.deepEqual(g.played,["blob:gain"]);g.p.dispose();
+});
+test("six original PCM cues are deterministic, distinct and bounded",async()=>{
+  const signatures=[];for(const cue of ["ready","gain","cut","loss","return","boost"]){const wave=cueWave(cue),bytes=Buffer.from(await wave.arrayBuffer());assert.equal(wave.type,"audio/wav");assert.equal(bytes.toString("ascii",0,4),"RIFF");assert.equal(bytes.toString("ascii",8,12),"WAVE");assert.equal(bytes.readUInt32LE(40),bytes.length-44);assert.ok(bytes.length<=8364);assert.deepEqual(bytes,Buffer.from(await cueWave(cue).arrayBuffer()));signatures.push(bytes.toString("base64"));}assert.equal(new Set(signatures).size,6);
 });

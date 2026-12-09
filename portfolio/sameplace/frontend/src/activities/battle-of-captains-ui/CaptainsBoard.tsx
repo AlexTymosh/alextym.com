@@ -6,6 +6,7 @@ import {t} from "../../social/helpers";
 import {mountCaptainsBoard} from "./board-view";
 import {boardFrame,captainsHud,SEAT_COLORS,type AvatarPose,type HudSeat} from "./board-model";
 import {avatarRoster,avatarSource,type AvatarSource} from "./avatar-model";
+import {CaptainsSound} from "./CaptainsSound.ru";
 import styles from "./captains-avatars.module.css";
 
 const Face=memo(function Face({source}:{source:AvatarSource}){
@@ -29,7 +30,7 @@ const ScoreCard=memo(function ScoreCard({row,source,panel}:{row:HudSeat;source?:
 
 /** Presentation only. Both locations reuse authorized SDK media streams.
  * The scoreboard is independent of camera visibility; no game-specific media transport. */
-export const CaptainsBoard=memo(function CaptainsBoard({activityId,channel,seats,self,workspace}:RealtimeBoardProps){
+export const CaptainsBoard=memo(function CaptainsBoard({activityId,channel,seats,self,workspace,suspended}:RealtimeBoardProps){
   const root=useRef<HTMLDivElement>(null),overlay=useRef<HTMLDivElement>(null);
   const [panel,setPanel]=useState(true),[floating,setFloating]=useState(false);
   const state=useSyncExternalStore(channel.subscribe,channel.getSnapshot,channel.getSnapshot);
@@ -58,6 +59,7 @@ export const CaptainsBoard=memo(function CaptainsBoard({activityId,channel,seats
     {workspace&&<div className={styles.options}>
       <label><input type="checkbox" checked={panel} onChange={e=>setPanel(e.target.checked)}/>{t("captains.hud.panel_faces")}</label>
       <label><input type="checkbox" checked={floating} onChange={e=>setFloating(e.target.checked)}/>{t("captains.hud.boat_faces")}</label>
+      <CaptainsSound activityId={activityId} channel={channel} audio={workspace.audio} suspended={suspended}/>
     </div>}
     <section className={styles.hud} aria-label={t("captains.hud.title")}>
       <div className={styles.hudHeader}><strong>{t("skill.game_battle_of_captains")}</strong><span className={styles.clock} aria-label={t("captains.hud.time")}>{hud?.clock??"--:--"}</span><span className={styles.phase}>{!hud?t("space.syncing"):hud.phase==="paused"?t("activity.phase_paused"):hud.seat===null?t("captains.hud.spectator"):t("captains.hud.seat",{seat:hud.seat+1})}</span></div>
