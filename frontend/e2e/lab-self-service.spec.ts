@@ -56,7 +56,10 @@ async function findUserRow(page: Page, uid: string) {
     if (await row.count()) {
       await page.getByRole("button", { name: "Projects", exact: true }).click();
       const projects = page.getByRole("region", { name: "Project permissions overview" });
-      await projects.getByLabel("Project", { exact: true }).selectOption("fleet_hub");
+      const projectSelect = projects.getByRole("combobox", { name: "Project", exact: true });
+      await expect(projectSelect).toBeVisible();
+      await projectSelect.selectOption("fleet_hub");
+      await expect(projectSelect).toHaveValue("fleet_hub");
       await projects.getByRole("button", { name: "Load permissions", exact: true }).click();
       await expect(projects.locator(`[data-user-id="${uid}"]`)).toBeVisible();
       await page.getByRole("button", { name: "Matrix", exact: true }).click();
