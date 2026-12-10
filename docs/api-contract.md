@@ -109,6 +109,28 @@ and 503 for storage failure. Writes only organization metadata and its audit
 event in one transaction; unchanged saves do not write. Groups and tags confer
 no permissions. Responses are private and no-store.
 
+`POST /auth/access/bulk` accepts `{action: "preview", input}` or
+`{action: "apply", input, expected}`. Input contains `projectId`, `uids` (1–20
+unique UIDs), `role`, `expiry` (`keep`, `permanent`, `until`), and `expiresAt`
+(epoch milliseconds or null). Preview returns `rows` containing `before`
+(`uid`, `role`, `state`, `expiresAt`, `revision`), `after` (`role`, `expiresAt`)
+and `changed`. Apply requires the exact reviewed `before` rows, recent Owner
+login and revalidation of all recipients/grants in a single transaction.
+Returns `changed` count; 409 means no changes were applied (stale, invalid,
+unavailable or expired plan). A 503/network failure can have an ambiguous
+outcome; inspect fresh grants and audit before any new operation. Revocation
+requires `permanent` and null expiry. Temporary expiry must be 1 minute to
+365 days ahead. A malformed grant or implicit Owner target cannot be changed.
+Existing grant authorization and expiry policies remain unchanged.
+
+`POST /auth/access/audit` accepts exactly `{}` and returns `events` (up to 50
+project-grant and organization event summaries), `omitted` and `limited`.
+The endpoints require the existing Lab feature gate, admitted pinned Owner,
+same-origin JSON (32 KiB bulk, 128-byte audit), and private no-store responses.
+They return 404 disabled, 401 missing session, 403 insufficient permission or
+origin, 400 invalid input, 413 oversized input, and 503 unavailable storage.
+Audit and preview never write or authorize other requests.
+
 `GET /auth/profile` returns the signed-in user's profile and available photos
 from confirmed linked providers. `POST /auth/profile` accepts `firstName`,
 `lastName`, `avatarSource`, `revision` and optional `avatarData`. It requires

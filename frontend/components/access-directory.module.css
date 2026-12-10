@@ -96,3 +96,23 @@
 .duplicateHint { font-size: .75rem; color: var(--muted); }
 .duplicateList { list-style: none; display: grid; gap: 6px; margin: 0; padding: 0; }
 .duplicateList button { width: 100%; min-height: 44px; text-align: left; overflow-wrap: anywhere; padding: 8px; border: 1px solid var(--border); border-radius: 8px; }
+
+.adminPanel { display: grid; gap: 14px; border: 1px solid var(--border); border-radius: 12px; padding: 16px; min-width: 0; background: var(--surface); }
+.adminPanel h3, .adminPanel h4 { margin: 0; font-weight: 650; }
+.adminFields { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,210px),1fr)); gap: 12px; }
+.adminFields label { display: grid; gap: 6px; color: var(--muted); font-size: .85rem; min-width: 0; }
+.adminFields select, .adminFields input { min-width: 0; width: 100%; min-height: 44px; border: 1px solid var(--border); background: var(--surface-strong); color: var(--text); border-radius: 8px; padding: 8px; font: inherit; }
+.adminSelectList { max-height: 360px; overflow: auto; border: 1px solid var(--border); border-radius: 8px; }
+.adminSelectList label { display: flex; align-items: center; gap: 12px; padding: 12px; min-height: 44px; cursor: pointer; }
+.adminSelectList label + label { border-top: 1px solid var(--border); }
+.adminSelectList label span, .adminReview li, .adminAuditList li, .adminAuditList li div { display: grid; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
+.adminSelectList small, .adminReview small, .adminAuditList small { color: var(--muted); font-size: .78rem; }
+.adminPanel input[type="checkbox"] { accent-color: var(--accent); flex-shrink: 0; }
+.adminActions { display: flex; flex-wrap: wrap; gap: 8px; }
+.adminActions button { border: 1px solid var(--border-strong); background: var(--surface-strong); color: var(--text); padding: 10px 16px; min-height: 44px; border-radius: 8px; font-weight: 600; }
+.adminActions button:enabled:hover { border-color: var(--accent); }
+.adminActions button:disabled { opacity: .5; }
+.adminReview { display: grid; gap: 12px; border-top: 1px solid var(--border); padding-top: 12px; }
+.adminReview ul, .adminAuditList { display: grid; gap: 8px; list-style: none; padding: 0; margin: 0; }
+.adminReview li, .adminAuditList li { padding: 12px; border: 1px solid var(--border); border-radius: 8px; font-size: .85rem; }
+.adminConfirm { display: flex; align-items: center; gap: 8px; min-height: 44px; font-size: .875rem; }

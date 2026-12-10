@@ -160,6 +160,10 @@ test.describe("Portfolio Lab self-service approval", () => {
     expect((await page.request.post("/auth/access/user-details", { headers: { Origin: site }, data: { uid } })).status()).toBe(403);
     const organizationInput = { uid, groups: ["Friends"], tags: ["Beta tester"], revision: 0 };
     expect((await page.request.post("/auth/access/organization", { headers: { Origin: site }, data: organizationInput })).status()).toBe(403);
+    const bulkInput = { projectId: "fleet_hub", uids: [uid], role: "Test", expiry: "until", expiresAt: Date.now() + 3600000 };
+    const bulkPreview = { action: "preview", input: bulkInput };
+    expect((await page.request.post("/auth/access/bulk", { headers: { Origin: site }, data: bulkPreview })).status()).toBe(403);
+    expect((await page.request.post("/auth/access/audit", { headers: { Origin: site }, data: {} })).status()).toBe(403);
     const overviewInput = { uids: [uid], projectIds: ["fleet_hub"] };
     expect((await page.request.post("/auth/access/overview", { headers: { Origin: site }, data: overviewInput })).status()).toBe(403);
     expect((await page.request.post("/auth/access/grants", {
@@ -238,6 +242,33 @@ test.describe("Portfolio Lab self-service approval", () => {
       expect((await page.request.get(backend + "/api/vor/bootstrap", { headers: auth })).status()).toBe(403);
       await page.reload();
       await expect(page.getByRole("status")).toContainText("No access has been assigned");
+      const bulk = (data: object, origin = site) => owner.post(site + "/auth/access/bulk", { headers: { Origin: origin }, data });
+      expect((await bulk(bulkPreview, "https://untrusted.example.test")).status()).toBe(403);
+      expect((await bulk({ ...bulkPreview, input: { ...bulkInput, uids: [uid, uid] } })).status()).toBe(400);
+      const reviewed = await bulk(bulkPreview);
+      expect(reviewed.status()).toBe(200);
+      expect(reviewed.headers()["cache-control"]).toContain("no-store");
+      const { rows } = await reviewed.json();
+      expect(rows).toMatchObject([{ before: { uid, role: "No Access", state: "Revoked", revision: 2 }, after: { role: "Test", expiresAt: bulkInput.expiresAt }, changed: true }]);
+      expect((await page.request.get("/api/vor/bootstrap")).status()).toBe(403);
+      const apply = { action: "apply", input: bulkInput, expected: rows.map((row: { before: unknown }) => row.before) };
+      const applied = await bulk(apply);
+      expect(applied.status()).toBe(200);
+      expect(await applied.json()).toMatchObject({ changed: 1 });
+      expect((await bulk(apply)).status()).toBe(409);
+      const currentGrant = await owner.post(site + "/auth/access/overview", { headers: { Origin: site }, data: overviewInput });
+      expect(await currentGrant.json()).toMatchObject({ cells: [{ uid, role: "Test", expiresAt: bulkInput.expiresAt }] });
+      expect((await page.request.get("/api/vor/bootstrap")).status()).toBe(200);
+      const audit = await owner.post(site + "/auth/access/audit", { headers: { Origin: site }, data: {} });
+      expect(audit.status()).toBe(200);
+      expect(audit.headers()["cache-control"]).toContain("no-store");
+      expect((await audit.json()).events).toEqual(expect.arrayContaining([expect.objectContaining({ uid, role: "Test", source: "Bulk", expiresAt: bulkInput.expiresAt })]));
+      const revokeInput = { ...bulkInput, role: "No Access", expiry: "permanent", expiresAt: null };
+      const reviewRevoke = await bulk({ action: "preview", input: revokeInput });
+      expect(reviewRevoke.status()).toBe(200);
+      const revokeRows = (await reviewRevoke.json()).rows;
+      expect((await bulk({ action: "apply", input: revokeInput, expected: revokeRows.map((row: { before: unknown }) => row.before) })).status()).toBe(200);
+      expect((await page.request.get("/api/vor/bootstrap")).status()).toBe(403);
       const recruitment = await owner.post(site + "/auth/access/grants", {
         headers: { Origin: site },
         data: { uid, projectId: "workforce_intelligence", role: "View", revision: 0 },

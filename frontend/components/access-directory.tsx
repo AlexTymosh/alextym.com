@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { AccountAvatar } from "./account-avatar";
 import { AccessOverviewPanel } from "./access-overview-panel";
+import { BulkAccessPanel } from "./bulk-access-panel";
+import { AccessAuditPanel } from "./access-audit-panel";
 import { LabGrantEditor } from "./lab-grant-editor";
 import { DirectoryNicknameEditor } from "./directory-nickname-editor";
 import { DirectoryOrganizationEditor } from "./directory-organization-editor";
@@ -20,7 +22,7 @@ const dateLabel = (value: string | null) => value ? new Intl.DateTimeFormat("en-
 
 export function AccessDirectory({ batch, after, projects }: { batch: DirectoryBatch; after: string | null; projects: Project[] }) {
   const [users, setUsers] = useState(batch.users);
-  const [mode, setMode] = useState<"users" | "projects" | "matrix">("users");
+  const [mode, setMode] = useState<"users" | "projects" | "matrix" | "bulk" | "audit">("users");
   const [overviewGeneration, setOverviewGeneration] = useState(0);
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState<DirectoryStatus | "All">("All");
@@ -109,11 +111,12 @@ export function AccessDirectory({ batch, after, projects }: { batch: DirectoryBa
   const current = detail ?? selected;
   return <div className={styles.directory}>
     <div className={styles.viewSwitch} role="group" aria-label="Access view">
-      {(["users", "projects", "matrix"] as const).map(view => <button type="button" key={view}
+      {(["users", "projects", "matrix", "bulk", "audit"] as const).map(view => <button type="button" key={view}
         aria-pressed={mode === view} onClick={() => { setMode(view); resetLimit(); }}>
-        {view === "users" ? "Users" : view === "projects" ? "Projects" : "Matrix"}
+        {view === "users" ? "Users" : view === "projects" ? "Projects" : view === "matrix" ? "Matrix" : view === "bulk" ? "Bulk access" : "Audit log"}
       </button>)}
     </div>
+    {mode !== "audit" && <>
     <div className={styles.statusCards} aria-label="Directory status filters">
       {(["All", "Active", "Invited", "Disabled", "Restricted", "Owner"] as const).map(value =>
         <button type="button" key={value} aria-pressed={status === value} className={styles.stat} onClick={() => selectStatus(value)}>
@@ -152,6 +155,7 @@ export function AccessDirectory({ batch, after, projects }: { batch: DirectoryBa
     {batch.missingAccounts > 0 && <p className={styles.notice} role="status">{batch.missingAccounts} directory record(s) have no corresponding Auth account. They are not editable here.</p>}
     <p className={styles.hint}>Account status describes the identity record, not a guarantee that any current session or project is authorized.</p>
     <p className={styles.hint}>Groups and tags organize accounts only. Duplicate hints reflect matching emails across different UIDs within this batch; they are not verified identity matches.</p>
+    </>}
     {mode === "users" ? <>
     <ul className={styles.userList} aria-label="User directory">
       {matches.slice(0, visibleLimit).map(user => <li key={user.uid} data-user-id={user.uid}>
@@ -175,7 +179,9 @@ export function AccessDirectory({ batch, after, projects }: { batch: DirectoryBa
       </li>)}
     </ul>
     {!matches.length && <p className={styles.empty}>No accounts match these filters.</p>}
-    </> : <AccessOverviewPanel key={mode} mode={mode} users={users} matches={matches} projects={projects}
+    </> : mode === "bulk" ? <BulkAccessPanel matches={matches} projects={projects} onMutation={() => setOverviewGeneration(value => value + 1)} />
+      : mode === "audit" ? <AccessAuditPanel users={users} projects={projects} />
+      : <AccessOverviewPanel key={mode} mode={mode} users={users} matches={matches} projects={projects}
       generation={overviewGeneration} openDetails={user => void openDetails(user)} />}
     <div className={styles.paging}>
       {mode === "users" && matches.length > visibleLimit && <button type="button" onClick={() => setVisibleLimit(limit => limit + pageSize)}>Show more accounts</button>}
