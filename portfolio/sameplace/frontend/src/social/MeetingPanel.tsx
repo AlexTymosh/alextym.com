@@ -27,7 +27,8 @@ import { CallFriends } from "./CallFriends";
 import { Locations } from "./Locations";
 import {LocationNavigator,confirmGameDeparture} from "./LocationNavigator.ru";
 import { ActivityPanel } from "../activities/ActivityPanel";
-import {ActivityWorkspace,SpaceInvitation,SpacePicker} from "../activities/ActivitySpaces";
+import {ActivityWorkspace,SpaceInvitation,SpacePicker,UnfinishedTargetEntry} from "../activities/ActivitySpaces";
+import {parseUnfinishedHash,type UnfinishedTarget} from "../activities/unfinished-target";
 import PreferansLobby from "../activities/PreferansLobby.ru";
 import {preloadPreferansSurface} from "../activities/ActivitySurface";
 import {fatalActivityCode,firstTableReady,launchTarget,loungeScene,previewSeats,savedSetupReady} from "../activities/entry-policy";
@@ -43,6 +44,9 @@ import styles from "./social.module.css";
 export function MeetingPanel({uid,room,profiles,onProfiles,scale,onDenied,onRoomChange,invite,reauthenticate}:{reauthenticate?:(onSuccess:()=>void)=>ReactNode;uid:string;room:Room;profiles:RoomPerson[];onProfiles:(people:RoomPerson[])=>void;scale:number;onDenied:()=>void;onRoomChange:()=>Promise<void>;invite:ReactNode}) {
   const [snapshot,setSnapshot]=useState<Snapshot|null>(null),[status,setStatus]=useState<ConnectionStatus>("connecting"),[code,setCode]=useState(""),[generation,setGeneration]=useState(0),[tool,setTool]=useState("");
   const [chatOpen,setChatOpen]=useState(false),[radioOpen,setRadioOpen]=useState(false);
+  const [unfinishedTarget,setUnfinishedTarget]=useState<UnfinishedTarget|null>(null);
+  useEffect(()=>{let active=true;const sync=()=>{const target=parseUnfinishedHash(window.location.hash);queueMicrotask(()=>{if(active)setUnfinishedTarget(target);});};sync();window.addEventListener("hashchange",sync);window.addEventListener("popstate",sync);return()=>{active=false;window.removeEventListener("hashchange",sync);window.removeEventListener("popstate",sync);};},[room.id,uid]);
+  const dismissUnfinished=useCallback(()=>{if(parseUnfinishedHash(window.location.hash))window.history.replaceState(window.history.state,"",window.location.pathname+window.location.search);setUnfinishedTarget(null);},[]);
   const media=useMedia();
   const roomVideoMode=room.video_preferences?.mode??defaultVideoPreference.mode;
   const roomVideoFallback=room.video_preferences?.fallback??defaultVideoPreference.fallback;
@@ -212,6 +216,9 @@ export function MeetingPanel({uid,room,profiles,onProfiles,scale,onDenied,onRoom
   useEffect(()=>{if(space?.module.module_id!=="preferans")return;let active=true;void preloadPreferansSurface().then(ok=>{if(active)setPreferansChunk(ok?"ready":"error");});return()=>{active=false;};},[space?.module.module_id]);
   function retryPreferansChunk(){setPreferansChunk("loading");void preloadPreferansSurface().then(ok=>setPreferansChunk(ok?"ready":"error"));}
   const gossip=me?.location==="gossip"&&!joined;
+  // A stored recovery, another activity or gossip takes precedence. Never force departure.
+  const targetVisible=!!unfinishedTarget&&status==="online"&&!!snapshot&&me?.location==="lounge"&&localChatScope(snapshot)?.locationId==="lounge"&&!!snapshot.activity_runtime?.spaces&&!space&&!invitedSpace&&!reconnectPending&&!dominoRecovery&&!exitRestoring&&!reentryFailed&&!waitingTable&&!recoveringLaunch;
+  useEffect(()=>{if(!unfinishedTarget||!joined)return;let active=true;queueMicrotask(()=>{if(active)dismissUnfinished();});return()=>{active=false;};},[unfinishedTarget,joined,dismissUnfinished]);
   const shownInvitation=useRef<string|null>(null);
   useEffect(()=>{if(!activityInvitation||shownInvitation.current===activityInvitation)return;shownInvitation.current=activityInvitation;queueMicrotask(()=>setTool("activity"));},[activityInvitation]);
   useEffect(()=>{if(inLounge)queueMicrotask(()=>setTool(old=>old==="activity"||old==="preferans"?"":old));},[inLounge]);
@@ -224,6 +231,7 @@ export function MeetingPanel({uid,room,profiles,onProfiles,scale,onDenied,onRoom
     null;
   return <div className={styles.meetingShell}>
     <MediaEntry provider={media.provider} view={media.view} audio={media.audio}/>
+    {targetVisible&&unfinishedTarget&&snapshot&&<UnfinishedTargetEntry key={`${unfinishedTarget.spaceId}:${unfinishedTarget.binding}`} room={room} snapshot={snapshot} target={unfinishedTarget} onDismiss={dismissUnfinished}/>}
     <RemoteAudio view={media.view} audio={media.audio} retryRef={soundRetry} onBlocked={onSoundBlocked}/>
     {status!=="online"&&!dominoRecovery&&<div className={styles.reconnect} role="status"><span>{t(`connection.${status}`)} {detail}</span><button type="button" onClick={()=>setGeneration(v=>v+1)}>{t("connection.retry")}</button></div>}
     {reentryFailed&&<div className={styles.reconnect} role="status"><span>{t("space.reentry_failed")}</span><button type="button" onClick={()=>setReentryFailed(false)}>{t("company.close")}</button></div>}

@@ -1,5 +1,11 @@
 # SamePlace — Session notes and implementation roadmap
 
+> PR #401 Candidate 4: [targeted admission and fenced empty-draft retirement](docs/SOCIAL_ROOM_MANAGEMENT_CHECKPOINT.md). Candidate 3 remote checks 10/10 successful at `cebab0e`. Existing game-only discard remains authoritative; no cross-room offline cleanup. Candidate 4 full integration and authenticated acceptance pending.
+
+> PR #401 Candidate 3: [account unfinished-game directory](docs/SOCIAL_ROOM_MANAGEMENT_CHECKPOINT.md). Existing live lifecycle remains the only mutation authority; no offline or bulk discard. Automated and authenticated acceptance pending.
+
+> PR #401 Candidate 2: [room-create invitations and ordinary portraits](docs/SOCIAL_ROOM_MANAGEMENT_CHECKPOINT.md). Pinned against merged lifecycle; automated and authenticated acceptance pending. Unfinished session management remains next.
+
 > Oligarch OLI04.1A (2026-12-07): [CI repair and production-host lifecycle gates](docs/activities/oligarch/OLI04_CHECKPOINT_1A.md). OLI03.7 CI backend/frontend failed; CodeQL green. Correct module-specific catalogue assertions and ES5 iteration; 38 isolated Node and 182 domain Python checks passed. Three new production-host cases require full checkout. Publication remains off.
 
 > Oligarch OLI03.7 (2026-12-07): [rules and ADR 0016 registration candidate](docs/activities/oligarch/OLI03_CHECKPOINT_7.md). OLI03.6 CI/CodeQL green. Static module, exact rule form, active-seat UI adapter, default coming_soon/room_opt_in/free. 38 isolated Node and 182 domain Python checks passed; full production composition tests and browser acceptance pending. Do not publish.

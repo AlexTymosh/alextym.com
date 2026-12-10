@@ -16,7 +16,7 @@ test("chess is hidden only in the catalogue view and descriptions remain registr
 test("platform workshop uses explicit creation steps, native validity and one selected live preview",()=>{
  const core=read("rooms/RoomCore.tsx");assert.match(core,/RoomForm studio busy=/);assert.match(core,/noValidate/);assert.match(core,/input\.willValidate&&!input\.validity\.valid/);
  for(let i=0;i<4;i++)assert.match(core,new RegExp(`data-studio-step="${i}"`));
- assert.match(core,/if\(!studioMode\)return <form/);assert.match(core,/invite_groups:\[\],invite_targets:\[\]/);
+ assert.match(core,/if\(!studioMode\)return <form/);assert.match(core,/initial\?emptySelection\(\):defaultSelection\(\)/);
  assert.match(read("rooms/RoomTiles.tsx"),/workshop\?<RoomCover interior=\{interior\} published=\{room\.catalogue_cover\} capacity=\{room\.capacity\}\/>:<TemplatePreview/);
 });
 test("platform page improvements do not introduce polling, room media or new request endpoints",()=>{

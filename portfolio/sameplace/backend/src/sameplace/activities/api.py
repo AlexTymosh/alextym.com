@@ -18,6 +18,7 @@ from ..rooms.api import PrivateRoute, SlugPath
 from ..rooms.service import RoomError
 from ..rooms.transition_metrics import transition_metrics
 from .ports import ActivityError
+from ..social.company import RosterLimiter
 from .session_models import CreateSession, SessionIntent
 from .templates import TemplateDraft, TemplateLibrary, TemplateRevision
 
@@ -48,6 +49,10 @@ class ViewRequest(ConnectionRequest):
 class ListRequest(ConnectionRequest):
     offset: Annotated[int, Field(ge=0, le=200)] = 0
     limit: Annotated[int, Field(ge=1, le=20)] = 20
+
+
+class UnfinishedRequest(Contract):
+    offset: Annotated[int, Field(ge=0, le=100)] = 0
 
 
 class TemplateCreateRequest(ConnectionRequest):
@@ -126,6 +131,32 @@ def make_activity_router(
             # Exception text, traceback locals and command data may contain private state.
             logging.getLogger(__name__).warning(
                 "Activity adapter failed (%s)", type(error).__name__
+            )
+            raise RoomError(503, "ACTIVITY_UNAVAILABLE") from None
+
+    unfinished_limiter = RosterLimiter()
+
+    @router.post("/activity/unfinished")
+    def unfinished(
+        body: UnfinishedRequest,
+        actor=Depends(actor_dependency),
+        host=Depends(host_dependency),
+    ):
+        # Account read: no live proof is needed to inspect the actor's own metadata.
+        # Never expose a lifecycle mutation on this path.
+        if runtime is None or not runtime.spaces:
+            raise RoomError(404, "ACTIVITY_NOT_FOUND")
+        if not unfinished_limiter.allow(actor.uid):
+            raise RoomError(429, "RATE_LIMIT")
+        from .unfinished import unfinished_page
+
+        try:
+            return unfinished_page(host, actor, body.offset)
+        except RoomError:
+            raise
+        except Exception as error:
+            logging.getLogger(__name__).warning(
+                "Unfinished directory failed (%s)", type(error).__name__
             )
             raise RoomError(503, "ACTIVITY_UNAVAILABLE") from None
 

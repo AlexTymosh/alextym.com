@@ -30,6 +30,6 @@ test("missing and inconsistent authorization fail closed",()=>{
   assert.equal(transitionProof(snapshot(),"bad"),null);
 });
 test("game configuration and rematch do not acquire transition receipts",()=>{
-  for(const action of ["invite","join","answer","leave","close","finish_leave","finish_exit","propose","cancel","move"])assert.ok(isTransitionAction(action));
+  for(const action of ["invite","join","answer","leave","close","retire_drafts","finish_leave","finish_exit","propose","cancel","move"])assert.ok(isTransitionAction(action));
   for(const action of ["setup","again","restart","seat_swap_vote","watch",null])assert.equal(isTransitionAction(action),false);
 });

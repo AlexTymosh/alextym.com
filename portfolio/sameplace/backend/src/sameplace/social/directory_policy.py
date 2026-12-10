@@ -52,8 +52,21 @@ def update_directory(unit, actor, person, command, access):
         unit.set(DIRECTORY_KEY, record)
 
 
+def directory_listed(person):
+    # Preserve the existing grant-roster policy unless the account explicitly hides itself.
+    # The legacy discoverable bit is an independent opt-in index, not roster consent.
+    return person.get("directory_visibility") in (None, "listed")
+
+
+def salutation_for(person):
+    value = person.get("salutation")
+    return value if value in ("pan", "pani") else "unset"
+
+
 def profile_directory(person):
     return {
+        "salutation": salutation_for(person),
+        "directory_visibility": "listed" if directory_listed(person) else "hidden",
         "directory_name": person.get("directory_name", ""),
         "discoverable": person.get("discoverable", False),
         "questionnaire": person.get("questionnaire", {}),

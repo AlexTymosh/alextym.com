@@ -50,6 +50,9 @@ class Profile(Command):
     description: Annotated[str, StringConstraints(strip_whitespace=True, max_length=240)] = ""
 
     questionnaire: dict[Question, Answer] | None = Field(default=None, max_length=14)
+    # Optional additive preferences: absent/null preserves the existing record.
+    salutation: Literal["unset", "pan", "pani"] | None = None
+    directory_visibility: Literal["listed", "hidden"] | None = None
 
     @field_validator("nickname", "directory_name")
     @classmethod

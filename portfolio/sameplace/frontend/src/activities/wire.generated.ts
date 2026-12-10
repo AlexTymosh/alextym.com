@@ -271,7 +271,7 @@ export type SessionSummary = {
 export type SpaceRequest = {
   connection_id: string;
   transition?: TransitionProof | null;
-  action: "invite" | "answer" | "leave" | "watch" | "close" | "join" | "setup" | "again" | "next_intent" | "restart" | "seat_roster" | "seat_swap_offer" | "seat_swap_vote" | "finish_leave" | "finish_exit";
+  action: "invite" | "answer" | "leave" | "watch" | "close" | "retire_drafts" | "join" | "setup" | "again" | "next_intent" | "restart" | "seat_roster" | "seat_swap_offer" | "seat_swap_vote" | "finish_leave" | "finish_exit";
   space_id?: string | null;
   module?: ModuleRef | null;
   recipients?: Array<string> | null;
@@ -279,6 +279,8 @@ export type SpaceRequest = {
   accept?: boolean | null;
   resume_id?: string | null;
   existing_only?: boolean;
+  target_binding?: "unbound" | string | null;
+  draft_ids?: Array<string> | null;
   configuration?: LobbyConfiguration | null;
   expected_activity_id?: string | null;
   seat_revision?: number | null;

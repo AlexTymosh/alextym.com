@@ -1,6 +1,6 @@
 """Grant roster projection and private contact preferences; no host dependencies."""
 
-from .directory_policy import normal
+from .directory_policy import normal, salutation_for
 from threading import Lock
 from time import monotonic
 
@@ -31,6 +31,8 @@ def card(account, person, own):
         "description": person.get("description", ""),
         "contact": contact_for(own, person["uid"]),
     }
+    if salutation_for(person) != "unset":
+        result["salutation"] = salutation_for(person)
     if result["status"] == person["friends"].get(own["uid"]) == "accepted":
         result["skills"] = person.get("skills", {})
         result["questionnaire"] = person.get("questionnaire", {})

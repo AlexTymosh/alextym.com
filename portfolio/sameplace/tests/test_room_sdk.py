@@ -490,3 +490,168 @@ def test_predeal_swap_requires_admitted_roster_and_unanimous_consent(monkeypatch
     )
     w.action("guest", "leave", space_id=child)
     assert s.predeal.proposal is None and s.predeal.order == []
+
+
+def _seed_empty_game(w, child, owner=OWNER):
+    w.store.run(lambda unit: rooms.create(unit, ROOT, child, REF, owner, [owner], True))
+
+
+def test_retire_drafts_is_atomic_and_does_not_change_saved_game(monkeypatch):
+    w = guarded_world(monkeypatch)
+    other = "e" * 32
+    saved = "f" * 32
+    _seed_empty_game(w, CHILD)
+    _seed_empty_game(w, other)
+    w.store.run(lambda unit: rooms.create(unit, ROOT, saved, REF, OWNER, [OWNER], True, GAME))
+    w.store.run(lambda unit: unit.set("activity_" + GAME, {"saved": True}))
+    proof = transition_for(w, "owner", "a" * 32)
+    with pytest.raises(RoomError, match="STALE_VERSION"):
+        w.action("owner", "retire_drafts", draft_ids=[CHILD, saved], transition=proof)
+    assert w.store.run(lambda unit: rooms.find(unit, ROOT, CHILD)) is not None
+    assert not w.meeting.activity_space_mutating
+    result = w.action("owner", "retire_drafts", draft_ids=[CHILD, other], transition=proof)
+    assert result == {"retired": [CHILD, other]}
+    assert w.action("owner", "retire_drafts", draft_ids=[CHILD, other], transition=proof) == {
+        "transition_replayed": True
+    }
+    assert w.store.run(lambda unit: rooms.find(unit, ROOT, CHILD)) is None
+    assert w.store.run(lambda unit: rooms.find(unit, ROOT, other)) is None
+    assert w.store.run(lambda unit: rooms.find(unit, ROOT, saved))["activity_id"] == GAME
+    assert w.store.run(lambda unit: unit.get("activity_" + GAME)) == {"saved": True}
+    assert channel(w.meeting, "owner") == "lounge"
+    assert not w.meeting.activity_space_mutating
+
+
+def test_retire_drafts_requires_owner_and_live_empty_room(monkeypatch):
+    w = guarded_world(monkeypatch)
+    _seed_empty_game(w, CHILD)
+    _seed_empty_game(w, "e" * 32, GUEST)
+    with pytest.raises(RoomError):
+        w.action(
+            "guest",
+            "retire_drafts",
+            draft_ids=[CHILD],
+            transition=transition_for(w, "guest", "a" * 32),
+        )
+    with pytest.raises(RoomError):
+        w.action(
+            "owner",
+            "retire_drafts",
+            draft_ids=[CHILD, "e" * 32],
+            transition=transition_for(w, "owner", "b" * 32),
+        )
+    assert w.store.run(lambda unit: rooms.find(unit, ROOT, CHILD)) is not None
+    assert w.directory("owner")[0]["can_retire_draft"] is True
+    child = w.invite()
+    # Another live location blocks cleanup even for an unrelated empty draft.
+    w.action("guest", "answer", space_id=child, accept=True)
+    w.action("owner", "leave", space_id=child)
+    with pytest.raises(RoomError, match="ACTIVITY_SLOT_OCCUPIED"):
+        w.action(
+            "owner",
+            "retire_drafts",
+            draft_ids=[CHILD],
+            transition=transition_for(w, "owner", "c" * 32),
+        )
+    assert not w.meeting.activity_space_mutating
+    assert channel(w.meeting, "guest") == child
+    assert w.store.run(lambda unit: rooms.find(unit, ROOT, CHILD)) is not None
+
+
+def test_target_join_rejects_changed_binding_and_lost_preparation(monkeypatch):
+    w = guarded_world(monkeypatch)
+    _seed_empty_game(w, CHILD)
+    proof = transition_for(w, "owner", "a" * 32)
+    with pytest.raises(RoomError, match="LOBBY_NOT_FOUND"):
+        w.action(
+            "owner",
+            "join",
+            space_id=CHILD,
+            existing_only=True,
+            target_binding="unbound",
+            transition=proof,
+        )
+    assert w.meeting.activity_space is None
+    record = {
+        "id": GAME,
+        "schema_version": 1,
+        "room_id": ROOT,
+        "module": REF,
+        "organizer": "owner",
+        "seats": [],
+        "game_master": None,
+        "lifecycle": "paused",
+    }
+
+    def seed(unit):
+        rooms.bind(unit, ROOT, CHILD, GAME, REF, [OWNER])
+        unit.set("activity_" + GAME, record)
+        idx = p.index(unit, ROOT)
+        idx["ids"] = idx["unfinished"] = [GAME]
+        p.save_index(unit, ROOT, idx)
+
+    w.store.run(seed)
+    with pytest.raises(RoomError, match="STALE_VERSION"):
+        w.action(
+            "owner",
+            "join",
+            space_id=CHILD,
+            existing_only=True,
+            target_binding="unbound",
+            transition=proof,
+        )
+    assert w.meeting.activity_space is None
+    result = w.action(
+        "owner", "join", space_id=CHILD, existing_only=True, target_binding=GAME, transition=proof
+    )
+    assert result["space"]["activity_id"] == GAME
+    assert not w.meeting.activity_space_mutating
+
+
+def test_target_and_batch_require_explicit_lounge_proof(monkeypatch):
+    w = guarded_world(monkeypatch)
+    proof = transition_for(w, "owner", "a" * 32)
+    with pytest.raises(ValidationError):
+        SpaceRequest(
+            connection_id=CONNECTION,
+            action="join",
+            space_id=CHILD,
+            target_binding=GAME,
+            existing_only=True,
+        )
+    for ids in ([], [CHILD, CHILD], [f"{i:032x}" for i in range(13)]):
+        with pytest.raises(ValidationError):
+            SpaceRequest(
+                connection_id=CONNECTION, action="retire_drafts", draft_ids=ids, transition=proof
+            )
+    with pytest.raises(ValidationError):
+        SpaceRequest(
+            connection_id=CONNECTION,
+            action="retire_drafts",
+            draft_ids=[CHILD],
+            transition=proof,
+            space_id=CHILD,
+        )
+
+
+def test_retire_drafts_holds_admission_reservation(monkeypatch):
+    w = guarded_world(monkeypatch)
+    _seed_empty_game(w, CHILD)
+    original = w.store.run
+
+    def race(operation):
+        with pytest.raises(RoomError, match="LOBBY_PROMOTING"):
+            w.action("guest", "join", space_id=CHILD)
+        return original(operation)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(w.store, "run", race)
+        w.action(
+            "owner",
+            "retire_drafts",
+            draft_ids=[CHILD],
+            transition=transition_for(w, "owner", "a" * 32),
+        )
+    assert not w.meeting.activity_space_mutating
+    assert w.meeting.activity_space is None
+    assert w.store.run(lambda unit: rooms.find(unit, ROOT, CHILD)) is None

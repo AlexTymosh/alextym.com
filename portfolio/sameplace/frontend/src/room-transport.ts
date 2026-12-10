@@ -4,6 +4,7 @@ export const OLIGARCH_AUTHORING_ENABLED: boolean = false;
 const slug = /^[a-z0-9][a-z0-9-]{1,46}[a-z0-9]$/;
 const actions = new Set(["update", "design", "archive", "restore", "roles", "block", "remove", "unblock", "invite", "revoke_invite", "propose_transfer", "cancel_transfer", "accept_transfer"]);
 export function roomOperation(method: string, parts: string[], authoringEnabled = OLIGARCH_AUTHORING_ENABLED): string | null {
+  if (method === "POST" && parts.length === 2 && parts[0] === "activity" && parts[1] === "unfinished") return parts.join("/");
   if (method === "GET" && parts.length === 2 && parts[0] === "activities" && parts[1] === "catalogue") return parts.join("/");
   if (method === "GET" && parts.length === 1 && ["identity", "rooms"].includes(parts[0])) return parts[0];
   if (method === "POST" && parts.length === 1 && ["rooms", "redeem"].includes(parts[0])) return parts[0];
