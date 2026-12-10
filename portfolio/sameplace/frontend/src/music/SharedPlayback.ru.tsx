@@ -1,0 +1,56 @@
+"use client";
+import {useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState,type RefObject} from "react";
+import {roomRequest} from "../rooms/client";
+import type {MediaProvider,MediaView} from "../media/types";
+import {musicGain,type AudioPreferences} from "../media/preferences";
+import {demoWave} from "../decor/audio";
+import {RadioOutput} from "../decor/location-radio";
+import {newLibraryId} from "./library-files";
+import {LocalAudio} from "./local-audio";
+import {parsePage,radioProjection,PersonalPlayback,type FileAccess,type Page,type Target,type Port} from "./shared-playback";
+
+export type SharedPlaybackProps={target:Target;revision:number;version:string;media?:MediaView;provider?:RefObject<MediaProvider|null>;fileAccess:RefObject<FileAccess|null>;invalidate:RefObject<(()=>void)|null>;preferences:AudioPreferences;speaking:boolean;open:boolean;updateAudio:(change:Partial<AudioPreferences>)=>void;people:readonly {id:string;nickname:string;self:boolean}[]};
+export function SharedPlayback({target,revision,version,media,provider,fileAccess,invalidate,preferences,speaking,updateAudio}:SharedPlaybackProps){
+ const [loaded,setLoaded]=useState<{page:Page;received:number}|null>(null),[error,setError]=useState(""),[floor,setFloor]=useState(0),[reload,setReload]=useState(0),[unlocked,setUnlocked]=useState(false),[ownerCheck,setOwnerCheck]=useState(0),[status,setStatus]=useState("");
+ const ctx=useRef<AudioContext|null>(null),alive=useRef(false),radioNode=useRef<HTMLAudioElement>(null),radio=useRef<RadioOutput|null>(null),engine=useRef<PersonalPlayback|null>(null);
+ const {slug,proof:{meeting_id,connection_id,membership_id}}=target;
+ const port=useCallback<Port>((read,body,signal)=>roomRequest(`rooms/${slug}/decor/${read?"local_music_v2_page":"local_music_v2"}`,body,signal),[slug]);
+ const refresh=useCallback((next?:number)=>{if(!alive.current)return;if(next!==undefined)setFloor(old=>Math.max(old,next));setReload(v=>v+1);},[]);
+ const minimum=Math.max(revision,floor);
+ // No stale playback after a snapshot announces a newer revision. Catalogue
+ // version independently fences the list and generation-specific commands.
+ const page=loaded&&loaded.page.state.revision>=minimum&&loaded.page.catalogue_version===version?loaded.page:null;
+ useLayoutEffect(()=>{alive.current=true;const audio=radioNode.current;if(!audio)return;
+  const output=new RadioOutput(audio,id=>URL.createObjectURL(demoWave(id)),url=>URL.revokeObjectURL(url),()=>queueMicrotask(()=>{if(alive.current)setStatus("unlock");}));radio.current=output;
+  const controller=new PersonalPlayback((id,signal)=>fileAccess.current?.(id,signal)??Promise.resolve(null),(ended,failed)=>{const context=ctx.current;if(!context||context.state!=="running")throw Error("MUSIC_AUDIO_LOCKED");return new LocalAudio(context,ended,failed);},port,newLibraryId,refresh,value=>queueMicrotask(()=>{if(alive.current)setStatus(value);}));engine.current=controller;
+  const fence=()=>{controller.invalidateOwner();queueMicrotask(()=>{if(alive.current)setOwnerCheck(v=>v+1);});};invalidate.current=fence;
+  return()=>{alive.current=false;if(invalidate.current===fence)invalidate.current=null;controller.close();engine.current=null;output.dispose();radio.current=null;const context=ctx.current;ctx.current=null;if(context)void context.close().catch(()=>undefined);};
+ },[fileAccess,invalidate,port,refresh]);
+ useEffect(()=>{const abort=new AbortController();const timer=setTimeout(()=>abort.abort(),15000);const body={meeting_id,connection_id,membership_id,op:"view"};
+  void port(true,body,abort.signal).then(raw=>{if(abort.signal.aborted)return;const value=parsePage(raw,target,minimum);if(!value){setLoaded(null);setError("Состояние музыки обновляется.");return;}setLoaded(old=>old&&old.page.state.revision>value.state.revision?old:{page:value,received:performance.now()});setError("");}).catch(()=>{if(!abort.signal.aborted){setLoaded(null);setError("Не удалось получить состояние музыки.");}}).finally(()=>clearTimeout(timer));
+  return()=>{abort.abort();clearTimeout(timer);};
+ // Target is keyed by exact membership in the parent, not snapshot object identity.
+ // eslint-disable-next-line react-hooks/exhaustive-deps
+ },[port,meeting_id,connection_id,membership_id,minimum,version,reload]);
+ const gain=musicGain(preferences,speaking);
+ useLayoutEffect(()=>{radio.current?.gain(gain);engine.current?.gain(gain,preferences.output);},[gain,preferences.output]);
+ useEffect(()=>{const node=radioNode.current as HTMLAudioElement&{setSinkId?:(id:string)=>Promise<void>};if(node?.setSinkId)void node.setSinkId(preferences.output).catch(()=>undefined);},[preferences.output]);
+ const projectedRadio=useMemo(()=>page?radioProjection(page):null,[page]);
+ const source=page?.state.source;const own=source?.kind==="personal"&&source.publisher_id===target.publisherId;
+ const pairs=media?.state?.peers??[];const remote=source?.kind==="personal"?pairs.find(p=>p.id===source.publisher_id&&p.track_layout_version===2):undefined;
+ const pair=own?pairs.filter(p=>p.track_layout_version===2).map(p=>`${p.id}:${p.pair}:${media?.connections[p.id]??""}`).sort().join("|"):remote&&!(["failed","disconnected","closed"].includes(media?.connections[remote.id]??""))?remote.pair:"";
+ // Reading the live provider token inside the effect also checks the synchronous
+ // SDK fence, not merely a cached React media view. No render-time provider calls.
+ useLayoutEffect(()=>{const controller=engine.current,mesh=provider?.current,token=mesh?.musicScope?.();if(!controller)return;
+  if(!page||!loaded||!mesh||!token||source?.kind!=="personal"){controller.suspend();return;}
+  radio.current?.set(null,null);controller.observe({target,page,received:loaded.received,provider:mesh,token,unlocked,pair});
+ // Parent keys this component by target.key; only the actual proof, not its object identity, matters.
+ // eslint-disable-next-line react-hooks/exhaustive-deps
+ },[page,loaded,provider,target.key,source,unlocked,pair,ownerCheck,media?.state?.joined,media?.state?.occupied,media?.state?.scope_revision]);
+ useLayoutEffect(()=>{radio.current?.set(target.key,projectedRadio);},[target.key,projectedRadio]);
+ useEffect(()=>{const timer=setInterval(()=>radio.current?.sync(),2000);return()=>clearInterval(timer);},[]);
+ const unlock=useCallback(()=>{if(!ctx.current)try{ctx.current=new AudioContext();}catch{setStatus("file_error");return;}const context=ctx.current;void context.resume().then(()=>{if(alive.current&&ctx.current===context){setUnlocked(context.state==="running");setStatus(context.state==="running"?"":"unlock");}},()=>{if(alive.current)setStatus("unlock");});},[]);
+ useEffect(()=>{if(own&&page?.state.desired==="playing"&&!ctx.current)queueMicrotask(()=>{if(alive.current)unlock();});},[own,page?.state.desired,unlock]);
+ function enable(){radio.current?.enable();unlock();}
+ return <><audio ref={radioNode} preload="none" onLoadedMetadata={()=>radio.current?.sync(true)} onError={()=>radio.current?.failed()}/><div data-shared-music="true"><button type="button" onClick={enable}>{unlocked?"Возобновить локальный звук":"Включить звук музыки"}</button><button type="button" onClick={()=>refresh()}>Обновить музыку</button><label>Громкость музыки <input type="range" min="0" max="100" value={preferences.music} onChange={e=>updateAudio({music:Number(e.target.value)})}/></label><label><input type="checkbox" checked={preferences.musicMute} onChange={e=>updateAudio({musicMute:e.target.checked})}/>Отключить музыку</label><p role="status">{page?`${({playing:"Играет",paused:"Пауза",stopped:"Остановлено"})[page.state.desired]} · ${({idle:"Ожидание",preparing:"Подготовка",ready:"Готово",recovering:"Восстановление",failed:"Ошибка"})[page.state.readiness]}`:"Ожидаем состояние музыки"}</p>{status==="unlock"&&<p>Для воспроизведения локального файла включи звук.</p>}{status==="file_error"&&<p role="alert">Локальный файл не удалось воспроизвести.</p>}{status==="event_error"&&<p role="alert">Команда владельца не подтверждена.</p>}{error&&<p role="alert">{error}</p>}</div></>;
+}
