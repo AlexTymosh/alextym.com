@@ -22,7 +22,7 @@ export function sharedRoomRead<T>(path: string, scope: readonly (string|number|b
 export type Role = "designer" | "moderator" | "dj" | "organizer" | "inviter";
 export const ROLES: Role[] = ["designer", "moderator", "dj", "organizer", "inviter"];
 export type Interior = "apartment" | "garage" | "beach" | "kindergarten_boat" | "card_club" | "window_house" | "memory_wall" | "memory_wall_v11" | "gazebo_v19" | "art_gallery" | "bar_counter" | "matrix" | "cars" | "umbrellas" | "gaming_club" | "film_strip";
-export const INTERIORS: Interior[] = ["window_house", "gazebo_v19", "memory_wall_v11", "memory_wall", "art_gallery", "bar_counter", "matrix", "cars", "umbrellas", "gaming_club", "film_strip"];
+export const INTERIORS: Interior[] = ["window_house", "gazebo_v19", "memory_wall_v11", "bar_counter", "matrix"];
 export type RoomPerson = { public_id: string; display_name: string; photo_url?: string | null; uid?: string };
 export type CatalogueCover = { asset: string; revision: number; preview?: unknown };
 export type RoomSummary = { catalogue_cover?: CatalogueCover; can_organize?: boolean; place_name?:string; place_id?:string|null; can_design?: boolean; can_accept_transfer?:boolean; architects?: string[]; interior?: Interior; people?: { public_id: string; nickname: string; avatar: string }[]; id: string; slug: string; name: string; capacity: number; status: "active" | "archived"; version: number; is_owner: boolean };

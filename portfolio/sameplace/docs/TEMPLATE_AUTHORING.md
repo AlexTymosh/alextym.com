@@ -28,3 +28,7 @@ For responsive-fill rooms declare reference dimensions, a top-center cover backg
 ## Platform design boundary (2026-12-09)
 
 The [Modern Spatial Glass contract](MODERN_SPATIAL_GLASS.md) governs platform controls and supersedes conflicting historical platform style instructions. It does not recolor scene artwork, replace the Room/Activity SDK contracts, or alter the protected Domino and Preferans presentation. Verify scope and baseline screenshots before acceptance.
+
+## Retired built-in templates
+
+Use the [Phase 4 retirement and inventory contract](LEGACY_CLEANUP_CHECKPOINT.md). The six retired IDs and their layout aliases remain readable for existing records but cannot be newly selected. Do not remove compatibility renderers, assets, histories or stored data before the separate dependency and cleanup approval. `memory_wall_v11` is active.

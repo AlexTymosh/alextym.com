@@ -7,6 +7,7 @@ from ..rooms.catalogue_cover import published_cover
 from ..rooms.service import RoomError, RoomService, can, hash_value, require, room_key
 from ..social.service import public_id
 from .catalog import catalogue, preset
+from .retirement import scene_allowed
 from .sources import sources
 from .location_radio import RadioError
 
@@ -108,6 +109,13 @@ class DecorService:
                 "SCENE_CONFLICT",
             )
             require(
+                scene_allowed(
+                    command.scene.model_dump(), state["scenes"][command.location]["scene"]
+                ),
+                409,
+                "TEMPLATE_RETIRED",
+            )
+            require(
                 command.scene.layout != "gazebo_v19"
                 or (
                     command.location == "lounge"
@@ -156,6 +164,11 @@ class DecorService:
                 require(
                     existing and existing["revision"] == command.revision, 409, "SCENE_CONFLICT"
                 )
+                require(
+                    scene_allowed(command.scene.model_dump(), existing["scene"]),
+                    409,
+                    "TEMPLATE_RETIRED",
+                )
                 existing.update(
                     name=command.name,
                     scene=command.scene.model_dump(),
@@ -163,6 +176,7 @@ class DecorService:
                     updated_at_ms=now,
                 )
             else:
+                require(scene_allowed(command.scene.model_dump()), 409, "TEMPLATE_RETIRED")
                 require(command.revision == 0 and len(items) < MAX_TEMPLATES, 409, "TEMPLATE_LIMIT")
                 items.append(
                     {
