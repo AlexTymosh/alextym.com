@@ -1,6 +1,6 @@
 # SP-MUSIC — progress and resume ledger
 
-Updated: 2026-12-10. Branch: `feat/sameplace-sp-music`. Draft PR: #403 (open). Current checkpoint: M02A server negotiation candidate; M00 and M01 verified (Owner-reported local gate and remote CI). Main audited: `6857ec4fecb3d77fb2604eb266da28cbdac182af`. Runtime baseline: location radio / two-transceiver mesh; see [architecture](SP_MUSIC_ARCHITECTURE.md). Product decisions: [requirements](SP_MUSIC_REQUIREMENTS.ru.md). Delivery gates: [plan](SP_MUSIC_PLAN.md).
+Updated: 2026-12-10. Branch: `feat/sameplace-sp-music`. Draft PR: #403 (open). Current checkpoint: M02B1 client routing candidate; M00, M01 and M02A verified (Owner-reported local gates and remote CI). Main audited: `6fee3be4cc35edb2e4b6923177fb9ffd10d808ce`. Runtime baseline: location radio / feature-gated track layout; see [architecture](SP_MUSIC_ARCHITECTURE.md). Product decisions: [requirements](SP_MUSIC_REQUIREMENTS.ru.md). Delivery gates: [plan](SP_MUSIC_PLAN.md).
 
 ## Checkpoint status
 
@@ -8,7 +8,7 @@ Updated: 2026-12-10. Branch: `feat/sameplace-sp-music`. Draft PR: #403 (open). C
 |---|---|---|
 | M00 | Verified | PR #403 `1895773`; CI run 48541482653 completed successfully |
 | M01 | Verified | Owner reports M01-R02 all local checks passed; PR #403 `b1a6395`, CI 48551531583 successful |
-| M02 | M02A prepared; not yet verified | Server layout negotiation; M02B frontend; M02C real MeshProvider/ASGI RTP acceptance |
+| M02 | A verified; B1 candidate | A CI 48558371901 green; B1 client role routing; B2 authorized transport and output; C real MeshProvider/ASGI RTP acceptance |
 | M03 | Not started | Local personal library |
 | M04 | Not started | Shared controller |
 | M05 | Not started | Photorealistic skins |
@@ -57,3 +57,14 @@ Entry template: date / checkpoint / base and applied commit / changed paths / lo
 - Split M02 into M02A server negotiation, M02B frontend and M02C actual production MeshProvider + ASGI RTP acceptance; same branch and draft PR. See [M02A contract](SP_MUSIC_M02A_NEGOTIATION.md). M02A adds an opt-in backend layout version and server-derived pair layouts, token rotation/queue fencing, SDP section shape guard. Scope protocol 2 remains; flag defaults off. No client opt-in, music transport UI, deployment, billing or flag activation. Legacy valid two-section signaling remains supported; existing empty test SDP remains accepted.
 - Actual fetched signaling baseline reconstructed with matching Git blob. New isolated production MediaState/synthetic membership tests: 32 passed; Python syntax checks passed. Scope module shim in package environment only, never delivered; full Hub/ASGI, locked Ruff and full CI not run in this environment. Session notes change is context-only insertion against fetched top lines. Do not claim complete M02.
 - Next: apply M02A after clean sync, run focused test suites, hygiene and mandatory locked Ruff, push to PR #403 and verify exact new HEAD CI. Repair any failures before M02B. M02B must negotiate only advertised support and route distinct media roles with no new camera/mic capture; M02C verifies real transport and legacy/mixed compatibility. Never activate hosted feature before acceptance and separate approval.
+
+## 2026-12-10 — M02B1 client layout routing candidate
+
+- Owner reports all M02A commands completed. PR #403 head `1de1c0001150f6605210b2c89310d334b8b9a7a6`; [CI 48558371901](https://github.com/AlexTymosh/alextym.com/actions/runs/48558371901) completed successfully. M02A gate fulfilled; no invented local test counts. Main `6fee3be4cc35edb2e4b6923177fb9ffd10d808ce` includes merged PR #402 legacy template retirement. GitHub compare main...head shows ahead 4, behind 0; no media file changes from #402. Keep retired templates retired and preserve active layered scenes, room data, games and migration results. Do not rerun migration. See [M02B1](SP_MUSIC_M02B1_ROUTING.md).
+- Subdivide frontend M02B into B1 (safe client negotiation, role mapping and separate receive projection), B2 (music sender, stereo negotiation and explicitly authorized separate output). B1 production code has no music sender or sink; new music m-line is null outbound. No permission changes, new UI, paid infrastructure or feature enablement. Existing scope protocol 2 and pair authority preserved. Add focused Node tests to existing Taskfile frontend contract gate, including M01 regressions; no new workflow.
+- Reconstructed exact Git blobs for mesh.ts, types.ts, scope-fence.ts, video-policy.ts, effects.ts and progress ledger; isolated TypeScript ES5 strict compilation and eleven Node tests against actual MeshProvider with synthetic WebRTC objects passed, along with thirteen M01 tests (24 total). Context-only patches for Taskfile and project session notes based on fetched lines. Full checkout, real browser WebRTC, locked Ruff and CI not run here. Do not infer real RTP or release acceptance from synthetic tests. No remote mutation.
+- Next: apply B1 after clean sync, verify hygiene, Ruff, focused Node tests and CI; repair failure first. B2 must attach only explicitly authorized live music sender, scope/epoch fence, stereo SDP only on music m-line, receiver output gated by selected publisher and personal gain; avoid accidental music publication or cross-location playback. C extends existing ASGI RTP harness, checks mixed client fallback, real stereo, voice/video, A-B-A, multi-tab and rollback before M03. Do not enable production feature until later acceptance.
+
+## 2026-12-10 — M02B1 R01 packaging correction
+
+- Owner installation stopped at `git apply --check --index` because the Taskfile hunk used line 1 from a reconstructed fragment rather than actual line 454. No code was applied by that check. Re-read PR #403 head `1de1c0001150f6605210b2c89310d334b8b9a7a6` and confirmed the exact Taskfile context and position (blob `faaa62f197f390be5c4e129e3f2a0ab16f6f028a`). Corrected the hunk to an interior insertion, preserving all runtime and test changes. Reproduced failure and verified the correction using a baseline fixture with preceding/following lines and the original source baselines; full Owner checkout remains the authoritative apply gate. M02B1 remains unverified until local checks and CI succeed.
