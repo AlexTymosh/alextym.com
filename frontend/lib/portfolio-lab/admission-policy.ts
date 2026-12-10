@@ -51,7 +51,12 @@ export function labAdmissionDecision(
     data.uid !== uid ||
     data.status !== "active"
   ) return "denied";
-  for (const field of ["password_changed_at_ms", "password_reset_repaired_at_ms"]) {
+  // Administrative admission changes are durable and independent of Firebase token refresh.
+  if (["admin_lifecycle_revision", "admin_suspended", "admin_sessions_revoked_at_ms"].some(field => Object.hasOwn(data, field)) &&
+      (typeof data.admin_lifecycle_revision !== "number" || !Number.isSafeInteger(data.admin_lifecycle_revision) ||
+        data.admin_lifecycle_revision <= 0 || data.admin_lifecycle_revision >= Number.MAX_SAFE_INTEGER ||
+        data.admin_suspended !== false || !validTimestamp(data.admin_sessions_revoked_at_ms))) return "denied";
+  for (const field of ["password_changed_at_ms", "password_reset_repaired_at_ms", "admin_sessions_revoked_at_ms"]) {
     if (!Object.hasOwn(data, field)) continue;
     const timestamp = data[field];
     if (!validTimestamp(timestamp) || typeof authTime !== "number" ||

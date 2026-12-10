@@ -27,7 +27,7 @@ export async function POST(request: NextRequest) {
     const change = grantChange(body, labProjects.map((project) => project.id));
     if (!change) return reply(400);
     const result = await changeLabGrant(change, session.uid);
-    return reply(result.status, { revision: result.revision });
+    return reply(result.status, { revision: result.revision, expiresAt: result.expiresAt, code: result.code });
   } catch {
     return reply(503);
   }
