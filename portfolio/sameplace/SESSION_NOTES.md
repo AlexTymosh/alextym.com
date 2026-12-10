@@ -1,5 +1,7 @@
 # SamePlace — Session notes and implementation roadmap
 
+> SP-MUSIC M04A candidate (2026-12-10): [bounded catalogue](docs/SP_MUSIC_M04A_CATALOGUE.md), [ledger](docs/SP_MUSIC_PROGRESS.md). M03B 8/8 and C 4/4 browser outputs reviewed; PR #403 `e81bd40`, CI 48584304163 all five jobs green; M03 verified. 29 isolated catalogue tests passed; no runtime caller/route, authorization or music output. Required M04A pytest log and CI before M04B; no rollout or billing.
+
 > SP-MUSIC M03C candidate (2026-12-10): [local editor](docs/SP_MUSIC_M03C_UI.md), [ledger](docs/SP_MUSIC_PROGRESS.md). M03A verified, B/C delivered together but distinct commits/gates. 20 Node contracts passed; actual B 8-scenario and C 4-scenario browser evidence plus CI required before M04. No player, server publication, scene changes or rollout.
 
 > SP-MUSIC M03B candidate (2026-12-10): [file access and recovery](docs/SP_MUSIC_M03B_FILES.md), [ledger](docs/SP_MUSIC_PROGRESS.md). M03A Owner browser 6/6, CI 48571449867 green. B 17 model/file tests passed; native and fallback handles, read-only inspection, explicit missing confirmation, undo; real 8-scenario browser gate pending. B/C combined package, distinct commits, no rollout.

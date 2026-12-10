@@ -1,6 +1,6 @@
 # SP-MUSIC — progress and resume ledger
 
-Updated: 2026-12-10. Branch: `feat/sameplace-sp-music`. Draft PR: #403 (open). Current checkpoint: M03C local library UI candidate; M03A verified; M03B candidate; M00, M01 and M02 verified (local RTP reports reviewed and CI green). Main audited: `6fee3be4cc35edb2e4b6923177fb9ffd10d808ce`. Runtime baseline: location radio / feature-gated track layout; see [architecture](SP_MUSIC_ARCHITECTURE.md). Product decisions: [requirements](SP_MUSIC_REQUIREMENTS.ru.md). Delivery gates: [plan](SP_MUSIC_PLAN.md).
+Updated: 2026-12-10. Branch: `feat/sameplace-sp-music`. Draft PR: #403 (open). Current checkpoint: M04A catalogue domain candidate; M00, M01 and M02 verified; M03 verified (A/B/C Owner local browser gates and final CI green). Main audited: `6fee3be4cc35edb2e4b6923177fb9ffd10d808ce`. Runtime baseline: location radio / feature-gated track layout; see [architecture](SP_MUSIC_ARCHITECTURE.md). Product decisions: [requirements](SP_MUSIC_REQUIREMENTS.ru.md). Delivery gates: [plan](SP_MUSIC_PLAN.md).
 
 ## Checkpoint status
 
@@ -9,8 +9,8 @@ Updated: 2026-12-10. Branch: `feat/sameplace-sp-music`. Draft PR: #403 (open). C
 | M00 | Verified | PR #403 `1895773`; CI run 48541482653 completed successfully |
 | M01 | Verified | Owner reports M01-R02 all local checks passed; PR #403 `b1a6395`, CI 48551531583 successful |
 | M02 | Verified | C head `6805f06`, CI 48568715680 green; both local real ASGI/RTP reports reviewed, 7/7 legacy and 9/9 mixed music scenarios |
-| M03 | A verified; B/C candidates | A CI 48571449867 green and Owner six browser PASS scenarios; separate B/C local browser evidence and final CI required |
-| M04 | Not started | Shared controller |
+| M03 | Verified | A CI green, B 8/8 and C 4/4 browser outputs reviewed; CI 48584304163 completed successfully |
+| M04 | A candidate | Bounded catalogue domain; service/lifecycle, controller/transport and multi-client gates remain |
 | M05 | Not started | Photorealistic skins |
 | M06 | Not started | Integration and production acceptance |
 | M07 | Deferred | Second stage queue; not part of base gate |
@@ -110,3 +110,9 @@ Entry template: date / checkpoint / base and applied commit / changed paths / lo
 
 - See [M03C](SP_MUSIC_M03C_UI.md). Same authenticated account key from MeetingPanel, keyed library component inside existing radio drawer; explicit consent preview, no active publication or second player. Native file/session fallback, cassette editing, search, bounded pagination, cross-tab invalidation and account teardown. No protected renderer or shared CSS changes.
 - Combined B/C archive with two ordered patches and separate commits. M03A already pushed; no rewrite. B 17 and C 20 isolated Node contracts/strict ES5 TS passed, TSX syntax transpile and browser runner syntax passed. Reconstructed complete existing model/tests/ledger verified by Git blob; session and UI integration context hunks use actual fetched remote lines only. Full React typecheck/ESLint, actual browser B and C suites, locked Ruff, full checkout and final CI remain Owner gates. Owner must send both complete browser logs; do not prepare M04 until received, reviewed and final head CI green. If B gate fails do not apply C, stop without reset.
+
+## 2026-12-10 — M03 local evidence and M04A catalogue domain
+
+- Owner supplied actual M03B 8-scenario browser output and M03C 4-scenario React output. The C runner originally decoded a dynamic Cyrillic label as mojibake; the Owner applied the UTF-8 test-runner-only repair, passed all four scenarios and completed the final check/commit/push block. PR #403 head `e81bd4042eb0265e8609f990cdcf8ec866aa0130`, 11 commits, mergeable; main `6fee3be4cc35edb2e4b6923177fb9ffd10d808ce`. [CI 48584304163](https://github.com/AlexTymosh/alextym.com/actions/runs/48584304163) completed successfully, all five jobs green. M03 is verified. Local browser tests use synthetic handles/account identity, not hosted authentication or all browsers.
+- See [M04A catalogue](SP_MUSIC_M04A_CATALOGUE.md). One internal Hub-owned candidate registry, bounded canonical metadata/staging, complete declared counts, exact current-scope and generation checks, TTL, atomic replacement, conservative encoded quotas, paged projections, no raw file payload or external calls. No runtime caller, new HTTP route, actual auth, flags, playback, storage or costs. Future adapter must derive trusted proof, fresh ACL, exact consent/endpoint, raw body caps and existing wakeups/lifecycle.
+- 29 isolated pytest cases passed. Locked Ruff and full checkout unavailable here; Owner format the two new Python files only, run mandatory repository gates, capture `M04A-pytest.txt`, commit/push and verify CI. No Taskfile modification. Owner requested combining M04 substeps where safe: not all at once because authorization/lifecycle and playback transport gates depend on actual evidence. Do not advance to M04B until the required test output is received and reviewed and CI is green. M04B authoritative state/Hub/API/BFF, M04C frontend controller/transport, M04D real multi-client acceptance. Reassess grouping after verified gate. Keep #402 retired templates intact and no production activation.
