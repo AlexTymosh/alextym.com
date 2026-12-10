@@ -82,8 +82,72 @@ invalid credentials, 403 for identity/admission/origin failure and 503 when
 admission is unavailable. It never creates users or grants.
 `POST /auth/access/grants` accepts `uid`, `projectId`, `role` and `revision`.
 It requires a recent pinned-Owner session and same-origin JSON. It returns
-200 on an audited update, 409 for a concurrent revision or unavailable account,
-and 401/403 for missing or insufficient authentication.
+200 with revision and expiresAt on an audited update (unchanged grants do not
+write), 409 for a concurrent revision, unavailable account or grant requiring
+review, and 401/403 for missing or insufficient authentication. Individual
+assignment preserves a valid stored expiry; expired or malformed records are
+not silently renewed. Use Bulk access for explicit expiry choices. Revocation
+of an active/expired grant clears expiry.
+
+`POST /auth/access/user-details` is an Owner-only read-only endpoint for one UID.
+`POST /auth/access/overview` accepts exactly `uids` and `projectIds` arrays of
+unique validated UIDs and registered project IDs (maximum 201 users and 1,000
+pairs). Both use an admitted pinned-Owner session, same-origin JSON and private
+no-store responses. Overview has a 64 KiB body limit and returns `observedAt`
+(epoch milliseconds) and `cells` containing `uid`, `projectId`, `role`, `state`
+and `expiresAt`. States are Owner, Assigned, Expired, Revoked, None or Invalid.
+These read-only snapshots never authorize operations. No request writes data.
+Disabled Lab returns 404, missing session 401, non-Owner or invalid origin 403,
+invalid input 400, oversized input 413, and unavailable reads 503. Missing user
+details return 404. A missing grant is not a failed read. Workforce uses the
+mounted project-role policy (View, Test, Admin); operation-specific checks apply
+independently.
+
+`POST /auth/access/organization` accepts exactly `uid`, `groups`, `tags`, and
+`revision`. The Owner must have a current recently authenticated session and
+use same-origin JSON (8 KiB limit). Up to 8 groups and 12 tags, each at most 40
+characters after normalization, are allowed. Duplicate labels within each
+list are rejected case-insensitively. Returns 200 with `organization` (including
+its revision), 400/413 for invalid input, 401/403 for session/origin/Owner failure,
+404 for a missing Auth account or disabled Lab, 409 for stale or invalid data,
+and 503 for storage failure. Writes only organization metadata and its audit
+event in one transaction; unchanged saves do not write. Groups and tags confer
+no permissions. Responses are private and no-store.
+
+`POST /auth/access/bulk` accepts `{action: "preview", input}` or
+`{action: "apply", input, expected}`. Input contains `projectId`, `uids` (1–20
+unique UIDs), `role`, `expiry` (`keep`, `permanent`, `until`), and `expiresAt`
+(epoch milliseconds or null). Preview returns `rows` containing `before`
+(`uid`, `role`, `state`, `expiresAt`, `revision`), `after` (`role`, `expiresAt`)
+and `changed`. Apply requires the exact reviewed `before` rows, recent Owner
+login and revalidation of all recipients/grants in a single transaction.
+Returns `changed` count; 409 means no changes were applied (stale, invalid,
+unavailable or expired plan). A 503/network failure can have an ambiguous
+outcome; inspect fresh grants and audit before any new operation. Revocation
+requires `permanent` and null expiry. Temporary expiry must be 1 minute to
+365 days ahead. A malformed grant or implicit Owner target cannot be changed.
+Existing grant authorization and expiry policies remain unchanged.
+
+`POST /auth/access/audit` accepts exactly `{}` and returns `events` (up to 50
+project-grant and organization event summaries), `omitted` and `limited`.
+The endpoints require the existing Lab feature gate, admitted pinned Owner,
+same-origin JSON (32 KiB bulk, 128-byte audit), and private no-store responses.
+They return 404 disabled, 401 missing session, 403 insufficient permission or
+origin, 400 invalid input, 413 oversized input, and 503 unavailable storage.
+Audit and preview never write or authorize other requests.
+
+`POST /auth/access/lifecycle` accepts exactly `uid`, `action`, `revision` and
+`confirmed: true`. Actions are `suspend`, `restore` and `revoke_sessions` (require
+new platform sign-in). Requires an admitted pinned Owner with recent login,
+same-origin JSON (1 KiB maximum), an eligible non-Owner UID and matching revision.
+Returns 200 with `lifecycle` (`status`, `revision`, `sessionsRevokedAt`), 400/413
+for invalid input, 401/403 for missing/insufficient session or invalid origin,
+404 for disabled Lab/missing Auth account, 409 for stale/ineligible state and
+503 on storage failure. Updates identity admission and audit in one transaction;
+never changes grants, Firebase Auth credentials or provider accounts. Both host
+admission policies reject credentials whose `auth_time` is at or before the
+administrative cutoff. It is platform invalidation at the next admission check,
+not immediate transport teardown or global Firebase token revocation.
 
 `GET /auth/profile` returns the signed-in user's profile and available photos
 from confirmed linked providers. `POST /auth/profile` accepts `firstName`,

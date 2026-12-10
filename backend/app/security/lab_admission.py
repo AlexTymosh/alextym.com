@@ -59,7 +59,24 @@ def admission_decision(
         or record.get("status") != "active"
     ):
         return "denied"
-    for field in ("password_changed_at_ms", "password_reset_repaired_at_ms"):
+    # Administrative admission changes are durable and independent of token refresh.
+    lifecycle_fields = (
+        "admin_lifecycle_revision",
+        "admin_suspended",
+        "admin_sessions_revoked_at_ms",
+    )
+    if any(field in record for field in lifecycle_fields) and (
+        type(record.get("admin_lifecycle_revision")) is not int
+        or not 0 < record["admin_lifecycle_revision"] < 9_007_199_254_740_991
+        or record.get("admin_suspended") is not False
+        or not _valid_timestamp(record.get("admin_sessions_revoked_at_ms"))
+    ):
+        return "denied"
+    for field in (
+        "password_changed_at_ms",
+        "password_reset_repaired_at_ms",
+        "admin_sessions_revoked_at_ms",
+    ):
         if field in record and (
             not _valid_timestamp(record[field])
             or type(auth_time) is not int
