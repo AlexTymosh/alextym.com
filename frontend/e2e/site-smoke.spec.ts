@@ -26,7 +26,8 @@ test("public portfolio links to every published project without logging in", asy
     const preview = card.getByRole("img");
     await preview.scrollIntoViewIfNeeded();
     await expect.poll(() => preview.evaluate((image) => (image as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
-    const screenshot = card.getByRole("link", { name: `View ${project.title} screenshot (opens in a new tab)`, exact: true });
+    const previewKind = project.id === "sameplace" ? "concept artwork" : "screenshot";
+    const screenshot = card.getByRole("link", { name: `View ${project.title} ${previewKind} (opens in a new tab)`, exact: true });
     const imageResponse = await page.request.get((await screenshot.getAttribute("href"))!);
     expect(imageResponse.status()).toBe(200);
     expect(imageResponse.headers()["content-type"]).toContain("image/png");

@@ -2,16 +2,24 @@
   "schemaVersion": 1,
   "id": "sameplace",
   "slug": "sameplace",
-  "title": "SamePlace \u2014 Private Social Game Rooms",
-  "summary": "A room-first platform for private gatherings and modular games. In development.",
+  "title": "SamePlace — Private Social Platform",
+  "summary": "Private gatherings, interactive interiors, real-time communication and modular multiplayer games.",
   "category": "Interactive Projects",
   "technologies": [
+    "Python",
+    "FastAPI",
     "Next.js",
     "React",
     "TypeScript",
-    "FastAPI",
-    "Python",
-    "Firebase"
+    "Firebase Auth",
+    "Cloud Firestore",
+    "WebSocket",
+    "WebRTC",
+    "OpenAI API",
+    "Prometheus",
+    "Grafana",
+    "Docker",
+    "GitHub Actions"
   ],
   "mode": "embedded",
   "demo": {
@@ -19,7 +27,7 @@
     "apiPrefix": "/api/sameplace"
   },
   "catalog": {
-    "visible": false,
+    "visible": true,
     "featured": false
   }
 }
