@@ -11,18 +11,21 @@ import {createServer} from "node:net";
 import {randomUUID} from "node:crypto";
 import {setTimeout as sleep} from "node:timers/promises";
 import {BrowserClient, until} from "./browser-client.mjs";
+import {musicOnly,musicWithAv,guestCutover,ownerCutover,musicReturned,passiveMusic,lostTransport} from "./music-rtp-acceptance.mjs";
 
 const root=fileURLToPath(new URL("../../../../",import.meta.url));
 const here=fileURLToPath(new URL(".",import.meta.url));
 const args=process.argv.slice(2);
-if(args.includes("--help")){console.log("From backend: uv run --extra dev node ../portfolio/sameplace/tests/multiplayer/rtp-acceptance.mjs [--headed]");process.exit(0);}
-assert.ok(args.every(x=>x==="--headed"),"Unknown argument");
+if(args.includes("--help")){console.log("From backend: uv run --extra dev node ../portfolio/sameplace/tests/multiplayer/rtp-acceptance.mjs [--headed] [--music]");process.exit(0);}
+assert.ok(args.every(x=>x==="--headed"||x==="--music"),"Unknown argument");
+const musicMode=args.includes("--music");
 const temp=mkdtempSync(join(tmpdir(),"sameplace-multiplayer-"));
 const compiled=join(temp,"compiled");mkdirSync(compiled);
 const nonce=randomUUID().replaceAll("-","");
 const reportDir=resolve(root,".tmp/sameplace-rtp");mkdirSync(reportDir,{recursive:true});
 const reportPath=join(reportDir,`report-${new Date().toISOString().replace(/[:.]/g,"-")}.json`);
-const report={version:1,mode:"real-asgi-mesh-virtual-devices",started:new Date().toISOString(),status:"running",scenarios:[],limitations:["Synthetic identities and storage; real local ASGI HTTP/WebSocket and browser WebRTC.","No Next.js UI, production authentication, TURN, WAN or hosted acceptance.","RTP byte growth is sampled, not a packet capture. Closed peer and ended tracks establish local teardown, not a guarantee about packets already in flight.","No end-to-end SLO claim; elapsed times include HTTP, observation and sampling overhead."]};
+const report={version:1,mode:musicMode?"real-asgi-mesh-mixed-music":"real-asgi-mesh-virtual-devices",started:new Date().toISOString(),status:"running",scenarios:[],limitations:["Synthetic identities and storage; real local ASGI HTTP/WebSocket and browser WebRTC.","No Next.js UI, production authentication, TURN, WAN or hosted acceptance.","RTP byte growth is sampled, not a packet capture. Closed peer and ended tracks establish local teardown, not a guarantee about packets already in flight.","No end-to-end SLO claim; elapsed times include HTTP, observation and sampling overhead."]};
+if(musicMode)report.limitations.push("Legacy path is exercised by suppressing capability discovery on one current client, not by running an older build.","Test-only selected HTML audio and FFT observer; no React audio sink, shared controller, real files, or production authorization.");
 let browser, server, exited, origin, clients=[];
 const key=fields=>({request_id:randomUUID().replaceAll("-",""),...fields});
 const self=s=>s?.people.find(p=>p.self)?.id;
@@ -31,6 +34,8 @@ async function port(){const socket=createServer();await new Promise((ok,fail)=>{
 async function startServer(p){
   const env=Object.fromEntries(Object.entries(process.env).filter(([n])=>/^(PATH|SYSTEMROOT|WINDIR|TEMP|TMP|TMPDIR|HOME|USERPROFILE|LANG|LC_ALL|VIRTUAL_ENV|PATHEXT|COMSPEC)$/i.test(n)));
   env.PYTHONUTF8="1";env.PYTHONDONTWRITEBYTECODE="1";
+  // Only the isolated test process receives the feature flag.
+  env.SAMEPLACE_MUSIC_LAYOUT_ENABLED=musicMode?"true":"false";
   server=spawn(process.platform==="win32"?"python.exe":"python",[join(here,"server.py"),"--port",String(p),"--nonce",nonce,"--checkpoint",join(temp,"synthetic-store.json")],{cwd:join(root,"backend"),env,stdio:["ignore","ignore","inherit"],windowsHide:true});
   let failed=false;exited=new Promise(ok=>{server.once("exit",ok);server.once("error",()=>{failed=true;ok();});});
   await until("isolated ASGI server",async()=>{if(failed||server.exitCode!==null||server.signalCode!==null)throw Error("Local ASGI server exited");try{const r=await fetch(`${origin}/__harness/health`,{headers:{"x-harness-nonce":nonce},signal:AbortSignal.timeout(1000)});const b=await r.json();return r.ok&&b.nonce===nonce&&b.kind==="sameplace-local-harness";}catch{return false;}},30000);
@@ -45,14 +50,15 @@ async function meshClient(number){
     if(!["mesh","types","effects","video-policy","scope-fence"].includes(name))return route.abort();
     return route.fulfill({contentType:"text/javascript",path:join(compiled,name+".js")});
   });
-  await c.page.evaluate(async url=>{
+  await c.page.evaluate(async ({url,legacy})=>{
     const {MeshProvider}=await import(url),h=window.harness;
-    h.parseMedia=(await import(new URL("types.js",url).href)).parseMedia;
+    const parseMedia=(await import(new URL("types.js",url).href)).parseMedia;
+    h.parseMedia=(frame,meeting)=>{if(legacy&&frame.type==="media.state"){const {track_layout_max:ignored,...old}=frame;return parseMedia(old,meeting);}return parseMedia(frame,meeting);};
     h.mesh=new MeshProvider(v=>{h.meshView=v;});h.saved=new Map();h.captureCalls=0;
     const original=navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
     navigator.mediaDevices.getUserMedia=(...args)=>{h.captureCalls++;return original(...args);};
-    h.rtp=async id=>{const l=h.mesh.links.get(id),out={audio:0,video:0};if(!l||l.closed)return out;const stats=await l.pc.getStats();stats.forEach(r=>{const k=r.kind??r.mediaType;if(r.type==="inbound-rtp"&&(k==="audio"||k==="video"))out[k]+=r.bytesReceived??0;});return out;};
-  },`${origin}/__rtp_modules/mesh.js`);
+    h.rtp=async id=>{const l=h.mesh.links.get(id),out={audio:0,video:0};if(!l||l.closed)return out;for(const [t,role] of l.roles){if(role==="music")continue;const stats=await t.receiver.getStats();stats.forEach(r=>{if(r.type==="inbound-rtp")out[role==="voice"?"audio":"video"]+=r.bytesReceived??0;});}return out;};
+  },{url:`${origin}/__rtp_modules/mesh.js`,legacy:musicMode&&number===4});
   return c;
 }
 async function state(c){return (await c.state()).snapshot;}
@@ -79,16 +85,20 @@ try{
   const {chromium}=requireHost("@playwright/test");
   execFileSync(process.execPath,[requireHost.resolve("typescript/bin/tsc"),"--strict","--target","ES5","--module","ES2020","--lib","ES2020,DOM,DOM.Iterable","--skipLibCheck","--outDir",compiled,join(root,"portfolio/sameplace/frontend/src/media/mesh.ts")],{stdio:"inherit"});
   const p=await port();origin=`http://127.0.0.1:${p}`;await startServer(p);
-  browser=await chromium.launch({headless:!args.includes("--headed"),args:["--use-fake-device-for-media-stream","--use-fake-ui-for-media-stream","--disable-background-timer-throttling","--disable-renderer-backgrounding"]});
+  browser=await chromium.launch({headless:!args.includes("--headed"),args:["--use-fake-device-for-media-stream","--use-fake-ui-for-media-stream","--disable-background-timer-throttling","--disable-renderer-backgrounding",...(musicMode?["--autoplay-policy=no-user-gesture-required","--mute-audio"]:[])]});
   let a,b,c,d,proposal,accepted;
   await scenario("four independent contexts and real bidirectional lounge RTP",async()=>{
     [a,b,c,d]=await Promise.all([1,2,3,4].map(meshClient));
     await a.ok("/rooms",key({slug:"harness-room",name:"RTP acceptance",capacity:4}));
     for(const guest of [b,c,d]){const room=await a.ok("/rooms/harness-room");const invite=await a.ok("/rooms/harness-room/invite",key({version:room.version,target_kind:"uid",target:guest.uid}));await guest.ok("/redeem",key({token:invite.invitation_token}));}
     for(const client of [a,b,c,d])await client.connect();
-    await groups([[a,b,c,d]]);for(const client of [a,b,c,d])await capture(client);
-    return rtp([[a,b,c,d]]);
+    await groups([[a,b,c,d]]);
+    const music=musicMode?await musicOnly(a,b,c,d):null;
+    if(!musicMode)for(const client of [a,b,c,d])assert.ok(await client.page.evaluate(()=>{const h=window.harness;return !h.mesh.musicScope()&&!h.meshView.state?.track_layout_max&&Array.from(h.mesh.links.values()).every(l=>l.layout===1&&l.pc.getTransceivers().length===2)&&!Object.keys(h.meshView.remoteMusic??{}).length;}),"Flag-off media must remain two-track");
+    for(const client of [a,b,c,d])await capture(client);
+    const av=await rtp([[a,b,c,d]]);return musicMode?{...av,music}:av;
   });
+  if(musicMode)await scenario("selected music stop and resume during real AV",()=>musicWithAv(a,b));
   await scenario("individual entry: gossip invite does not move organizer or alter lounge RTP",async()=>{
     await saveLink(c,d,"unrelated");await saveLink(d,c,"unrelated");await saveLink(b,a,"oldA");await saveLink(a,b,"oldB");await saveLink(b,c,"oldC");await saveLink(c,b,"oldB");await saveLink(b,d,"oldD");await saveLink(d,b,"oldB");
     proposal=(await move(a,"propose",{location:"gossip",role:"visit",recipients:[await id(b)]})).result.id;
@@ -97,13 +107,15 @@ try{
   await scenario("guest cutover closes old pairs while unrelated lounge RTP continues",async()=>{
     accepted=await move(b,"answer",{proposal_id:proposal,accept:true});await groups([[a,c,d],[b]]);
     for(const [client,label] of [[b,"oldA"],[a,"oldB"],[b,"oldC"],[c,"oldB"],[b,"oldD"],[d,"oldB"]])await closed(client,label);
-    await retained(c,"unrelated");await retained(d,"unrelated");await sameTracks([a,b,c,d]);return rtp([[a,c,d]]);
+    await retained(c,"unrelated");await retained(d,"unrelated");await sameTracks([a,b,c,d]);
+    const music=musicMode?await guestCutover(b):null;const av=await rtp([[a,c,d]]);return musicMode?{...av,music}:av;
   });
   await scenario("organizer joins separately; both groups receive real RTP",async()=>{
     await saveLink(a,c,"oldC");await saveLink(c,a,"oldA");await saveLink(a,d,"oldD");await saveLink(d,a,"oldA");
     await move(a,"answer",{proposal_id:proposal,accept:true});await groups([[a,b],[c,d]]);
     for(const [client,label] of [[a,"oldC"],[c,"oldA"],[a,"oldD"],[d,"oldA"]])await closed(client,label);
-    await retained(c,"unrelated");await retained(d,"unrelated");await sameTracks([a,b,c,d]);return rtp([[a,b],[c,d]]);
+    await retained(c,"unrelated");await retained(d,"unrelated");await sameTracks([a,b,c,d]);
+    const music=musicMode?await ownerCutover(a):null;const av=await rtp([[a,b],[c,d]]);return musicMode?{...av,music}:av;
   });
   await scenario("return to lounge; replay does not move a second time",async()=>{
     await saveLink(a,b,"privateB");await saveLink(b,a,"privateA");
@@ -113,7 +125,8 @@ try{
     const requestId=key({}).request_id;const stale={...accepted.command,request_id:requestId,transition:{...accepted.command.transition,request_id:requestId}};
     const denied=await b.request("/rooms/harness-room/location/answer",stale);assert.equal(denied.status,409);
     await groups([[b,c,d],[a]]);
-    await move(a,"move",{location:"lounge"});await groups([[a,b,c,d]]);await retained(c,"unrelated");await retained(d,"unrelated");await sameTracks([a,b,c,d]);return rtp([[a,b,c,d]]);
+    await move(a,"move",{location:"lounge"});await groups([[a,b,c,d]]);await retained(c,"unrelated");await retained(d,"unrelated");await sameTracks([a,b,c,d]);
+    const music=musicMode?await musicReturned(a,b):null;const av=await rtp([[a,b,c,d]]);return musicMode?{...av,music}:av;
   });
   await scenario("game preparation uses real child scope before game start",async()=>{
     const status=await a.activityOk("status",{}),manifest=status.modules.find(m=>m.module_id==="preferans");assert.ok(manifest,"Missing Preferans manifest");
@@ -136,9 +149,11 @@ try{
     await until("passive tab occupied",async()=>(await second.state()).media?.occupied===true);
     await second.page.evaluate(()=>window.harness.socket.send(JSON.stringify({type:"media.join",scope_protocol:2})));
     await until("second publisher denied",async()=>(await second.state()).errors.includes("MEDIA_TAB_LIMIT"));
+    if(musicMode)await passiveMusic(second);
     await saveLink(a,b,"activeB");await second.closeSocket();await second.context.close();
     await groups([[a,b,c,d]]);await retained(a,"activeB");await sameTracks([a,b,c,d]);return rtp([[a,b,c,d]]);
   });
+  if(musicMode)await scenario("publisher transport loss revokes music and remaining AV continues",async()=>{const music=await lostTransport(a,b,groups,[b,c,d]);return {...await rtp([[b,c,d]]),music};});
   report.status="passed";
 }catch(error){report.status="failed";report.error=String(error.message??error).split("\n")[0].slice(0,240);console.error(report.error);process.exitCode=1;}
 finally{
