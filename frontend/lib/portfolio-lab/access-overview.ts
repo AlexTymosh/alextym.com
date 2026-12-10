@@ -38,6 +38,7 @@ export function overviewCell(uid: string, projectId: string, record: Record<stri
 export function grantAssessment(user: DirectoryUser, cell: OverviewCell): string {
   if (user.disabled || user.status === "Disabled") return "Account disabled";
   if (user.status === "Invited") return "Invitation pending";
+  if (user.status === "Suspended") return "Platform access suspended";
   if (user.status !== "Active" && user.status !== "Owner") return "Identity restricted";
   if (cell.state === "Owner") return "Implicit Owner grant";
   if (cell.state === "Invalid") return "Invalid grant";

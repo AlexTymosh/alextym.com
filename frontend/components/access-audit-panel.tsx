@@ -29,12 +29,12 @@ export function AccessAuditPanel({ users, projects }: { users: DirectoryUser[]; 
     finally { setBusy(false); }
   }
   return <section className={styles.adminPanel} aria-label="Audit log">
-    <h3>Audit log</h3><p className={styles.hint}>Latest 50 project grant and organization events. Loaded only on request. This is not a complete sign-in or session history.</p>
+    <h3>Audit log</h3><p className={styles.hint}>Latest 50 project grant, organization and account lifecycle events. Loaded only on request. This is not a complete sign-in or session history.</p>
     <div className={styles.adminActions}><button type="button" disabled={busy} onClick={() => void load()}>{busy ? "Loading..." : snapshot ? "Refresh audit" : "Load audit"}</button></div>
     {error && <p className={styles.notice} role="alert">{error}</p>}
     {snapshot && <>
       <div className={styles.adminFields}><label>Search recent events<input type="search" maxLength={200} value={query} onChange={event => setQuery(event.target.value)} placeholder="Account, UID, project or role"/></label>
-        <label>Event type<select value={kind} onChange={event => setKind(event.target.value)}>{["All", "Project grant", "Groups and tags"].map(value => <option key={value}>{value}</option>)}</select></label></div>
+        <label>Event type<select value={kind} onChange={event => setKind(event.target.value)}>{["All", "Project grant", "Groups and tags", "Account suspended", "Account restored", "Sessions revoked"].map(value => <option key={value}>{value}</option>)}</select></label></div>
       <p className={styles.hint}>{rows.length} of {snapshot.events.length} loaded events. {snapshot.limited ? "Older events are outside this view. " : ""}{snapshot.omitted ? `${snapshot.omitted} unsupported record(s) omitted.` : ""}</p>
       <ul className={styles.adminAuditList}>{rows.map(event => <li key={event.id}><div><strong>{event.action}</strong><small>{new Date(event.at).toISOString().replace("T", " ").slice(0, 19)} UTC</small></div><div><span>{name(event.uid)} | {event.uid}</span><small>By {name(event.actorUid)} | {event.actorUid}</small></div>
         {event.projectId && <span>{projectName(event.projectId)}: {event.role}{event.source ? ` (${event.source})` : ""}</span>}

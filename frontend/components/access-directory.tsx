@@ -9,6 +9,8 @@ import { AccessAuditPanel } from "./access-audit-panel";
 import { LabGrantEditor } from "./lab-grant-editor";
 import { DirectoryNicknameEditor } from "./directory-nickname-editor";
 import { DirectoryOrganizationEditor } from "./directory-organization-editor";
+import { AccountLifecycleEditor } from "./account-lifecycle-editor";
+import type { LifecycleSnapshot } from "../lib/portfolio-lab/account-lifecycle";
 import { duplicateCandidates, labelKey, matchesOrganization, organizationOptions, type DirectoryOrganization } from "../lib/portfolio-lab/directory-organization";
 import { directoryStatuses, filterDirectory, hasTestEmail, type DirectoryBatch, type DirectoryDetail,
   type DirectorySort, type DirectoryStatus, type DirectoryUser } from "../lib/portfolio-lab/access-directory";
@@ -71,8 +73,8 @@ export function AccessDirectory({ batch, after, projects }: { batch: DirectoryBa
       if (request.current !== controller || controller.signal.aborted) return;
       if (result.uid !== user.uid || !Array.isArray(result.grants)) throw new Error("Invalid directory detail");
       setDetail(result);
-      const { grants: _grants, canEditAlias: _canEditAlias, canEditOrganization: _canEditOrganization, ...summary } = result;
-      void _grants; void _canEditAlias; void _canEditOrganization;
+      const { grants: _grants, canEditAlias: _canEditAlias, canEditOrganization: _canEditOrganization, lifecycle: _lifecycle, ...summary } = result;
+      void _grants; void _canEditAlias; void _canEditOrganization; void _lifecycle;
       setUsers(previous => previous.map(item => item.uid === result.uid ? summary : item));
     } catch {
       if (!controller.signal.aborted && request.current === controller) setError("Could not load account details. Try again.");
@@ -87,6 +89,15 @@ export function AccessDirectory({ batch, after, projects }: { batch: DirectoryBa
     setSelected(null);
     setDetail(null);
     setError("");
+  }
+
+  function lifecycleSaved(uid: string, lifecycle: LifecycleSnapshot) {
+    const status = lifecycle.status === "suspended" ? "Suspended" : "Active";
+    setUsers(previous => previous.map(user => user.uid === uid ? { ...user, status } : user));
+    setOverviewGeneration(value => value + 1);
+    // Fresh detail reads are required before another mutation. Do not infer editable grants after restoration.
+    setDetail(previous => previous?.uid === uid ? { ...previous, lifecycle, status, canEditAlias: false,
+      grants: previous.grants.map(grant => ({ ...grant, editable: false })) } : previous);
   }
 
   function organizationSaved(uid: string, organization: DirectoryOrganization) {
@@ -118,7 +129,7 @@ export function AccessDirectory({ batch, after, projects }: { batch: DirectoryBa
     </div>
     {mode !== "audit" && <>
     <div className={styles.statusCards} aria-label="Directory status filters">
-      {(["All", "Active", "Invited", "Disabled", "Restricted", "Owner"] as const).map(value =>
+      {(["All", "Active", "Invited", "Suspended", "Disabled", "Restricted", "Owner"] as const).map(value =>
         <button type="button" key={value} aria-pressed={status === value} className={styles.stat} onClick={() => selectStatus(value)}>
           <span>{value === "All" ? "All accounts" : value}</span><strong>{count(value)}</strong>
         </button>)}
@@ -221,6 +232,8 @@ export function AccessDirectory({ batch, after, projects }: { batch: DirectoryBa
               </li>)}</ul>
             </>}
           </section>
+          <AccountLifecycleEditor key={detail.uid} uid={detail.uid} lifecycle={detail.lifecycle ?? null}
+            owner={detail.owner} disabled={detail.disabled} onSaved={value => lifecycleSaved(detail.uid, value)} />
           <section className={styles.detailSection} aria-label="Project permissions">
             <h4>Project permissions</h4>
             <p>Stored, unexpired grants are shown below. Project-specific rules and account admission still apply. Owner access is implicit and cannot be edited.</p>

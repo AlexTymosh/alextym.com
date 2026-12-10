@@ -11,6 +11,7 @@ import { labProviderNames } from "./auth-ui";
 import { preferansAlias } from "./preferans-alias";
 import { firebaseQuota } from "./firestore-quota";
 import { storedOrganization } from "./directory-organization";
+import { lifecycleSnapshot } from "./account-lifecycle";
 import { directoryStatus, identityMatches, validDirectoryUid, type DirectoryBatch,
   type DirectoryDetail, type DirectoryGrant, type DirectoryUser } from "./access-directory";
 
@@ -109,7 +110,8 @@ export async function getLabUserDetail(uid: string): Promise<DirectoryDetail | n
       expiresAt, editable: !user.owner && user.status === "Active" && validRevision };
   });
   return { ...user, grants, canEditAlias: !user.disabled && (user.owner || user.status === "Active"),
-    canEditOrganization: Boolean(user.organization) && (user.owner || identityMatches(uid, identity.data())) };
+    canEditOrganization: Boolean(user.organization) && (user.owner || identityMatches(uid, identity.data())),
+    lifecycle: lifecycleSnapshot(uid, ownerUid, account.disabled, identity.data()) };
 }
 
 export async function changeLabGrant(change: GrantChange, actorUid: string): Promise<{ status: number; revision?: number }> {

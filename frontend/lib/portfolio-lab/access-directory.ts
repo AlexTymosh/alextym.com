@@ -1,7 +1,8 @@
 import type { DirectoryOrganization } from "./directory-organization";
+import type { LifecycleSnapshot } from "./account-lifecycle";
 
 /** Administrative presentation model. These values never authorize an operation. */
-export const directoryStatuses = ["Owner", "Active", "Invited", "Disabled", "Restricted"] as const;
+export const directoryStatuses = ["Owner", "Active", "Invited", "Suspended", "Disabled", "Restricted"] as const;
 export type DirectoryStatus = typeof directoryStatuses[number];
 export type DirectoryProvider = { provider: string; name: string; email: string | null; approved: boolean };
 export type DirectoryUser = {
@@ -25,7 +26,7 @@ export type DirectoryGrant = {
   expired: boolean;
   expiresAt: number | null;
 };
-export type DirectoryDetail = DirectoryUser & { grants: DirectoryGrant[]; canEditAlias: boolean; canEditOrganization?: boolean };
+export type DirectoryDetail = DirectoryUser & { grants: DirectoryGrant[]; canEditAlias: boolean; canEditOrganization?: boolean; lifecycle?: LifecycleSnapshot | null };
 export type DirectoryBatch = { users: DirectoryUser[]; next: string | null; missingAccounts: number; scanned: number };
 export type DirectorySort = "name" | "recent";
 export type DirectoryFilters = { query: string; status: DirectoryStatus | "All"; testOnly: boolean; sort: DirectorySort };
@@ -45,6 +46,7 @@ export function directoryStatus(uid: string, ownerUid: string, disabled: boolean
   if (!identityMatches(uid, identity)) return "Restricted";
   if (identity?.status === "active") return "Active";
   if (identity?.status === "invited") return "Invited";
+  if (identity?.status === "suspended") return "Suspended";
   return "Restricted";
 }
 

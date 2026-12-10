@@ -131,6 +131,19 @@ They return 404 disabled, 401 missing session, 403 insufficient permission or
 origin, 400 invalid input, 413 oversized input, and 503 unavailable storage.
 Audit and preview never write or authorize other requests.
 
+`POST /auth/access/lifecycle` accepts exactly `uid`, `action`, `revision` and
+`confirmed: true`. Actions are `suspend`, `restore` and `revoke_sessions` (require
+new platform sign-in). Requires an admitted pinned Owner with recent login,
+same-origin JSON (1 KiB maximum), an eligible non-Owner UID and matching revision.
+Returns 200 with `lifecycle` (`status`, `revision`, `sessionsRevokedAt`), 400/413
+for invalid input, 401/403 for missing/insufficient session or invalid origin,
+404 for disabled Lab/missing Auth account, 409 for stale/ineligible state and
+503 on storage failure. Updates identity admission and audit in one transaction;
+never changes grants, Firebase Auth credentials or provider accounts. Both host
+admission policies reject credentials whose `auth_time` is at or before the
+administrative cutoff. It is platform invalidation at the next admission check,
+not immediate transport teardown or global Firebase token revocation.
+
 `GET /auth/profile` returns the signed-in user's profile and available photos
 from confirmed linked providers. `POST /auth/profile` accepts `firstName`,
 `lastName`, `avatarSource`, `revision` and optional `avatarData`. It requires

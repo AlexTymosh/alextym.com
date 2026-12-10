@@ -139,6 +139,7 @@ test.describe("Portfolio Lab self-service approval", () => {
   });
 
   test("email registration, Owner approval, project isolation and revocation", async ({ page, playwright }, testInfo) => {
+    test.setTimeout(120_000);
     const email = `new-user-${randomBytes(6).toString("hex")}@example.test`;
     await page.goto("/sign-in");
     const emailButton = await page.getByRole("button", { name: "Log In with email", exact: true }).boundingBox();
@@ -158,6 +159,8 @@ test.describe("Portfolio Lab self-service approval", () => {
     await page.screenshot({ path: testInfo.outputPath("pending-access.png"), fullPage: true, caret: "initial" });
     expect((await page.request.get("/settings/access")).status()).toBe(404);
     expect((await page.request.post("/auth/access/user-details", { headers: { Origin: site }, data: { uid } })).status()).toBe(403);
+    const lifecycleInput = { uid, action: "suspend", revision: 0, confirmed: true };
+    expect((await page.request.post("/auth/access/lifecycle", { headers: { Origin: site }, data: lifecycleInput })).status()).toBe(403);
     const organizationInput = { uid, groups: ["Friends"], tags: ["Beta tester"], revision: 0 };
     expect((await page.request.post("/auth/access/organization", { headers: { Origin: site }, data: organizationInput })).status()).toBe(403);
     const bulkInput = { projectId: "fleet_hub", uids: [uid], role: "Test", expiry: "until", expiresAt: Date.now() + 3600000 };
@@ -280,6 +283,45 @@ test.describe("Portfolio Lab self-service approval", () => {
       await page.reload();
       await expect(page.getByText("Workforce & Recruitment Intelligence", { exact: true })).toBeVisible();
       await expect(page.getByText("Fleet VOR Hub", { exact: true })).toHaveCount(0);
+      const lifecycle = (data: object, origin = site) => owner.post(site + "/auth/access/lifecycle", { headers: { Origin: origin }, data });
+      expect((await lifecycle(lifecycleInput, "https://untrusted.example.test")).status()).toBe(403);
+      expect((await lifecycle({ ...lifecycleInput, confirmed: false })).status()).toBe(400);
+      expect((await page.request.get("/auth/session")).status()).toBe(200);
+      expect((await page.request.get(backend + "/api/lab/identity", { headers: auth })).status()).toBe(200);
+      const suspended = await lifecycle(lifecycleInput);
+      expect(suspended.status()).toBe(200);
+      expect(await suspended.json()).toMatchObject({ lifecycle: { status: "suspended", revision: 1 } });
+      expect((await lifecycle(lifecycleInput)).status()).toBe(409);
+      expect((await page.request.get("/auth/session")).status()).toBe(403);
+      expect((await page.request.get(backend + "/api/lab/identity", { headers: auth })).status()).toBe(403);
+      const restricted = await owner.post(site + "/auth/access/user-details", { headers: { Origin: site }, data: { uid } });
+      expect(await restricted.json()).toMatchObject({ status: "Suspended", lifecycle: { revision: 1 } });
+      const restored = await lifecycle({ ...lifecycleInput, action: "restore", revision: 1 });
+      expect(restored.status()).toBe(200);
+      const restoration = await restored.json();
+      expect(restoration).toMatchObject({ lifecycle: { status: "active", revision: 2 } });
+      expect((await page.request.get("/auth/session")).status()).toBe(403);
+      expect((await page.request.get(backend + "/api/lab/identity", { headers: auth })).status()).toBe(403);
+      // Firebase auth_time has one-second precision; a fresh authentication must be later than the cutoff.
+      await expect.poll(() => Math.floor(Date.now() / 1000)).toBeGreaterThan(Math.floor(restoration.lifecycle.sessionsRevokedAt / 1000));
+      const newLogin = await page.request.post(emulator + "/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=" + project, {
+        data: { email, password, returnSecureToken: true },
+      });
+      expect(newLogin.ok()).toBeTruthy();
+      const { idToken } = await newLogin.json();
+      expect((await page.request.post("/auth/session", { headers: { Origin: site }, data: { idToken } })).status()).toBe(200);
+      expect((await page.request.get("/auth/session")).status()).toBe(200);
+      const retainedGrant = await owner.post(site + "/auth/access/overview", { headers: { Origin: site }, data: { uids: [uid], projectIds: ["workforce_intelligence"] } });
+      expect(await retainedGrant.json()).toMatchObject({ cells: [{ uid, role: "View", state: "Assigned" }] });
+      const revokedSessions = await lifecycle({ ...lifecycleInput, action: "revoke_sessions", revision: 2 });
+      expect(revokedSessions.status()).toBe(200);
+      expect((await page.request.get("/auth/session")).status()).toBe(403);
+      const lifecycleAudit = await owner.post(site + "/auth/access/audit", { headers: { Origin: site }, data: {} });
+      expect((await lifecycleAudit.json()).events).toEqual(expect.arrayContaining([
+        expect.objectContaining({ uid, action: "Account suspended", revision: 1 }),
+        expect.objectContaining({ uid, action: "Account restored", revision: 2 }),
+        expect.objectContaining({ uid, action: "Sessions revoked", revision: 3 }),
+      ]));
     } finally {
       await owner.dispose();
     }
