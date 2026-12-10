@@ -115,8 +115,10 @@ class Hub:
         meeting.gossip_recovery.sync(locations, self.clock())
         meeting.local_chat.sync(locations)
         meeting.local_radio.sync(meeting.local_chat)
-        if self.music_lifecycle is not None:
-            self.music_lifecycle.sync()
+        # Room SDK ports may omit the optional music integration.
+        music = getattr(self, "music_lifecycle", None)
+        if music is not None:
+            music.sync()
 
     def _touch(self, meeting):
         self.sync_local_chat(meeting)

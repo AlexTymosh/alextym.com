@@ -1,5 +1,7 @@
 # SamePlace — Session notes and implementation roadmap
 
+> SP-MUSIC M04B2a-R01 candidate (2026-12-10): [ledger](docs/SP_MUSIC_PROGRESS.md). Owner 103/103 focused and 67/67 regressions passed; PR #403 `4ddd212`, CI 48598489459 backend failed 13 Room SDK/cross-activity tests because lightweight Hub ports omit the optional music bridge. R01 fixes only optional hook lookup, adds three regression cases, requires full backend suite and green CI before B2b. Keep PR #405 separate. No rollout.
+
 > SP-MUSIC M04B2a candidate (2026-12-10): [lifecycle bridge](docs/SP_MUSIC_M04B2A_LIFECYCLE.md), [ledger](docs/SP_MUSIC_PROGRESS.md). B1 Owner 68/68 and PR #403 `fcb7f60` CI 48590294031 green. Internal exact endpoint/consent lifecycle and classified loss; 97 isolated tests passed, six real Hub tests pending. B2b fresh ACL/API/BFF and single radio authority required. PR #405 parallel; use separate music worktree only. No rollout.
 
 > SP-MUSIC M04B1 candidate (2026-12-10): [playback domain](docs/SP_MUSIC_M04B1_PLAYBACK.md), [ledger](docs/SP_MUSIC_PROGRESS.md). Owner M04A report 29/29 and PR #403 `829eb5b` CI 48586830212 green. B1 authoritative candidate state, epochs, recovery, fallback, moderation; 39 new domain tests plus 29 catalogue regressions passed. Actual Hub/API/BFF adapter B2 and browser C/D still required; no production caller or activation. Review required B1 report and CI before B2.
