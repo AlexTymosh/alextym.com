@@ -411,7 +411,12 @@ class Hub:
             from ..media.scope import project_media_scope
 
             self.sync_local_chat(meeting)
+            music = getattr(self, "music_lifecycle", None)
+            hint = (
+                music.hint(slug, uid, connection) if music is not None and music.active() else None
+            )
             return {
+                **({"shared_music": hint} if hint is not None else {}),
                 "protocol_version": 1,
                 "type": "room.snapshot",
                 "media_scope": project_media_scope(meeting, uid),

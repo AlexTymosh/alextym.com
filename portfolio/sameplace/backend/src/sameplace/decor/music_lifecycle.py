@@ -1,15 +1,17 @@
 """Internal Hub/media bridge. Every call is under the existing Hub lock.
 
-No client route or database access. The next adapter must perform fresh ACL
-checks before invoking this bridge. Consent is live and connection-bound.
+No database access. The HTTP adapter performs fresh ACL checks before
+invoking this bridge. Consent is live and connection-bound.
 """
 
 import os
 from dataclasses import dataclass
+from hashlib import sha256
 from uuid import uuid4
 
 from .music_catalogue import CatalogueError, MusicCatalogues, Scope, opaque
 from .music_playback import LocationPlayback
+from .music_radio_bridge import mirror
 from .sources import sources
 from ..media.track_layout import MUSIC_LAYOUT
 
@@ -19,6 +21,11 @@ MAX_LOCATIONS = 256
 
 def configured_shared_music():
     return os.getenv("SAMEPLACE_SHARED_MUSIC_ENABLED") == "true"
+
+
+def catalogue_stamp(publishers):
+    generations = sorted((entry["publisher_id"], entry["generation"]) for entry in publishers)
+    return sha256("".join(p + g for p, g in generations).encode()).hexdigest()
 
 
 def transient_socket_loss(reason, code):
@@ -126,9 +133,21 @@ class MusicLifecycle:
             "MUSIC_CONSENT_STALE",
         )
 
+    def hint(self, slug, uid, connection):
+        # Bounded change token only; no names, tracks or publisher proofs in snapshots.
+        try:
+            scope = self.scope_for(slug, uid, connection)
+            version = catalogue_stamp(self.catalogue.publishers(scope))
+        except CatalogueError:
+            return None
+        return {"protocol": 1, "catalogue_version": version}
+
     def _notify(self, meeting_id):
         meeting = self._meeting(meeting_id)
         if meeting is not None:
+            for key, controller in self.controllers.items():
+                if key[0] == meeting_id:
+                    mirror(controller, meeting, self.hub.wall())
             meeting.sequence += 1
             self.hub.wakeups.notify(meeting_id)
 

@@ -10,6 +10,8 @@ from ..rooms.store import FirestoreStore
 from .models import DeleteTemplate, LocalMusicCommand, MusicCommand, PublishScene, SaveTemplate
 from ..social.models import LocalChatAccess
 from .service import DecorService
+from .music_commands import MUSIC_BODY_BYTES, ReadMusic, WriteMusic
+from .music_service import shared_music
 
 
 def make_decor_router(identify, database_provider, enabled, hub, circuit, limiter):
@@ -37,7 +39,10 @@ def make_decor_router(identify, database_provider, enabled, hub, circuit, limite
         current = run(lambda: Actor.model_validate(identify(request)))
         selected = (
             limiter
-            if request.method == "POST" and not request.url.path.endswith("/decor/local_music_page")
+            if request.method == "POST"
+            and not request.url.path.endswith(
+                ("/decor/local_music_page", "/decor/local_music_v2_page")
+            )
             else reads
         )
         if not selected.allow(current.uid):
@@ -93,4 +98,33 @@ def make_decor_router(identify, database_provider, enabled, hub, circuit, limite
         hub.fence(slug)
         return result
 
+    def shared_enabled():
+        life = getattr(hub, "music_lifecycle", None)
+        return enabled() and life is not None and life.active()
+
+    class SharedReadRoute(PrivateRoute):
+        feature_enabled = staticmethod(shared_enabled)
+
+    class SharedWriteRoute(SharedReadRoute):
+        max_body_bytes = MUSIC_BODY_BYTES
+
+    # Only the write route has a larger, still bounded body. The host BFF
+    # independently bounds the body and retains its identity/origin checks.
+    shared_reads = APIRouter(route_class=SharedReadRoute, include_in_schema=False)
+    shared_writes = APIRouter(route_class=SharedWriteRoute, include_in_schema=False)
+
+    @shared_reads.post("/rooms/{slug}/decor/local_music_v2_page")
+    def shared_page(
+        slug: SlugPath, command: ReadMusic, current=Depends(actor), decor=Depends(service)
+    ):
+        return run(lambda: shared_music(decor, hub, current, slug, command))
+
+    @shared_writes.post("/rooms/{slug}/decor/local_music_v2")
+    def shared_command(
+        slug: SlugPath, command: WriteMusic, current=Depends(actor), decor=Depends(service)
+    ):
+        return run(lambda: shared_music(decor, hub, current, slug, command))
+
+    router.include_router(shared_reads)
+    router.include_router(shared_writes)
     return router

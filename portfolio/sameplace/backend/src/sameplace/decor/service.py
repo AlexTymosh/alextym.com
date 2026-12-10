@@ -10,6 +10,9 @@ from .catalog import catalogue, preset
 from .retirement import scene_allowed
 from .sources import sources
 from .location_radio import RadioError
+from .music_catalogue import CatalogueError
+from .music_playback import PlaybackError
+from .music_service import legacy_music
 
 MAX_TEMPLATES = 12
 
@@ -225,9 +228,15 @@ class DecorService:
             require(token == command.membership_id, 409, "RETRY_REALTIME")
             seed = seeds.get(location, seeds["room"])
             now = hub.wall()
-            if not change:
-                return meeting.local_radio.page(location, token, seed, registry, dj, now)
             try:
+                life = getattr(hub, "music_lifecycle", None)
+                if life is not None and life.active():
+                    scope = life.scope_for(slug, actor.uid, command.connection_id)
+                    return legacy_music(
+                        life, scope, meeting, command, seed, registry, dj, change, now
+                    )
+                if not change:
+                    return meeting.local_radio.page(location, token, seed, registry, dj, now)
                 result, changed = meeting.local_radio.change(
                     location,
                     actor.uid,
@@ -238,7 +247,7 @@ class DecorService:
                     meeting.people[actor.uid].public_id,
                     now,
                 )
-            except RadioError as error:
+            except (RadioError, CatalogueError, PlaybackError) as error:
                 raise RoomError(error.status, error.code) from error
             if changed:
                 # No activity revision, media observer, durable write or global
