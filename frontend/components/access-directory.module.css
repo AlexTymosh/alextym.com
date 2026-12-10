@@ -84,3 +84,15 @@
 .matrix td span, .matrix th button { display: grid; gap: 5px; overflow-wrap: anywhere; text-align: left; }
 .matrix th button { width: 100%; min-height: 44px; }
 .matrix th button span, .matrix td small { font-size: .72rem; color: var(--muted); font-weight: 400; }
+
+.organizationFilters { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; grid-column: 1 / -1; }
+.organizationFilters label { flex: 1 1 150px; }
+.organizationFilters .check { flex: 1 1 170px; }
+.organizationForm { display: grid; gap: 10px; }
+.organizationForm label { display: grid; gap: 5px; font-size: .85rem; }
+.organizationForm input { width: 100%; min-width: 0; padding: 9px; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 8px; }
+.organizationForm button { min-height: 44px; padding: 8px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-strong); color: var(--text); }
+.groupLabel { border: 1px solid var(--accent); color: var(--text); border-radius: 5px; padding: 3px 6px; }
+.duplicateHint { font-size: .75rem; color: var(--muted); }
+.duplicateList { list-style: none; display: grid; gap: 6px; margin: 0; padding: 0; }
+.duplicateList button { width: 100%; min-height: 44px; text-align: left; overflow-wrap: anywhere; padding: 8px; border: 1px solid var(--border); border-radius: 8px; }

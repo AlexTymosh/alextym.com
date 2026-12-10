@@ -158,6 +158,8 @@ test.describe("Portfolio Lab self-service approval", () => {
     await page.screenshot({ path: testInfo.outputPath("pending-access.png"), fullPage: true, caret: "initial" });
     expect((await page.request.get("/settings/access")).status()).toBe(404);
     expect((await page.request.post("/auth/access/user-details", { headers: { Origin: site }, data: { uid } })).status()).toBe(403);
+    const organizationInput = { uid, groups: ["Friends"], tags: ["Beta tester"], revision: 0 };
+    expect((await page.request.post("/auth/access/organization", { headers: { Origin: site }, data: organizationInput })).status()).toBe(403);
     const overviewInput = { uids: [uid], projectIds: ["fleet_hub"] };
     expect((await page.request.post("/auth/access/overview", { headers: { Origin: site }, data: overviewInput })).status()).toBe(403);
     expect((await page.request.post("/auth/access/grants", {
@@ -176,6 +178,26 @@ test.describe("Portfolio Lab self-service approval", () => {
       expect(await detail.json()).toMatchObject({ uid, status: "Active" });
       expect((await owner.post(site + "/auth/access/user-details", { headers: { Origin: "https://untrusted.example.test" }, data: { uid } })).status()).toBe(403);
       expect((await owner.post(site + "/auth/access/user-details", { headers: { Origin: site }, data: { uid: "a/b" } })).status()).toBe(400);
+      const updateOrganization = (data: object, origin = site) => owner.post(site + "/auth/access/organization", { headers: { Origin: origin }, data });
+      expect((await updateOrganization(organizationInput, "https://untrusted.example.test")).status()).toBe(403);
+      expect((await updateOrganization({ ...organizationInput, groups: ["Friends", "friends"] })).status()).toBe(400);
+      const organized = await updateOrganization(organizationInput);
+      expect(organized.status()).toBe(200);
+      expect(await organized.json()).toMatchObject({ organization: { groups: ["Friends"], tags: ["Beta tester"], revision: 1 } });
+      expect((await updateOrganization(organizationInput)).status()).toBe(409);
+      const unchanged = await updateOrganization({ ...organizationInput, revision: 1 });
+      expect(unchanged.status()).toBe(200);
+      expect(await unchanged.json()).toMatchObject({ organization: { revision: 1 } });
+      const profileResponse = await page.request.get("/auth/profile");
+      expect(profileResponse.status()).toBe(200);
+      const profile = await profileResponse.json();
+      expect(profile.directory_organization).toBeUndefined();
+      expect(profile.organization).toBeUndefined();
+      expect((await page.request.post("/auth/profile", { headers: { Origin: site }, data: { firstName: profile.firstName, lastName: profile.lastName, avatarSource: "none", revision: profile.revision, directory_organization: { groups: ["Injected"] } } })).status()).toBe(200);
+      const preserved = await owner.post(site + "/auth/access/user-details", { headers: { Origin: site }, data: { uid } });
+      expect(preserved.status()).toBe(200);
+      expect(await preserved.json()).toMatchObject({ organization: { groups: ["Friends"], tags: ["Beta tester"], revision: 1 } });
+      expect((await page.request.get("/api/vor/bootstrap")).status()).toBe(403);
       const overview = await owner.post(site + "/auth/access/overview", { headers: { Origin: site }, data: overviewInput });
       expect(overview.status()).toBe(200);
       expect(overview.headers()["cache-control"]).toContain("no-store");

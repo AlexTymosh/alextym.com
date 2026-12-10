@@ -10,6 +10,7 @@ import { isLabOAuthProvider, labOAuthBindings } from "./admission-policy";
 import { labProviderNames } from "./auth-ui";
 import { preferansAlias } from "./preferans-alias";
 import { firebaseQuota } from "./firestore-quota";
+import { storedOrganization } from "./directory-organization";
 import { directoryStatus, identityMatches, validDirectoryUid, type DirectoryBatch,
   type DirectoryDetail, type DirectoryGrant, type DirectoryUser } from "./access-directory";
 
@@ -19,7 +20,7 @@ function grantRef(db: ReturnType<typeof getFirestore>, projectId: string, uid: s
 
 // Bound both Firestore and Auth reads. A continuation is explicit, never a polling loop.
 const DIRECTORY_LIMIT = 200;
-const PROFILE_FIELDS = ["first_name", "last_name", "preferans_alias"];
+const PROFILE_FIELDS = ["first_name", "last_name", "preferans_alias", "directory_organization"];
 const profileRef = (db: ReturnType<typeof getFirestore>, uid: string) => db.collection("portfolio_lab_profiles").doc(uid);
 const identityRef = (db: ReturnType<typeof getFirestore>, uid: string) => db.collection("portfolio_lab_identities").doc(uid);
 const dateString = (value: string | undefined) => value && Number.isFinite(Date.parse(value)) ? new Date(value).toISOString() : null;
@@ -38,6 +39,7 @@ function projectUser(account: UserRecord, identity: Record<string, unknown> | un
       approved: bindings[provider.providerId] === provider.uid }];
   });
   return { uid: account.uid, name, email: account.email ?? null, alias: preferansAlias(profile?.preferans_alias) ?? "",
+    organization: storedOrganization(profile?.directory_organization),
     status: directoryStatus(account.uid, ownerUid, account.disabled, identity), owner: account.uid === ownerUid,
     disabled: account.disabled, linkedAccounts, createdAt: dateString(account.metadata.creationTime),
     lastSignIn: dateString(account.metadata.lastSignInTime) };
@@ -106,7 +108,8 @@ export async function getLabUserDetail(uid: string): Promise<DirectoryDetail | n
       revision: validRevision ? rawRevision : 0, expired: expiresAt !== null && expiresAt <= now,
       expiresAt, editable: !user.owner && user.status === "Active" && validRevision };
   });
-  return { ...user, grants, canEditAlias: !user.disabled && (user.owner || user.status === "Active") };
+  return { ...user, grants, canEditAlias: !user.disabled && (user.owner || user.status === "Active"),
+    canEditOrganization: Boolean(user.organization) && (user.owner || identityMatches(uid, identity.data())) };
 }
 
 export async function changeLabGrant(change: GrantChange, actorUid: string): Promise<{ status: number; revision?: number }> {

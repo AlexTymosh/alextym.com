@@ -1,3 +1,5 @@
+import type { DirectoryOrganization } from "./directory-organization";
+
 /** Administrative presentation model. These values never authorize an operation. */
 export const directoryStatuses = ["Owner", "Active", "Invited", "Disabled", "Restricted"] as const;
 export type DirectoryStatus = typeof directoryStatuses[number];
@@ -7,6 +9,7 @@ export type DirectoryUser = {
   name: string;
   email: string | null;
   alias: string;
+  organization?: DirectoryOrganization | null;
   status: DirectoryStatus;
   owner: boolean;
   disabled: boolean;
@@ -22,7 +25,7 @@ export type DirectoryGrant = {
   expired: boolean;
   expiresAt: number | null;
 };
-export type DirectoryDetail = DirectoryUser & { grants: DirectoryGrant[]; canEditAlias: boolean };
+export type DirectoryDetail = DirectoryUser & { grants: DirectoryGrant[]; canEditAlias: boolean; canEditOrganization?: boolean };
 export type DirectoryBatch = { users: DirectoryUser[]; next: string | null; missingAccounts: number; scanned: number };
 export type DirectorySort = "name" | "recent";
 export type DirectoryFilters = { query: string; status: DirectoryStatus | "All"; testOnly: boolean; sort: DirectorySort };
@@ -56,7 +59,7 @@ export function filterDirectory(users: readonly DirectoryUser[], filters: Direct
   const match = users.filter(user => {
     if (filters.status !== "All" && user.status !== filters.status) return false;
     if (filters.testOnly && !hasTestEmail(user)) return false;
-    const haystack = normalize([user.name, user.email ?? "", user.uid, user.alias,
+    const haystack = normalize([user.name, user.email ?? "", user.uid, user.alias, ...(user.organization?.groups ?? []), ...(user.organization?.tags ?? []),
       ...user.linkedAccounts.flatMap(account => [account.name, account.email ?? ""])].join(" "));
     return tokens.every(token => haystack.includes(token));
   });

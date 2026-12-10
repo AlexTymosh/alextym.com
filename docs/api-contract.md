@@ -98,6 +98,17 @@ invalid input 400, oversized input 413, and unavailable reads 503. Missing user
 details return 404. A missing grant is not a failed read. Workforce still requires
 Admin (or Owner), and project-specific checks apply independently.
 
+`POST /auth/access/organization` accepts exactly `uid`, `groups`, `tags`, and
+`revision`. The Owner must have a current recently authenticated session and
+use same-origin JSON (8 KiB limit). Up to 8 groups and 12 tags, each at most 40
+characters after normalization, are allowed. Duplicate labels within each
+list are rejected case-insensitively. Returns 200 with `organization` (including
+its revision), 400/413 for invalid input, 401/403 for session/origin/Owner failure,
+404 for a missing Auth account or disabled Lab, 409 for stale or invalid data,
+and 503 for storage failure. Writes only organization metadata and its audit
+event in one transaction; unchanged saves do not write. Groups and tags confer
+no permissions. Responses are private and no-store.
+
 `GET /auth/profile` returns the signed-in user's profile and available photos
 from confirmed linked providers. `POST /auth/profile` accepts `firstName`,
 `lastName`, `avatarSource`, `revision` and optional `avatarData`. It requires
