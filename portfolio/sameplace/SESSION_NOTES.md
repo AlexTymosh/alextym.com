@@ -1,5 +1,7 @@
 # SamePlace — Session notes and implementation roadmap
 
+> SP-MUSIC M01 candidate (2026-12-10): [contract and stereo spike](docs/SP_MUSIC_M01_CONTRACT.md), [ADR 0019](docs/adr/0019-music-track-layout.md), [resume ledger](docs/SP_MUSIC_PROGRESS.md). PR #403 draft; M00 CI green. Owner R01: 11/11 tests, both RTP counters grow but decoded tones null. R02 attaches audio elements and adds local calibration and diagnostics; 13/13 isolated tests and local Chromium source calibration passed. Remote stereo gate pending. No production changes.
+
 > SP-MUSIC M00 (2026-12-10): [requirements](docs/SP_MUSIC_REQUIREMENTS.ru.md), [plan](docs/SP_MUSIC_PLAN.md) and [resume ledger](docs/SP_MUSIC_PROGRESS.md). Documentation candidate only; Owner application, checks, draft PR and CI pending. Next M01 after verified M00. No runtime, deployment or billing changes.
 
 > PR #401 Candidate 4: [targeted admission and fenced empty-draft retirement](docs/SOCIAL_ROOM_MANAGEMENT_CHECKPOINT.md). Candidate 3 remote checks 10/10 successful at `cebab0e`. Existing game-only discard remains authoritative; no cross-room offline cleanup. Candidate 4 full integration and authenticated acceptance pending.
