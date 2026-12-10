@@ -18,7 +18,7 @@ const pageMetadataCases = [
   {
     path: "/portfolio",
     title: formatPageTitle("Portfolio"),
-    description: "Working concepts for operational workflows, system integration and AI-assisted workforce analytics.",
+    description: "Working software concepts for operational workflows, AI-assisted workforce analytics and real-time social experiences.",
   },
   {
     path: "/chat",

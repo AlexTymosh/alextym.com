@@ -6,7 +6,7 @@ import styles from "./page.module.css";
 
 export const metadata: Metadata = {
   title: "Portfolio",
-  description: "Working concepts for operational workflows, system integration and AI-assisted workforce analytics.",
+  description: "Working software concepts for operational workflows, AI-assisted workforce analytics and real-time social experiences.",
   alternates: { canonical: "/portfolio" },
 };
 
@@ -16,10 +16,10 @@ export default function PortfolioCataloguePage() {
       <header className={styles.intro}>
         <p className={styles.eyebrow}>Working concepts</p>
         <h1>Portfolio</h1>
-        <p className={styles.lead}>Business problems, explored through working software.</p>
+        <p className={styles.lead}>Real-world ideas, explored through working software.</p>
         <p>A quick look at each project&apos;s purpose, approach and workflows.
-          These concept prototypes use synthetic data and support importing, processing
-          and exporting your own datasets.</p>
+          Business demos use synthetic data and support importing and exporting datasets;
+          private social and game projects require authorised access.</p>
       </header>
       <PortfolioAccessNotice />
       <ProjectCards projects={publicProjects} detailed />
