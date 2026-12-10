@@ -1,5 +1,5 @@
 import { validDirectoryUid, type DirectoryUser } from "./access-directory";
-import { projectGrantRole, WORKFORCE_PROJECT_ID, type ProjectRole } from "./project-grants";
+import { projectGrantRole, type ProjectRole } from "./project-grants";
 
 export const MAX_OVERVIEW_USERS = 201;
 export const MAX_OVERVIEW_CELLS = 1000;
@@ -47,7 +47,6 @@ export function grantAssessment(user: DirectoryUser, cell: OverviewCell): string
   if (cell.state === "Expired") return "Grant expired";
   if (cell.state === "Revoked") return "Grant revoked";
   if (cell.role === "No Access") return "No grant";
-  if (cell.projectId === WORKFORCE_PROJECT_ID) return cell.role === "Admin" ? "Meets Admin requirement" : "Admin required";
   if (cell.projectId === "sameplace") return "Room permissions also apply";
   if (cell.role === "View") return "Read-only grant";
   if (cell.role === "Test") return "Test grant";

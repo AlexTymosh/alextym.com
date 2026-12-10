@@ -241,7 +241,7 @@ export function AccessDirectory({ batch, after, projects }: { batch: DirectoryBa
               if (!grant) return <p key={project.id}>Permission unavailable: {project.title}</p>;
               return <div key={`${detail.uid}:${project.id}`} className={styles.grant}>
                 <h5>{project.title}</h5>
-                {project.id === "workforce_intelligence" && <p>Workforce entry requires Admin or Owner.</p>}
+                {project.id === "workforce_intelligence" && <p>Workforce uses View, Test and Admin project roles. Operation-specific restrictions apply.</p>}
                 {project.id === "sameplace" && <p>Room and activity permissions are checked independently.</p>}
                 {grant.expiresAt !== null && <p>{grant.expired ? "Expired" : "Expires"}: {dateLabel(new Date(grant.expiresAt).toISOString())}</p>}
                 {grant.expired && <p>Use Bulk access to explicitly renew or revoke this expired grant.</p>}

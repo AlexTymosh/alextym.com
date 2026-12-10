@@ -74,7 +74,7 @@ export function AccessOverviewPanel({ mode, users, matches, projects, generation
       <button type="button" disabled={busy || !cells || cells > MAX_OVERVIEW_CELLS} onClick={() => void load()}>{busy ? "Loading permissions..." : current ? "Refresh permissions" : "Load permissions"}</button>
     </div>
     <p className={styles.hint}>This batch: up to {reads} grant document reads per load. No automatic polling. Results are a snapshot, not a live access check.</p>
-    <p className={styles.hint}>Account admission, valid sessions, feature flags and project-specific checks remain authoritative. Workforce requires Admin; SamePlace also checks room permissions.</p>
+    <p className={styles.hint}>Account admission, valid sessions, feature flags and project-specific checks remain authoritative. Workforce uses the assigned project role; SamePlace also checks room permissions.</p>
     {cells > MAX_OVERVIEW_CELLS && <p role="alert" className={styles.notice}>Matrix exceeds the bounded read limit. Use Projects instead.</p>}
     {error && <p role="alert" className={styles.notice}>{error}</p>}
     {!current && !error && <p className={styles.notice} role="status">{busy ? "Reading grant records..." : result ? "Snapshot is stale or from another project. Load permissions again." : "Load permissions to view this batch."}</p>}

@@ -39,7 +39,9 @@ test("grant assessment does not imply current admission or room access", () => {
   expect(grantAssessment(user, cell)).toBe("Read-only grant");
   expect(grantAssessment({ ...user, disabled: true }, cell)).toBe("Account disabled");
   expect(grantAssessment({ ...user, status: "Invited" }, cell)).toBe("Invitation pending");
-  expect(grantAssessment(user, { ...cell, projectId: "workforce_intelligence" })).toBe("Admin required");
+  expect(grantAssessment(user, { ...cell, projectId: "workforce_intelligence" })).toBe("Read-only grant");
+  expect(grantAssessment(user, { ...cell, projectId: "workforce_intelligence", role: "Test" })).toBe("Test grant");
+  expect(grantAssessment(user, { ...cell, projectId: "workforce_intelligence", role: "Admin" })).toBe("Project Admin grant");
   expect(grantAssessment(user, { ...cell, projectId: "sameplace" })).toBe("Room permissions also apply");
 });
 

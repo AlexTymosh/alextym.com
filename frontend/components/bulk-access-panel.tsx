@@ -77,7 +77,7 @@ export function BulkAccessPanel({ matches, projects, onMutation }: { matches: Di
       {role !== "No Access" && expiry === "until" && <label>Expiry (your local time)<input type="datetime-local" disabled={busy} value={date} onChange={event => { setDate(event.target.value); resetPreview(); }}/><span className={styles.hint}>Between one minute and 365 days from now. The review shows UTC.</span></label>}
     </div>
     {role === "Admin" && <p className={styles.notice}>Admin is a project-level privileged role. Review each recipient carefully.</p>}
-    {projectId === "workforce_intelligence" && role !== "Admin" && role !== "No Access" && <p className={styles.notice}>Workforce currently requires Admin or Owner for entry; this role does not satisfy that requirement.</p>}
+    {projectId === "workforce_intelligence" && role !== "No Access" && <p className={styles.hint}>Workforce uses the assigned project role. View is read-only; privileged operations require Admin.</p>}
     {projectId === "sameplace" && <p className={styles.hint}>Room and activity authorization remains separate.</p>}
     <div className={styles.resultBar}><span>{ids.length} selected / {BULK_LIMIT}</span><button type="button" disabled={busy || !ids.length} onClick={() => { setIds([]); resetPreview(); }}>Clear selection</button></div>
     {hidden > 0 && <p className={styles.notice} role="alert">{hidden} selected account(s) are outside the current eligible filters. Clear selection or restore those filters before previewing.</p>}

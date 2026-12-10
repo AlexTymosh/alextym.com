@@ -10,17 +10,21 @@ const enabled = process.env.LAB_EMULATOR_E2E === "true" &&
   process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID === project &&
   process.env.PLAYWRIGHT_BASE_URL === site;
 
+const enabledProvider = (name: string) => (name !== "GitHub" || process.env.NEXT_PUBLIC_FIREBASE_GITHUB_ENABLED === "true") &&
+  (name !== "Facebook" || process.env.NEXT_PUBLIC_FIREBASE_FACEBOOK_ENABLED === "true");
+
 async function mockProvider(page: Page, action: string, email: string) {
   await page.bringToFront();
   const button = page.getByRole("button", { name: action, exact: true });
   await button.waitFor({ timeout: 15_000 });
   const [popup] = await Promise.all([page.waitForEvent("popup", { timeout: 15_000 }), button.click()]);
-  await popup.waitForURL(emulator + "/**");
+  popup.setDefaultTimeout(20_000);
+  await popup.waitForURL(emulator + "/**", { timeout: 20_000 });
   const account = popup.getByText(email, { exact: true });
   const input = popup.locator("#email-input");
   const add = popup.getByRole("button", { name: "Add new account" });
   await account.or(input).or(add).filter({ visible: true }).first().waitFor();
-  const closed = popup.waitForEvent("close");
+  const closed = popup.waitForEvent("close", { timeout: 30_000 });
   if (await account.isVisible()) {
     await account.click();
   } else {
@@ -44,9 +48,11 @@ async function ownerSession(request: APIRequestContext) {
 async function findUserRow(page: Page, uid: string) {
   await page.goto("/settings/access");
   await expect(page.getByRole("navigation", { name: "Settings sections", exact: true })).toHaveCount(1);
-  for (;;) {
+  for (let batch = 0; batch < 20; batch++) {
     await page.getByRole("searchbox", { name: "Search accounts" }).fill(uid);
     const row = page.locator(`[data-user-id="${uid}"]`);
+    const next = page.getByRole("link", { name: "Next accounts", exact: true });
+    await expect(row.or(next).first()).toBeVisible({ timeout: 15_000 });
     if (await row.count()) {
       await page.getByRole("button", { name: "Projects", exact: true }).click();
       const projects = page.getByRole("region", { name: "Project permissions overview" });
@@ -63,16 +69,18 @@ async function findUserRow(page: Page, uid: string) {
       await expect(panel.getByRole("region", { name: "Project permissions" })).toBeVisible();
       return panel;
     }
-    const next = page.getByRole("link", { name: "Next accounts", exact: true });
     await expect(next).toBeVisible();
     const href = await next.getAttribute("href");
-    await page.goto(href!);
+    if (!href) throw new Error("Missing continuation URL");
+    await page.goto(href);
   }
+  throw new Error("Account not found within 20 directory batches");
 }
 
 test.describe("Portfolio Lab self-service approval", () => {
   test.skip(!enabled, "Requires the isolated localhost Firebase emulator environment");
   test.setTimeout(90_000);
+  test.use({ actionTimeout: 20_000, navigationTimeout: 30_000 });
 
   test("linking after an old session and reload confirms the same account without logging out", async ({ page }) => {
     const email = `reauth-${randomBytes(6).toString("hex")}@example.test`;
@@ -120,21 +128,20 @@ test.describe("Portfolio Lab self-service approval", () => {
     expect((await page.request.post("/auth/session/reauthenticate", {
       headers: { Origin: "https://untrusted.example.test" }, data: { idToken: ownToken },
     })).status()).toBe(403);
-    for (const name of ["Google", "GitHub", "Facebook"].filter((name) =>
-      name !== "GitHub" || process.env.NEXT_PUBLIC_FIREBASE_GITHUB_ENABLED === "true")) {
+    for (const name of ["Google", "GitHub", "Facebook"].filter(enabledProvider)) {
       await mockProvider(page, "Link " + name, name.toLowerCase() + "-" + email);
       await mockProvider(page, "Confirm " + name, name.toLowerCase() + "-" + email);
-      await expect(page.getByRole("status")).toContainText(name + " is linked");
+      await expect(page.getByRole("status").filter({ hasText: name + " is linked" })).toBeVisible();
     }
     await page.reload();
     await page.getByRole("button", { name: "Link Microsoft", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Confirm your identity", exact: true })).toBeVisible();
     await page.getByLabel("Password", { exact: true }).fill(password);
     await page.getByRole("button", { name: "Confirm identity", exact: true }).click();
-    await expect(page.getByRole("status")).toContainText("Identity confirmed");
+    await expect(page.getByRole("status").filter({ hasText: "Identity confirmed" })).toBeVisible();
     await mockProvider(page, "Link Microsoft", "linked-" + email);
     await mockProvider(page, "Confirm Microsoft", "linked-" + email);
-    await expect(page.getByRole("status")).toContainText("Microsoft is linked");
+    await expect(page.getByRole("status").filter({ hasText: "Microsoft is linked" })).toBeVisible();
     expect((await (await page.request.get("/auth/profile")).json()).email).toBe(email);
   });
 
@@ -154,8 +161,8 @@ test.describe("Portfolio Lab self-service approval", () => {
     await page.getByRole("button", { name: "Create account with email", exact: true }).click();
     const { localId: uid } = await (await signup).json();
     await page.getByRole("heading", { name: "Settings", exact: true }).waitFor();
-    await expect(page.getByRole("status")).toContainText("No access has been assigned");
-    await expect(page.getByRole("link", { name: "Open" })).toHaveCount(0);
+    await expect(page.getByRole("status").filter({ hasText: "No access has been assigned to your account." })).toBeVisible();
+    await expect(page.getByRole("link", { name: /Open demo/ })).toHaveCount(0);
     await page.screenshot({ path: testInfo.outputPath("pending-access.png"), fullPage: true, caret: "initial" });
     expect((await page.request.get("/settings/access")).status()).toBe(404);
     expect((await page.request.post("/auth/access/user-details", { headers: { Origin: site }, data: { uid } })).status()).toBe(403);
@@ -244,7 +251,7 @@ test.describe("Portfolio Lab self-service approval", () => {
       expect((await page.request.get("/api/vor/bootstrap")).status()).toBe(403);
       expect((await page.request.get(backend + "/api/vor/bootstrap", { headers: auth })).status()).toBe(403);
       await page.reload();
-      await expect(page.getByRole("status")).toContainText("No access has been assigned");
+      await expect(page.getByRole("status").filter({ hasText: "No access has been assigned to your account." })).toBeVisible();
       const bulk = (data: object, origin = site) => owner.post(site + "/auth/access/bulk", { headers: { Origin: origin }, data });
       expect((await bulk(bulkPreview, "https://untrusted.example.test")).status()).toBe(403);
       expect((await bulk({ ...bulkPreview, input: { ...bulkInput, uids: [uid, uid] } })).status()).toBe(400);
@@ -277,13 +284,21 @@ test.describe("Portfolio Lab self-service approval", () => {
         data: { uid, projectId: "workforce_intelligence", role: "View", revision: 0 },
       });
       expect(recruitment.status()).toBe(200);
-      expect((await page.request.get("/portfolio/workforce-intelligence/api/status")).status()).toBe(403);
-      expect((await page.request.get(backend + "/api/workforce/status", { headers: auth })).status()).toBe(403);
+      // Both mounted hosts use the existing project-role contract, not the unused Admin-only helper.
+      expect((await page.request.get("/portfolio/workforce-intelligence/api/status")).status()).toBe(200);
+      expect((await page.request.get(backend + "/api/workforce/status", { headers: auth })).status()).toBe(200);
       expect((await page.request.post(backend + "/api/workforce/demo/reset", { headers: auth, data: {} })).status()).toBe(403);
       await page.reload();
-      await expect(page.getByText("Workforce & Recruitment Intelligence", { exact: true })).toHaveCount(0);
+      await expect(page.getByText("Workforce & Recruitment Intelligence", { exact: true })).toBeVisible();
+      const workforceTest = await owner.post(site + "/auth/access/grants", {
+        headers: { Origin: site }, data: { uid, projectId: "workforce_intelligence", role: "Test", revision: 1 },
+      });
+      expect(workforceTest.status()).toBe(200);
+      expect((await page.request.get("/portfolio/workforce-intelligence/api/status")).status()).toBe(200);
+      expect((await page.request.get(backend + "/api/workforce/status", { headers: auth })).status()).toBe(200);
+      expect((await page.request.post(backend + "/api/workforce/demo/reset", { headers: auth, data: {} })).status()).toBe(403);
       const workforceAdmin = await owner.post(site + "/auth/access/grants", {
-        headers: { Origin: site }, data: { uid, projectId: "workforce_intelligence", role: "Admin", revision: 1 },
+        headers: { Origin: site }, data: { uid, projectId: "workforce_intelligence", role: "Admin", revision: 2 },
       });
       expect(workforceAdmin.status()).toBe(200);
       expect((await page.request.get("/portfolio/workforce-intelligence/api/status")).status()).toBe(200);
@@ -365,6 +380,8 @@ test.describe("Portfolio Lab self-service approval", () => {
     try {
       await ownerSession(owner.request);
       const admin = await owner.newPage();
+      admin.setDefaultTimeout(20_000);
+      admin.setDefaultNavigationTimeout(30_000);
       const row = await findUserRow(admin, uid);
       await expect(row).toHaveCount(1);
       await expect(row.getByText("Email & password", { exact: true })).toBeVisible();
@@ -376,7 +393,7 @@ test.describe("Portfolio Lab self-service approval", () => {
       await expect(role).toHaveValue("No Access");
       await role.selectOption("View");
       await role.locator("xpath=ancestor::form").getByRole("button", { name: "Save access" }).click();
-      await expect(row.getByRole("status")).toHaveText("View access saved.");
+      await expect(row.getByRole("status").filter({ hasText: "View access saved." })).toBeVisible();
       expect(await admin.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy();
 
       for (const [name, linkedEmail] of Object.entries(linkedEmails)) {
@@ -402,7 +419,7 @@ test.describe("Portfolio Lab self-service approval", () => {
 
       await role.selectOption("No Access");
       await role.locator("xpath=ancestor::form").getByRole("button", { name: "Save access" }).click();
-      await expect(row.getByRole("status")).toHaveText("Access revoked.");
+      await expect(row.getByRole("status").filter({ hasText: "Access revoked." })).toBeVisible();
       expect((await page.request.get("/api/vor/bootstrap")).status()).toBe(403);
       for (const [name, linkedEmail] of Object.entries(linkedEmails)) {
         await page.getByRole("button", { name: "Log Out", exact: true }).click();
@@ -420,16 +437,15 @@ test.describe("Portfolio Lab self-service approval", () => {
 
   for (const name of ["Google", "Microsoft", "GitHub", "Facebook"]) {
     test(`first ${name} sign-in remains logged in while awaiting project access`, async ({ page }) => {
-      test.skip(name === "GitHub" && process.env.NEXT_PUBLIC_FIREBASE_GITHUB_ENABLED !== "true",
-        "GitHub controls are disabled until the provider is configured");
+      test.skip(!enabledProvider(name), "Provider controls are disabled until configured in this environment");
       await page.goto("/sign-in");
       await mockProvider(page, "Continue with " + name, name.toLowerCase() + "-" + randomBytes(6).toString("hex") + "@example.test");
       await page.getByRole("heading", { name: "Settings", exact: true }).waitFor();
       await page.getByRole("navigation", { name: "Settings sections" }).getByRole("link", { name: "Login methods", exact: true }).click();
       await expect(page.getByText("Logged in with " + name, { exact: true })).toBeVisible();
       await page.getByRole("navigation", { name: "Settings sections" }).getByRole("link", { name: "Available projects", exact: true }).click();
-      await expect(page.getByRole("status")).toContainText("No access has been assigned");
-      await expect(page.getByRole("link", { name: "Open" })).toHaveCount(0);
+      await expect(page.getByRole("status").filter({ hasText: "No access has been assigned to your account." })).toBeVisible();
+      await expect(page.getByRole("link", { name: /Open demo/ })).toHaveCount(0);
       expect((await page.request.get("/auth/session")).status()).toBe(200);
       expect((await page.request.get("/api/vor/bootstrap")).status()).toBe(403);
     });

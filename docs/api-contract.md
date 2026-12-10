@@ -99,8 +99,9 @@ and `expiresAt`. States are Owner, Assigned, Expired, Revoked, None or Invalid.
 These read-only snapshots never authorize operations. No request writes data.
 Disabled Lab returns 404, missing session 401, non-Owner or invalid origin 403,
 invalid input 400, oversized input 413, and unavailable reads 503. Missing user
-details return 404. A missing grant is not a failed read. Workforce still requires
-Admin (or Owner), and project-specific checks apply independently.
+details return 404. A missing grant is not a failed read. Workforce uses the
+mounted project-role policy (View, Test, Admin); operation-specific checks apply
+independently.
 
 `POST /auth/access/organization` accepts exactly `uid`, `groups`, `tags`, and
 `revision`. The Owner must have a current recently authenticated session and
