@@ -3,7 +3,8 @@
 from copy import deepcopy
 from uuid import uuid4
 
-from ..rooms.service import RoomError, RoomService, can, hash_value, require
+from ..rooms.catalogue_cover import published_cover
+from ..rooms.service import RoomError, RoomService, can, hash_value, require, room_key
 from ..social.service import public_id
 from .catalog import catalogue, preset
 from .sources import sources
@@ -125,6 +126,11 @@ class DecorService:
                 key: value for key, value in state["scenes"].items() if value["revision"] > 0
             }
             unit.set(self._key(room), state)
+            if command.location == "lounge":
+                # Cache a bounded, trusted artwork snapshot atomically with publication.
+                # It is not a room-version mutation or a runtime/game presentation change.
+                room["catalogue_cover"] = published_cover(command.scene, command.revision + 1)
+                unit.set(room_key(room["id"]), room)
             return self._view(unit, room, actor, registry, now), True
 
         return self.rooms.execute_command(actor, "decor.publish", slug, command, execute)

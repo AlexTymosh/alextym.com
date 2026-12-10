@@ -5,6 +5,7 @@
   --hub-ink: #202634; --hub-muted: #5c6475; --hub-border: #d5dce6;
   --hub-accent: var(--hub-light-accent); --hub-selected: var(--hub-light-selected);
   --hub-accent-ink: #ffffff; --hub-brand-accent: var(--hub-light-brand);
+  --hub-art-surface: #ffffff; --hub-art-ink: #202634;
   --hub-focus: var(--hub-accent); --hub-success: #176b48; --hub-danger: #b42336;
   --hub-light-accent: #315f9d; --hub-light-selected: #e4edf9; --hub-light-brand: #619bd4;
   --hub-dark-accent: #93bdf4; --hub-dark-selected: #23354e; --hub-dark-brand: #93bdf4;
@@ -229,3 +230,14 @@
   .hub[data-social-hub] .workspace[data-mobile-open=false] .nav { display: none; }
   .hub[data-social-hub] .workspace[data-mobile-open=true] .nav { display: flex; }
 }
+
+/* Catalogue entry is one native link stretched over the card. Tools stay independent. */
+.hub[data-social-hub][data-hub-mode] .card[data-room-entry] .cardTools { position: relative; z-index: 2; }
+.hub[data-social-hub][data-hub-mode] .card[data-room-entry] .enterRoom { border: 1px solid var(--hub-accent); color: var(--hub-accent); background: var(--hub-surface); filter: none; }
+.hub[data-social-hub][data-hub-mode] .card[data-room-entry] .enterRoom:hover { filter: none; background: var(--hub-selected); }
+.hub[data-social-hub][data-hub-mode] .card[data-room-entry] .enterRoom::after { position: absolute; inset: 0; z-index: 1; border-radius: var(--hub-radius-card); content: ""; }
+.hub[data-social-hub][data-hub-mode] .card[data-room-entry]:hover { border-color: var(--hub-accent); }
+.hub[data-social-hub][data-hub-mode] .card[data-room-entry]:has(.enterRoom:focus-visible) { outline: 2px solid var(--hub-focus); outline-offset: 2px; }
+.hub[data-social-hub][data-hub-mode] .card[data-room-entry]:has(.cardMenu[open]) { z-index: 3; }
+.hub[data-social-hub][data-hub-mode] .catalogueHeading[data-default-library] { justify-content: flex-end; }
+.hub[data-social-hub][data-hub-mode] .card[data-room-entry] { isolation: isolate; }

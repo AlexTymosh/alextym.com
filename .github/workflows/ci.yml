@@ -110,6 +110,13 @@ jobs:
       - name: SamePlace design browser isolation
         run: node portfolio/sameplace/tests/design-browser-check.mjs
 
+      - name: SamePlace platform experience contracts and browser checks
+        run: |
+          node --test portfolio/sameplace/tests/platform-experience.test.mjs
+          node portfolio/sameplace/tests/platform-experience-browser-check.mjs
+          SAMEPLACE_PREVIEW_BROWSER=1 node --test portfolio/sameplace/tests/preview-svg.test.mjs
+          node --test portfolio/sameplace/tests/layered-covers.test.mjs
+
       - name: Upload Playwright report
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
