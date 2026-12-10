@@ -20,6 +20,10 @@ test("SP06 activity transport allows exact paths only",()=>{
       assert.equal(roomOperation("GET",parts),null);
       assert.equal(roomOperation("POST",[...parts,"unexpected"]),null);
     }
+    assert.equal(roomOperation("POST",["activity","unfinished"]),"activity/unfinished");
+    assert.equal(roomOperation("GET",["activity","unfinished"]),null);
+    assert.equal(roomOperation("POST",["activity","unfinished","extra"]),null);
+    assert.equal(roomOperation("POST",["activity","discard"]),null);
     assert.equal(roomOperation("POST",["rooms","../other","activity","view"]),null);
     assert.equal(roomOperation("POST",["rooms","friday","activity","arbitrary"]),null);
   } finally {rmSync(out,{recursive:true,force:true});}

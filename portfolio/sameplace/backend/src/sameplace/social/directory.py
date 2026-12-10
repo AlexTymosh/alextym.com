@@ -482,6 +482,9 @@ class DirectoryService:
                     }
                 }
                 item["can_design"] = can(room, actor.uid, "designer")
+                item["can_organize"] = room["status"] == "active" and can(
+                    room, actor.uid, "organizer"
+                )
                 item["can_accept_transfer"] = (room.get("transfer") or {}).get(
                     "target"
                 ) == actor.uid

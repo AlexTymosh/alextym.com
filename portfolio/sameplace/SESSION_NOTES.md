@@ -1,5 +1,7 @@
 # SamePlace — Session notes and implementation roadmap
 
+> PR #401 Candidate 3: [account unfinished-game directory](docs/SOCIAL_ROOM_MANAGEMENT_CHECKPOINT.md). Existing live lifecycle remains the only mutation authority; no offline or bulk discard. Automated and authenticated acceptance pending.
+
 > PR #401 Candidate 2: [room-create invitations and ordinary portraits](docs/SOCIAL_ROOM_MANAGEMENT_CHECKPOINT.md). Pinned against merged lifecycle; automated and authenticated acceptance pending. Unfinished session management remains next.
 
 > Oligarch OLI04.1A (2026-12-07): [CI repair and production-host lifecycle gates](docs/activities/oligarch/OLI04_CHECKPOINT_1A.md). OLI03.7 CI backend/frontend failed; CodeQL green. Correct module-specific catalogue assertions and ES5 iteration; 38 isolated Node and 182 domain Python checks passed. Three new production-host cases require full checkout. Publication remains off.
