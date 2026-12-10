@@ -7,6 +7,7 @@ import time
 from collections.abc import Callable
 from uuid import uuid4
 
+from ..decor.retirement import interior_allowed
 from .catalogue_cover import read_cover
 from .store import Store
 
@@ -428,6 +429,7 @@ class RoomService:
                     deny()
                 return view(room, actor.uid), False
             require(actor.platform_owner or index["approved"])
+            require(interior_allowed(command.interior), 409, "TEMPLATE_RETIRED")
             current = policy(unit)
             require(actor.platform_owner or len(index["owned"]) < 3, 409, "OWNER_LIMIT")
             require(len(index["rooms"]) < MAX_INDEX, 409, "MEMBERSHIP_LIMIT")
@@ -510,6 +512,9 @@ class RoomService:
             result_extra = {}
             if action == "update":
                 require(
+                    interior_allowed(command.interior, room["interior"]), 409, "TEMPLATE_RETIRED"
+                )
+                require(
                     command.capacity <= policy(unit)["limits"]["capacity_ceiling"],
                     409,
                     "CAPACITY_LIMIT",
@@ -529,6 +534,9 @@ class RoomService:
                     )
                     room["activities"] = command.activities.model_dump()
             elif action == "design":
+                require(
+                    interior_allowed(command.interior, room["interior"]), 409, "TEMPLATE_RETIRED"
+                )
                 require(
                     command.interior != "gazebo_v19" or room["capacity"] <= 6, 409, "CAPACITY_LIMIT"
                 )

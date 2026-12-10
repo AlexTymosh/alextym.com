@@ -43,7 +43,7 @@ def test_appearance_is_strictly_bounded(change):
         Scene.model_validate({**preset("apartment"), **change})
 
 
-@pytest.mark.parametrize("layout", ["windows", "polaroid"])
+@pytest.mark.parametrize("layout", ["windows", "bar"])
 def test_authorized_publish_and_guest_read(layout):
     store = MemoryStore()
     core = RoomService(store, lambda: 1000)

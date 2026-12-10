@@ -473,6 +473,7 @@
   "modern.local_appearance": "Личные настройки отображения",
   "modern.shared_appearance": "Общие настройки комнаты",
   "interior.window_house": "Дом с окнами",
+  "error.TEMPLATE_RETIRED": "Этот шаблон выведен из выбора. Существующие интерьеры сохранены; для нового выбери действующий шаблон.",
   "interior.memory_wall": "Стена воспоминаний OLD",
   "interior.memory_wall_v11": "Стена воспоминаний",
   "interior.gazebo_v19": "В гостях у Люды и Лехи",

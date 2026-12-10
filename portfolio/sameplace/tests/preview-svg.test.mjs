@@ -16,7 +16,7 @@ const {cataloguePreviewSvg:svg,cataloguePreviewUrl:url}=mod.exports;
 const beach=atlas.defaults.beach;
 const changed={...beach,lighting:"dim",objects:[{asset_id:"plant",x:44,y:65,scale:125,rotation:15,z:2}],show_surface:false};
 test("all procedural covers are deterministic, self-contained and bounded",()=>{
- assert.equal(Object.keys(atlas.backgrounds).length,14);
+ assert.equal(Object.keys(atlas.backgrounds).length,8);
  assert.ok(gzipSync(json).length<=25*1024);
  for(const id of Object.keys(atlas.backgrounds)){
   const a=svg(id);assert.ok(a);assert.equal(a,svg(id,atlas.defaults[id]));
@@ -62,6 +62,22 @@ if(process.env.SAMEPLACE_PREVIEW_BROWSER==="1")test("Chromium decodes every stat
    for(const src of list){const image=new Image();image.src=src;await image.decode();if(image.naturalWidth!==640||image.naturalHeight!==360)throw new Error("wrong dimensions");const canvas=document.createElement("canvas");canvas.width=640;canvas.height=360;const ctx=canvas.getContext("2d");ctx.drawImage(image,0,0);results.push(canvas.toDataURL("image/png"));}
    return results;
   },urls);
-  assert.equal(pixels.length,16);assert.notEqual(pixels.at(-2),pixels.at(-1));assert.equal(requests,0);
+  assert.equal(pixels.length,10);assert.notEqual(pixels.at(-2),pixels.at(-1));assert.equal(requests,0);
  }finally{await browser.close();}
+});
+
+test("retired covers have no procedural artwork; active layered fallbacks remain",()=>{
+ const ids=["art_gallery","cars","film_strip","gaming_club","memory_wall","umbrellas"];
+ const layouts=["gallery","cars","film_strip","gaming_club","umbrellas"];
+ const code=readFileSync(new URL("../../decor/retirement.ts",base),"utf8");
+ const compiled=ts.transpileModule(code,{fileName:"retirement.ts",compilerOptions:{target:ts.ScriptTarget.ES2020,module:ts.ModuleKind.CommonJS},reportDiagnostics:true});
+ assert.ok(!compiled.diagnostics?.some(d=>d.category===ts.DiagnosticCategory.Error));
+ const local={exports:{}};
+ new Function("module","exports","require",compiled.outputText)(local,local.exports,()=>{throw new Error("Unexpected import");});
+ const {displayInterior,displayLayout}=local.exports;
+ for(const id of ids){assert.equal(svg(id),null);assert.ok(!Object.hasOwn(atlas.defaults,id));assert.equal(displayInterior(id),id==="memory_wall"?"memory_wall_v11":"window_house");}
+ for(const id of ["window_house","memory_wall_v11","gazebo_v19","bar_counter","matrix","apartment"])assert.equal(displayInterior(id),id);
+ for(const layout of layouts)assert.equal(displayLayout(layout),"windows");
+ for(const layout of ["windows","bar","matrix","polaroid"])assert.equal(displayLayout(layout),layout);
+ for(const layout of ["memory_wall_v11","gazebo_v19"])assert.equal(displayLayout(layout),"polaroid");
 });

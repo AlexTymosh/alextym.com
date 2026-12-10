@@ -657,3 +657,7 @@ Baseline `b6854af` (#368). Candidate removes Friends-only panel chrome and headi
 ## Friends Notebook V2 r04 — physical edge and in-leaf footer
 
 Baseline `af15e4cc` (#371). Correct tab-root occlusion and spacing, keep overflow-only rail arrows, relocate rank/actions into right leaf, retain directory result selection, remove presence background and repair corner stitching/remove ribbon across cover themes. No backend, game, transport or dependency changes. Full host CI and authenticated acceptance remain required. See `docs/FRIENDS_NOTEBOOK_V2.md`.
+
+## Phase 4 candidate 1 — retirement and inventory
+
+[Checkpoint](docs/LEGACY_CLEANUP_CHECKPOINT.md). PR #401 merged at `6857ec4`; final head checks 10/10. Existing records and protected games retained. Production inventory, full CI and irreversible cleanup approval pending.
