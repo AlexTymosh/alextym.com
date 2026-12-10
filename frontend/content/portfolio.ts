@@ -2,11 +2,33 @@ type ProjectOverview = {
   focus: string;
   challenge: string;
   approach: string;
-  highlights: readonly string[];
-  preview: { src: string; alt: string; caption: string };
+  highlights: readonly (string | { label: string; description: string })[];
+  preview: { src: string; alt: string; caption: string; width?: number; height?: number; kind?: "concept" };
+  footer?: string;
 };
 
 export const projectOverviews: Readonly<Partial<Record<string, ProjectOverview>>> = {
+  sameplace: {
+    focus: "The meeting place never changes.",
+    challenge: "Distance separates friends, but video calls cannot recreate the atmosphere of spending time together. SamePlace brings conversation, games, music and personalised virtual spaces into one place.",
+    approach: "A modular room-first architecture separates persistent rooms from game sessions. Server-authoritative game engines, WebSocket, WebRTC and transactional Firestore storage support real-time interaction, scoped access and recovery of unfinished games.",
+    highlights: [
+      { label: "Virtual spaces", description: "Persistent private rooms with interactive interiors, video calls and scoped access." },
+      { label: "Modular games", description: "A custom Activity SDK, independent Domino and Preferans engines, configurable rules and saved progress." },
+      { label: "Context-aware AI", description: "A personal assistant that understands room context and game rules." },
+      { label: "Shared music", description: "Photorealistic retro stereos, personal music libraries and shared playback controls, designed for independent WebRTC audio without server-side file storage." },
+      { label: "Social features", description: "Friends, invitations, a meeting calendar, chat and game statistics." },
+    ],
+    preview: {
+      src: "/images/portfolio/sameplace-concept.png",
+      alt: "Concept illustration of SamePlace with a gazebo meeting room, fictional participant portraits, Domino, Preferans and retro music equipment; not a live screenshot.",
+      caption: "Concept artwork · Shared rooms, games and music",
+      width: 1671,
+      height: 941,
+      kind: "concept",
+    },
+    footer: "Private beta · Modular social platform · Access by permission.",
+  },
   preferans: {
     focus: "Private beta: a familiar card table, shared house rules, and three friends — wherever they are.",
     challenge: "Recreate a personal three-player Preferans variant with its own bidding hierarchy, misere, whist, settlement rules and traditions, while keeping player hands private and access invitation-only.",
