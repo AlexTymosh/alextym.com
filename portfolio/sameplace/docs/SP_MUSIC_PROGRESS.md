@@ -1,6 +1,6 @@
 # SP-MUSIC — progress and resume ledger
 
-Updated: 2026-12-10. Branch: `feat/sameplace-sp-music`. Draft PR: #403 (open). Current checkpoint: M02B1 R02 CI repair candidate; M00, M01 and M02A verified (Owner-reported local gates and remote CI). Main audited: `6fee3be4cc35edb2e4b6923177fb9ffd10d808ce`. Runtime baseline: location radio / feature-gated track layout; see [architecture](SP_MUSIC_ARCHITECTURE.md). Product decisions: [requirements](SP_MUSIC_REQUIREMENTS.ru.md). Delivery gates: [plan](SP_MUSIC_PLAN.md).
+Updated: 2026-12-10. Branch: `feat/sameplace-sp-music`. Draft PR: #403 (open). Current checkpoint: M02B2 transport candidate; M00, M01 and M02A verified; B1 R02 Owner local gate reported passed, CI pending at preparation. Main audited: `6fee3be4cc35edb2e4b6923177fb9ffd10d808ce`. Runtime baseline: location radio / feature-gated track layout; see [architecture](SP_MUSIC_ARCHITECTURE.md). Product decisions: [requirements](SP_MUSIC_REQUIREMENTS.ru.md). Delivery gates: [plan](SP_MUSIC_PLAN.md).
 
 ## Checkpoint status
 
@@ -8,7 +8,7 @@ Updated: 2026-12-10. Branch: `feat/sameplace-sp-music`. Draft PR: #403 (open). C
 |---|---|---|
 | M00 | Verified | PR #403 `1895773`; CI run 48541482653 completed successfully |
 | M01 | Verified | Owner reports M01-R02 all local checks passed; PR #403 `b1a6395`, CI 48551531583 successful |
-| M02 | A verified; B1 R02 repair pending | B1 local gate reported passed; CI 48563110315 frontend failed at SP05 fixture; verify R02 before B2 and C |
+| M02 | A verified; B1 R02 CI pending; B2 candidate | Owner reports R02 commands completed; verify CI 48564524523 before B2; then C real MeshProvider/ASGI RTP acceptance |
 | M03 | Not started | Local personal library |
 | M04 | Not started | Shared controller |
 | M05 | Not started | Photorealistic skins |
@@ -75,3 +75,10 @@ Entry template: date / checkpoint / base and applied commit / changed paths / lo
 - Root cause: legacy FakePeer generated `v=0` without media sections, did not persist localDescription or assign MIDs, and its receiver tracks lacked stop(). Production B1 now requires an actual two-section offer with unique MIDs and stops receiver tracks on teardown. Repair only the test double to model those semantics; retain original assertions and additionally verify exactly audio/video, negotiated MIDs, no music projection, and ended receiver tracks. No change to runtime validation or feature flag.
 - Package environment: reproduced the exact 0 !== 1 failure using the extracted SP05 test and exact B1 production mesh/types Git blobs; repaired extracted SP05 test passes, 24 existing M01/B1 isolated regressions pass (25 tests total), strict TypeScript compilation passes. Localization fixture context and line positions fetched from GitHub; whole localization suite, full checkout Ruff and CI remain Owner gates. Do not infer browser RTP acceptance.
 - Apply R02 after clean sync; run the whole localization suite, focused M01/B1 tests, repository hygiene and mandatory locked Ruff. Commit and push the repair in the same draft. M02B2 sender/output design remains a separate checkpoint after B1 CI is green; no B2 runtime changes in this package. Keep #402 cleanup and hosted feature disabled.
+
+## 2026-12-10 — M02B2 scoped transport candidate
+
+- Owner reports all M02B1-R02 commands completed and pushed. PR #403 head `ea14b7960f2507b08d345c09325935af8b065c07`, main `6fee3be4cc35edb2e4b6923177fb9ffd10d808ce`, mergeable. [CI 48564524523](https://github.com/AlexTymosh/alextym.com/actions/runs/48564524523): backend, Docker, project, RAG successful; frontend in progress at package preparation. Apply B2 only after B1 CI is green; if failure, repair B1 first. Keep #402 retirement changes intact.
+- See [M02B2 contract](SP_MUSIC_M02B2_TRANSPORT.md). Production SDK now exposes locally fenced single-source grants, cloned music sender and selected receiver stream, stereo music-only SDP, separate music sink using existing audio preferences. No server authority for playback yet: M04 must wire server-selected publisher, epoch and membership proof, coordinate exclusive radio/music output and recovery; no active caller, flags, deployments or billing. Local grants are not server authentication credentials.
+- Exact Git blobs for mesh/types/tests and ledger reconstructed; strict ES5 TypeScript compilation and 31 focused Node tests passed; extracted legacy SP05 also passed (32 total). MediaPanel and session notes are position-correct context hunks; full Next.js typecheck, browser audio/real RTP, locked Ruff and complete checkout tests not run here. Package apply gate verified on reconstructed baseline. Do not claim M02 complete.
+- Next: verify B1 CI, apply B2 after clean main sync, run focused regressions including full localization and mandatory Ruff, commit and verify CI. M02C extends actual ASGI RTP harness; validate stereo and AV, mixed versions, scope transitions, rollback and actual selected output before M03. Do not enable hosted layout.

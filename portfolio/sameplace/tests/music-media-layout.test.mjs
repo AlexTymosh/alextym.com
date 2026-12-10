@@ -15,13 +15,13 @@ after(()=>rmSync(out,{recursive:true,force:true}));
 const src=resolve(root,"portfolio/sameplace/frontend/src/media");
 execFileSync(process.execPath,[tsc,"--strict","--target","ES5","--lib","ES2020,DOM,DOM.Iterable","--module","commonjs","--skipLibCheck","--outDir",out,resolve(src,"mesh.ts")],{stdio:"inherit"});
 const req=createRequire(join(out,"entry.cjs"));
-const {parseMedia,mediaJoinFrame,descriptionMids,bindTrackRoles,peerLayout,layoutRoles}=req("./types.js");
+const {parseMedia,mediaJoinFrame,descriptionMids,bindTrackRoles,peerLayout,layoutRoles,musicStereoDescription}=req("./types.js");
 const {MeshProvider}=req("./mesh.js");
 const id=c=>c.repeat(32),meeting=id("a"),peer=id("b"),pair=id("c");
 const legacy={id:peer,pair,offerer:false,muted:false,microphone:true,camera:true};
 const extended={...legacy,track_layout_version:2};
 const state=(spec=legacy,extra={})=>({type:"media.state",meeting_id:meeting,scope_revision:1,mode:"location",joined:true,occupied:false,muted:false,peers:[spec],ice_servers:[],...extra});
-const sdp=(kinds=["audio","video","audio"],mids=kinds.map((_,i)=>String(i)))=>"v=0\r\n"+kinds.map((kind,i)=>`m=${kind} 9 UDP/TLS/RTP/SAVPF 111\r\na=mid:${mids[i]}\r\na=sendrecv\r\n`).join("");
+const sdp=(kinds=["audio","video","audio"],mids=kinds.map((_,i)=>String(i)))=>"v=0\r\n"+kinds.map((kind,i)=>`m=${kind} 9 UDP/TLS/RTP/SAVPF 111\r\na=mid:${mids[i]}\r\na=sendrecv\r\n${kind==="audio"?"a=rtpmap:111 opus/48000/2\r\na=fmtp:111 minptime=10;useinbandfec=1\r\n":""}`).join("");
 
 test("legacy state remains compatible; only exact v2 capability opts in",()=>{
  assert.ok(parseMedia(state(),meeting));assert.deepEqual(mediaJoinFrame(state(),2),{type:"media.join",scope_protocol:2});
@@ -42,12 +42,12 @@ test("SDP order, count, unique MIDs and rejected sections are validated",()=>{
  for(const invalid of [sdp(["audio","audio","video"]),sdp(["audio","video"]),sdp(["audio","video","audio"],["0","1","1"]),sdp().replace("m=audio 9","m=audio 0"),sdp().replace("a=sendrecv","a=inactive"),sdp().replace("a=mid:2","a=mid:bad space"),sdp().replace("a=mid:2","a=mid:2\r\na=mid:3")])assert.throws(()=>descriptionMids(invalid,2));
  assert.throws(()=>descriptionMids(sdp(),1));
 });
-class Track{constructor(kind){this.kind=kind;this.readyState="live";}stop(){this.readyState="ended";}}
+class Track{constructor(kind){this.kind=kind;this.readyState="live";this.enabled=true;this.listeners=new Set();}stop(){this.readyState="ended";}clone(){const copy=new Track(this.kind);copy.enabled=this.enabled;return copy;}addEventListener(name,fn){if(name==="ended")this.listeners.add(fn);}removeEventListener(name,fn){if(name==="ended")this.listeners.delete(fn);}end(){this.stop();for(const fn of this.listeners)fn();}}
 class Stream{constructor(tracks=[]){this.tracks=[...tracks];}getTracks(){return [...this.tracks];}addTrack(t){this.tracks.push(t);}}
 const stats=(...values)=>new Map(values.map((v,i)=>[String(i),v]));
 class PC{
  constructor(){this.ts=[];this.connectionState="new";this.localDescription=null;this.remoteDescription=null;this.report=stats();}
- addTransceiver(kind){const t={mid:null,direction:"sendrecv",receiver:{track:new Track(kind),report:stats(),async getStats(){return this.report;}},sender:{track:null,report:stats(),async replaceTrack(track){this.track=track;},async getStats(){return this.report;},getParameters(){return {encodings:[]};}}};this.ts.push(t);return t;}
+ addTransceiver(kind){const t={mid:null,direction:"sendrecv",receiver:{track:new Track(kind),report:stats(),async getStats(){return this.report;}},sender:{track:null,report:stats(),async replaceTrack(track){if(this.beforeReplace)await this.beforeReplace(track);this.track=track;},async getStats(){return this.report;},getParameters(){return {encodings:[]};},async setParameters(){}}};this.ts.push(t);return t;}
  getTransceivers(){return this.ts;}
  async createOffer(){return {type:"offer",sdp:sdp(this.ts.map(t=>t.receiver.track.kind))};}
  async createAnswer(){return {type:"answer",sdp:this.remoteDescription.sdp};}
@@ -99,4 +99,60 @@ test("MeshProvider sends legacy or negotiated join only for a current scope",()=
  const f=fixture(legacy,{joined:false,peers:[],track_layout_max:2});try{f.provider.join();assert.deepEqual(f.frames.at(-1),{type:"media.join",scope_protocol:2,track_layout_version:2});
  f.provider.applyRoomScope({protocol:2,location_id:"table",revision:2,peers:[]},meeting,2);const count=f.frames.length;f.provider.join();assert.equal(f.frames.length,count);
  f.provider.receive(state(legacy,{joined:false,peers:[],scope_revision:2}));f.provider.join();assert.deepEqual(f.frames.at(-1),{type:"media.join",scope_protocol:2});}finally{f.close();}
+});
+
+
+test("stereo parameters are added only to music SDP, preserving legacy descriptions",()=>{
+ const original={type:"offer",sdp:sdp()};const changed=musicStereoDescription(original,2);
+ const sections=original.sdp.split(/(?=^m=)/m),next=changed.sdp.split(/(?=^m=)/m);
+ assert.deepEqual(next.slice(0,3),sections.slice(0,3));
+ assert.match(next[3],/stereo=1;sprop-stereo=1;maxaveragebitrate=96000/);
+ assert.match(next[3],/minptime=10;useinbandfec=1/);
+ assert.equal(musicStereoDescription(changed,2).sdp,changed.sdp);
+ assert.equal(musicStereoDescription(original,1),original);
+ assert.throws(()=>musicStereoDescription({...original,sdp:original.sdp.replaceAll("opus/48000/2","PCMU/8000")},2));
+});
+test("only an explicit selected remote publisher may be audible, never the mic stream",async()=>{
+ const f=fixture();try{f.signal("offer");await f.link.queue;const remote=f.view.remoteMusic[peer].getTracks()[0];
+ assert.equal(remote.enabled,false);assert.equal(f.view.selectedMusic,undefined);
+ const scope=f.provider.musicScope(),grant=f.provider.selectMusic(scope,peer);assert.ok(grant);assert.equal(remote.enabled,true);assert.equal(f.view.selectedMusic.stream,f.view.remoteMusic[peer]);
+ assert.equal(f.provider.publishMusic(grant,new Track("audio")),false);
+ f.provider.selectMusic(scope,null);assert.equal(remote.enabled,false);assert.equal(f.view.selectedMusic,undefined);assert.equal(f.view.remote[peer].getTracks()[0].enabled,true);
+ }finally{f.close();}
+});
+test("publisher borrows a source and owns only a clone; stale grants and mic are rejected",async()=>{
+ const f=fixture();try{f.signal("offer");await f.link.queue;
+ const scope=f.provider.musicScope(),grant=f.provider.selectMusic(scope,"self"),source=new Track("audio"),mic=new Track("audio");f.provider.tracks.set("audio",mic);
+ assert.equal(f.provider.publishMusic(grant,mic),false);assert.equal(f.provider.publishMusic({...grant},source),false);assert.equal(f.provider.publishMusic(grant,new Track("video")),false);
+ assert.equal(f.provider.publishMusic(grant,source),true);await f.link.queue;const clone=f.link.pc.ts[2].sender.track;
+ assert.ok(clone&&clone!==source);assert.equal(clone.readyState,"live");assert.equal(f.link.pc.ts[0].sender.track,null);assert.equal(f.view.local,null);
+ assert.equal(f.provider.publishMusic(grant,new Track("audio")),false);
+ const replacement=f.provider.selectMusic(scope,"self");assert.equal(clone.readyState,"ended");assert.equal(source.readyState,"live");assert.equal(f.provider.publishMusic(grant,source),false);
+ f.provider.stopMusic(grant);assert.equal(f.provider.publishMusic(replacement,source),true);await f.link.queue;const clone2=f.link.pc.ts[2].sender.track;assert.notEqual(clone2,clone);f.provider.stopMusic(replacement);assert.equal(clone2.readyState,"ended");await f.link.queue;assert.equal(f.link.pc.ts[2].sender.track,null);assert.equal(source.readyState,"live");
+ }finally{f.close();}
+});
+test("scope change revokes a clone even while replaceTrack is pending; A-B-A cannot reuse grants",async()=>{
+ const f=fixture();try{f.signal("offer");await f.link.queue;const link=f.link,source=new Track("audio"),scope=f.provider.musicScope(),grant=f.provider.selectMusic(scope,"self");let release,queued;
+ link.pc.ts[2].sender.beforeReplace=t=>{if(t){queued=t;return new Promise(ok=>{release=ok;});}};
+ assert.equal(f.provider.publishMusic(grant,source),true);await tick();assert.ok(queued);assert.equal(queued.readyState,"live");
+ f.provider.applyRoomScope({protocol:2,location_id:"table",revision:2,peers:[]},meeting,2);assert.equal(queued.readyState,"ended");assert.equal(source.readyState,"live");assert.ok(link.closed);release();await link.queue;
+ f.provider.applyRoomScope({protocol:2,location_id:"lounge",revision:3,peers:[peer]},meeting,3);f.provider.receive(state({...extended,pair:id("d")},{scope_revision:3,track_layout_max:2}));assert.notEqual(f.provider.musicScope(),scope);assert.equal(f.provider.publishMusic(grant,source),false);assert.equal(f.provider.selectMusic(scope,"self"),null);
+ }finally{f.close();}
+});
+test("same-location revision retains a grant; pair rotation and transport loss revoke it",async()=>{
+ const f=fixture();try{f.signal("offer");await f.link.queue;const scope=f.provider.musicScope(),grant=f.provider.selectMusic(scope,"self"),source=new Track("audio");assert.ok(f.provider.publishMusic(grant,source));await f.link.queue;const clone=f.link.pc.ts[2].sender.track;
+ f.provider.applyRoomScope({protocol:2,location_id:"lounge",revision:2,peers:[peer]},meeting,2);f.provider.receive(state(extended,{scope_revision:2,track_layout_max:2}));assert.equal(f.provider.musicScope(),scope);assert.equal(clone.readyState,"live");
+ f.provider.receive(state({...extended,pair:id("d")},{scope_revision:2,track_layout_max:2}));assert.equal(clone.readyState,"ended");assert.equal(f.provider.publishMusic(grant,source),false);
+ const fresh=f.provider.selectMusic(scope,"self");assert.ok(f.provider.publishMusic(fresh,source));f.provider.transport(null);assert.equal(f.provider.musicScope(),null);assert.equal(f.provider.publishMusic(fresh,source),false);assert.equal(source.readyState,"live");
+ }finally{f.close();}
+});
+test("source end, ICE loss and flag downgrade revoke music without changing AV capture",async()=>{
+ const f=fixture();try{f.signal("offer");await f.link.queue;const scope=f.provider.musicScope(),grant=f.provider.selectMusic(scope,"self"),source=new Track("audio");f.provider.publishMusic(grant,source);await f.link.queue;const clone=f.link.pc.ts[2].sender.track;
+ source.end();assert.equal(clone.readyState,"ended");await f.link.queue;assert.equal(f.link.pc.ts[2].sender.track,null);
+ const remote=f.provider.selectMusic(scope,peer);assert.ok(remote);const track=f.view.selectedMusic.stream.getTracks()[0];f.link.pc.connectionState="disconnected";f.link.pc.onconnectionstatechange();assert.equal(track.enabled,false);assert.equal(f.view.selectedMusic,undefined);assert.equal(f.provider.selectMusic(scope,peer),null);
+ f.link.pc.connectionState="connected";const next=f.provider.selectMusic(scope,"self"),fresh=new Track("audio");assert.ok(f.provider.publishMusic(next,fresh));await f.link.queue;const clone2=f.link.pc.ts[2].sender.track;f.provider.receive(state({...legacy,pair:id("e")}));assert.equal(clone2.readyState,"ended");assert.equal(f.provider.musicScope(),null);assert.equal(f.provider.publishMusic(next,fresh),false);
+ }finally{f.close();}
+});
+test("legacy layout does not expose music grants",async()=>{
+ const f=fixture(legacy,{});try{f.signal("offer",sdp(["audio","video"]));await f.link.queue;assert.equal(f.provider.musicScope(),null);assert.equal(f.provider.selectMusic(null,"self"),null);assert.equal(f.view.selectedMusic,undefined);assert.equal(f.link.pc.ts.length,2);}finally{f.close();}
 });
