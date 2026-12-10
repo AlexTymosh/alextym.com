@@ -224,3 +224,155 @@ def test_gossip_scene_requires_platform_owner_even_for_room_owner(context):
     assert result["scenes"]["gossip"]["revision"] == 1
     assert result["scenes"]["lounge"]["revision"] == 0
     assert decor.get(guest, "friday")["scenes"]["gossip"] == result["scenes"]["gossip"]
+
+
+def test_published_lounge_caches_static_art_snapshot(context):
+    from sameplace.rooms.service import room_key
+
+    core, decor, store, owner, guest, outsider, _ = context
+    room = core.get(owner, "friday")
+    assert "catalogue_cover" not in room
+    command = cmd(
+        PublishScene,
+        location="lounge",
+        revision=0,
+        room_version=room["version"],
+        scene=Scene.model_validate(preset("beach")),
+    )
+    fails("ACCESS_DENIED", lambda: decor.publish(guest, "friday", command))
+    assert "catalogue_cover" not in core.get(owner, "friday")
+    decor.publish(owner, "friday", command)
+    expected = core.get(owner, "friday")["catalogue_cover"]
+    assert expected["asset"] == "beach" and expected["revision"] == 1
+    assert expected["preview"]["lighting"] == "day"
+    assert expected["preview"]["surface"] == "mat_blue"
+    assert len(expected["preview"]["objects"]) == 2
+    assert core.get(guest, "friday")["catalogue_cover"] == expected
+    assert core.get(owner, "friday")["version"] == room["version"]
+    fails("ROOM_NOT_FOUND", lambda: core.get(outsider, "friday"))
+    before = deepcopy(store.records)
+    decor.publish(owner, "friday", command)
+    assert store.records == before
+    decor.publish(
+        owner,
+        "friday",
+        cmd(
+            PublishScene,
+            location="table",
+            revision=0,
+            room_version=room["version"],
+            scene=Scene.model_validate(preset("garage")),
+        ),
+    )
+    assert core.get(owner, "friday")["catalogue_cover"] == expected
+    assert store.records[room_key(room["id"])]["catalogue_cover"] == expected
+    decor.publish(
+        owner,
+        "friday",
+        cmd(
+            PublishScene,
+            location="lounge",
+            revision=1,
+            room_version=room["version"],
+            scene=Scene.model_validate(preset("garage")),
+        ),
+    )
+    updated = core.get(guest, "friday")["catalogue_cover"]
+    assert updated["asset"] == "garage" and updated["revision"] == 2
+    assert updated["preview"]["surface"] == "table_round"
+
+
+def test_catalogue_cover_drops_untrusted_fields_and_invalid_references():
+    from sameplace.rooms.catalogue_cover import published_cover, read_cover
+
+    assert read_cover({"asset": "https://example.invalid", "revision": 1}) is None
+    assert read_cover({"asset": "__proto__", "revision": 1}) is None
+    assert read_cover({"asset": "beach", "revision": True}) is None
+    assert read_cover({"asset": "beach", "revision": 0}) is None
+    assert read_cover({"asset": "beach", "revision": 2**53}) is None
+    assert read_cover({"asset": "beach", "revision": 1, "private": "marker"}) == {
+        "asset": "beach",
+        "revision": 1,
+    }
+    assert published_cover(Scene.model_validate(preset("gazebo_v19")), 2) == {
+        "asset": "gazebo_v19",
+        "revision": 2,
+    }
+
+
+def test_individual_cover_contains_only_bounded_published_geometry(context):
+    from sameplace.rooms.catalogue_cover import read_cover
+    from sameplace.rooms.service import room_key
+
+    core, decor, store, owner, guest, outsider, _ = context
+    current = core.get(owner, "friday")
+    scene = preset("beach")
+    scene["lighting"] = "dim"
+    scene["objects"][0].update(id="PRIVATE_MARKER", x=44, rotation=15)
+    scene["show_surface"] = False
+    command = cmd(
+        PublishScene,
+        location="lounge",
+        revision=0,
+        room_version=current["version"],
+        scene=Scene.model_validate(scene),
+    )
+    decor.publish(owner, "friday", command)
+    cover = core.get(guest, "friday")["catalogue_cover"]
+    assert cover == store.records[room_key(current["id"])]["catalogue_cover"]
+    assert cover["preview"]["lighting"] == "dim"
+    assert cover["preview"]["show_surface"] is False
+    assert cover["preview"]["objects"][0] == {
+        "asset_id": "bag",
+        "x": 44,
+        "y": 76,
+        "scale": 100,
+        "rotation": 15,
+        "z": 0,
+    }
+    assert "PRIVATE_MARKER" not in str(cover)
+    assert "id" not in cover["preview"]["objects"][0]
+    assert core.get(owner, "friday")["version"] == current["version"]
+    fails("ROOM_NOT_FOUND", lambda: core.get(outsider, "friday"))
+    # Unknown nested keys never leave storage; invalid geometry degrades to v1.
+    dirty = deepcopy(cover)
+    dirty["preview"]["objects"][0]["url"] = "https://example.invalid"
+    dirty["preview"]["private"] = "SECRET"
+    assert read_cover(dirty) == cover
+    dirty["preview"]["objects"][0]["x"] = True
+    assert read_cover(dirty) == {"asset": "beach", "revision": 1}
+    assert read_cover({"asset": "beach", "revision": 1}) == {"asset": "beach", "revision": 1}
+
+
+def test_cover_geometry_and_catalogue_payload_are_bounded():
+    import json
+
+    from sameplace.rooms.catalogue_cover import published_cover, read_cover
+
+    scene = preset("apartment")
+    scene["objects"] = [
+        {
+            "id": f"item{i}",
+            "asset_id": "speaker_s50",
+            "x": 92,
+            "y": 88,
+            "scale": 150,
+            "rotation": -180,
+            "z": 9,
+        }
+        for i in range(16)
+    ]
+    cover = published_cover(Scene.model_validate(scene), 1)
+    assert len(cover["preview"]["objects"]) == 16
+    assert len(json.dumps(cover, separators=(",", ":")).encode()) <= 2048
+    assert len(json.dumps([cover] * 30, separators=(",", ":")).encode()) <= 65 * 1024
+    for field, value in [
+        ("opacity", 101),
+        ("background_color", "url(evil)"),
+        ("objects", [{}] * 17),
+        ("skin", "unknown"),
+        ("schema_version", 2),
+    ]:
+        dirty = deepcopy(cover)
+        dirty["preview"][field] = value
+        assert read_cover(dirty) == {"asset": "apartment", "revision": 1}

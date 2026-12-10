@@ -23,3 +23,28 @@ test("new event uses selected local date and one-hour duration",()=>{const day=n
 test("past dates cannot create invalid events",()=>assert.equal(defaultEventRange(new Date(2026,10,28),new Date(2026,10,29,12)),null));
 test("same day after evening defaults to a future time",()=>{const now=new Date(2026,10,29,20,25);const range=defaultEventRange(now,now);assert.ok(range.start>now);assert.ok(sameDay(range.start,now));});
 test("late evening never silently moves creation to tomorrow",()=>assert.equal(defaultEventRange(new Date(2026,10,29,23,30),new Date(2026,10,29,23,30)),null));
+
+test("month and week cells start Monday and preserve local civil dates",()=>{
+  const {calendarCells,calendarRange,calendarMove}=helpers;
+  const day=new Date(2026,11,9),month=calendarCells(day,"month"),week=calendarCells(day,"week");
+  assert.equal(month[0].getDay(),1);assert.equal(month.length%7,0);assert.equal(month.at(-1).getDay(),0);
+  assert.equal(week.length,7);assert.equal(week[0].getDate(),7);assert.equal(week[6].getDate(),13);
+  assert.equal(calendarRange(day,"agenda").end.getDate(),8);
+  assert.equal(calendarMove(day,"month",1).getMonth(),0);assert.equal(calendarMove(day,"month",1).getFullYear(),2027);
+  assert.equal(calendarMove(day,"week",1).getDate(),16);
+});
+test("calendar intervals are half-open, sorted, and retain spanning events",()=>{
+ const {calendarEvents,dayStart,addDays}=helpers;
+ const day=new Date(2026,11,9),start=dayStart(day),end=addDays(day,1),left=+start,right=+end;
+ const event=(id,s,e,cancelled=false)=>({id,starts_at_ms:s,ends_at_ms:e,cancelled});
+ const items=[event("later",left+2000,left+5000),event("spanning",left-5000,right+5000),event("endAtStart",left-1000,left),event("startAtEnd",right,right+1000),event("cancelled",left,left+1000,true),event("invalid",left,left),event("nonfinite",NaN,right)];
+ assert.deepEqual(calendarEvents(items,start,end).map(e=>e.id),["spanning","later"]);
+ assert.deepEqual(calendarEvents(items,start,end,true).map(e=>e.id),["spanning","cancelled","later"]);
+});
+test("calendar day arithmetic does not assume every local day is 24 hours",()=>{
+ const {addDays,weekStart,calendarRange}=helpers;
+ for(const day of [new Date(2026,2,29),new Date(2026,9,25),new Date(2028,1,29)]){
+   assert.equal(addDays(day,1).getHours(),0);assert.equal(weekStart(day).getDay(),1);
+   assert.equal(calendarRange(day,"month").end.getDate(),1);
+ }
+});

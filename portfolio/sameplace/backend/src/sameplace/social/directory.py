@@ -456,6 +456,7 @@ class DirectoryService:
                         "version",
                         "is_owner",
                         "interior",
+                        "catalogue_cover",
                     }
                 }
                 item["can_design"] = can(room, actor.uid, "designer")

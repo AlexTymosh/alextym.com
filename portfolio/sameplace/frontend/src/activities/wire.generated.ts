@@ -69,6 +69,7 @@ export type CatalogueChange = {
   revision: number;
   activity: string;
   policy: EntryPolicy;
+  description_text?: string | null;
 };
 
 export type CatalogueItem = {
@@ -83,6 +84,7 @@ export type CatalogueItem = {
   entitled: boolean;
   can_launch: boolean;
   description_key?: string | null;
+  description_text?: string | null;
   reason?: "not_implemented" | "not_published" | "disabled" | "not_in_room" | "licence_required" | "runtime_unavailable" | "available" | null;
 };
 
