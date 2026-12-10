@@ -1,5 +1,7 @@
 # SamePlace — Session notes and implementation roadmap
 
+> SP-MUSIC M03C candidate (2026-12-10): [local editor](docs/SP_MUSIC_M03C_UI.md), [ledger](docs/SP_MUSIC_PROGRESS.md). M03A verified, B/C delivered together but distinct commits/gates. 20 Node contracts passed; actual B 8-scenario and C 4-scenario browser evidence plus CI required before M04. No player, server publication, scene changes or rollout.
+
 > SP-MUSIC M03B candidate (2026-12-10): [file access and recovery](docs/SP_MUSIC_M03B_FILES.md), [ledger](docs/SP_MUSIC_PROGRESS.md). M03A Owner browser 6/6, CI 48571449867 green. B 17 model/file tests passed; native and fallback handles, read-only inspection, explicit missing confirmation, undo; real 8-scenario browser gate pending. B/C combined package, distinct commits, no rollout.
 
 > SP-MUSIC M03A candidate (2026-12-10): [local library foundation](docs/SP_MUSIC_M03A_LIBRARY.md), [ledger](docs/SP_MUSIC_PROGRESS.md). M02C verified: PR #403 `6805f06`, CI 48568715680 green and both reports reviewed (7/7 legacy, 9/9 music). R01 repairs Taskfile patch context; no runtime changes from original candidate. Required evidence files must be received and reviewed before advancing; 11 model tests passed, real IndexedDB browser gate pending. No caller, file bytes, publication, rollout or billing. M03B file access next.

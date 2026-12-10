@@ -10,8 +10,9 @@ import {name,t} from "./labels";
 import {RadioOutput,radioPage,radioProof,radioScope,type RadioPage} from "./location-radio";
 import type {MusicAction} from "./types";
 import styles from "./room-radio.module.css";
+import {MusicLibraryPanel} from "../music/MusicLibrary.ru";
 
-export function RoomRadio({room,snapshot,online,open,onClose,preferences,speaking,updateAudio}:{room:Room;snapshot:Snapshot|null;online:boolean;open:boolean;onClose:()=>void;preferences:AudioPreferences;speaking:boolean;updateAudio:(change:Partial<AudioPreferences>)=>void}){
+export function RoomRadio({room,snapshot,online,open,onClose,preferences,speaking,updateAudio,libraryAccount}:{room:Room;snapshot:Snapshot|null;online:boolean;open:boolean;onClose:()=>void;preferences:AudioPreferences;speaking:boolean;updateAudio:(change:Partial<AudioPreferences>)=>void;libraryAccount?:string}){
   const scope=online&&snapshot?.room_id===room.id?radioScope(snapshot):null;
   const key=scope?.key??"",meetingId=scope?.meetingId??"",locationId=scope?.locationId??"",membershipId=scope?.membershipId??"",connectionId=scope?.connectionId??"",revision=scope?.radioRevision??0;
   const [loaded,setLoaded]=useState<{key:string;page:RadioPage}|null>(null),[error,setError]=useState<{key:string;text:string}|null>(null),[reload,setReload]=useState(0),[busy,setBusy]=useState(""),[enabled,setEnabled]=useState(false);
@@ -69,5 +70,6 @@ export function RoomRadio({room,snapshot,online,open,onClose,preferences,speakin
     <label><input type="checkbox" checked={preferences.musicMute} onChange={e=>updateAudio({musicMute:e.target.checked})}/>{t("decor.mute")}</label>
     {page?.can_dj&&<div className={styles.controls}><label>{t("decor.source")}<select disabled={waiting} value={page.state.source_id} onChange={e=>void change("select",{source_id:e.target.value})}>{Object.values(page.sources).map(s=><option key={s.id} value={s.id} disabled={!s.available}>{name(s.id)}{s.available?"":" — недоступно"}</option>)}</select></label><div className={styles.actions}>{(["play","pause","stop"] as const).map(action=><button type="button" key={action} disabled={waiting||action==="play"&&!source?.available} onClick={()=>void change(action)}>{name(action)}</button>)}{source?.mode==="recorded"&&<button type="button" disabled={waiting} onClick={()=>void change("seek",{position_ms:0})}>{t("decor.rewind")}</button>}</div></div>}
     <small>Источник общий только для участников этой локации. Громкость и отключение звука — личные.</small></>}
+    {libraryAccount&&<MusicLibraryPanel key={libraryAccount} account={libraryAccount}/>}
   </section></>;
 }

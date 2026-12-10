@@ -10,7 +10,7 @@ const root=fileURLToPath(new URL("../../../",import.meta.url));
 const host=createRequire(resolve(root,"frontend/package.json"));
 const out=mkdtempSync(join(tmpdir(),"sameplace-music-model-"));
 after(()=>rmSync(out,{recursive:true,force:true}));
-execFileSync(process.execPath,[process.env.SAMEPLACE_TEST_TSC||host.resolve("typescript/bin/tsc"),"--strict","--target","ES5","--module","commonjs","--lib","ES2020,DOM,DOM.Iterable","--skipLibCheck","--outDir",out,resolve(root,"portfolio/sameplace/frontend/src/music/library-files.ts")],{stdio:"inherit"});
+execFileSync(process.execPath,[process.env.SAMEPLACE_TEST_TSC||host.resolve("typescript/bin/tsc"),"--strict","--target","ES5","--module","commonjs","--lib","ES2020,DOM,DOM.Iterable","--skipLibCheck","--outDir",out,resolve(root,"portfolio/sameplace/frontend/src/music/library-files.ts"),resolve(root,"portfolio/sameplace/frontend/src/music/library-view.ts")],{stdio:"inherit"});
 const req=createRequire(join(out,"entry.cjs"));
 const {emptyLibrary,validLibrary,validAccountKey,changeLibrary,LIBRARY_LIMITS}=req("./library-model.js");
 const {openPersonalLibrary}=req("./library-store.js");
@@ -93,4 +93,16 @@ test("drop acquires native handle synchronously and falls back when denied",asyn
 });
 test("import is bounded and uses current revisions across batches",async()=>{
  const store=fakeStore(),files=new LibraryFiles(store,()=>true),sources=Array.from({length:101},(_,i)=>new File(["x"],`${i}.mp3`));const result=await files.importSources(sources,await store.read());assert.equal(result.record.revision,2);assert.equal(result.added,101);assert.equal(result.record.tracks.length,101);files.close();
+});
+
+const {libraryPage,playlistChange,appendPlaylist,consentPreview}=req("./library-view.js");
+test("library view paginates, filters and retains distinct tracks in a cassette",()=>{
+ let s={...emptyLibrary(),tracks:Array.from({length:60},(_,i)=>track(i))};s=changeLibrary(s,put(100,[id(2),id(2),id(3)]));
+ assert.equal(libraryPage(s,"","",0).tracks.length,25);assert.equal(libraryPage(s,"","",99).tracks.length,10);assert.equal(libraryPage(s,id(100),"",0).total,2);assert.equal(libraryPage(s,"","TRACK 59",0).total,1);
+});
+test("cassette order can move and remove individual repeated entries",()=>{
+ const p={id:id(100),title:"P",trackIds:[id(1),id(2),id(1)]};assert.deepEqual(playlistChange(p,1,"up").trackIds,[id(2),id(1),id(1)]);assert.deepEqual(playlistChange(p,2,"remove").trackIds,[id(1),id(2)]);assert.deepEqual(appendPlaylist(p,id(2)).trackIds,[id(1),id(2),id(1),id(2)]);assert.throws(()=>playlistChange(p,0,"up"));
+});
+test("consent preview never contains handles, paths, IDs or file bytes",()=>{
+ const s=changeLibrary(changeLibrary(emptyLibrary(),add(track(1))),put(10,[id(1)]));assert.deepEqual(consentPreview(s),{tracks:[{title:"Track 1",artist:"",durationMs:null}],playlists:[{title:"Cassette",count:1}]});
 });

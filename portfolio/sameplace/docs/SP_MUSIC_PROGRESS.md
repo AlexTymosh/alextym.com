@@ -1,6 +1,6 @@
 # SP-MUSIC — progress and resume ledger
 
-Updated: 2026-12-10. Branch: `feat/sameplace-sp-music`. Draft PR: #403 (open). Current checkpoint: M03B file access candidate; M03A verified; M00, M01 and M02 verified (local RTP reports reviewed and CI green). Main audited: `6fee3be4cc35edb2e4b6923177fb9ffd10d808ce`. Runtime baseline: location radio / feature-gated track layout; see [architecture](SP_MUSIC_ARCHITECTURE.md). Product decisions: [requirements](SP_MUSIC_REQUIREMENTS.ru.md). Delivery gates: [plan](SP_MUSIC_PLAN.md).
+Updated: 2026-12-10. Branch: `feat/sameplace-sp-music`. Draft PR: #403 (open). Current checkpoint: M03C local library UI candidate; M03A verified; M03B candidate; M00, M01 and M02 verified (local RTP reports reviewed and CI green). Main audited: `6fee3be4cc35edb2e4b6923177fb9ffd10d808ce`. Runtime baseline: location radio / feature-gated track layout; see [architecture](SP_MUSIC_ARCHITECTURE.md). Product decisions: [requirements](SP_MUSIC_REQUIREMENTS.ru.md). Delivery gates: [plan](SP_MUSIC_PLAN.md).
 
 ## Checkpoint status
 
@@ -9,7 +9,7 @@ Updated: 2026-12-10. Branch: `feat/sameplace-sp-music`. Draft PR: #403 (open). C
 | M00 | Verified | PR #403 `1895773`; CI run 48541482653 completed successfully |
 | M01 | Verified | Owner reports M01-R02 all local checks passed; PR #403 `b1a6395`, CI 48551531583 successful |
 | M02 | Verified | C head `6805f06`, CI 48568715680 green; both local real ASGI/RTP reports reviewed, 7/7 legacy and 9/9 mixed music scenarios |
-| M03 | A verified; B candidate | A CI 48571449867 green and Owner supplied six browser PASS scenarios; B file access; C library UI |
+| M03 | A verified; B/C candidates | A CI 48571449867 green and Owner six browser PASS scenarios; separate B/C local browser evidence and final CI required |
 | M04 | Not started | Shared controller |
 | M05 | Not started | Photorealistic skins |
 | M06 | Not started | Integration and production acceptance |
@@ -105,3 +105,8 @@ Entry template: date / checkpoint / base and applied commit / changed paths / lo
 
 - Owner supplied six explicit real Chromium IndexedDB PASS lines (concurrent tabs/account isolation, consent and stale revision conflict, native handle/settings/playlists reload, source unchanged on removal, account close abort, invalid data preserved). PR #403 head `e48b5bac5e788ffd134a7c202cf70512bf3996d3`, main `6fee3be4cc35edb2e4b6923177fb9ffd10d808ce`; [CI 48571449867](https://github.com/AlexTymosh/alextym.com/actions/runs/48571449867) completed success. M03A verified. No need to recreate its commit.
 - Owner requests M03B/C in one package with separate commits and intermediate local gates. See [M03B](SP_MUSIC_M03B_FILES.md). Actual existing model/store and tests reconstructed with matching Git blob SHA. 17 Node tests and strict ES5 compilation passed; browser gate not executed in package environment. M03B's browser suite must pass before applying C; send both B and C console evidence together after the combined local installation, do not proceed to M04 without analysis and exact final HEAD CI. No source file deletion, network, new database or paid service. No automatic deletion on ambiguous NotFound.
+
+## 2026-12-10 — M03C local editor candidate
+
+- See [M03C](SP_MUSIC_M03C_UI.md). Same authenticated account key from MeetingPanel, keyed library component inside existing radio drawer; explicit consent preview, no active publication or second player. Native file/session fallback, cassette editing, search, bounded pagination, cross-tab invalidation and account teardown. No protected renderer or shared CSS changes.
+- Combined B/C archive with two ordered patches and separate commits. M03A already pushed; no rewrite. B 17 and C 20 isolated Node contracts/strict ES5 TS passed, TSX syntax transpile and browser runner syntax passed. Reconstructed complete existing model/tests/ledger verified by Git blob; session and UI integration context hunks use actual fetched remote lines only. Full React typecheck/ESLint, actual browser B and C suites, locked Ruff, full checkout and final CI remain Owner gates. Owner must send both complete browser logs; do not prepare M04 until received, reviewed and final head CI green. If B gate fails do not apply C, stop without reset.
