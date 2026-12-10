@@ -577,6 +577,25 @@ def test_write_limit_shared_with_existing_commands_and_read_separate(w):
     assert w.view()["can_publish"]
 
 
+def test_withdrawal_has_bounded_lane_when_normal_writes_are_exhausted(w):
+    consent, generation = w.publication()
+    w.select(generation)
+    for _ in range(30):
+        w.limiter.allow("owner")
+    assert not w.limiter.allow("owner")
+    w.post("owner", w.h.owner, "consent", allowed=True, expected=consent, status=429)
+    revoked = w.post("owner", w.h.owner, "consent", allowed=False, expected=consent)["generation"]
+    assert w.view()["publishers"] == []
+    assert w.view()["consent"] == {"generation": revoked, "allowed": False}
+    for _ in range(29):
+        assert (
+            w.post("owner", w.h.owner, "consent", allowed=False, expected=revoked)["generation"]
+            == revoked
+        )
+    w.post("owner", w.h.owner, "consent", allowed=False, expected=revoked, status=429)
+    w.post("owner", w.h.owner, "consent", allowed=True, expected=revoked, status=429)
+
+
 def test_takeover_preserves_prior_radio_but_fences_old_receipts(w):
     w.h.enabled = False
     scope = w.h.owner

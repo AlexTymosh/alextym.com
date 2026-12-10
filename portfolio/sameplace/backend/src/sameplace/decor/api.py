@@ -10,7 +10,7 @@ from ..rooms.store import FirestoreStore
 from .models import DeleteTemplate, LocalMusicCommand, MusicCommand, PublishScene, SaveTemplate
 from ..social.models import LocalChatAccess
 from .service import DecorService
-from .music_commands import MUSIC_BODY_BYTES, ReadMusic, WriteMusic
+from .music_commands import MUSIC_BODY_BYTES, Consent, ReadMusic, WriteMusic
 from .music_service import shared_music
 
 
@@ -20,6 +20,9 @@ def make_decor_router(identify, database_provider, enabled, hub, circuit, limite
 
     router = APIRouter(prefix="/sameplace", route_class=EnabledRoute, include_in_schema=False)
     reads = RequestLimiter()
+    # Privacy withdrawal must not compete with normal publication/control writes.
+    # This lane is independently bounded and cannot grant consent or publish.
+    withdrawals = RequestLimiter()
 
     def run(callback):
         try:
@@ -32,11 +35,18 @@ def make_decor_router(identify, database_provider, enabled, hub, circuit, limite
                 503, "STORAGE_UNAVAILABLE", headers={"Retry-After": "60"}
             ) from error
 
-    def actor(request: Request):
+    def identified(request: Request):
         remaining = circuit.remaining()
         if remaining:
             raise HTTPException(503, "STORAGE_UNAVAILABLE", headers={"Retry-After": str(remaining)})
-        current = run(lambda: Actor.model_validate(identify(request)))
+        return run(lambda: Actor.model_validate(identify(request)))
+
+    def pressure(current, selected):
+        if not selected.allow(current.uid):
+            raise HTTPException(429, "RATE_LIMIT", headers={"Retry-After": "60"})
+
+    def actor(request: Request):
+        current = identified(request)
         selected = (
             limiter
             if request.method == "POST"
@@ -45,8 +55,7 @@ def make_decor_router(identify, database_provider, enabled, hub, circuit, limite
             )
             else reads
         )
-        if not selected.allow(current.uid):
-            raise HTTPException(429, "RATE_LIMIT", headers={"Retry-After": "60"})
+        pressure(current, selected)
         return current
 
     def service():
@@ -120,9 +129,10 @@ def make_decor_router(identify, database_provider, enabled, hub, circuit, limite
         return run(lambda: shared_music(decor, hub, current, slug, command))
 
     @shared_writes.post("/rooms/{slug}/decor/local_music_v2")
-    def shared_command(
-        slug: SlugPath, command: WriteMusic, current=Depends(actor), decor=Depends(service)
-    ):
+    def shared_command(slug: SlugPath, command: WriteMusic, current=Depends(identified)):
+        selected = withdrawals if isinstance(command, Consent) and not command.allowed else limiter
+        pressure(current, selected)
+        decor = service()
         return run(lambda: shared_music(decor, hub, current, slug, command))
 
     router.include_router(shared_reads)

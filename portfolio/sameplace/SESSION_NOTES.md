@@ -1,5 +1,7 @@
 # SamePlace — Session notes and implementation roadmap
 
+> SP-MUSIC M04C1b candidate (2026-12-10): [runtime and privacy withdrawal](docs/SP_MUSIC_M04C1B_RUNTIME.md), [ledger](docs/SP_MUSIC_PROGRESS.md). C1a Owner 76 Node, 3601 backend, 18 skipped; PR #403 `8f2a3b0`, CI 48632021108 green. Owner permits continuation while CI pending when required local reports pass; still stop on observed red CI. C1b real editor/file-lifetime integration, scoped publication, bounded withdrawal lane; 33 isolated Node cases and isolated FastAPI route check. Required browser and complete checkout evidence before C2. No hosted activation.
+
 > SP-MUSIC M04C1a candidate (2026-12-10): [publication plan/transaction](docs/SP_MUSIC_M04C1A_PUBLICATION.md), [ledger](docs/SP_MUSIC_PROGRESS.md). B2b Owner 157 focused, 3601 full backend, 59 Node; PR #403 `88513bd`, CI 48627077741 green. Main `f77d3f1` includes #405. C1a 17 isolated tests; no active caller. C1b account lifecycle and actual publication, C2 audio, C3 UI, D acceptance pending. Keep separate worktree and flags off.
 
 > SP-MUSIC M04B2b candidate (2026-12-10): [authorized API](docs/SP_MUSIC_M04B2B_API.md), [ledger](docs/SP_MUSIC_PROGRESS.md). R01 Owner 135/135 and full 3568 passed, 18 skipped; PR #403 `89ca178`, CI 48604293783 all five green. B2b strict fresh ACL HTTP/BFF adapter, single authority and legacy mirror; 118 isolated Python and two Node cases passed. Actual host test, full backend, frontend gates and CI required before C. Keep #405 separate; no rollout.

@@ -4,37 +4,43 @@ import {LIBRARY_LIMITS,type LibraryCommand,type LibraryRecord,type LocalTrack,ty
 import {openPersonalLibrary,type PersonalLibrary} from "./library-store";
 import {AUDIO_ACCEPT,LibraryFiles,captureDrop,pickSources,supportsPicker,missingAction,removalUndo,newLibraryId,type FileState,type UndoReference} from "./library-files";
 import {appendPlaylist,consentPreview,libraryPage,playlistChange} from "./library-view";
+import {AutomaticPublication,type PublicationStatus,type PublicationTarget,type PublicationTransport} from "./publication-runtime";
 
 const labels:Record<FileState,string>={ready:"Доступен",permission:"Нужно разрешение", "missing-unconfirmed":"Файл или диск недоступен",relink:"Нужно заново выбрать файл",unsupported:"Формат не поддерживается",unreadable:"Не удалось прочитать аудио"};
 const failure=(error:unknown)=>error instanceof Error&&error.message==="MUSIC_LIBRARY_CONFLICT"?"Библиотека изменена в другой вкладке. Данные обновлены; повтори действие.":"Операция не завершена. Обнови библиотеку и проверь доступ к файлам.";
-type Session={store:PersonalLibrary;files:LibraryFiles;channel:BroadcastChannel|null;active:boolean;busy:boolean};
+type Session={store:PersonalLibrary;files:LibraryFiles;publisher?:AutomaticPublication<LocalTrack>;channel:BroadcastChannel|null;active:boolean;busy:boolean};
+const publicationLabels:Record<PublicationStatus,string>={inactive:"Ожидаем доступ к медиа в текущей локации",checking:"Проверяем доступность и согласие",publishing:"Публикуем каталог",published:"Каталог опубликован",limited:"Каталог опубликован частично: доступность или лимиты",off:"Общая публикация отключена",waiting:"Публикация отложена",error:"Публикация не подтверждена",withdrawal_pending:"Отзыв согласия не подтверждён сервером"};
 const column={display:"grid",gap:8,minWidth:0} as const;
 const row={display:"flex",gap:6,flexWrap:"wrap",alignItems:"center"} as const;
-/** Account-bound local editor. No player, media SDK call or shared publication. */
-export function MusicLibraryPanel({account}:{account:string}){
+/** Account-bound editor and publication share one file-access lifetime. */
+export function MusicLibraryPanel({account,publication}:{account:string;publication?:{target:PublicationTarget|null;send:PublicationTransport}}){
  const [expanded,setExpanded]=useState(false),[activated,setActivated]=useState(false),[record,setRecord]=useState<LibraryRecord|null>(null),[busy,setBusy]=useState(false),[notice,setNotice]=useState(""),[error,setError]=useState(""),[statuses,setStatuses]=useState<Record<string,FileState>>({});
  const [query,setQuery]=useState(""),[page,setPage]=useState(0),[playlistId,setPlaylistId]=useState(""),[playlistName,setPlaylistName]=useState(""),[entryPage,setEntryPage]=useState(0),[preview,setPreview]=useState(false),[previewPage,setPreviewPage]=useState(0),[edit,setEdit]=useState<{id:string;title:string;artist:string;revision:number}|null>(null),[undo,setUndo]=useState<UndoReference|null>(null);
+ const [publicationStatus,setPublicationStatus]=useState<PublicationStatus>("inactive");
+ const target=useRef<PublicationTarget|null>(null),send=publication?.send,needsLibrary=activated||!!send;
  const session=useRef<Session|null>(null),fileInput=useRef<HTMLInputElement>(null),folderInput=useRef<HTMLInputElement>(null),relinkInput=useRef<HTMLInputElement>(null),relinkTarget=useRef<{track:LocalTrack;revision:number}|null>(null);
  useLayoutEffect(()=>{
-  if(!activated)return;let disposed=false;let owned:Session|null=null;
-  const refresh=()=>{if(!owned?.active)return;const current=owned;void current.store.read().then(value=>{if(current.active)setRecord(old=>!old||value.revision>=old.revision?value:old);}).catch(()=>{if(current.active)setError("Не удалось обновить локальную библиотеку.");});};
+  if(!needsLibrary)return;let disposed=false;let owned:Session|null=null;
+  const refresh=()=>{if(!owned?.active)return;const current=owned;current.publisher?.refresh();void current.store.read().then(value=>{if(current.active)setRecord(old=>!old||value.revision>=old.revision?value:old);}).catch(()=>{if(current.active)setError("Не удалось обновить локальную библиотеку.");});};
   void openPersonalLibrary(account).then(async store=>{
    if(disposed){store.close();return;}
    let channel:BroadcastChannel|null=null;try{if(typeof BroadcastChannel!=="undefined")channel=new BroadcastChannel("sameplace.personal-music.changed.v1");}catch{/* Focus/explicit refresh remains available. */}
    const current:Session={store,files:new LibraryFiles(store),channel,active:true,busy:false};owned=current;session.current=current;
+   if(send){current.publisher=new AutomaticPublication(()=>current.store.read(),async track=>(await current.files.access(track,false)).state==="ready",send,newLibraryId,value=>{queueMicrotask(()=>{if(current.active)setPublicationStatus(value);});});current.publisher.observe(target.current);}
    if(channel)channel.onmessage=refresh;window.addEventListener("focus",refresh);
    const value=await store.read();if(current.active)setRecord(old=>!old||value.revision>=old.revision?value:old);
   }).catch(()=>{if(!disposed)setError("Локальное хранилище недоступно. Данные не удалены.");});
-  return()=>{disposed=true;window.removeEventListener("focus",refresh);if(owned){owned.active=false;owned.channel?.close();owned.files.close();if(session.current===owned)session.current=null;}relinkTarget.current=null;};
- },[account,activated]);
- function refresh(){const current=session.current;if(!current?.active)return;void current.store.read().then(value=>{if(current.active)setRecord(old=>!old||value.revision>=old.revision?value:old);}).catch(()=>{if(current.active)setError("Не удалось обновить библиотеку.");});}
+  return()=>{disposed=true;window.removeEventListener("focus",refresh);if(owned){owned.active=false;owned.publisher?.close();owned.channel?.close();owned.files.close();if(session.current===owned)session.current=null;}relinkTarget.current=null;};
+ },[account,needsLibrary,send]);
+ useLayoutEffect(()=>{target.current=publication?.target??null;session.current?.publisher?.observe(target.current);},[publication]);
+ function refresh(){const current=session.current;if(!current?.active)return;current.publisher?.refresh();void current.store.read().then(value=>{if(current.active)setRecord(old=>!old||value.revision>=old.revision?value:old);}).catch(()=>{if(current.active)setError("Не удалось обновить библиотеку.");});}
  async function run(operation:(current:Session,base:LibraryRecord)=>Promise<void>,changed=true){
   const current=session.current,base=record;if(!current?.active||current.busy||!base)return;current.busy=true;setBusy(true);setError("");setNotice("");
   try{await operation(current,base);}catch(cause){if(current.active&&!(cause instanceof Error&&cause.name==="AbortError"))setError(failure(cause));}
   finally{if(current.active){if(changed){try{current.channel?.postMessage("changed");}catch{/* Focus refresh fallback. */}}refresh();current.busy=false;setBusy(false);}}
  }
  function accept(current:Session,value:LibraryRecord){if(current.active)setRecord(old=>!old||value.revision>=old.revision?value:old);}
- function change(command:LibraryCommand){void run(async(current,base)=>{const next=await current.store.apply(command,base.revision);accept(current,next);if(current.active)setUndo(null);});}
+ function change(command:LibraryCommand){void run(async(current,base)=>{const next=await current.store.apply(command,base.revision);if(current.active&&command.kind==="consent"&&!command.allowed)current.publisher?.refresh(true);accept(current,next);if(current.active)setUndo(null);});}
  function importSources(sources:()=>Promise<(FileSystemHandle|File)[]>){void run(async(current,base)=>{const result=await current.files.importSources(await sources(),base);accept(current,result.record);if(current.active){setUndo(null);setNotice(`Добавлено: ${result.added}. Пропущено: ${result.skipped}.${result.limited?" Достигнут лимит; импорт остановлен.":""}`);}});}
  function choose(kind:"file"|"directory"){
   if(busy||!record)return;
@@ -63,7 +69,7 @@ export function MusicLibraryPanel({account}:{account:string}){
  return <section data-music-library="true" style={column}>
   <button type="button" aria-expanded={expanded} onClick={()=>{setExpanded(v=>!v);setActivated(true);}}>Моя музыкальная библиотека</button>
   {expanded&&<div style={column} onDragOver={event=>{event.preventDefault();event.stopPropagation();}} onDrop={drop}>
-   <small>Файлы остаются на этом устройстве. Пока доступно управление библиотекой; общее воспроизведение будет подключено отдельно.</small>
+   <small>Файлы остаются на этом устройстве. После согласия доступные метаданные публикуются в текущей локации, если общий музыкальный модуль включён. Воспроизведение будет подключено отдельно.</small>
    {error&&<p role="alert">{error}</p>}{notice&&<p role="status">{notice}</p>}
    {!record&&<p role="status">{error?"Библиотека недоступна.":"Загрузка библиотеки…"}</p>}
    {record&&pageView&&<>
@@ -71,9 +77,10 @@ export function MusicLibraryPanel({account}:{account:string}){
     <input hidden ref={fileInput} type="file" multiple accept={AUDIO_ACCEPT} onChange={inputFiles}/><input hidden ref={node=>{folderInput.current=node;node?.setAttribute("webkitdirectory","");}} type="file" multiple onChange={inputFiles}/><input hidden ref={relinkInput} type="file" accept={AUDIO_ACCEPT} onChange={relinkFallback}/>
     <small>Или перетащи аудиофайлы и папки сюда. Без постоянного доступа файл доступен только до закрытия этой библиотеки. После этого потребуется выбрать его заново.</small>
     <label>Политика отсутствующих файлов <select disabled={busy} value={record.missingPolicy} onChange={event=>change({kind:"missingPolicy",policy:event.currentTarget.value as MissingPolicy})}><option value="remove">Удалять подтверждённые ссылки</option><option value="keep">Сохранять ссылки</option><option value="ask">Спрашивать</option></select></label>
-    <div style={column}><strong>Публикация коллекции: {record.publicationConsent?"разрешена":"выключена"}</strong><small>Названия и исполнители могут содержать личные сведения. После подключения общего контроллера согласие разрешит показ доступных метаданных друзьям только в текущей локации. Сейчас данные никуда не отправляются.</small>
+    <div style={column}><strong>Публикация коллекции: {record.publicationConsent?"разрешена":"выключена"}</strong><small>Названия и исполнители могут содержать личные сведения. Согласие разрешает автоматический показ доступных метаданных друзьям только в текущей локации при включённом общем музыкальном модуле. Сами файлы не отправляются.</small>
+     {publication&&<small role="status">{publicationLabels[publicationStatus]}</small>}
      <button type="button" disabled={busy} aria-expanded={preview} onClick={()=>{setPreview(v=>!v);setPreviewPage(0);}}>Просмотреть метаданные</button>
-     {previewValue&&<div style={column}><small>Композиции: {previewValue.tracks.length}; кассеты: {previewValue.playlists.length}. Предварительный просмотр всей локальной коллекции, не сетевой каталог.</small><ul style={{overflowWrap:"anywhere"}}>{[...previewValue.tracks.map(t=>`${t.title}${t.artist?` — ${t.artist}`:""}`),...previewValue.playlists.map(p=>`Кассета: ${p.title} (${p.count})`)].slice(previewIndex*25,(previewIndex+1)*25).map((value,i)=><li key={i}>{value}</li>)}</ul><div style={row}><button type="button" disabled={previewIndex===0} onClick={()=>setPreviewPage(previewIndex-1)}>Назад</button><span>{previewIndex+1} / {Math.max(1,Math.ceil(previewLength/25))}</span><button type="button" disabled={(previewIndex+1)*25>=previewLength} onClick={()=>setPreviewPage(previewIndex+1)}>Далее</button></div>{!record.publicationConsent&&<button type="button" disabled={busy} onClick={()=>{if(window.confirm("Разрешить автоматическую публикацию доступных метаданных в посещаемых локациях после подключения общего контроллера?"))change({kind:"consent",allowed:true});}}>Разрешить публикацию</button>}</div>}
+     {previewValue&&<div style={column}><small>Композиции: {previewValue.tracks.length}; кассеты: {previewValue.playlists.length}. Предварительный просмотр всей локальной коллекции, не сетевой каталог.</small><ul style={{overflowWrap:"anywhere"}}>{[...previewValue.tracks.map(t=>`${t.title}${t.artist?` — ${t.artist}`:""}`),...previewValue.playlists.map(p=>`Кассета: ${p.title} (${p.count})`)].slice(previewIndex*25,(previewIndex+1)*25).map((value,i)=><li key={i}>{value}</li>)}</ul><div style={row}><button type="button" disabled={previewIndex===0} onClick={()=>setPreviewPage(previewIndex-1)}>Назад</button><span>{previewIndex+1} / {Math.max(1,Math.ceil(previewLength/25))}</span><button type="button" disabled={(previewIndex+1)*25>=previewLength} onClick={()=>setPreviewPage(previewIndex+1)}>Далее</button></div>{!record.publicationConsent&&<button type="button" disabled={busy} onClick={()=>{if(window.confirm("Разрешить автоматическую публикацию доступных метаданных в посещаемых локациях при включённом общем музыкальном модуле?"))change({kind:"consent",allowed:true});}}>Разрешить публикацию</button>}</div>}
      {record.publicationConsent&&<button type="button" disabled={busy} onClick={()=>change({kind:"consent",allowed:false})}>Отозвать согласие</button>}
     </div>
     <label>Кассета <select aria-label="Кассета" value={cassette?.id??""} onChange={event=>{setPlaylistId(event.currentTarget.value);setPage(0);setEntryPage(0);}}><option value="">Все композиции</option>{record.playlists.map(p=><option key={p.id} value={p.id}>{p.title}</option>)}</select></label>
