@@ -6,6 +6,7 @@ import { getLabAdminAuth, getOwnerUid } from "./firebase-server";
 import { labProjects } from "./project-catalog";
 import { projectGrantRole } from "./project-grants";
 import type { GrantChange } from "./grant-change";
+import { planGrant } from "./bulk-access";
 import { isLabOAuthProvider, labOAuthBindings } from "./admission-policy";
 import { labProviderNames } from "./auth-ui";
 import { preferansAlias } from "./preferans-alias";
@@ -103,19 +104,20 @@ export async function getLabUserDetail(uid: string): Promise<DirectoryDetail | n
     const record = recordsByPath.get(grantRef(db, project.id, uid).path);
     const rawRevision = record?.revision ?? 0;
     const validRevision = typeof rawRevision === "number" && Number.isSafeInteger(rawRevision) && rawRevision >= 0;
+    const canReview = planGrant(uid, { projectId: project.id, uids: [uid], role: "No Access", expiry: "permanent", expiresAt: null }, record, ownerUid, now) !== null;
     const expiresAt = typeof record?.expires_at_ms === "number" && Number.isSafeInteger(record.expires_at_ms) &&
       record.expires_at_ms > 0 && record.expires_at_ms < 8_640_000_000_000_000 ? record.expires_at_ms : null;
     return { projectId: project.id, role: user.owner ? "Admin" : projectGrantRole(uid, project.id, record, now) ?? "No Access",
       revision: validRevision ? rawRevision : 0, expired: expiresAt !== null && expiresAt <= now,
-      expiresAt, editable: !user.owner && user.status === "Active" && validRevision };
+      expiresAt, editable: !user.owner && user.status === "Active" && validRevision && canReview && (expiresAt === null || expiresAt > now) };
   });
   return { ...user, grants, canEditAlias: !user.disabled && (user.owner || user.status === "Active"),
     canEditOrganization: Boolean(user.organization) && (user.owner || identityMatches(uid, identity.data())),
     lifecycle: lifecycleSnapshot(uid, ownerUid, account.disabled, identity.data()) };
 }
 
-export async function changeLabGrant(change: GrantChange, actorUid: string): Promise<{ status: number; revision?: number }> {
-  if (actorUid !== getOwnerUid() || change.uid === actorUid) return { status: 403 };
+export async function changeLabGrant(change: GrantChange, actorUid: string): Promise<{ status: number; revision?: number; expiresAt?: number | null; code?: string }> {
+  if (!actorUid || actorUid !== getOwnerUid() || change.uid === actorUid) return { status: 403 };
   const auth = await getLabAdminAuth();
   const account = await auth.getUser(change.uid);
   if (account.disabled) return { status: 409 };
@@ -129,23 +131,26 @@ export async function changeLabGrant(change: GrantChange, actorUid: string): Pro
     const previous = grantRecord.data();
     if (user?.schema_version !== 1 || user.uid !== change.uid || user.status !== "active") return { status: 409 };
     if ((previous?.revision ?? 0) !== change.revision) return { status: 409 };
-    const revision = change.revision + 1;
     const now = Date.now();
+    const input = { projectId: change.projectId, uids: [change.uid], role: change.role,
+      expiry: change.role === "No Access" ? "permanent" as const : "keep" as const, expiresAt: null };
+    const row = planGrant(change.uid, input, previous, actorUid, now);
+    if (!row) return { status: 409, code: "GRANT_REVIEW_REQUIRED" };
+    if (!row.changed) return { status: 200, revision: row.before.revision, expiresAt: row.after.expiresAt };
+    const revision = row.before.revision + 1;
     const record: Record<string, unknown> = {
       schema_version: 1, uid: change.uid, project_id: change.projectId,
       status: change.role === "No Access" ? "revoked" : "active",
       role: change.role === "No Access" ? "View" : change.role,
       revision, updated_at_ms: now,
     };
-    if (typeof previous?.expires_at_ms === "number" && previous.expires_at_ms > now) {
-      record.expires_at_ms = previous.expires_at_ms;
-    }
+    if (row.after.expiresAt !== null) record.expires_at_ms = row.after.expiresAt;
     transaction.set(grant, record);
     transaction.create(event, {
       schema_version: 1, uid: change.uid, project_id: change.projectId,
       actor_uid: actorUid, action: "project_grant_updated",
-      role: change.role, revision, created_at_ms: now,
+      role: change.role, revision, created_at_ms: now, before: row.before, after: row.after,
     });
-    return { status: 200, revision };
+    return { status: 200, revision, expiresAt: row.after.expiresAt };
   });
 }

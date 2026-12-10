@@ -54,15 +54,15 @@ export function planGrant(uid: string, input: BulkInput, previous: Record<string
   const cell = overviewCell(uid, input.projectId, previous, owner, now);
   if (cell.state === "Invalid" || cell.state === "Owner") return null;
   const revision = previous === undefined ? 0 : previous.revision;
-  if (!revisionValid(revision)) return null;
+  if (!revisionValid(revision) || revision >= Number.MAX_SAFE_INTEGER - 1) return null;
   const before: GrantBefore = { uid, revision, role: cell.role, state: cell.state, expiresAt: cell.expiresAt };
-  // Revoked records may have historical expiry; the overview intentionally omits it.
+  // Revoked records may retain historical expiry. Preserve it in the reviewed plan.
   if (previous && (!projectRoles.some(role => role === previous.role) ||
     (Object.hasOwn(previous, "expires_at_ms") && !timeValid(previous.expires_at_ms)))) return null;
   // Never silently convert an expired temporary grant into a permanent grant.
-  if (input.role !== "No Access" && input.expiry === "keep" && cell.state === "Expired") return null;
+  if (input.role !== "No Access" && input.expiry === "keep" && cell.expiresAt !== null && cell.expiresAt <= now) return null;
   const expiresAt = input.role === "No Access" ? null : input.expiry === "until" ? input.expiresAt :
-    input.expiry === "keep" && cell.state === "Assigned" ? cell.expiresAt : null;
+    input.expiry === "keep" ? cell.expiresAt : null;
   const after = { role: input.role, expiresAt };
   const changed = input.role === "No Access" ? cell.state === "Assigned" || cell.state === "Expired" :
     cell.state !== "Assigned" || cell.role !== after.role || cell.expiresAt !== after.expiresAt;

@@ -6,7 +6,7 @@ import styles from "./lab-auth.module.css";
 
 export function LabGrantEditor({ uid, projectId, title, role, revision, disabled, onSaved }: {
   uid: string; projectId: string; title: string; role: string; revision: number; disabled: boolean;
-  onSaved?: (role: ProjectRole | "No Access", revision: number) => void;
+  onSaved?: (role: ProjectRole | "No Access", revision: number, expiresAt: number | null) => void;
 }) {
   const [version, setVersion] = useState(revision);
   const [value, setValue] = useState(role);
@@ -31,11 +31,13 @@ export function LabGrantEditor({ uid, projectId, title, role, revision, disabled
       if (!response.ok) {
         setFailed(true);
         setNotice(result?.code === "RECENT_LOGIN_REQUIRED" ? "Log In again before changing access."
+          : result?.code === "GRANT_REVIEW_REQUIRED" ? "Grant needs review. Use Bulk access to choose an explicit expiry or inspect invalid data."
           : response.status === 409 ? "This account or grant changed. Reload the page before saving."
           : "Could not save access. Try again.");
         return;
       }
-      if (!Number.isSafeInteger(result?.revision) || result.revision <= version) {
+      if (!Number.isSafeInteger(result?.revision) || result.revision !== version + 1 ||
+          (result.expiresAt !== null && (!Number.isSafeInteger(result.expiresAt) || result.expiresAt <= 0 || result.expiresAt >= 8_640_000_000_000_000))) {
         setFailed(true);
         setNotice("Save result could not be verified. Reload before changing access again.");
         return;
@@ -44,7 +46,7 @@ export function LabGrantEditor({ uid, projectId, title, role, revision, disabled
       setSavedRole(nextRole);
       setFailed(false);
       setNotice(nextRole === "No Access" ? "Access revoked." : `${nextRole} access saved.`);
-      onSaved?.(nextRole, result.revision);
+      onSaved?.(nextRole, result.revision, result.expiresAt);
     } catch {
       setFailed(true);
       setNotice("Could not save access. Check your connection and try again.");

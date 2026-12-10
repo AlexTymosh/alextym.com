@@ -26,6 +26,9 @@ test("grant projection separates absent, invalid, revoked, expired and implicit 
   expect(cell(record)).toMatchObject({ role: "View", state: "Assigned" });
   expect(cell({ ...record, expires_at_ms: now })).toMatchObject({ role: "No Access", state: "Expired", expiresAt: now });
   expect(cell({ ...record, status: "revoked" }).state).toBe("Revoked");
+  expect(cell({ ...record, status: "revoked", expires_at_ms: now - 1 })).toMatchObject({ state: "Revoked", expiresAt: now - 1 });
+  expect(cell({ ...record, status: "revoked", expires_at_ms: -1 }).state).toBe("Invalid");
+  expect(cell({ ...record, status: "revoked", role: "Unknown" }).state).toBe("Invalid");
   expect(cell({ ...record, uid: "wrong" }).state).toBe("Invalid");
   expect(cell({ ...record, expires_at_ms: -1 }).state).toBe("Invalid");
   expect(overviewCell(owner, projectId, undefined, owner, now)).toMatchObject({ state: "Owner", role: "Admin" });

@@ -110,11 +110,10 @@ export function AccessDirectory({ batch, after, projects }: { batch: DirectoryBa
     setDetail(previous => previous?.uid === uid ? { ...previous, alias } : previous);
   }
 
-  function grantSaved(uid: string, projectId: string, role: DirectoryDetail["grants"][number]["role"], revision: number) {
+  function grantSaved(uid: string, projectId: string, role: DirectoryDetail["grants"][number]["role"], revision: number, expiresAt: number | null) {
     setDetail(previous => previous?.uid === uid ? { ...previous, grants: previous.grants.map(grant => {
       if (grant.projectId !== projectId) return grant;
-      // Existing server policy preserves only a future expiry on an update.
-      const expiresAt = grant.expiresAt !== null && grant.expiresAt > Date.now() ? grant.expiresAt : null;
+      // The server returns the actual stored expiry; do not infer it from the browser clock.
       return { ...grant, role, revision, expiresAt, expired: false };
     }) } : previous);
   }
@@ -245,9 +244,10 @@ export function AccessDirectory({ batch, after, projects }: { batch: DirectoryBa
                 {project.id === "workforce_intelligence" && <p>Workforce entry requires Admin or Owner.</p>}
                 {project.id === "sameplace" && <p>Room and activity permissions are checked independently.</p>}
                 {grant.expiresAt !== null && <p>{grant.expired ? "Expired" : "Expires"}: {dateLabel(new Date(grant.expiresAt).toISOString())}</p>}
+                {grant.expired && <p>Use Bulk access to explicitly renew or revoke this expired grant.</p>}
                 <LabGrantEditor uid={detail.uid} projectId={project.id} title={`${project.title} access for ${detail.email ?? detail.uid}`}
                   role={grant.role} revision={grant.revision} disabled={!grant.editable}
-                  onSaved={(role, revision) => grantSaved(detail.uid, project.id, role, revision)} />
+                  onSaved={(role, revision, expiresAt) => grantSaved(detail.uid, project.id, role, revision, expiresAt)} />
               </div>;
             })}
           </section>

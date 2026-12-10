@@ -28,6 +28,10 @@ test("bulk planning preserves expiry, requires explicit renewal and protects inv
   expect(row.changed).toBe(true);
   expect(planGrant("a", { ...keep, role: "View" }, grant({ expires_at_ms: future }), "owner", now)?.changed).toBe(false);
   expect(planGrant("a", keep, grant({ expires_at_ms: now - 1 }), "owner", now)).toBeNull();
+  expect(planGrant("a", keep, grant({ status: "revoked", expires_at_ms: now - 1 }), "owner", now)).toBeNull();
+  expect(planGrant("a", keep, grant({ status: "revoked", expires_at_ms: future }), "owner", now)?.after.expiresAt).toBe(future);
+  expect(planGrant("a", { ...keep, expiry: "permanent" }, grant({ status: "revoked", expires_at_ms: now - 1 }), "owner", now)?.after.expiresAt).toBeNull();
+  expect(planGrant("a", keep, grant({ revision: Number.MAX_SAFE_INTEGER - 1 }), "owner", now)).toBeNull();
   expect(planGrant("a", input, grant({ expires_at_ms: now - 1 }), "owner", now)?.after.expiresAt).toBe(input.expiresAt);
   expect(planGrant("owner", input, undefined, "owner", now)).toBeNull();
   expect(planGrant("a", input, grant({ uid: "wrong" }), "owner", now)).toBeNull();

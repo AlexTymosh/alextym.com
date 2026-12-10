@@ -277,9 +277,17 @@ test.describe("Portfolio Lab self-service approval", () => {
         data: { uid, projectId: "workforce_intelligence", role: "View", revision: 0 },
       });
       expect(recruitment.status()).toBe(200);
+      expect((await page.request.get("/portfolio/workforce-intelligence/api/status")).status()).toBe(403);
+      expect((await page.request.get(backend + "/api/workforce/status", { headers: auth })).status()).toBe(403);
+      expect((await page.request.post(backend + "/api/workforce/demo/reset", { headers: auth, data: {} })).status()).toBe(403);
+      await page.reload();
+      await expect(page.getByText("Workforce & Recruitment Intelligence", { exact: true })).toHaveCount(0);
+      const workforceAdmin = await owner.post(site + "/auth/access/grants", {
+        headers: { Origin: site }, data: { uid, projectId: "workforce_intelligence", role: "Admin", revision: 1 },
+      });
+      expect(workforceAdmin.status()).toBe(200);
       expect((await page.request.get("/portfolio/workforce-intelligence/api/status")).status()).toBe(200);
       expect((await page.request.get(backend + "/api/workforce/status", { headers: auth })).status()).toBe(200);
-      expect((await page.request.post(backend + "/api/workforce/demo/reset", { headers: auth, data: {} })).status()).toBe(403);
       await page.reload();
       await expect(page.getByText("Workforce & Recruitment Intelligence", { exact: true })).toBeVisible();
       await expect(page.getByText("Fleet VOR Hub", { exact: true })).toHaveCount(0);
@@ -312,7 +320,7 @@ test.describe("Portfolio Lab self-service approval", () => {
       expect((await page.request.post("/auth/session", { headers: { Origin: site }, data: { idToken } })).status()).toBe(200);
       expect((await page.request.get("/auth/session")).status()).toBe(200);
       const retainedGrant = await owner.post(site + "/auth/access/overview", { headers: { Origin: site }, data: { uids: [uid], projectIds: ["workforce_intelligence"] } });
-      expect(await retainedGrant.json()).toMatchObject({ cells: [{ uid, role: "View", state: "Assigned" }] });
+      expect(await retainedGrant.json()).toMatchObject({ cells: [{ uid, role: "Admin", state: "Assigned" }] });
       const revokedSessions = await lifecycle({ ...lifecycleInput, action: "revoke_sessions", revision: 2 });
       expect(revokedSessions.status()).toBe(200);
       expect((await page.request.get("/auth/session")).status()).toBe(403);

@@ -82,8 +82,12 @@ invalid credentials, 403 for identity/admission/origin failure and 503 when
 admission is unavailable. It never creates users or grants.
 `POST /auth/access/grants` accepts `uid`, `projectId`, `role` and `revision`.
 It requires a recent pinned-Owner session and same-origin JSON. It returns
-200 on an audited update, 409 for a concurrent revision or unavailable account,
-and 401/403 for missing or insufficient authentication.
+200 with revision and expiresAt on an audited update (unchanged grants do not
+write), 409 for a concurrent revision, unavailable account or grant requiring
+review, and 401/403 for missing or insufficient authentication. Individual
+assignment preserves a valid stored expiry; expired or malformed records are
+not silently renewed. Use Bulk access for explicit expiry choices. Revocation
+of an active/expired grant clears expiry.
 
 `POST /auth/access/user-details` is an Owner-only read-only endpoint for one UID.
 `POST /auth/access/overview` accepts exactly `uids` and `projectIds` arrays of

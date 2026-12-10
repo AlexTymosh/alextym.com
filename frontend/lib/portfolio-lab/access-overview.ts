@@ -27,10 +27,12 @@ export function overviewCell(uid: string, projectId: string, record: Record<stri
   if (uid === ownerUid) return { ...base, role: "Admin", state: "Owner" };
   if (!record) return { ...base, state: "None" };
   if (record.schema_version !== 1 || record.uid !== uid || record.project_id !== projectId) return { ...base, state: "Invalid" };
-  if (record.status === "revoked") return { ...base, state: "Revoked" };
-  const assigned = projectGrantRole(uid, projectId, record, 0);
+  // Validate historical revoked grants too, including their stored expiry.
+  const revoked = record.status === "revoked";
+  const assigned = projectGrantRole(uid, projectId, revoked ? { ...record, status: "active" } : record, 0);
   if (!assigned) return { ...base, state: "Invalid" };
   const expiresAt = typeof record.expires_at_ms === "number" ? record.expires_at_ms : null;
+  if (revoked) return { ...base, state: "Revoked", expiresAt };
   if (expiresAt !== null && expiresAt <= now) return { ...base, state: "Expired", expiresAt };
   return { ...base, role: assigned, state: "Assigned", expiresAt };
 }
