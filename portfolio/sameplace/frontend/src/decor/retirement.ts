@@ -13,3 +13,16 @@ export function sceneAllowed(scene: Scene, previous?: Scene): boolean {
   return (!retiredInterior(scene.background) || scene.background === previous?.background)
     && (!retiredLayout(layout) || layout === (previous?.layout ?? "table"));
 }
+
+// Historical IDs remain decodable; their removed artwork falls back to active templates.
+export function displayInterior(value: string | undefined): string | undefined {
+  if (value === "memory_wall") return "memory_wall_v11";
+  return value !== undefined && retiredInterior(value) ? "window_house" : value;
+}
+
+type StageLayout = Exclude<NonNullable<Scene["layout"]>, "table">;
+export function displayLayout(value: StageLayout): StageLayout {
+  // Preserve the existing game-adjacent and system-surface fallback for active layered rooms.
+  if (value === "memory_wall_v11" || value === "gazebo_v19") return "polaroid";
+  return value !== "polaroid" && retiredLayout(value) ? "windows" : value;
+}
