@@ -111,6 +111,16 @@ def playlist(item):
 
 
 @dataclass(frozen=True, slots=True, repr=False)
+class ResolvedCollection:
+    """Internal selection, not a wire projection; no labels or file references."""
+
+    scope: Scope
+    generation: str
+    playlist_id: str | None
+    entries: tuple[tuple[str, int | None], ...]
+
+
+@dataclass(frozen=True, slots=True, repr=False)
 class Entry:
     scope: Scope
     generation: str
@@ -358,3 +368,39 @@ class MusicCatalogues:
             "items": values[offset : offset + PAGE_SIZE],
             "total": len(values),
         }
+
+    def is_current(self, scope, generation):
+        """Internal O(1) generation fence for an already resolved selection."""
+        entry = self._live.get(scope.key)
+        return bool(
+            entry is not None
+            and entry.scope == scope
+            and entry.generation == generation
+            and self._authorize(scope, True)
+        )
+
+    def resolve(self, viewer, publisher_id, generation, playlist_id):
+        """Resolve the complete ordered cassette once, under the same scope fence."""
+        self._require(viewer, False)
+        check(opaque(publisher_id) and opaque(generation))
+        check(playlist_id is None or opaque(playlist_id))
+        entry = self._live.get((viewer.meeting_id, publisher_id))
+        check(
+            entry is not None
+            and entry.scope.location == viewer.location
+            and self._authorize(entry.scope, True),
+            404,
+            "MUSIC_CATALOGUE_UNAVAILABLE",
+        )
+        check(entry.generation == generation, 409, "MUSIC_CATALOGUE_CONFLICT")
+        document = json.loads(entry.payload)
+        durations = {item["id"]: item["duration_ms"] for item in document["tracks"]}
+        if playlist_id is None:
+            ids = tuple(durations)
+        else:
+            selected = next((p for p in document["playlists"] if p["id"] == playlist_id), None)
+            check(selected is not None, 404, "MUSIC_CATALOGUE_UNAVAILABLE")
+            ids = selected["track_ids"]
+        return ResolvedCollection(
+            entry.scope, generation, playlist_id, tuple((i, durations[i]) for i in ids)
+        )
