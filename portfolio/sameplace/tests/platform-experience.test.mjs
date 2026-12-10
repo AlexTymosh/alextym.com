@@ -17,7 +17,7 @@ test("platform workshop uses explicit creation steps, native validity and one se
  const core=read("rooms/RoomCore.tsx");assert.match(core,/RoomForm studio busy=/);assert.match(core,/noValidate/);assert.match(core,/input\.willValidate&&!input\.validity\.valid/);
  for(let i=0;i<4;i++)assert.match(core,new RegExp(`data-studio-step="${i}"`));
  assert.match(core,/if\(!studioMode\)return <form/);assert.match(core,/invite_groups:\[\],invite_targets:\[\]/);
- assert.match(read("rooms/RoomTiles.tsx"),/workshop\?<RoomCover interior=\{interior\} published=\{room\.catalogue_cover\}\/>:<TemplatePreview/);
+ assert.match(read("rooms/RoomTiles.tsx"),/workshop\?<RoomCover interior=\{interior\} published=\{room\.catalogue_cover\} capacity=\{room\.capacity\}\/>:<TemplatePreview/);
 });
 test("platform page improvements do not introduce polling, room media or new request endpoints",()=>{
  for(const path of ["activities/GamesCatalogue.tsx","activities/PlatformCatalogueAdmin.tsx","social/Calendar.tsx","rooms/catalogue/RoomLibrary.tsx"]){assert.doesNotMatch(read(path),/setInterval\s*\(|getUserMedia\s*\(|new WebSocket\s*\(/,path);}

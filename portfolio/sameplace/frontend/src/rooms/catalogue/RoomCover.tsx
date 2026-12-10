@@ -2,6 +2,7 @@
 import Image,{type StaticImageData} from "next/image";
 import {useMemo,useState} from "react";
 import {cataloguePreviewUrl} from "./preview-svg";
+import {layeredCover} from "./layered-cover";
 import type {CatalogueCover} from "../client";
 import cover_apartment from "./previews/apartment.webp";
 import cover_art_gallery from "./previews/art_gallery.webp";
@@ -21,10 +22,10 @@ import cover_memory_wall_v11 from "./previews/memory_wall_v11.webp";
 import cover_umbrellas from "./previews/umbrellas.webp";
 import cover_window_house from "./previews/window_house.webp";
 const covers:Record<string,StaticImageData>={apartment:cover_apartment,art_gallery:cover_art_gallery,bar_counter:cover_bar_counter,beach:cover_beach,card_club:cover_card_club,cars:cover_cars,default:cover_default,film_strip:cover_film_strip,gaming_club:cover_gaming_club,garage:cover_garage,gazebo_v19:cover_gazebo_v19,kindergarten_boat:cover_kindergarten_boat,matrix:cover_matrix,memory_wall:cover_memory_wall,memory_wall_v11:cover_memory_wall_v11,umbrellas:cover_umbrellas,window_house:cover_window_house};
-export function RoomCover({interior,published}:{interior?:string;published?:CatalogueCover}){
+export function RoomCover({interior,published,capacity}:{interior?:string;published?:CatalogueCover;capacity?:number}){
  const valid=published&&Number.isSafeInteger(published.revision)&&published.revision>0&&typeof published.asset==="string"&&Object.prototype.hasOwnProperty.call(covers,published.asset);
  const asset=valid?published.asset:interior;
- const selected=asset&&Object.prototype.hasOwnProperty.call(covers,asset)?covers[asset]:cover_default;
+ const selected=layeredCover(asset,capacity)??(asset&&Object.prototype.hasOwnProperty.call(covers,asset)?covers[asset]:cover_default);
  const snapshot=valid?published.preview:undefined;
  const generated=useMemo(()=>cataloguePreviewUrl(asset,snapshot),[asset,snapshot]);
  return generated?<GeneratedCover key={generated} src={generated} selected={selected}/>:<CoverImage key={selected.src} selected={selected}/>;
