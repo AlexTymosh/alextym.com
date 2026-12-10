@@ -1,5 +1,7 @@
 "use client";
 
+import { useAccessLocale } from "./access-locale";
+
 import { useState, type FormEvent } from "react";
 import { organizationLabels, sameOrganization, storedOrganization, type DirectoryOrganization } from "../lib/portfolio-lab/directory-organization";
 import styles from "./access-directory.module.css";
@@ -8,6 +10,7 @@ const parse = (text: string, limit: number) => organizationLabels(text.trim() ? 
 export function DirectoryOrganizationEditor({ uid, initial, editable, onSaved }: {
   uid: string; initial: DirectoryOrganization | null; editable: boolean; onSaved: (value: DirectoryOrganization) => void;
 }) {
+  const { t } = useAccessLocale();
   const [saved, setSaved] = useState(initial);
   const [groups, setGroups] = useState(initial?.groups.join(", ") ?? "");
   const [tags, setTags] = useState(initial?.tags.join(", ") ?? "");
@@ -40,13 +43,13 @@ export function DirectoryOrganizationEditor({ uid, initial, editable, onSaved }:
     finally { setBusy(false); }
   }
   return <form className={styles.organizationForm} onSubmit={save}>
-    <p>Groups and tags organize this directory only. They never grant or revoke access. Add a group by entering its name; remove membership by removing its name.</p>
-    {!saved && <p role="alert">Organization record is invalid. Editing is unavailable.</p>}
-    <label>Groups<input value={groups} onChange={event => setGroups(event.target.value)} maxLength={640} disabled={disabled || busy} placeholder="Friends, Reviewers" /></label>
-    <label>Tags<input value={tags} onChange={event => setTags(event.target.value)} maxLength={960} disabled={disabled || busy} placeholder="Test account, Beta tester" /></label>
-    <p>Separate labels with commas. Up to 8 groups and 12 tags; 40 characters per label.</p>
-    {(!nextGroups || !nextTags) && <p role="alert">Check label length, count and duplicate names.</p>}
-    <button type="submit" disabled={disabled || busy || !dirty}>{busy ? "Saving..." : "Save organization"}</button>
-    {notice && <p role={failed ? "alert" : "status"}>{notice}</p>}
+    <p>{t("Groups and tags organize this directory only. They never grant or revoke access. Add a group by entering its name; remove membership by removing its name.")}</p>
+    {!saved && <p role="alert">{t("Organization record is invalid. Editing is unavailable.")}</p>}
+    <label>{t("Groups")}<input value={groups} onChange={event => setGroups(event.target.value)} maxLength={640} disabled={disabled || busy} placeholder={t("Friends, Reviewers")} /></label>
+    <label>{t("Tags")}<input value={tags} onChange={event => setTags(event.target.value)} maxLength={960} disabled={disabled || busy} placeholder={t("Test account, Beta tester")} /></label>
+    <p>{t("Separate labels with commas. Up to 8 groups and 12 tags; 40 characters per label.")}</p>
+    {(!nextGroups || !nextTags) && <p role="alert">{t("Check label length, count and duplicate names.")}</p>}
+    <button type="submit" disabled={disabled || busy || !dirty}>{busy ? t("Saving...") : t("Save organization")}</button>
+    {notice && <p role={failed ? "alert" : "status"}>{t(notice)}</p>}
   </form>;
 }

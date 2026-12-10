@@ -1,5 +1,7 @@
 "use client";
 
+import { useAccessLocale } from "./access-locale";
+
 import { useEffect, useRef, useState } from "react";
 import { AccountAvatar } from "./account-avatar";
 import { grantAssessment, MAX_OVERVIEW_CELLS, overviewKey, validateOverview,
@@ -18,6 +20,7 @@ export function AccessOverviewPanel({ mode, users, matches, projects, generation
   mode: Mode; users: DirectoryUser[]; matches: DirectoryUser[]; projects: Project[]; generation: number;
   openDetails: (user: DirectoryUser) => void;
 }) {
+  const { t, locale } = useAccessLocale();
   const [projectId, setProjectId] = useState(projects[0]?.id ?? "");
   const [role, setRole] = useState<string>("All");
   const [result, setResult] = useState<{ snapshot: OverviewSnapshot; generation: number; scope: string } | null>(null);
@@ -63,45 +66,45 @@ export function AccessOverviewPanel({ mode, users, matches, projects, generation
     }
   }
 
-  return <section className={styles.overview} aria-label={mode === "projects" ? "Project permissions overview" : "Permissions matrix"}>
+  return <section className={styles.overview} aria-label={mode === "projects" ? t("Project permissions overview") : t("Permissions matrix")}>
     <div className={styles.overviewControls}>
-      {mode === "projects" && <label>Project<select value={projectId} disabled={busy} onChange={event => { setProjectId(event.target.value); setRole("All"); setError(""); setResult(null); }}>
+      {mode === "projects" && <label>{t("Project")}<select value={projectId} disabled={busy} onChange={event => { setProjectId(event.target.value); setRole("All"); setError(""); setResult(null); }}>
         {projects.map(project => <option key={project.id} value={project.id}>{project.title}</option>)}
       </select></label>}
-      <label>{mode === "matrix" ? "Any project role or state" : "Role or state"}<select value={role} disabled={!current || busy} onChange={event => setRole(event.target.value)}>
-        {roleFilters.map(value => <option key={value} value={value}>{value === "All" ? "All permissions" : value}</option>)}
+      <label>{mode === "matrix" ? t("Any project role or state") : t("Role or state")}<select value={role} disabled={!current || busy} onChange={event => setRole(event.target.value)}>
+        {roleFilters.map(value => <option key={value} value={value}>{t(value === "All" ? "All permissions" : value)}</option>)}
       </select></label>
-      <button type="button" disabled={busy || !cells || cells > MAX_OVERVIEW_CELLS} onClick={() => void load()}>{busy ? "Loading permissions..." : current ? "Refresh permissions" : "Load permissions"}</button>
+      <button type="button" disabled={busy || !cells || cells > MAX_OVERVIEW_CELLS} onClick={() => void load()}>{busy ? t("Loading permissions...") : current ? t("Refresh permissions") : t("Load permissions")}</button>
     </div>
-    <p className={styles.hint}>This batch: up to {reads} grant document reads per load. No automatic polling. Results are a snapshot, not a live access check.</p>
-    <p className={styles.hint}>Account admission, valid sessions, feature flags and project-specific checks remain authoritative. Workforce uses the assigned project role; SamePlace also checks room permissions.</p>
-    {cells > MAX_OVERVIEW_CELLS && <p role="alert" className={styles.notice}>Matrix exceeds the bounded read limit. Use Projects instead.</p>}
-    {error && <p role="alert" className={styles.notice}>{error}</p>}
-    {!current && !error && <p className={styles.notice} role="status">{busy ? "Reading grant records..." : result ? "Snapshot is stale or from another project. Load permissions again." : "Load permissions to view this batch."}</p>}
+    <p className={styles.hint}>{t("This batch: up to {0} grant document reads per load. No automatic polling. Results are a snapshot, not a live access check.", reads)}</p>
+    <p className={styles.hint}>{t("Account admission, valid sessions, feature flags and project-specific checks remain authoritative. Workforce uses the assigned project role; SamePlace also checks room permissions.")}</p>
+    {cells > MAX_OVERVIEW_CELLS && <p role="alert" className={styles.notice}>{t("Matrix exceeds the bounded read limit. Use Projects instead.")}</p>}
+    {error && <p role="alert" className={styles.notice}>{t(error)}</p>}
+    {!current && !error && <p className={styles.notice} role="status">{busy ? t("Reading grant records...") : result ? t("Snapshot is stale or from another project. Load permissions again.") : t("Load permissions to view this batch.")}</p>}
     {current && <>
-      <p className={styles.hint} aria-live="polite">{visible.length} matching accounts. Read completed {new Date(current.observedAt).toLocaleString("en-GB")}.</p>
-      {mode === "projects" ? <ul className={styles.userList} aria-label="Project accounts">
+      <p className={styles.hint} aria-live="polite">{t("{0} matching accounts. Read completed {1}.", visible.length, new Date(current.observedAt).toLocaleString(locale === "ru" ? "ru-RU" : "en-GB"))}</p>
+      {mode === "projects" ? <ul className={styles.userList} aria-label={t("Project accounts")}>
         {visible.map(user => {
           const cell = getCell(user.uid, projectId);
           if (!cell) return null;
-          return <li key={user.uid} data-user-id={user.uid}><button type="button" className={styles.userRow} aria-label={`Open account ${user.name}`} onClick={() => openDetails(user)}>
+          return <li key={user.uid} data-user-id={user.uid}><button type="button" className={styles.userRow} aria-label={t("Open account {0}", user.name)} onClick={() => openDetails(user)}>
             <AccountAvatar name={user.name} url={null} size={40} />
-            <span className={styles.person}><strong>{user.name}</strong><span>{user.email ?? "No primary email"}</span><span>{grantAssessment(user, cell)}</span></span>
-            <span className={styles.rowMeta}><span className={styles.status}>{cellLabel(cell)}</span><span className={styles.testLabel}>{user.status}</span></span>
+            <span className={styles.person}><strong>{user.name}</strong><span>{user.email ?? t("No primary email")}</span><span>{t(grantAssessment(user, cell))}</span></span>
+            <span className={styles.rowMeta}><span className={styles.status}>{t(cellLabel(cell))}</span><span className={styles.testLabel}>{t(user.status)}</span></span>
             <span className={styles.arrow} aria-hidden="true">&#8250;</span>
           </button></li>;
         })}
-      </ul> : <div className={styles.matrixScroll} role="region" aria-label="Scrollable project permissions matrix" tabIndex={0}>
+      </ul> : <div className={styles.matrixScroll} role="region" aria-label={t("Scrollable project permissions matrix")} tabIndex={0}>
         <table className={styles.matrix}>
-          <thead><tr><th scope="col">Account</th>{columns.map(project => <th key={project.id} scope="col" title={project.title} aria-label={project.title}>{shortTitles[project.id] ?? project.title}</th>)}</tr></thead>
+          <thead><tr><th scope="col">{t("Account")}</th>{columns.map(project => <th key={project.id} scope="col" title={project.title} aria-label={project.title}>{shortTitles[project.id] ?? project.title}</th>)}</tr></thead>
           <tbody>{visible.map(user => <tr key={user.uid} data-user-id={user.uid}>
-            <th scope="row"><button type="button" onClick={() => openDetails(user)} aria-label={`Open account ${user.name}`}><strong>{user.name}</strong><span>{user.status}</span></button></th>
-            {columns.map(project => { const cell = getCell(user.uid, project.id); return <td key={project.id}>{cell ? <span title={grantAssessment(user, cell)}>
-              <strong>{cellLabel(cell)}</strong><small>{grantAssessment(user, cell)}</small></span> : "Unavailable"}</td>; })}
+            <th scope="row"><button type="button" onClick={() => openDetails(user)} aria-label={t("Open account {0}", user.name)}><strong>{user.name}</strong><span>{t(user.status)}</span></button></th>
+            {columns.map(project => { const cell = getCell(user.uid, project.id); return <td key={project.id}>{cell ? <span title={t(grantAssessment(user, cell))}>
+              <strong>{t(cellLabel(cell))}</strong><small>{t(grantAssessment(user, cell))}</small></span> : t("Unavailable")}</td>; })}
           </tr>)}</tbody>
         </table>
       </div>}
-      {!visible.length && <p className={styles.empty}>No accounts match these filters.</p>}
+      {!visible.length && <p className={styles.empty}>{t("No accounts match these filters.")}</p>}
     </>}
   </section>;
 }
