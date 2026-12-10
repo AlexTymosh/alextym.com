@@ -144,8 +144,10 @@ export type LobbyConfiguration = {
 
 export type LobbyRequest = {
   connection_id: string;
-  action: "view" | "propose" | "configure" | "intent" | "select" | "promote" | "invite" | "cancel" | "watch_active";
+  action: "view" | "propose" | "configure" | "intent" | "select" | "promote" | "technical_ready" | "cancel_preparation" | "deputy_propose" | "deputy_accept" | "deputy_clear" | "organizer_claim" | "invite" | "cancel" | "watch_active";
   expected_revision?: number | null;
+  launch_revision?: number | null;
+  target?: string | null;
   roster?: Roster | null;
   configuration?: LobbyConfiguration | null;
   intent?: "play" | "company" | "undecided" | "watch" | null;
@@ -227,10 +229,11 @@ export type SessionIntent = {
   request_id: string;
   activity_id: string;
   expected_revision: number;
-  action: "configure" | "ready" | "unready" | "start" | "pause_propose" | "pause_accept" | "pause_decline" | "resume" | "abandon_propose" | "abandon_accept" | "abandon_decline" | "archive" | "takeover" | "review_confirm" | "transfer_propose" | "transfer_accept" | "replacement_propose" | "replacement_accept" | "replacement_decline";
+  action: "configure" | "ready" | "unready" | "start" | "pause_propose" | "pause_accept" | "pause_decline" | "resume" | "early_discard" | "early_rated_propose" | "early_rated_accept" | "early_rated_decline" | "abandon_propose" | "abandon_accept" | "abandon_decline" | "archive" | "takeover" | "review_confirm" | "transfer_propose" | "transfer_accept" | "deputy_propose" | "deputy_accept" | "deputy_clear" | "organizer_claim" | "replacement_propose" | "replacement_accept" | "replacement_decline";
   roster?: Roster | null;
   target?: string | null;
   seat_id?: string | null;
+  early_rated_choices?: Record<string, JsonValue> | null;
 };
 
 export type SessionSummary = {
@@ -247,18 +250,28 @@ export type SessionSummary = {
   compatible?: boolean;
   config?: Record<string, JsonValue> | null;
   game_master?: SeatSummary | null;
-  vote_kind?: "pause" | "abandon" | "replacement" | null;
+  vote_kind?: "pause" | "abandon" | "replacement" | "early_rated" | null;
   can_vote?: boolean;
   can_confirm_review?: boolean;
   can_accept_transfer?: boolean;
   replacement_target?: string | null;
   replacement_seat_id?: string | null;
+  discarded?: boolean;
+  deputy_id?: string | null;
+  deputy_offer_id?: string | null;
+  deputy_candidates?: Array<string>;
+  can_accept_deputy?: boolean;
+  can_claim_organizer?: boolean;
+  early_rated_available?: boolean;
+  early_rated_preview?: Record<string, JsonValue> | null;
+  early_rated_expires_ms?: number | null;
+  early_rated_completed?: boolean;
 };
 
 export type SpaceRequest = {
   connection_id: string;
   transition?: TransitionProof | null;
-  action: "invite" | "answer" | "leave" | "watch" | "close" | "join" | "setup" | "again" | "restart" | "seat_roster" | "seat_swap_offer" | "seat_swap_vote" | "finish_leave" | "finish_exit";
+  action: "invite" | "answer" | "leave" | "watch" | "close" | "join" | "setup" | "again" | "next_intent" | "restart" | "seat_roster" | "seat_swap_offer" | "seat_swap_vote" | "finish_leave" | "finish_exit";
   space_id?: string | null;
   module?: ModuleRef | null;
   recipients?: Array<string> | null;
@@ -271,6 +284,8 @@ export type SpaceRequest = {
   seat_revision?: number | null;
   seat_roster?: Array<string> | null;
   seat_target?: string | null;
+  participation?: "play" | "watch" | null;
+  launch_revision?: number | null;
 };
 
 export type TemplateCreateRequest = {

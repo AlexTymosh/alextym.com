@@ -23,8 +23,10 @@ from .invitations import InvitationLobby
 from .invitation_runtime import targeted_action
 from . import space_runtime, defense_hints
 from .spaces import space_members
+from .social_locations import retained
 from .registry import Access
 from .ports import ActivityError
+from .organizer_handoff import DEPUTY_ACTIONS
 from ..rooms.service import RoomError
 from .session_models import LobbyConfiguration, Roster
 
@@ -38,11 +40,19 @@ class LobbyRequest(Contract):
         "intent",
         "select",
         "promote",
+        "technical_ready",
+        "cancel_preparation",
+        "deputy_propose",
+        "deputy_accept",
+        "deputy_clear",
+        "organizer_claim",
         "invite",
         "cancel",
         "watch_active",
     ]
     expected_revision: Annotated[int, Field(ge=0)] | None = None
+    launch_revision: Annotated[int, Field(ge=0)] | None = None
+    target: OpaqueId | None = None
     roster: Roster | None = None
     configuration: LobbyConfiguration | None = None
     intent: Literal["play", "company", "undecided", "watch"] | None = None
@@ -54,6 +64,10 @@ class LobbyRequest(Contract):
     def validate_fields(self) -> Self:
         if (self.action != "view") != (self.expected_revision is not None):
             raise ValueError("Revision required for mutation")
+        if (self.action == "deputy_propose") != (self.target is not None):
+            raise ValueError("Target required only for deputy proposal")
+        if (self.action == "technical_ready") != (self.launch_revision is not None):
+            raise ValueError("Launch revision required only for technical readiness")
         if (self.action in {"configure", "invite"}) != (
             self.roster is not None or self.configuration is not None
         ) or (self.roster is not None and self.configuration is not None):
@@ -145,6 +159,9 @@ class ActivityRuntime:
             if meeting and meeting.id == proof.meeting_id and meeting.room_id == proof.room_id:
                 meeting.activity_revision += 1
                 meeting.sequence += 1
+                old = retained(meeting).get(getattr(proof, "scope_id", None))
+                if old is not None:
+                    old.retained_handoff_key = None
                 self.hub.wakeups.notify(meeting.id)
 
     def snapshot(self, slug, uid, connection):
@@ -173,6 +190,7 @@ class ActivityRuntime:
                     meeting.activity_isolated = False
                     self.hub._touch(meeting)
             snapshot = self.hub.snapshot(slug, uid, connection)
+            pending_space = space_runtime.pending_projection(meeting, uid) if self.spaces else None
             cache = defense_hints.store(meeting, self.hub.version()) if self.spaces else None
             hints = cache.project(uid) if cache is not None else None
             return {
@@ -186,6 +204,11 @@ class ActivityRuntime:
                             "spaces": True,
                             "live_views": True,
                             "space": space_runtime.projection(meeting, uid),
+                            **(
+                                {"pending_space": pending_space}
+                                if pending_space is not None
+                                else {}
+                            ),
                             **({"hints": hints} if hints is not None else {}),
                         }
                         if self.spaces
@@ -212,12 +235,59 @@ class ActivityRuntime:
                     meeting.sequence += 1
                     self.hub.wakeups.notify(meeting.id)
 
+    def _maintain_retained(self, host_factory, actor, slug, connection):
+        with self.hub.lock:
+            meeting = self.hub.meetings.get(slug)
+            if meeting is None or not retained(meeting):
+                return False
+            proof = self.presence.capture(slug, actor.uid, connection)
+            old = retained(meeting).get(proof.scope_id)
+            if old is None:
+                return False
+            scoped_connections = tuple(
+                (uid, links)
+                for uid, links in proof.connections
+                if uid in (proof.scope_members or ())
+            )
+            key = (
+                proof.scope_activity,
+                scoped_connections,
+                proof.departed_public_ids,
+                meeting.room_revision,
+            )
+            if (
+                not proof.departed_public_ids
+                or old.retained_handoff_busy
+                or old.retained_handoff_key == key
+                or self.hub.clock() < old.retained_handoff_retry
+            ):
+                return True
+            old.retained_handoff_busy = True
+        try:
+            if host_factory().maintain_retained(actor, slug, proof):
+                self.changed(slug, proof)
+            with self.hub.lock:
+                old.retained_handoff_key = key
+        except Exception:
+            with self.hub.lock:
+                old.retained_handoff_retry = self.hub.clock() + 15
+            raise
+        finally:
+            with self.hub.lock:
+                old.retained_handoff_busy = False
+        return True
+
     def maintain(self, host_factory, actor, slug, connection):
         """Called by existing realtime loop; no DB work without a change or due deadline."""
+        if self.spaces and self._maintain_retained(host_factory, actor, slug, connection):
+            return
         with self.hub.lock:
             # Capture presence and its revision under the same reentrant lock.
             proof = self.presence.capture(slug, actor.uid, connection)
             meeting = self.hub.meetings[slug]
+            # A retained terminal scope must not drive the active game's maintenance.
+            if self.spaces and proof.scope_id in retained(meeting):
+                return
             # A lounge guest cannot resume an admitted game. Do not let that
             # guest consume the shared maintenance key before a scoped actor.
             # With no admitted members, keep ordinary restart recovery available.
@@ -233,6 +303,7 @@ class ActivityRuntime:
                 proof.scope_members,
                 proof.scope_id,
                 proof.scope_activity,
+                proof.departed_public_ids,
                 meeting.activity_revision,
                 meeting.room_revision,
             )
@@ -288,6 +359,12 @@ class ActivityRuntime:
 
     def recover(self, host, actor, slug, proof):
         # Triggered on explicit activity HTTP access only. No background polling.
+        with self.hub.lock:
+            meeting = self.hub.meetings.get(slug)
+            if self.spaces and meeting is not None:
+                focus = meeting.activity_space
+                if proof.scope_id != (focus.id if focus else None):
+                    return
         if host.reconcile(actor, slug, proof) is not None:
             self.changed(slug, proof)
 
@@ -317,7 +394,18 @@ class ActivityRuntime:
         if self.spaces:
             return space_runtime.lobby_action(self, host, actor, slug, proof, body)
         if self.targeted:
+            require(
+                body.action not in {"technical_ready", "cancel_preparation"} | DEPUTY_ACTIONS,
+                422,
+                "NOT_SUPPORTED",
+            )
             return targeted_action(self, host, actor, slug, proof, body)
+
+        require(
+            body.action not in {"technical_ready", "cancel_preparation"} | DEPUTY_ACTIONS,
+            422,
+            "NOT_SUPPORTED",
+        )
 
         # Membership and organizer capability are read fresh, outside Hub lock.
         def read(unit):

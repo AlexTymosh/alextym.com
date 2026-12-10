@@ -3,12 +3,13 @@ export type PreparationGuest = {
   name: string;
   intent: "play" | "watch" | "company" | "undecided";
   selected: boolean;
+  technical_ready?: boolean;
 };
 export type PreparationConfig = {player_count: number; game_master?: string | null};
-export type PreparationBlock = "configure" | "editing" | "syncing" | "busy" | "slot" | "master" | "organizer" | "not_enough" | "selection" | "ready";
+export type PreparationBlock = "configure" | "editing" | "syncing" | "busy" | "slot" | "master" | "organizer" | "not_enough" | "selection" | "technical" | "ready";
 
 /** Presentation-only guard. The host remains responsible for all authorization and validation. */
-export function preparationState(config: PreparationConfig | null | undefined, people: readonly PreparationGuest[], options: {editing: boolean; fresh: boolean; busy: boolean; slotOccupied: boolean; organizerId?: string; organizerMustPlay?: boolean}) {
+export function preparationState(config: PreparationConfig | null | undefined, people: readonly PreparationGuest[], options: {editing: boolean; fresh: boolean; busy: boolean; slotOccupied: boolean; organizerId?: string; organizerMustPlay?: boolean; requireTechnical?: boolean}) {
   const eligible = people.filter(p => p.id !== config?.game_master);
   const willing = eligible.filter(p => p.intent === "play");
   const selected = eligible.filter(p => p.selected && p.intent === "play").map(p => p.id);
@@ -25,5 +26,6 @@ export function preparationState(config: PreparationConfig | null | undefined, p
   else if (willing.length < target) reason = "not_enough";
   else if (selected.length !== target) reason = "selection";
   else if (!organizerReady) reason = "organizer";
+  else if (options.requireTechnical && people.some(p => (selected.includes(p.id) || p.id===config?.game_master) && !p.technical_ready)) reason = "technical";
   return {target, willing: willing.length, selected, missing: Math.max(0, target - willing.length), masterReady, reason, canPromote: reason === "ready"};
 }

@@ -74,6 +74,7 @@ class Meeting:
     activity_session_active: bool = False
     activity_lobby: object | None = None
     activity_space: object | None = None
+    retained_activity_spaces: dict = field(default_factory=dict, repr=False)
     activity_space_mutating: bool = False
     activity_sync_key: tuple | None = None
     activity_sync_busy: bool = False
@@ -564,10 +565,11 @@ class Hub:
             previous = proposal["responses"][person.public_id]
             require(previous in {"pending", answer}, 409, "PROPOSAL_INVALID")
             if previous == "pending":
+                from .gossip import in_game
+
                 if command.accept:
                     require(
-                        not meeting.activity_space
-                        or person.public_id not in meeting.activity_space.joined,
+                        not in_game(meeting, person),
                         409,
                         "ACTIVITY_SLOT_OCCUPIED",
                     )
@@ -646,11 +648,9 @@ class Hub:
         with self.lock:
             meeting = self._meeting(slug, uid)
             person = meeting.people[uid]
-            require(
-                not meeting.activity_space or person.public_id not in meeting.activity_space.joined,
-                409,
-                "ACTIVITY_SLOT_OCCUPIED",
-            )
+            from .gossip import in_game
+
+            require(not in_game(meeting, person), 409, "ACTIVITY_SLOT_OCCUPIED")
             require(command.location != "gossip", 403, "ACCESS_DENIED")
             if person.location != command.location:
                 from .gossip import cancel_departing

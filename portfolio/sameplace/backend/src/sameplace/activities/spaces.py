@@ -13,6 +13,8 @@ from .predeal import PredealSeats
 from ..rooms.service import require
 from .lobby import NextGameLobby
 from .session_models import LobbyConfiguration
+from .organizer_handoff import DepartureGrace
+from .social_locations import joined_space, live_spaces
 
 INVITATION_TTL = 120
 
@@ -29,6 +31,7 @@ class SpaceRequest(Contract):
         "join",
         "setup",
         "again",
+        "next_intent",
         "restart",
         "seat_roster",
         "seat_swap_offer",
@@ -48,6 +51,8 @@ class SpaceRequest(Contract):
     seat_revision: Revision | None = None
     seat_roster: Annotated[list[OpaqueId], Field(min_length=3, max_length=3)] | None = None
     seat_target: OpaqueId | None = None
+    participation: Literal["play", "watch"] | None = None
+    launch_revision: Revision | None = None
 
     @model_validator(mode="after")
     def fields(self) -> Self:
@@ -59,6 +64,10 @@ class SpaceRequest(Contract):
             raise ValueError("Invalid transition proof")
         if self.existing_only and self.action != "join":
             raise ValueError("Existing-only admission requires join")
+        if (self.participation is None) != (self.launch_revision is None) or (
+            self.participation is not None and (self.action != "answer" or self.accept is not True)
+        ):
+            raise ValueError("Role and launch revision require invitation acceptance")
         seat_action = self.action in {"seat_roster", "seat_swap_offer", "seat_swap_vote"}
         if (
             seat_action != (self.seat_revision is not None)
@@ -73,8 +82,18 @@ class SpaceRequest(Contract):
                 or not self.recipients
                 or self.isolate is None
                 or self.accept is not None
-                or self.configuration is not None
-                or self.expected_activity_id is not None
+                or (
+                    self.configuration is not None
+                    and (self.resume_id is not None or self.configuration.module != self.module)
+                )
+                or (
+                    self.expected_activity_id is not None
+                    and (
+                        self.configuration is None
+                        or self.resume_id is not None
+                        or self.transition is None
+                    )
+                )
                 or len(set(self.recipients)) != len(self.recipients)
             ):
                 raise ValueError("Invalid space invitation")
@@ -84,10 +103,13 @@ class SpaceRequest(Contract):
             or self.recipients is not None
             or self.isolate is not None
             or self.resume_id is not None
-            or ((self.action in {"answer", "seat_swap_vote"}) != (self.accept is not None))
+            or (
+                (self.action in {"answer", "seat_swap_vote", "next_intent"})
+                != (self.accept is not None)
+            )
             or ((self.action == "setup") != (self.configuration is not None))
             or (
-                (self.action in {"again", "restart", "finish_leave", "finish_exit"})
+                (self.action in {"again", "next_intent", "restart", "finish_leave", "finish_exit"})
                 != (self.expected_activity_id is not None)
             )
         ):
@@ -140,6 +162,59 @@ class ActivitySpace:
         self.lobby = NextGameLobby(meeting_id, clock=clock)
         self.busy = False
         self.predeal = PredealSeats(clock)
+        self.departures = DepartureGrace(clock)
+        self.reported_departures = ()
+        self.deputy = None
+        self.deputy_offer = None
+
+    def confirmed_departures(self):
+        confirmed = set(self.departures.confirmed(self.joined))
+        # The invited organizer may explicitly decline or let the invitation
+        # expire without entering. Do not treat waiting for their arrival as leave.
+        if (
+            self.activity_id is None
+            and self.sender not in self.joined
+            and self.sender not in self.departures.deadlines
+            and (
+                self.sender in self.declined
+                or self.sender in self.expired
+                or (self.sender in self.invitation_ids and self.clock() >= self.deadline)
+            )
+        ):
+            confirmed.add(self.sender)
+        return tuple(sorted(confirmed))
+
+    def handoff_preparation(self, target):
+        # Called by the runtime only after fresh organizer ACL/scope checks.
+        self.sender = target
+        self.require_sender_confirmation = True
+        self.deputy = None
+        self.deputy_offer = None
+        self.declined.update(self.invited)
+        self.invited.clear()
+        self.lobby.revision += 1
+
+    def sync_predeal(self):
+        before = list(self.predeal.order)
+        members = (
+            set(self.lobby.selected) & self.joined if self.lobby.invitation_flow else self.joined
+        )
+        self.predeal.sync(members)
+        if (
+            self.lobby.invitation_flow
+            and self.predeal.order
+            and self.predeal.order != before
+            and self.lobby.published_config
+        ):
+            self.predeal.configure_dealer(self.lobby.published_config.config.get("dealer", 2))
+
+    def reconcile_launch_members(self):
+        if self.lobby.invitation_flow and not self.activity_id:
+            with self.lobby.lock:
+                self.lobby.reconcile(
+                    tuple(g for uid, g in self.lobby.people.items() if uid in self.joined),
+                    active_game=False,
+                )
 
     def record_finish_choice(self, person, name, action):
         # Bounded, meeting-local acknowledgement of an explicit accepted action.
@@ -167,18 +242,22 @@ class ActivitySpace:
         require(not self.busy, 409, "LOBBY_PROMOTING")
         require(person in self.joined, 404, "LOBBY_NOT_FOUND")
         self.joined.remove(person)
+        self.departures.leave(person, voluntary=True)
         self.watchers.discard(person)
         self.rematch.discard(person)
+        self.reconcile_launch_members()
 
     def reconcile(self, live):
         if self.busy:
             return
+        self.departures.reconcile(self.joined, live)
         self.joined.intersection_update(live)
         self.invited.intersection_update(live)
         self.watchers.intersection_update(self.joined)
         self.rematch.intersection_update(self.joined)
+        self.reconcile_launch_members()
         if self.module.module_id == "preferans" and self.activity_id is None:
-            self.predeal.sync(self.joined)
+            self.sync_predeal()
         if self.clock() >= self.deadline:
             self.expired.update(self.invited)
             self.invited.clear()
@@ -218,6 +297,20 @@ class ActivitySpace:
             "members": sorted(self.joined) if person in self.joined else [],
             **(
                 {
+                    "launch_protocol": True,
+                    "launch_revision": self.lobby.conditions_revision,
+                    "invitation_config": self.lobby.published_config.model_dump(mode="json")
+                    if self.lobby.published_config is not None
+                    else None,
+                    "invitation_seconds": max(
+                        0, min(INVITATION_TTL, int(self.deadline - self.clock() + 0.999))
+                    ),
+                }
+                if self.lobby.invitation_flow
+                else {}
+            ),
+            **(
+                {
                     "invitation_statuses": self.invitation_statuses(),
                     "setup": self.setup,
                     "setup_generation": self.setup_generation,
@@ -241,6 +334,7 @@ class ActivitySpace:
 
 def sync_joined_locations(space, people):
     """Keep presence/media location separate from the consent roster."""
+    space.departures.arrive(space.joined)
     location = "lounge" if space.preparing_in_lounge else "table"
     for person in people:
         if person.public_id in space.joined:
@@ -248,8 +342,10 @@ def sync_joined_locations(space, people):
             person.role = "watch" if person.public_id in space.watchers else "visit"
 
 
-def space_members(meeting):
-    space = getattr(meeting, "activity_space", None)
+def space_members(meeting, space=None):
+    # Default deliberately means the single gameplay focus, for maintenance.
+    if space is None:
+        space = getattr(meeting, "activity_space", None)
     return {
         uid
         for uid, person in meeting.people.items()
@@ -259,17 +355,17 @@ def space_members(meeting):
 
 def channel(meeting, uid):
     """Stable channel key; legacy table location never grants space membership."""
-    space = getattr(meeting, "activity_space", None)
+    person = meeting.people[uid]
+    space = joined_space(meeting, person.public_id)
     if space is not None:
-        if meeting.people[uid].public_id in space.joined and not space.preparing_in_lounge:
-            return space.id
-        return "gossip" if meeting.people[uid].location == "gossip" else "lounge"
-    return meeting.people[uid].location
+        return "lounge" if space.preparing_in_lounge else space.id
+    if live_spaces(meeting):
+        return "gossip" if person.location == "gossip" else "lounge"
+    return person.location
 
 
 def isolated(meeting):
-    space = getattr(meeting, "activity_space", None)
     return bool(
-        (space is not None and space.isolate and not space.preparing_in_lounge)
+        any(space.isolate and not space.preparing_in_lounge for space in live_spaces(meeting))
         or getattr(meeting, "activity_isolated", False)
     )

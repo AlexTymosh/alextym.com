@@ -12,6 +12,7 @@ from uuid import uuid4
 
 from ..rooms.service import require
 from .session_models import CreateSession, LobbyConfiguration, Roster
+from .launch_policy import condition_changes, default_selection, invitation_error, ready_connections
 
 TTL_SECONDS = 300
 MAX_SEEN = 100
@@ -37,6 +38,95 @@ class NextGameLobby:
         self.selected: list[str] = []
         self.expires = 0.0
         self.promoting: str | None = None
+        self.invitation_flow = False
+        self.conditions_revision = 0
+        self.published_config = None
+        self.technical_ready = {}
+        self.manual_selection = False
+        self.accepted_conditions = {}
+
+    def seed_invitation(self, participant, configuration):
+        """Called only after the server has validated the organizer's configuration."""
+        with self.lock:
+            require(self.promoting is None and self.proposal is None, 409, "LOBBY_PROMOTING")
+            self.invitation_flow = True
+            self.conditions_revision += 1
+            self.published_config = configuration.model_copy(deep=True)
+            self.proposal = {
+                "id": uuid4().hex,
+                "initiator": participant,
+                "roster": configuration.model_copy(deep=True),
+            }
+            self.intents = dict.fromkeys(self.people, "undecided")
+            self.selected = []
+            self.technical_ready.clear()
+            self.accepted_conditions.clear()
+            self.manual_selection = False
+            self.expires = self.clock() + TTL_SECONDS
+            self.revision += 1
+
+    def guard_invitation(self, revision, role, bound):
+        with self.lock:
+            error = invitation_error(
+                self.published_config, self.conditions_revision, revision, role, bound
+            )
+            require(error is None, 409, error or "INVALID_REQUEST")
+            if not bound:
+                require(
+                    self.proposal is not None and self.clock() < self.expires,
+                    409,
+                    "LOBBY_NOT_CONFIGURED",
+                )
+
+    def accept_invitation(self, participant, role):
+        # Admission and version are checked by the space runtime before grant.
+        with self.lock:
+            self.intent(participant, self.revision, "play" if role == "play" else "company")
+
+    def _auto_select(self):
+        if self.invitation_flow and not self.manual_selection and self.proposal:
+            self.selected = default_selection(self.proposal["roster"], self.intents)
+
+    def acknowledge(self, participant, expected, connection, *, launch_revision=None):
+        with self.lock:
+            self._expire()
+            self._version(expected)
+            require(
+                self.invitation_flow
+                and self.proposal
+                and self.proposal["roster"]
+                and participant in self.people,
+                409,
+                "LOBBY_NOT_CONFIGURED",
+            )
+            require(
+                launch_revision is None or launch_revision == self.conditions_revision,
+                409,
+                "STALE_VERSION",
+            )
+            if self.technical_ready.get(participant) != connection:
+                self.technical_ready[participant] = connection
+                self.revision += 1
+
+    def live_readiness(self, live):
+        with self.lock:
+            return {
+                uid: bool(ready_connections([uid], self.technical_ready, live))
+                for uid in self.people
+            }
+
+    def cancel_preparation(self):
+        with self.lock:
+            require(self.promoting is None, 409, "LOBBY_PROMOTING")
+            self.proposal = None
+            self.published_config = None
+            self.conditions_revision += 1
+            self.technical_ready.clear()
+            self.accepted_conditions.clear()
+            self.manual_selection = False
+            self.intents = dict.fromkeys(self.people, "undecided")
+            self.selected = []
+            self.revision += 1
 
     def _version(self, expected):
         require(self.promoting is None, 409, "LOBBY_PROMOTING")
@@ -47,6 +137,9 @@ class NextGameLobby:
             self.proposal = None
             self.intents.clear()
             self.selected.clear()
+            self.technical_ready.clear()
+            self.accepted_conditions.clear()
+            self.manual_selection = False
             self.revision += 1
 
     def reconcile(self, people: tuple[Guest, ...], *, active_game: bool):
@@ -76,6 +169,13 @@ class NextGameLobby:
                 self.selected = [
                     uid for uid in self.selected if uid in current and self.intents[uid] == "play"
                 ]
+                self.technical_ready = {
+                    uid: link for uid, link in self.technical_ready.items() if uid in current
+                }
+                self.accepted_conditions = {
+                    uid: cfg for uid, cfg in self.accepted_conditions.items() if uid in current
+                }
+                self._auto_select()
                 self.revision += 1
 
     def propose(
@@ -109,8 +209,25 @@ class NextGameLobby:
                     # Do not extend the proposal lifetime on an unchanged submit.
                     return self.revision
                 self.proposal["roster"] = configuration.model_copy(deep=True)
-                self.intents = dict.fromkeys(self.people, "undecided")
-                self.selected = []
+                if self.invitation_flow:
+                    material = previous is None or bool(condition_changes(previous, configuration))
+                    # All config revisions fence stale invite/technical requests. Only
+                    # material changes revoke human play consent. Never silently turn
+                    # a spectator or social guest into a player.
+                    self.conditions_revision += 1
+                    self.published_config = configuration.model_copy(deep=True)
+                    self.proposal["id"] = uuid4().hex
+                    self.technical_ready.clear()
+                    if material:
+                        self.intents = {
+                            uid: "company" if self.intents.get(uid) == "company" else "undecided"
+                            for uid in self.people
+                        }
+                        self.selected = []
+                        self.manual_selection = False
+                else:
+                    self.intents = dict.fromkeys(self.people, "undecided")
+                    self.selected = []
             self.expires = self.clock() + TTL_SECONDS
             self.revision += 1
             return self.revision
@@ -123,9 +240,18 @@ class NextGameLobby:
                 self.proposal is not None and participant_id in self.people, 404, "LOBBY_NOT_FOUND"
             )
             require(intent in {"play", "company", "undecided"}, 422, "INVALID_REQUEST")
+            if self.invitation_flow:
+                if intent == "play":
+                    require(self.proposal["roster"] is not None, 409, "LOBBY_NOT_CONFIGURED")
+                    self.accepted_conditions[participant_id] = self.proposal["roster"].model_copy(
+                        deep=True
+                    )
+                elif intent == "company":
+                    self.accepted_conditions.pop(participant_id, None)
             self.intents[participant_id] = intent
             if intent != "play" and participant_id in self.selected:
                 self.selected.remove(participant_id)
+            self._auto_select()
             self.revision += 1
             return self.revision
 
@@ -150,6 +276,7 @@ class NextGameLobby:
                 "INVALID_ROSTER",
             )
             self.selected = list(selected)
+            self.manual_selection = True
             self.revision += 1
             return self.revision
 
@@ -178,6 +305,15 @@ class NextGameLobby:
                 if self.proposal and self.proposal["roster"] is not None
                 else None,
                 "promoting": self.promoting is not None,
+                "launch_protocol": self.invitation_flow,
+                "conditions_revision": self.conditions_revision,
+                # Only the requester's own last accepted rules are projected.
+                "pending_rule_changes": condition_changes(
+                    self.accepted_conditions.get(participant_id),
+                    self.proposal["roster"] if self.proposal else None,
+                )
+                if self.invitation_flow and self.intents.get(participant_id) != "play"
+                else [],
             }
 
     def promote(self, participant_id, expected, *, organizer, create):
@@ -228,5 +364,7 @@ class NextGameLobby:
             self.selected = []
             self.intents = dict.fromkeys(self.people, "undecided")
             self.arrivals = []
+            self.accepted_conditions.clear()
+            self.technical_ready.clear()
             self.revision += 1
         return result

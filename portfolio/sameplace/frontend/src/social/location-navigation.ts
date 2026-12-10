@@ -5,7 +5,7 @@ type NavigationSnapshot = {
   meeting_id:string; sequence:number; media_scope?:unknown;
   people:readonly {id:string;self:boolean;location:string}[];
   proposals:readonly {id:string;location:string;responses:Record<string,string>}[];
-  activity_runtime?:{connection_id:string;spaces?:boolean;space?:{id:string;state:string;module:{module_id:string};activity_id:string|null;members:readonly string[]}|null};
+  activity_runtime?:{connection_id:string;spaces?:boolean;space?:{id:string;state:string;module:{module_id:string};activity_id:string|null;members:readonly string[];launch_protocol?:boolean}|null};
 };
 export type LocationAction =
   | {kind:"lounge"}
@@ -33,7 +33,7 @@ export function locationNavigation(snapshot:NavigationSnapshot):NavigationModel|
     current={id:source,kind:source,current:true,count:fence.peers.size+1};rows.push(current);
   }else if(source!=="lounge")return null;
   if(source==="lounge"){
-    if(space?.state==="invited"&&connection&&opaque.test(space.id))rows.push({id:space.id,kind:"activity",current:false,moduleId:space.module.module_id,activityId:space.activity_id,action:{kind:"accept-activity",id:space.id,connection}});
+    if(space?.state==="invited"&&!space.launch_protocol&&connection&&opaque.test(space.id))rows.push({id:space.id,kind:"activity",current:false,moduleId:space.module.module_id,activityId:space.activity_id,action:{kind:"accept-activity",id:space.id,connection}});
     // A private conversation is shown only to an addressed, pending recipient.
     const invitation=snapshot.proposals.find(p=>p.location==="gossip"&&opaque.test(p.id)&&p.responses[self.id]==="pending");
     if(invitation)rows.push({id:"gossip",kind:"gossip",current:false,action:{kind:"accept-gossip",id:invitation.id}});
