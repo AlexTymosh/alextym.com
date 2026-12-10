@@ -200,3 +200,80 @@ def test_places_explicit_acl_and_no_inheritance():
     )
     with pytest.raises(RoomError, match="PLACE_NOT_FOUND"):
         places.feed(guest(), root)
+
+
+def test_default_group_invitations_respect_exclusions_and_consent():
+    store = MemoryStore()
+    excluded = seed_friends(store)
+
+    def write(unit):
+        a = profile(unit, "owner")
+        for uid in ("allowed", "denied", "full"):
+            other = profile(unit, uid)
+            a["friends"][uid] = other["friends"]["owner"] = "accepted"
+            other["privacy"]["allow_friend_invites"] = uid != "denied"
+            if uid == "full":
+                other["direct_invites"] = [
+                    {"id": uuid4().hex, "room_id": "fixture", "expires_at_ms": 9999999999999}
+                    for _ in range(30)
+                ]
+            save(unit, other)
+        save(unit, a)
+
+    store.run(write)
+    rooms = RoomService(
+        store,
+        prepare_create=lambda unit, actor, room, cmd, now: prepare_invitations(
+            unit, actor, room, cmd, now, lambda uid: True
+        ),
+    )
+    command = CreateRoom(
+        request_id=request_id(),
+        slug="all-contact-room",
+        name="Demo",
+        capacity=3,
+        invite_groups=["all", "colleague"],
+        invite_excluded_targets=[excluded],
+    )
+    room = rooms.create(owner(), command)
+    assert len(room["invites"]) == 1
+    assert rooms.create(owner(), command)["id"] == room["id"]
+    for uid, count in (("allowed", 1), ("guest", 0), ("denied", 0), ("full", 30)):
+        assert store.run(lambda unit: len(profile(unit, uid).get("direct_invites", []))) == count
+        with pytest.raises(RoomError):
+            rooms.get(Actor(uid=uid), room["slug"])
+    assert len(store.run(lambda unit: profile(unit, "allowed")["direct_invites"])) == 1
+    with pytest.raises(RoomError, match="REQUEST_CONFLICT"):
+        rooms.create(owner(), command.model_copy(update={"invite_excluded_targets": []}))
+    for uid, error in (("denied", "NOTIFICATION_CONSENT"), ("full", "INBOX_LIMIT")):
+        target = store.run(lambda unit: profile(unit, uid)["public_id"])
+        with pytest.raises(RoomError, match=error):
+            rooms.create(
+                owner(),
+                CreateRoom(
+                    request_id=request_id(),
+                    slug="explicit-target",
+                    name="Demo",
+                    capacity=2,
+                    invite_targets=[target],
+                ),
+            )
+
+
+def test_room_creation_empty_exclusions_preserve_old_receipt():
+    import json
+
+    from sameplace.rooms.service import hash_value
+
+    store = MemoryStore()
+    rooms = RoomService(store)
+    command = CreateRoom(request_id=request_id(), slug="old-receipt", name="Demo", capacity=2)
+    room = rooms.create(owner(), command)
+    old_payload = command.model_dump(exclude={"invite_excluded_targets"})
+    old_fingerprint = hash_value(
+        json.dumps(["room.create", command.slug, old_payload], sort_keys=True, ensure_ascii=True)
+    )
+
+    key = "command_" + hash_value(owner().uid + "\0" + command.request_id)
+    assert store.records[key]["fingerprint"] == old_fingerprint
+    assert rooms.create(owner(), command)["id"] == room["id"]

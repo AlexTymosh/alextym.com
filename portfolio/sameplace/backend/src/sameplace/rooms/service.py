@@ -217,6 +217,8 @@ class RoomService:
         event = uuid4().hex
         key = "command_" + hash_value(actor.uid + "\0" + command.request_id)
         payload = command.model_dump()
+        if action == "room.create" and not payload.get("invite_excluded_targets"):
+            payload.pop("invite_excluded_targets", None)
         if action == "social.profile":
             # Old clients and receipts lack these optional preferences.
             for field in ("salutation", "directory_visibility"):
@@ -240,7 +242,9 @@ class RoomService:
                     and action in {"room.create", "place.assign"}
                     and getattr(command, "new_place_name", None) is None
                 ):
-                    legacy = command.model_dump(exclude={"new_place_name"})
+                    legacy = {
+                        key: value for key, value in payload.items() if key != "new_place_name"
+                    }
                     matches = previous["fingerprint"] == hash_value(
                         json.dumps([action, subject, legacy], sort_keys=True, ensure_ascii=True)
                     )
@@ -267,7 +271,11 @@ class RoomService:
                             and getattr(command, "new_place_name", None) is not None
                         ):
                             continue
-                        legacy = command.model_dump(exclude=legacy_excludes)
+                        legacy = {
+                            key: value
+                            for key, value in payload.items()
+                            if key not in legacy_excludes
+                        }
                         if previous["fingerprint"] == hash_value(
                             json.dumps([action, subject, legacy], sort_keys=True, ensure_ascii=True)
                         ):
@@ -451,6 +459,11 @@ class RoomService:
             if command.activities is not None:
                 require(command.activities.known_selection(), 422, "ACTIVITY_NOT_FOUND")
                 room["activities"] = command.activities.model_dump()
+            require(
+                not set(command.invite_targets) & set(command.invite_excluded_targets),
+                422,
+                "INVALID_REQUEST",
+            )
             if (
                 command.invite_groups
                 or command.invite_targets
