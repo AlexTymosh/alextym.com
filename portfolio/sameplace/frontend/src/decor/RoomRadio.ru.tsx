@@ -1,5 +1,5 @@
 "use client";
-import {useEffect,useLayoutEffect,useRef,useState,type RefObject} from "react";
+import {useCallback,useEffect,useLayoutEffect,useRef,useState,type RefObject} from "react";
 import {roomRequest,RoomRequestError,type Room} from "../rooms/client";
 import {RoomIcon} from "../social/RoomIcon";
 import {command,failure} from "../social/helpers";
@@ -15,7 +15,7 @@ import {publicationTarget,type PublicationTransport} from "../music/publication-
 import type {MediaState,MediaView,MediaProvider} from "../media/types";
 import {readScopeFence} from "../media/scope-fence";
 import {SharedPlayback} from "../music/SharedPlayback.ru";
-import {sharedTarget,hintVersion,type FileAccess} from "../music/shared-playback";
+import {sharedTarget,hintVersion,registerPlaybackCallback,type FileAccess} from "../music/shared-playback";
 
 const sendPublication:PublicationTransport=(target,read,body,signal)=>roomRequest(`rooms/${target.slug}/decor/${read?"local_music_v2_page":"local_music_v2"}`,body,signal);
 
@@ -25,6 +25,9 @@ export function RoomRadio({room,snapshot,online,open,onClose,preferences,speakin
   const sharedMode=!!(online&&snapshot?.room_id===room.id&&snapshot.shared_music!==undefined);
   const shared=sharedMode?sharedTarget(room.slug,scope,snapshot?.shared_music,snapshot?.people.find(p=>p.self)?.id):null;
   const fileAccess=useRef<FileAccess|null>(null),playbackInvalidate=useRef<(()=>void)|null>(null);
+  const registerFileAccess=useCallback((access:FileAccess)=>registerPlaybackCallback(fileAccess,access),[]);
+  const registerInvalidate=useCallback((invalidate:()=>void)=>registerPlaybackCallback(playbackInvalidate,invalidate),[]);
+  const invalidatePlayback=useCallback(()=>playbackInvalidate.current?.(),[]);
   const fence=readScopeFence(snapshot?.media_scope,snapshot?.meeting_id??"",snapshot?.sequence??-1);
   const sharedPeople=snapshot?.people.filter(p=>p.self||fence?.peers.has(p.id))??[];
   const key=sharedMode?"":scope?.key??"",meetingId=scope?.meetingId??"",locationId=scope?.locationId??"",membershipId=scope?.membershipId??"",connectionId=scope?.connectionId??"",revision=scope?.radioRevision??0;
@@ -75,7 +78,7 @@ export function RoomRadio({room,snapshot,online,open,onClose,preferences,speakin
   const waiting=busy===key||!fresh;
   return <><audio ref={node} preload="none" onLoadedMetadata={()=>output.current?.sync(true)} onError={()=>output.current?.failed()}/><section hidden={!open} className={styles.drawer} role="dialog" aria-label="Радио локации">
     <header><RoomIcon name="music"/><strong>{sharedMode?"Музыка локации":"Радио локации"}</strong><button type="button" onClick={onClose} aria-label="Закрыть радио">×</button></header>
-    {sharedMode?(shared?<SharedPlayback key={shared.key} target={shared} revision={revision} version={hintVersion(snapshot?.shared_music)} media={mediaView} provider={mediaProvider} fileAccess={fileAccess} invalidate={playbackInvalidate} preferences={preferences} speaking={speaking} open={open} people={sharedPeople} updateAudio={updateAudio}/>:<p>Ожидаем подтверждения музыкального доступа.</p>):!scope?<p>Ожидаем подтверждения локации.</p>:<><p>{locationId==="lounge"?"Гостиная":locationId==="gossip"?"Уединение":"Игровая комната"} · {page?`${name(page.state.source_id)} · ${name(page.state.playback)}`:"Загрузка…"}</p>
+    {sharedMode?(shared?<SharedPlayback key={shared.key} target={shared} revision={revision} version={hintVersion(snapshot?.shared_music)} media={mediaView} provider={mediaProvider} fileAccess={fileAccess} registerInvalidate={registerInvalidate} preferences={preferences} speaking={speaking} open={open} people={sharedPeople} updateAudio={updateAudio}/>:<p>Ожидаем подтверждения музыкального доступа.</p>):!scope?<p>Ожидаем подтверждения локации.</p>:<><p>{locationId==="lounge"?"Гостиная":locationId==="gossip"?"Уединение":"Игровая комната"} · {page?`${name(page.state.source_id)} · ${name(page.state.playback)}`:"Загрузка…"}</p>
     {error?.key===key&&<p role="alert">{error.text}</p>}
     <button type="button" onClick={()=>setReload(v=>v+1)}>Обновить</button>
     {!enabled&&<button type="button" disabled={!page} onClick={()=>{setEnabled(true);output.current?.enable();}}>{t("decor.enable_audio")}</button>}
@@ -83,6 +86,6 @@ export function RoomRadio({room,snapshot,online,open,onClose,preferences,speakin
     <label><input type="checkbox" checked={preferences.musicMute} onChange={e=>updateAudio({musicMute:e.target.checked})}/>{t("decor.mute")}</label>
     {page?.can_dj&&<div className={styles.controls}><label>{t("decor.source")}<select disabled={waiting} value={page.state.source_id} onChange={e=>void change("select",{source_id:e.target.value})}>{Object.values(page.sources).map(s=><option key={s.id} value={s.id} disabled={!s.available}>{name(s.id)}{s.available?"":" — недоступно"}</option>)}</select></label><div className={styles.actions}>{(["play","pause","stop"] as const).map(action=><button type="button" key={action} disabled={waiting||action==="play"&&!source?.available} onClick={()=>void change(action)}>{name(action)}</button>)}{source?.mode==="recorded"&&<button type="button" disabled={waiting} onClick={()=>void change("seek",{position_ms:0})}>{t("decor.rewind")}</button>}</div></div>}
     <small>Источник общий только для участников этой локации. Громкость и отключение звука — личные.</small></>}
-    {libraryAccount&&<MusicLibraryPanel key={libraryAccount} account={libraryAccount} publication={{target,send:sendPublication}} playbackAccess={fileAccess} playbackInvalidate={playbackInvalidate}/>}
+    {libraryAccount&&<MusicLibraryPanel key={libraryAccount} account={libraryAccount} publication={{target,send:sendPublication}} registerPlaybackAccess={registerFileAccess} invalidatePlayback={invalidatePlayback}/>}
   </section></>;
 }

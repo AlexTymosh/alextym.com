@@ -1,6 +1,6 @@
 # SP-MUSIC — progress and resume ledger
 
-Updated: 2026-12-10. Branch: `feat/sameplace-sp-music`. Draft PR: #403 (open). Current checkpoint: M04C1b automatic publication candidate; M00 through M03, M04A/B1/B2 and C1a verified (Owner reports, CI 48632021108 green). Main audited: `f77d3f1f636a9dbcf19ee97d606bb65bf1dde7f4`. Runtime baseline: location radio / feature-gated track layout; see [architecture](SP_MUSIC_ARCHITECTURE.md). Product decisions: [requirements](SP_MUSIC_REQUIREMENTS.ru.md). Delivery gates: [plan](SP_MUSIC_PLAN.md).
+Updated: 2026-12-10. Branch: `feat/sameplace-sp-music`. Draft PR: #403 (open). Current checkpoint: combined M04C2/C3/D candidate; M00 through M03 and M04A/B/C1 locally verified, C1b CI pending at observation. Owner permits continuing on required local evidence without waiting for pending CI; stop on observed failures. Main audited: `f77d3f1f636a9dbcf19ee97d606bb65bf1dde7f4`. Runtime baseline: location radio / feature-gated track layout; see [architecture](SP_MUSIC_ARCHITECTURE.md). Product decisions: [requirements](SP_MUSIC_REQUIREMENTS.ru.md). Delivery gates: [plan](SP_MUSIC_PLAN.md).
 
 ## Checkpoint status
 
@@ -10,7 +10,7 @@ Updated: 2026-12-10. Branch: `feat/sameplace-sp-music`. Draft PR: #403 (open). C
 | M01 | Verified | Owner reports M01-R02 all local checks passed; PR #403 `b1a6395`, CI 48551531583 successful |
 | M02 | Verified | C head `6805f06`, CI 48568715680 green; both local real ASGI/RTP reports reviewed, 7/7 legacy and 9/9 mixed music scenarios |
 | M03 | Verified | A CI green, B 8/8 and C 4/4 browser outputs reviewed; CI 48584304163 completed successfully |
-| M04 | A/B/C1a verified; C1b candidate | C1a 76 Node and 3601 backend, CI 48632021108 green; [C1b](SP_MUSIC_M04C1B_RUNTIME.md) auto publication and withdrawal lane, browser/checkout evidence pending; C2/C3/D remain |
+| M04 | A/B/C1 locally verified; C2/C3/D candidate | C1b 92 Node, 3602 backend, six Chromium; [combined C2/C3/D](SP_MUSIC_M04CD_ACCEPTANCE.md) three ordered commits; actual Owner browser/ASGI evidence required |
 | M05 | Not started | Photorealistic skins |
 | M06 | Not started | Integration and production acceptance |
 | M07 | Deferred | Second stage queue; not part of base gate |

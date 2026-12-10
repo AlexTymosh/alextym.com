@@ -18,6 +18,12 @@ export type Track={id:string;title:string;artist:string;duration_ms:number|null}
 export type Cassette={id:string;title:string;track_ids:string[]};
 export type Port=(read:boolean,body:object,signal:AbortSignal)=>Promise<unknown>;
 export type FileAccess=(track:string,signal:AbortSignal)=>Promise<File|null>;
+/** Parent-owned synchronous callback registration. A stale cleanup cannot
+ * clear a replacement registration installed by another component lifetime. */
+export function registerPlaybackCallback<T>(slot:{current:T|null},callback:T):()=>void{
+ slot.current=callback;
+ return()=>{if(slot.current===callback)slot.current=null;};
+}
 const radios=["test_disco","test_retro","melodia_disco","radio_roks","retro_radio"];
 export function sharedTarget(slug:string,scope:{meetingId:string;connectionId:string;membershipId:string;locationId:string}|null,hint:unknown,self:unknown):Target|null{
  if(!/^[a-z0-9][a-z0-9-]{1,46}[a-z0-9]$/.test(slug)||!scope||!opaque(self)||!opaque(scope.meetingId)||!opaque(scope.connectionId)||!opaque(scope.membershipId)||(!opaque(scope.locationId)&&!["lounge","table","gossip"].includes(scope.locationId))||!object(hint)||!exact(hint,["protocol","catalogue_version"])||hint.protocol!==1||!stamp(hint.catalogue_version))return null;

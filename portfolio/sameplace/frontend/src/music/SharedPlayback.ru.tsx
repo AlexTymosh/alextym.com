@@ -10,8 +10,8 @@ import {LocalAudio} from "./local-audio";
 import {MusicControls} from "./MusicControls.ru";
 import {parsePage,radioProjection,PersonalPlayback,type FileAccess,type Page,type Target,type Port} from "./shared-playback";
 
-export type SharedPlaybackProps={target:Target;revision:number;version:string;media?:MediaView;provider?:RefObject<MediaProvider|null>;fileAccess:RefObject<FileAccess|null>;invalidate:RefObject<(()=>void)|null>;preferences:AudioPreferences;speaking:boolean;open:boolean;updateAudio:(change:Partial<AudioPreferences>)=>void;people:readonly {id:string;nickname:string;self:boolean}[]};
-export function SharedPlayback({target,revision,version,media,provider,fileAccess,invalidate,preferences,speaking,updateAudio,open,people}:SharedPlaybackProps){
+export type SharedPlaybackProps={target:Target;revision:number;version:string;media?:MediaView;provider?:RefObject<MediaProvider|null>;fileAccess:RefObject<FileAccess|null>;registerInvalidate:(callback:()=>void)=>()=>void;preferences:AudioPreferences;speaking:boolean;open:boolean;updateAudio:(change:Partial<AudioPreferences>)=>void;people:readonly {id:string;nickname:string;self:boolean}[]};
+export function SharedPlayback({target,revision,version,media,provider,fileAccess,registerInvalidate,preferences,speaking,updateAudio,open,people}:SharedPlaybackProps){
  const [loaded,setLoaded]=useState<{page:Page;received:number}|null>(null),[error,setError]=useState(""),[floor,setFloor]=useState(0),[reload,setReload]=useState(0),[unlocked,setUnlocked]=useState(false),[ownerCheck,setOwnerCheck]=useState(0),[status,setStatus]=useState("");
  const ctx=useRef<AudioContext|null>(null),alive=useRef(false),radioNode=useRef<HTMLAudioElement>(null),radio=useRef<RadioOutput|null>(null),engine=useRef<PersonalPlayback|null>(null);
  const {slug,proof:{meeting_id,connection_id,membership_id}}=target;
@@ -24,9 +24,9 @@ export function SharedPlayback({target,revision,version,media,provider,fileAcces
  useLayoutEffect(()=>{alive.current=true;const audio=radioNode.current;if(!audio)return;
   const output=new RadioOutput(audio,id=>URL.createObjectURL(demoWave(id)),url=>URL.revokeObjectURL(url),()=>queueMicrotask(()=>{if(alive.current)setStatus("unlock");}));radio.current=output;
   const controller=new PersonalPlayback((id,signal)=>fileAccess.current?.(id,signal)??Promise.resolve(null),(ended,failed)=>{const context=ctx.current;if(!context||context.state!=="running")throw Error("MUSIC_AUDIO_LOCKED");return new LocalAudio(context,ended,failed);},port,newLibraryId,refresh,value=>queueMicrotask(()=>{if(alive.current)setStatus(value);}));engine.current=controller;
-  const fence=()=>{controller.invalidateOwner();queueMicrotask(()=>{if(alive.current)setOwnerCheck(v=>v+1);});};invalidate.current=fence;
-  return()=>{alive.current=false;if(invalidate.current===fence)invalidate.current=null;controller.close();engine.current=null;output.dispose();radio.current=null;const context=ctx.current;ctx.current=null;if(context)void context.close().catch(()=>undefined);};
- },[fileAccess,invalidate,port,refresh]);
+  const fence=()=>{controller.invalidateOwner();queueMicrotask(()=>{if(alive.current)setOwnerCheck(v=>v+1);});};const releaseFence=registerInvalidate(fence);
+  return()=>{alive.current=false;releaseFence();controller.close();engine.current=null;output.dispose();radio.current=null;const context=ctx.current;ctx.current=null;if(context)void context.close().catch(()=>undefined);};
+ },[fileAccess,registerInvalidate,port,refresh]);
  useEffect(()=>{const abort=new AbortController();const timer=setTimeout(()=>abort.abort(),15000);const body={meeting_id,connection_id,membership_id,op:"view"};
   void port(true,body,abort.signal).then(raw=>{if(abort.signal.aborted)return;const value=parsePage(raw,target,minimum);if(!value){setLoaded(null);setError("Состояние музыки обновляется.");return;}setLoaded(old=>old&&old.page.state.revision>value.state.revision?old:{page:value,received:performance.now()});setError("");}).catch(()=>{if(!abort.signal.aborted){setLoaded(null);setError("Не удалось получить состояние музыки.");}}).finally(()=>clearTimeout(timer));
   return()=>{abort.abort();clearTimeout(timer);};

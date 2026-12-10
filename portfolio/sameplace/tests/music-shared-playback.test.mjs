@@ -10,7 +10,7 @@ const root=fileURLToPath(new URL("../../../",import.meta.url)),host=createRequir
 after(()=>rmSync(out,{recursive:true,force:true}));
 const source=resolve(root,"portfolio/sameplace/frontend/src/music");
 execFileSync(process.execPath,[process.env.SAMEPLACE_TEST_TSC||host.resolve("typescript/bin/tsc"),"--strict","--target","ES5","--lib","ES2020,DOM","--module","commonjs","--skipLibCheck","--outDir",out,join(source,"shared-playback.ts"),join(source,"local-audio.ts")],{stdio:"inherit"});
-const {parsePage,parseCatalogue,sharedTarget,position,radioProjection,PersonalPlayback}=createRequire(join(out,"entry.cjs"))("./shared-playback.js");
+const {parsePage,parseCatalogue,sharedTarget,position,radioProjection,PersonalPlayback,registerPlaybackCallback}=createRequire(join(out,"entry.cjs"))("./shared-playback.js");
 const id=n=>n.toString(16).padStart(32,"0"),stamp="a".repeat(64),self=id(1),other=id(2),generation=id(3),epoch=id(4),track=id(5);
 const target=sharedTarget("friday",{meetingId:id(10),connectionId:id(11),membershipId:id(12),locationId:"lounge"},{protocol:1,catalogue_version:stamp},self);
 const pub={publisher_id:self,generation,track_count:1,playlist_count:1};
@@ -25,6 +25,7 @@ function harness({access,prepare}={}){
  const observe=(page,extra={})=>player.observe({target,page,received:1000,provider,token,unlocked:true,pair:"pair-a",...extra});
  return {player,observe,calls,graphs,writes,provider,scope,rotate:()=>{token={...scope};grant=null;},lose:()=>{token=null;grant=null;},revoke:()=>{grant=null;}};
 }
+test("parent callback registration is synchronous and stale cleanup preserves the replacement",()=>{const slot={current:null},events=[];const first=registerPlaybackCallback(slot,()=>events.push("first"));slot.current();const second=registerPlaybackCallback(slot,()=>events.push("second"));first();slot.current();assert.deepEqual(events,["first","second"]);second();assert.equal(slot.current,null);first();assert.equal(slot.current,null);});
 test("discovery is membership scoped and requires exact v2 hint",()=>{assert.ok(target);assert.equal(sharedTarget("../bad",null,{},self),null);assert.equal(sharedTarget("friday",{meetingId:id(1),connectionId:id(2),membershipId:id(3),locationId:"lounge"},{protocol:1,catalogue_version:stamp,extra:1},self),null);});
 test("strict page rejects stale proof, revision, malformed source and unknown private fields",()=>{assert.ok(parsePage(fixture(),target,7));assert.equal(parsePage(fixture(),target,8),null);assert.equal(parsePage({...fixture(),membership_id:id(90)},target,7),null);assert.equal(parsePage(fixture({source:{kind:"personal",publisher_id:self,generation,playlist_id:null,track_id:track,entry_index:0,path:"secret"}}),target,7),null);assert.equal(parsePage({...fixture(),extra:true},target,7),null);});
 test("page rejects nonexistent personal publication but permits recovery without current catalogue",()=>{assert.equal(parsePage({...fixture(),publishers:[]},target,7),null);assert.ok(parsePage({...fixture({readiness:"recovering",recovering:true}),publishers:[]},target,7));});
