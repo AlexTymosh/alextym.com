@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { AccountAvatar } from "./account-avatar";
+import { AccessOverviewPanel } from "./access-overview-panel";
 import { LabGrantEditor } from "./lab-grant-editor";
 import { DirectoryNicknameEditor } from "./directory-nickname-editor";
 import { directoryStatuses, filterDirectory, hasTestEmail, type DirectoryBatch, type DirectoryDetail,
@@ -17,6 +18,8 @@ const dateLabel = (value: string | null) => value ? new Intl.DateTimeFormat("en-
 
 export function AccessDirectory({ batch, after, projects }: { batch: DirectoryBatch; after: string | null; projects: Project[] }) {
   const [users, setUsers] = useState(batch.users);
+  const [mode, setMode] = useState<"users" | "projects" | "matrix">("users");
+  const [overviewGeneration, setOverviewGeneration] = useState(0);
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState<DirectoryStatus | "All">("All");
   const [testOnly, setTestOnly] = useState(false);
@@ -64,6 +67,8 @@ export function AccessDirectory({ batch, after, projects }: { batch: DirectoryBa
   }
 
   function closeDetails() {
+    // A write may have completed even if its response was lost. Never reuse an overview after closing an editor.
+    setOverviewGeneration(value => value + 1);
     request.current?.abort();
     request.current = null;
     setSelected(null);
@@ -87,6 +92,12 @@ export function AccessDirectory({ batch, after, projects }: { batch: DirectoryBa
 
   const current = detail ?? selected;
   return <div className={styles.directory}>
+    <div className={styles.viewSwitch} role="group" aria-label="Access view">
+      {(["users", "projects", "matrix"] as const).map(view => <button type="button" key={view}
+        aria-pressed={mode === view} onClick={() => { setMode(view); resetLimit(); }}>
+        {view === "users" ? "Users" : view === "projects" ? "Projects" : "Matrix"}
+      </button>)}
+    </div>
     <div className={styles.statusCards} aria-label="Directory status filters">
       {(["All", "Active", "Invited", "Disabled", "Restricted", "Owner"] as const).map(value =>
         <button type="button" key={value} aria-pressed={status === value} className={styles.stat} onClick={() => selectStatus(value)}>
@@ -113,6 +124,7 @@ export function AccessDirectory({ batch, after, projects }: { batch: DirectoryBa
     {(after || batch.next) && <p className={styles.notice}>This is a bounded directory batch. Search covers this batch only. Use the first or next batch to inspect other accounts.</p>}
     {batch.missingAccounts > 0 && <p className={styles.notice} role="status">{batch.missingAccounts} directory record(s) have no corresponding Auth account. They are not editable here.</p>}
     <p className={styles.hint}>Account status describes the identity record, not a guarantee that any current session or project is authorized.</p>
+    {mode === "users" ? <>
     <ul className={styles.userList} aria-label="User directory">
       {matches.slice(0, visibleLimit).map(user => <li key={user.uid} data-user-id={user.uid}>
         <button type="button" className={styles.userRow} onClick={() => void openDetails(user)} aria-label={`Open account ${user.name}`}>
@@ -129,8 +141,10 @@ export function AccessDirectory({ batch, after, projects }: { batch: DirectoryBa
       </li>)}
     </ul>
     {!matches.length && <p className={styles.empty}>No accounts match these filters.</p>}
+    </> : <AccessOverviewPanel key={mode} mode={mode} users={users} matches={matches} projects={projects}
+      generation={overviewGeneration} openDetails={user => void openDetails(user)} />}
     <div className={styles.paging}>
-      {matches.length > visibleLimit && <button type="button" onClick={() => setVisibleLimit(limit => limit + pageSize)}>Show more accounts</button>}
+      {mode === "users" && matches.length > visibleLimit && <button type="button" onClick={() => setVisibleLimit(limit => limit + pageSize)}>Show more accounts</button>}
       {after && <Link prefetch={false} href="/settings/access">First batch</Link>}
       {batch.next && <Link prefetch={false} href={`/settings/access?after=${encodeURIComponent(batch.next)}`}>Next accounts</Link>}
       <button type="button" onClick={() => window.location.reload()}>Refresh directory</button>

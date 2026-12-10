@@ -85,6 +85,19 @@ It requires a recent pinned-Owner session and same-origin JSON. It returns
 200 on an audited update, 409 for a concurrent revision or unavailable account,
 and 401/403 for missing or insufficient authentication.
 
+`POST /auth/access/user-details` is an Owner-only read-only endpoint for one UID.
+`POST /auth/access/overview` accepts exactly `uids` and `projectIds` arrays of
+unique validated UIDs and registered project IDs (maximum 201 users and 1,000
+pairs). Both use an admitted pinned-Owner session, same-origin JSON and private
+no-store responses. Overview has a 64 KiB body limit and returns `observedAt`
+(epoch milliseconds) and `cells` containing `uid`, `projectId`, `role`, `state`
+and `expiresAt`. States are Owner, Assigned, Expired, Revoked, None or Invalid.
+These read-only snapshots never authorize operations. No request writes data.
+Disabled Lab returns 404, missing session 401, non-Owner or invalid origin 403,
+invalid input 400, oversized input 413, and unavailable reads 503. Missing user
+details return 404. A missing grant is not a failed read. Workforce still requires
+Admin (or Owner), and project-specific checks apply independently.
+
 `GET /auth/profile` returns the signed-in user's profile and available photos
 from confirmed linked providers. `POST /auth/profile` accepts `firstName`,
 `lastName`, `avatarSource`, `revision` and optional `avatarData`. It requires

@@ -64,3 +64,23 @@
   .userRow { grid-template-columns: 40px minmax(0,1fr); }
   .rowMeta { grid-column: 2; justify-items: start; }
 }
+
+.viewSwitch { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px; border: 1px solid var(--border); border-radius: 10px; width: fit-content; max-width: 100%; background: var(--surface); }
+.viewSwitch button { min-height: 42px; border-radius: 7px; padding: 8px 16px; font-size: .875rem; color: var(--muted); }
+.viewSwitch button[aria-pressed="true"] { background: var(--accent-soft); color: var(--text); font-weight: 650; }
+.overview { display: grid; gap: 12px; min-width: 0; }
+.overviewControls { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; }
+.overviewControls label { display: grid; gap: 6px; flex: 1 1 150px; min-width: 0; color: var(--muted); font-size: .85rem; }
+.overviewControls select, .overviewControls button { min-height: 44px; min-width: 0; max-width: 100%; border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; background: var(--surface); color: var(--text); font: inherit; }
+.overviewControls button { font-size: .85rem; }
+.overviewControls button:disabled { opacity: .6; }
+.matrixScroll { overflow-x: auto; max-width: 100%; border: 1px solid var(--border); border-radius: 10px; }
+.matrix { width: 100%; min-width: 580px; border-collapse: separate; border-spacing: 0; font-size: .8rem; text-align: left; }
+.matrix th, .matrix td { padding: 12px 9px; border-bottom: 1px solid var(--border); vertical-align: top; }
+.matrix thead th { background: var(--surface-strong); color: var(--muted); }
+.matrix th:first-child { position: sticky; left: 0; z-index: 1; background: var(--surface); width: 140px; min-width: 140px; max-width: 160px; box-shadow: 1px 0 var(--border); }
+.matrix thead th:first-child { background: var(--surface-strong); }
+.matrix tbody tr:last-child > * { border-bottom: 0; }
+.matrix td span, .matrix th button { display: grid; gap: 5px; overflow-wrap: anywhere; text-align: left; }
+.matrix th button { width: 100%; min-height: 44px; }
+.matrix th button span, .matrix td small { font-size: .72rem; color: var(--muted); font-weight: 400; }

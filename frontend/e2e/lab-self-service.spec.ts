@@ -48,6 +48,16 @@ async function findUserRow(page: Page, uid: string) {
     await page.getByRole("searchbox", { name: "Search accounts" }).fill(uid);
     const row = page.locator(`[data-user-id="${uid}"]`);
     if (await row.count()) {
+      await page.getByRole("button", { name: "Projects", exact: true }).click();
+      const projects = page.getByRole("region", { name: "Project permissions overview" });
+      await projects.getByLabel("Project", { exact: true }).selectOption("fleet_hub");
+      await projects.getByRole("button", { name: "Load permissions", exact: true }).click();
+      await expect(projects.locator(`[data-user-id="${uid}"]`)).toBeVisible();
+      await page.getByRole("button", { name: "Matrix", exact: true }).click();
+      const matrix = page.getByRole("region", { name: "Permissions matrix", exact: true });
+      await matrix.getByRole("button", { name: "Load permissions", exact: true }).click();
+      await expect(matrix.locator(`[data-user-id="${uid}"]`)).toBeVisible();
+      await page.getByRole("button", { name: "Users", exact: true }).click();
       await row.getByRole("button", { name: /Open account/ }).click();
       const panel = page.getByRole("dialog", { name: "Account details" });
       await expect(panel.getByRole("region", { name: "Project permissions" })).toBeVisible();
@@ -148,6 +158,8 @@ test.describe("Portfolio Lab self-service approval", () => {
     await page.screenshot({ path: testInfo.outputPath("pending-access.png"), fullPage: true, caret: "initial" });
     expect((await page.request.get("/settings/access")).status()).toBe(404);
     expect((await page.request.post("/auth/access/user-details", { headers: { Origin: site }, data: { uid } })).status()).toBe(403);
+    const overviewInput = { uids: [uid], projectIds: ["fleet_hub"] };
+    expect((await page.request.post("/auth/access/overview", { headers: { Origin: site }, data: overviewInput })).status()).toBe(403);
     expect((await page.request.post("/auth/access/grants", {
       headers: { Origin: site }, data: { uid, projectId: "fleet_hub", role: "Admin", revision: 0 },
     })).status()).toBe(403);
@@ -164,11 +176,21 @@ test.describe("Portfolio Lab self-service approval", () => {
       expect(await detail.json()).toMatchObject({ uid, status: "Active" });
       expect((await owner.post(site + "/auth/access/user-details", { headers: { Origin: "https://untrusted.example.test" }, data: { uid } })).status()).toBe(403);
       expect((await owner.post(site + "/auth/access/user-details", { headers: { Origin: site }, data: { uid: "a/b" } })).status()).toBe(400);
+      const overview = await owner.post(site + "/auth/access/overview", { headers: { Origin: site }, data: overviewInput });
+      expect(overview.status()).toBe(200);
+      expect(overview.headers()["cache-control"]).toContain("no-store");
+      expect(await overview.json()).toMatchObject({ cells: [{ uid, projectId: "fleet_hub", role: "No Access", state: "None" }] });
+      expect((await owner.post(site + "/auth/access/overview", { headers: { Origin: "https://untrusted.example.test" }, data: overviewInput })).status()).toBe(403);
+      expect((await owner.post(site + "/auth/access/overview", { headers: { Origin: site }, data: { uids: [uid, uid], projectIds: ["fleet_hub"] } })).status()).toBe(400);
+      expect((await owner.post(site + "/auth/access/overview", { headers: { Origin: site }, data: { uids: [uid], projectIds: ["unknown"] } })).status()).toBe(400);
       const change = { uid, projectId: "fleet_hub", role: "View", revision: 0 };
       const attempts = await Promise.all([0, 1].map(() => owner.post(site + "/auth/access/grants", {
         headers: { Origin: site }, data: change,
       })));
       expect(attempts.map((response) => response.status()).sort()).toEqual([200, 409]);
+      const refreshed = await owner.post(site + "/auth/access/overview", { headers: { Origin: site }, data: overviewInput });
+      expect(refreshed.status()).toBe(200);
+      expect(await refreshed.json()).toMatchObject({ cells: [{ uid, projectId: "fleet_hub", role: "View", state: "Assigned" }] });
       expect((await owner.post(site + "/auth/access/grants", {
         headers: { Origin: "https://untrusted.example.test" }, data: change,
       })).status()).toBe(403);
