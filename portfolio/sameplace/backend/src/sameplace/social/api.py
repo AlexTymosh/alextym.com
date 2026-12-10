@@ -27,7 +27,8 @@ from ..media.signaling import (
     configured_stun,
     configured_media_capacity,
 )
-from .service import SocialService
+from ..decor.music_lifecycle import MusicLifecycle, transient_socket_loss
+from .service import SocialService, public_id
 from .room_groups import GroupCommand, change_groups
 from .company import RosterLimiter
 from .directory import DirectoryService
@@ -91,6 +92,7 @@ def make_social_router(
         assistant_limits = AssistantLimits()
         assistant = None  # Invalid assistant-only configuration must not break the host.
     media = MediaState(hub, media_enabled, ice_servers, media_capacity)
+    hub.music_lifecycle = MusicLifecycle(hub, media, public_id)
     presentation_reads = InflightReads()
 
     def available():
@@ -853,14 +855,15 @@ def make_social_router(
             if pump:
                 await pump.stop()
             if ticket and connection:
-                media.disconnect(ticket.slug, ticket.uid, connection)
+                transient = transient_socket_loss(close_reason, close_code)
+                media.disconnect(ticket.slug, ticket.uid, connection, transient=transient)
                 before = None
                 if activity_runtime is not None:
                     with hub.lock:
                         meeting = hub.meetings.get(ticket.slug)
                         if meeting is not None:
                             before = (meeting.room_id, meeting.id)
-                hub.leave(ticket.slug, ticket.uid, connection)
+                hub.leave(ticket.slug, ticket.uid, connection, transient=transient)
                 if before is not None:
                     try:
                         await run_in_threadpool(

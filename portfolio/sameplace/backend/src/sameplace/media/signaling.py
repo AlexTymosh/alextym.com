@@ -214,7 +214,7 @@ class MediaState:
                 own.inbox.clear()
             return result, messages
 
-    def disconnect(self, slug, uid, connection):
+    def disconnect(self, slug, uid, connection, *, transient=False):
         with self.hub.lock:
             meeting = self.hub.meetings.get(slug)
             if not meeting:
@@ -225,6 +225,9 @@ class MediaState:
                 and uid in session.endpoints
                 and session.endpoints[uid].connection == connection
             ):
+                lifecycle = getattr(self.hub, "music_lifecycle", None)
+                if lifecycle is not None:
+                    lifecycle.connection_lost(meeting, uid, connection, transient=transient)
                 del session.endpoints[uid]
                 self._reconcile(meeting, session)
                 # The account may still be present via a second tab. Do not
