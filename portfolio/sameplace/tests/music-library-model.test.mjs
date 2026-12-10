@@ -10,7 +10,7 @@ const root=fileURLToPath(new URL("../../../",import.meta.url));
 const host=createRequire(resolve(root,"frontend/package.json"));
 const out=mkdtempSync(join(tmpdir(),"sameplace-music-model-"));
 after(()=>rmSync(out,{recursive:true,force:true}));
-execFileSync(process.execPath,[process.env.SAMEPLACE_TEST_TSC||host.resolve("typescript/bin/tsc"),"--strict","--target","ES5","--module","commonjs","--lib","ES2020,DOM,DOM.Iterable","--skipLibCheck","--outDir",out,resolve(root,"portfolio/sameplace/frontend/src/music/library-store.ts")],{stdio:"inherit"});
+execFileSync(process.execPath,[process.env.SAMEPLACE_TEST_TSC||host.resolve("typescript/bin/tsc"),"--strict","--target","ES5","--module","commonjs","--lib","ES2020,DOM,DOM.Iterable","--skipLibCheck","--outDir",out,resolve(root,"portfolio/sameplace/frontend/src/music/library-files.ts")],{stdio:"inherit"});
 const req=createRequire(join(out,"entry.cjs"));
 const {emptyLibrary,validLibrary,validAccountKey,changeLibrary,LIBRARY_LIMITS}=req("./library-model.js");
 const {openPersonalLibrary}=req("./library-store.js");
@@ -61,4 +61,36 @@ test("batch, track, playlist and entry limits are enforced",()=>{
 });
 test("missing IndexedDB fails explicitly, never claims persistence",async()=>{
  await assert.rejects(openPersonalLibrary("account"),/MUSIC_LIBRARY_STORAGE_UNAVAILABLE/);await assert.rejects(openPersonalLibrary(""),/MUSIC_LIBRARY_INVALID/);
+});
+
+const {supportedAudio,LibraryFiles,missingAction,removalUndo,captureDrop}=req("./library-files.js");
+test("browser audio capability and extension are checked, not arbitrary MIME claims",()=>{
+ const file=name=>({name,type:"application/octet-stream",size:10});
+ for(const name of ["a.MP3","a.wav","a.flac","a.aac","a.m4a","a.ogg","a.opus"])assert.ok(supportedAudio(file(name),()=>true));
+ for(const name of ["a.exe","a.mp3.exe","file"])assert.equal(supportedAudio(file(name),()=>true),false);
+ assert.equal(supportedAudio({...file("a.mp3"),size:0},()=>true),false);assert.equal(supportedAudio(file("a.flac"),()=>false),false);
+});
+test("missing policy never treats denial, offline/unknown or unconfirmed absence as deletion",()=>{
+ for(const policy of ["remove","keep","ask"])for(const status of ["permission","relink","unreadable","unsupported","ready"])assert.equal(missingAction(policy,status,true),"keep");
+ assert.equal(missingAction("remove","missing-unconfirmed",false),"keep");
+ for(const policy of ["remove","keep","ask"])assert.equal(missingAction(policy,"missing-unconfirmed",true),policy);
+});
+test("undo restores original playlist positions including duplicates and refuses incompatible playlist",()=>{
+ let s=changeLibrary(emptyLibrary(),add(track(1),track(2)));s=changeLibrary(s,put(11,[id(1),id(2),id(1)]));
+ const removed=changeLibrary(s,{kind:"remove",id:id(1)}),undo=removalUndo(s,id(1),removed);
+ const restored=changeLibrary(removed,undo.command);assert.deepEqual(restored.playlists,s.playlists);assert.deepEqual(restored.tracks.map(t=>t.id).sort(),s.tracks.map(t=>t.id).sort());
+ assert.throws(()=>changeLibrary(changeLibrary(removed,put(11,[])),undo.command),/MUSIC_LIBRARY_INVALID/);
+});
+function fakeStore(){let current=emptyLibrary(),active=true;return {async read(){return current;},async apply(cmd,revision){if(!active)throw Error("MUSIC_LIBRARY_CLOSED");if(revision!==current.revision)throw Error("MUSIC_LIBRARY_CONFLICT");current=changeLibrary(current,cmd);return current;},close(){active=false;}};}
+test("fallback files stay in account session only; reload requires relink",async()=>{
+ const store=fakeStore(),files=new LibraryFiles(store,()=>true),file=new File(["synthetic"],"song.mp3");
+ const result=await files.importSources([file,new File(["x"],"bad.exe")],await store.read());assert.equal(result.added,1);assert.equal(result.skipped,1);const t=result.record.tracks[0];assert.deepEqual(Object.keys(t).sort(),["artist","durationMs","id","title"]);assert.equal((await files.access(t)).file,file);
+ const restarted=new LibraryFiles(store,()=>true);assert.deepEqual(await restarted.access(t),{state:"relink"});
+ await restarted.relink(t,file,result.record.revision);assert.equal((await restarted.access(t)).file,file);files.close();await assert.rejects(files.access(t),/MUSIC_LIBRARY_CLOSED/);
+});
+test("drop acquires native handle synchronously and falls back when denied",async()=>{
+ let called=false;const file=new File(["x"],"a.mp3");const promise=captureDrop({items:[{kind:"file",getAsFile:()=>file,getAsFileSystemHandle(){called=true;return Promise.reject(new Error("Denied"));}}],files:[]});assert.ok(called);assert.deepEqual(await promise,[file]);
+});
+test("import is bounded and uses current revisions across batches",async()=>{
+ const store=fakeStore(),files=new LibraryFiles(store,()=>true),sources=Array.from({length:101},(_,i)=>new File(["x"],`${i}.mp3`));const result=await files.importSources(sources,await store.read());assert.equal(result.record.revision,2);assert.equal(result.added,101);assert.equal(result.record.tracks.length,101);files.close();
 });

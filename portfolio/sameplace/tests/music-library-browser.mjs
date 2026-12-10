@@ -16,14 +16,14 @@ const id=n=>n.toString(16).padStart(32,"0");
 const track=n=>({id:id(n),title:`Fixture ${n}`,artist:"",durationMs:null});
 let browser;
 try{
- execFileSync(process.execPath,[host.resolve("typescript/bin/tsc"),"--strict","--target","ES5","--module","ES2020","--lib","ES2020,DOM,DOM.Iterable","--skipLibCheck","--outDir",temp,resolve(root,"portfolio/sameplace/frontend/src/music/library-store.ts")],{stdio:"inherit"});
+ execFileSync(process.execPath,[host.resolve("typescript/bin/tsc"),"--strict","--target","ES5","--module","ES2020","--lib","ES2020,DOM,DOM.Iterable","--skipLibCheck","--outDir",temp,resolve(root,"portfolio/sameplace/frontend/src/music/library-files.ts")],{stdio:"inherit"});
  browser=await chromium.launch({headless:true});
  const context=await browser.newContext({serviceWorkers:"block"});
  await context.route("**/*",route=>{
    const u=new URL(route.request().url());if(u.origin!==origin)return route.abort();
    if(u.pathname==="/")return route.fulfill({contentType:"text/html",body:"<!doctype html><html><body>Local library acceptance</body></html>"});
    const name=u.pathname.slice(1).replace(/\.js$/,"");
-   if(!["library-store","library-model"].includes(name))return route.abort();
+   if(!["library-store","library-model","library-files"].includes(name))return route.abort();
    return route.fulfill({contentType:"text/javascript",path:join(temp,name+".js")});
  });
  async function page(account){const p=await context.newPage();await p.goto(origin+"/");await bind(p,account);return p;}
@@ -62,6 +62,35 @@ try{
    const record=await new Promise((ok,fail)=>{const tx=db.transaction("libraries","readonly");const r=tx.objectStore("libraries").get("account-B");r.onsuccess=()=>ok(r.result);r.onerror=fail;});db.close();return {result,record};
  });assert.deepEqual(corruption,{result:"MUSIC_LIBRARY_INVALID",record:{schema:99,marker:"never overwrite"}});assert.deepEqual(await summary(a),saved);
  console.log("PASS: invalid stored data is never replaced or erased");
+ // Real native directory and file handles with synthetic OPFS audio fixtures.
+ const fileGate=await page("file-account");
+ const fileEvidence=await fileGate.evaluate(async()=>{
+   const {LibraryFiles,removalUndo}=await import("/library-files.js");
+   const dir=await (await navigator.storage.getDirectory()).getDirectoryHandle("audio-fixture",{create:true});
+   const h=await dir.getFileHandle("fixture.wav",{create:true});
+   const bytes=new Uint8Array(44+16000),v=new DataView(bytes.buffer),ascii=(offset,text)=>Array.from(text).forEach((c,i)=>bytes[offset+i]=c.charCodeAt(0));
+   ascii(0,"RIFF");v.setUint32(4,bytes.length-8,true);ascii(8,"WAVE");ascii(12,"fmt ");v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,8000,true);v.setUint32(28,16000,true);v.setUint16(32,2,true);v.setUint16(34,16,true);ascii(36,"data");v.setUint32(40,16000,true);
+   const w=await h.createWritable();await w.write(bytes);await w.close();
+   const files=new LibraryFiles(window.library);window.files=files;
+   const result=await files.importSources([dir,new File([bytes],"fallback.wav",{type:"audio/wav"}),new File(["x"],"invalid.exe")],await window.library.read());
+   const native=result.record.tracks.find(t=>t.handle),fallback=result.record.tracks.find(t=>!t.handle);
+   const probe=await files.inspect(native),session=await files.access(fallback);
+   const playlist={id:"f".repeat(32),title:"Fixture cassette",trackIds:[native.id,fallback.id,native.id]};
+   const before=await window.library.apply({kind:"putPlaylist",playlist},result.record.revision);
+   const removed=await window.library.apply({kind:"remove",id:native.id},before.revision),undo=removalUndo(before,native.id,removed);
+   const restored=await window.library.apply(undo.command,undo.revision);
+   return {added:result.added,skipped:result.skipped,probe,session:session.state,nativeId:native.id,fallbackId:fallback.id,undo:JSON.stringify(restored.playlists[0])===JSON.stringify(playlist),sourceSize:(await h.getFile()).size};
+ });
+ assert.equal(fileEvidence.added,2);assert.equal(fileEvidence.skipped,1);assert.deepEqual(fileEvidence.probe,{state:"ready",durationMs:1000});assert.equal(fileEvidence.session,"ready");assert.equal(fileEvidence.undo,true);assert.equal(fileEvidence.sourceSize,16044);
+ console.log("PASS: native folder import, fallback files, metadata probe and playlist undo");
+ await fileGate.evaluate(()=>window.files.close());await fileGate.reload();await bind(fileGate,"file-account");
+ const reloadEvidence=await fileGate.evaluate(async({nativeId,fallbackId})=>{
+   const {LibraryFiles}=await import("/library-files.js");const files=new LibraryFiles(window.library);const record=await window.library.read(),native=record.tracks.find(t=>t.id===nativeId),fallback=record.tracks.find(t=>t.id===fallbackId);
+   const before=await files.access(fallback),persistent=await files.inspect(native);
+   await files.relink(fallback,native.handle,record.revision);const next=await window.library.read(),after=await files.inspect(next.tracks.find(t=>t.id===fallbackId));files.close();return {before:before.state,persistent,after};
+ },fileEvidence);
+ assert.deepEqual(reloadEvidence,{before:"relink",persistent:{state:"ready",durationMs:1000},after:{state:"ready",durationMs:1000}});
+ console.log("PASS: native references persist; session fallback requires explicit relink after reload");
  for(const p of [a,b,other])await p.evaluate(()=>window.library.close());
- console.log("SamePlace M03A real IndexedDB acceptance: PASS (6 scenarios; Chromium, synthetic native handle)");
+ console.log("SamePlace M03B local library acceptance: PASS (8 scenarios; Chromium, synthetic native handles and files)");
 }finally{if(browser)await browser.close();rmSync(temp,{recursive:true,force:true});}

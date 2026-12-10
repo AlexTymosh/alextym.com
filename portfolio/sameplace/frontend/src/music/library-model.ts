@@ -9,6 +9,7 @@ export type LibraryCommand =
   | {kind:"edit";id:string;title:string;artist:string;durationMs:number|null}
   | {kind:"relink";id:string;handle?:FileSystemFileHandle}
   | {kind:"remove";id:string}
+  | {kind:"restore";track:LocalTrack;playlists:LocalPlaylist[]}
   | {kind:"putPlaylist";playlist:LocalPlaylist}
   | {kind:"removePlaylist";id:string}
   | {kind:"consent";allowed:boolean}
@@ -63,6 +64,16 @@ export function changeLibrary(current:LibraryRecord,command:LibraryCommand):Libr
       if(!keys(command,["kind","id"])||!next.tracks.some(t=>t.id===command.id))return rejected();
       next.tracks=next.tracks.filter(t=>t.id!==command.id);
       next.playlists=next.playlists.map(p=>({...p,trackIds:p.trackIds.filter(t=>t!==command.id)}));break;
+    case "restore": {
+      if(!keys(command,["kind","track","playlists"])||!track(command.track)||!Array.isArray(command.playlists)||command.playlists.length>LIBRARY_LIMITS.playlists||!dense(command.playlists)||!command.playlists.every(playlist)||new Set(command.playlists.map(p=>p.id)).size!==command.playlists.length||next.tracks.some(t=>t.id===command.track.id))return rejected();
+      const restored=command.track.id;
+      for(const previous of command.playlists){
+        const index=next.playlists.findIndex(p=>p.id===previous.id),existing=next.playlists[index];
+        if(!existing||existing.title!==previous.title||!previous.trackIds.includes(restored)||JSON.stringify(existing.trackIds)!==JSON.stringify(previous.trackIds.filter(id=>id!==restored)))return rejected();
+        next.playlists[index]={...previous,trackIds:previous.trackIds.slice()};
+      }
+      next.tracks.push({...command.track});break;
+    }
     case "putPlaylist": {
       if(!keys(command,["kind","playlist"])||!playlist(command.playlist))return rejected();
       const value={...command.playlist,trackIds:command.playlist.trackIds.slice()};

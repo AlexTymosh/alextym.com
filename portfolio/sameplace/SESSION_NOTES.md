@@ -1,5 +1,7 @@
 # SamePlace — Session notes and implementation roadmap
 
+> SP-MUSIC M03B candidate (2026-12-10): [file access and recovery](docs/SP_MUSIC_M03B_FILES.md), [ledger](docs/SP_MUSIC_PROGRESS.md). M03A Owner browser 6/6, CI 48571449867 green. B 17 model/file tests passed; native and fallback handles, read-only inspection, explicit missing confirmation, undo; real 8-scenario browser gate pending. B/C combined package, distinct commits, no rollout.
+
 > SP-MUSIC M03A candidate (2026-12-10): [local library foundation](docs/SP_MUSIC_M03A_LIBRARY.md), [ledger](docs/SP_MUSIC_PROGRESS.md). M02C verified: PR #403 `6805f06`, CI 48568715680 green and both reports reviewed (7/7 legacy, 9/9 music). R01 repairs Taskfile patch context; no runtime changes from original candidate. Required evidence files must be received and reviewed before advancing; 11 model tests passed, real IndexedDB browser gate pending. No caller, file bytes, publication, rollout or billing. M03B file access next.
 
 > SP-MUSIC M02C candidate (2026-12-10): [real RTP acceptance](docs/SP_MUSIC_M02C_ACCEPTANCE.md), [ledger](docs/SP_MUSIC_PROGRESS.md). B1 R02 CI green; B2 Owner reports completed, PR #403 `cd188db`, CI 48565903451 frontend pending. Existing ASGI RTP harness adds opt-in mixed-layout stereo mode and flag-off baseline; 31 isolated regressions and Chromium local source calibration passed. Both actual RTP modes and CI required before M03. No production changes.
