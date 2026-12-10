@@ -49,9 +49,24 @@ function fragment(markup){
  return content;
 }
 const svg=(component,props)=>fragment(renderToStaticMarkup(React.createElement("svg",{viewBox:"0 0 800 450"},React.createElement(component,props))));
-const defaults=JSON.parse(execFileSync("python",["-c",'import json,sys\nns={}\nexec(compile(sys.stdin.read(), "trusted-decor-catalog.py", "exec"), ns)\nprint(json.dumps({key: ns["preset"](key) for key in ns["BACKGROUNDS"]}))'],{cwd:root,input:read("portfolio/sameplace/backend/src/sameplace/decor/catalog.py"),encoding:"utf8"}));
+// Load both trusted modules from the requested Git ref, not from the working tree.
+const modules={catalog:read("portfolio/sameplace/backend/src/sameplace/decor/catalog.py"),retirement:read("portfolio/sameplace/backend/src/sameplace/decor/retirement.py")};
+const pythonSource=`import json,sys,types
+sources=json.load(sys.stdin)
+pkg=types.ModuleType("trusted_decor")
+pkg.__path__=[]
+sys.modules[pkg.__name__]=pkg
+for name in ("retirement","catalog"):
+    mod=types.ModuleType("trusted_decor."+name)
+    mod.__package__=pkg.__name__
+    sys.modules[mod.__name__]=mod
+    exec(compile(sources[name], name+".py", "exec"), mod.__dict__)
+cat=sys.modules["trusted_decor.catalog"]
+retired=sys.modules["trusted_decor.retirement"].RETIRED_INTERIORS
+print(json.dumps({key:cat.preset(key) for key in cat.BACKGROUNDS if key not in retired}))`;
+const defaults=JSON.parse(execFileSync("python",["-c",pythonSource],{cwd:root,input:JSON.stringify(modules),encoding:"utf8"}));
 const layered=new Set(["gazebo_v19","memory_wall_v11"]);
-const themedArt=new Set(["window_house","memory_wall","art_gallery","bar_counter","matrix","cars","umbrellas","gaming_club","film_strip"]);
+const themedArt=new Set(["window_house","bar_counter","matrix"]);
 const atlas={backgrounds:{},surfaces:{},objects:{},stereo:{},ambience:{},defaults:{}};
 for(const [asset,scene] of Object.entries(defaults)){
  if(layered.has(asset))continue;
@@ -63,8 +78,8 @@ for(const asset of ["table_round","table_square","table_felt","mat_blue","mat_st
 for(const id of ["chair_wood","chair_metal","lamp","plant","bag","speaker_s50","cushion"])atlas.objects[id]=svg(drawing.ObjectShape,{id});
 for(const skin of ["vesna_212s4","vega_122s_two_tier","mayak_233"])atlas.stereo[skin]=svg(drawing.Stereo,{skin});
 for(const mood of ["cafe","train","terrace"])atlas.ambience[mood]=fragment(renderToStaticMarkup(React.createElement(ambience.Ambience,{scene:{background:"apartment",layout:"table",ambience:mood}})));
-assert.equal(Object.keys(atlas.backgrounds).length,14);
+assert.equal(Object.keys(atlas.backgrounds).length,8);
 const json=JSON.stringify(atlas,null,2).replace(/[\u0080-\uffff]/g,c=>`\\u${c.charCodeAt(0).toString(16).padStart(4,"0")}`)+"\n";
 assert.ok(gzipSync(json).length<=25*1024,"Catalogue atlas gzip budget exceeded");
 writeFileSync(out,json,"utf8");
-console.log(`Catalogue artwork: 14 backgrounds, ${Buffer.byteLength(json)} bytes / ${gzipSync(json).length} gzip`);
+console.log(`Catalogue artwork: 8 backgrounds, ${Buffer.byteLength(json)} bytes / ${gzipSync(json).length} gzip`);

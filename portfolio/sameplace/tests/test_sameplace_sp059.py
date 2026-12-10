@@ -29,7 +29,7 @@ def rid():
     return uuid4().hex
 
 
-def fixture():
+def fixture(interior="memory_wall_v11"):
     owner = Actor(uid="owner", platform_owner=True)
     guest = Actor(uid="guest")
     store = MemoryStore()
@@ -37,12 +37,18 @@ def fixture():
     room = rooms.create(
         owner,
         CreateRoom(
-            request_id=rid(), slug="demo-room", name="Room A", capacity=3, interior="memory_wall"
+            request_id=rid(),
+            slug="demo-room",
+            name="Room A",
+            capacity=3,
+            interior="memory_wall_v11",
         ),
     )
 
     def seed(unit):
         value = unit.get(room_key(room["id"]))
+        # A legacy record may still be read, but never newly created.
+        value["interior"] = interior
         value["members"][guest.uid] = {"status": "active", "roles": []}
         unit.set(room_key(room["id"]), value)
         for uid, name in [(owner.uid, "Owner name"), (guest.uid, "Guest name")]:
@@ -74,14 +80,17 @@ def ask(helper, actor, text="Question"):
     return helper.ask(actor, "demo-room", Ask(request_id=rid(), question=text))
 
 
-def test_context_is_authoritative_and_names_are_consent_scoped():
-    owner, guest, _, _, helper, calls = fixture()
+@pytest.mark.parametrize(
+    "interior,layout", [("memory_wall_v11", "memory_wall_v11"), ("memory_wall", "polaroid")]
+)
+def test_context_is_authoritative_and_names_are_consent_scoped(interior, layout):
+    owner, guest, _, _, helper, calls = fixture(interior)
     ask(helper, owner)
     context = json.loads(calls[-1].context)
     assert context["room"] == "Room A"
     assert context["speaker"] == "Owner name"
-    assert context["interior"] == "memory_wall"
-    assert context["scene"]["layout"] == "polaroid"
+    assert context["interior"] == interior
+    assert context["scene"]["layout"] == layout
     assert context["other_participants"] == ["Unnamed participant"]
     assert "Guest name" not in calls[-1].context
     helper.consent(guest, "demo-room", NameConsent(request_id=rid(), enabled=True))

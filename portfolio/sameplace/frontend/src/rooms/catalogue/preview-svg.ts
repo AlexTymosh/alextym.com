@@ -10,7 +10,7 @@ const record=(value:unknown):value is RecordValue=>!!value&&typeof value==="obje
 const known=(value:unknown,map:Record<string,unknown>):value is string=>typeof value==="string"&&Object.prototype.hasOwnProperty.call(map,value);
 const integer=(value:unknown,min:number,max:number):value is number=>typeof value==="number"&&Number.isInteger(value)&&value>=min&&value<=max;
 const surfaces:Record<string,readonly string[]>={apartment:["table_round","table_square","table_felt"],garage:["table_round","table_square"],beach:["mat_blue","mat_striped"],kindergarten_boat:["boat_deck","boat_bench"],card_club:["table_felt","table_round","table_square"]};
-const themedArt=["window_house","memory_wall","art_gallery","bar_counter","matrix","cars","umbrellas","gaming_club","film_strip"];
+const themedArt=["window_house","bar_counter","matrix"];
 function build(asset:string,value:unknown):string|null{
  if(!known(asset,atlas.backgrounds)||!record(value)||value.schema_version!==1)return null;
  const {lighting,surface,skin,ambience,themed,show_surface,show_stereo,opacity,background_color,objects}=value;

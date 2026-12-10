@@ -2,6 +2,8 @@
 
 from copy import deepcopy
 
+from .retirement import RETIRED_INTERIORS
+
 # Geometry is normalized; surface and device cannot be deleted or moved by decor.
 ASSETS = {
     "table_round": {"kind": "surface", "variant": "wood"},
@@ -35,7 +37,7 @@ THEMED_LAYOUTS = {
     "film_strip": "film_strip",
 }
 BACKGROUNDS = (*LEGACY_BACKGROUNDS, "card_club", *THEMED_LAYOUTS)
-CREATABLE_BACKGROUNDS = tuple(THEMED_LAYOUTS)
+CREATABLE_BACKGROUNDS = tuple(key for key in THEMED_LAYOUTS if key not in RETIRED_INTERIORS)
 LIGHTS = ("day", "evening", "dim")
 SURFACES = {
     "apartment": ("table_round", "table_square", "table_felt"),
