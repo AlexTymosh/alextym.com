@@ -16,7 +16,7 @@ from ..rooms.service import (
 from .models import Appearance, Privacy
 from .local_chat import LocalChatError
 from ..rooms.transition_metrics import transition_metrics
-from .directory_policy import eligible, profile_directory, update_directory
+from .directory_policy import directory_listed, eligible, profile_directory, update_directory
 from .company import visible, contact_for
 
 DAY = 86400000
@@ -276,6 +276,10 @@ class SocialService:
                 person["questionnaire"] = {
                     key: value for key, value in command.questionnaire.items() if value
                 }
+            if command.salutation is not None:
+                person["salutation"] = command.salutation
+            if command.directory_visibility is not None:
+                person["directory_visibility"] = command.directory_visibility
             update_directory(unit, actor, person, command, self.directory_access)
             save(unit, person)
             return {
@@ -346,6 +350,7 @@ class SocialService:
             else:
                 require(not blocked(left, right), 404, "PROFILE_NOT_FOUND")
                 if action == "request":
+                    require(directory_listed(right), 404, "PROFILE_NOT_FOUND")
                     require(old is None and reciprocal is None, 409, "FRIEND_STATE")
                     require(
                         len(left["friends"]) < MAX_FRIENDS and len(right["friends"]) < MAX_FRIENDS,

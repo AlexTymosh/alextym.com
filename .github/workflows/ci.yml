@@ -116,6 +116,7 @@ jobs:
           node portfolio/sameplace/tests/platform-experience-browser-check.mjs
           SAMEPLACE_PREVIEW_BROWSER=1 node --test portfolio/sameplace/tests/preview-svg.test.mjs
           node --test portfolio/sameplace/tests/layered-covers.test.mjs
+          node --test portfolio/sameplace/tests/social-management.test.mjs
 
       - name: Upload Playwright report
         if: ${{ !cancelled() }}

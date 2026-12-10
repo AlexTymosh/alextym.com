@@ -45,7 +45,7 @@ async function readDirectory(query:string,offset:number,signal:AbortSignal):Prom
 export function Company({refresh,revision=0,refreshPending=false}:{refresh:()=>void;revision?:number;refreshPending?:boolean}){
   const [query,setQuery]=useState(""),[activeQuery,setActiveQuery]=useState(""),[results,setResults]=useState<SearchUser[]>([]),[more,setMore]=useState(false),[offset,setOffset]=useState(0),[busy,setBusy]=useState(false),[error,setError]=useState(""),[selected,setSelected]=useState<string|null>(null),[reload,setReload]=useState(0);
   const [page,setPage]=useState(0);
-  const [contacts,setContacts]=useState<SearchUser[]|null|undefined>(undefined),[contactId,setContactId]=useState<string|null>(null),[directoryMode,setDirectoryMode]=useState(false);
+  const [contacts,setContacts]=useState<SearchUser[]|null|undefined>(undefined),[contactId,setContactId]=useState<string|null>(null),[directoryMode,setDirectoryMode]=useState(true);
   const current=useRef({generation:0});
   useEffect(()=>{const abort=new AbortController(),generation=++current.current.generation;void readDirectory(activeQuery,offset,abort.signal).then(data=>{if(!abort.signal.aborted&&generation===current.current.generation){setResults(old=>offset?[...old.filter(p=>!data.users.some(x=>x.public_id===p.public_id)),...data.users]:data.users);setContacts(data.contacts??null);setMore(!!data.has_more);setError("");setBusy(false);}}).catch(cause=>{if(!abort.signal.aborted&&generation===current.current.generation){setResults([]);setContacts(undefined);setMore(false);setError(failure(cause));setBusy(false);}});return()=>abort.abort();},[activeQuery,offset,reload,revision]);
   function search(){setDirectoryMode(true);setSelected(null);setPage(0);setBusy(true);setError("");setOffset(0);setActiveQuery(query.trim());setReload(n=>n+1);}
@@ -78,11 +78,11 @@ export function Company({refresh,revision=0,refreshPending=false}:{refresh:()=>v
           </div>
           <div className={styles.cardBody}>
             <div className={styles.pageContent}>
-              <h3>{person.display_name||label(person.public_id,person.nickname)}</h3>
+              <h3>{person.salutation&&person.salutation!=="unset"?`${t(`profile.salutation_${person.salutation}`)} `:""}{person.display_name||label(person.public_id,person.nickname)}</h3>
               {person.nickname&&person.nickname!==person.display_name&&<small>{person.nickname}</small>}
               <p><strong>{t("company.notebook_about")} </strong>{person.description||t("company.no_description")}</p>
               <QuestionnairePages key={person.public_id} person={person}/>
-              {person.status!=="accepted"&&<small>{person.status==="none"?t("company.available"):t(`friend.${person.status}`)}</small>}
+              {person.status!=="accepted"&&person.status!=="none"&&<small>{t(`friend.${person.status}`)}</small>}
             </div>
             <div className={styles.pageFooter}>
               <div className={styles.actions}>
@@ -100,7 +100,7 @@ export function Company({refresh,revision=0,refreshPending=false}:{refresh:()=>v
     <form className={styles.search} onSubmit={e=>{e.preventDefault();search();}}>
       <label>{t("discovery.query")}<input type="search" maxLength={254} value={query} onChange={e=>setQuery(e.target.value)}/></label>
       <button disabled={busy}>{t("discovery.search")}</button>
-      <button type="button" disabled={busy} onClick={allParticipants}>{t("company.all")}</button>
+      <button type="button" disabled={busy} aria-pressed={!notebookMode} onClick={allParticipants}>{t("company.all")}</button>
       <button type="button" disabled={busy||contacts==null} aria-pressed={notebookMode} onClick={myContacts}>{t("company.my_contacts")}</button>
       <button type="button" disabled={busy||refreshPending} onClick={refresh}>{t("room.refresh")}</button>
     </form>

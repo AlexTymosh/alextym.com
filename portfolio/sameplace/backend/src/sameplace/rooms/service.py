@@ -217,6 +217,11 @@ class RoomService:
         event = uuid4().hex
         key = "command_" + hash_value(actor.uid + "\0" + command.request_id)
         payload = command.model_dump()
+        if action == "social.profile":
+            # Old clients and receipts lack these optional preferences.
+            for field in ("salutation", "directory_visibility"):
+                if payload.get(field) is None:
+                    payload.pop(field, None)
         if action == "catalogue.change" and "description_text" not in command.model_fields_set:
             # Preserve the exact fingerprint of policy-only receipts created by older versions.
             # Explicit null is a distinct command: it clears the custom description.
@@ -244,7 +249,9 @@ class RoomService:
                     and hasattr(command, "questionnaire")
                     and command.questionnaire is None
                 ):
-                    legacy = command.model_dump(exclude={"questionnaire"})
+                    legacy = {
+                        key: value for key, value in payload.items() if key != "questionnaire"
+                    }
                     matches = previous["fingerprint"] == hash_value(
                         json.dumps([action, subject, legacy], sort_keys=True, ensure_ascii=True)
                     )

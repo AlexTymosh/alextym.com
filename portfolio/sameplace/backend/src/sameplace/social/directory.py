@@ -12,7 +12,14 @@ from ..rooms.service import (
     room_key,
     view,
 )
-from .directory_policy import directory, eligible, email_digest, normal
+from .directory_policy import (
+    directory,
+    directory_listed,
+    eligible,
+    email_digest,
+    normal,
+    salutation_for,
+)
 from .service import blocked, profile, public, save
 from .company import card, matches, visible, contact_for
 from .room_people import architect_names, architect_uids, room_people
@@ -55,7 +62,13 @@ class DirectoryService:
                     other = profile(unit, uid)
                     if blocked(own, other):
                         continue
-                    matched = matches(account, other, query)
+                    relationship = (own["friends"].get(uid), other["friends"].get(actor.uid))
+                    known = relationship in {
+                        ("accepted", "accepted"),
+                        ("incoming", "outgoing"),
+                        ("outgoing", "incoming"),
+                    }
+                    matched = (directory_listed(other) or known) and matches(account, other, query)
                     accepted = (
                         include_contacts
                         and own["friends"].get(uid) == other["friends"].get(actor.uid) == "accepted"
@@ -110,7 +123,11 @@ class DirectoryService:
                 if not eligible(unit, uid, self.access):
                     continue
                 other = profile(unit, uid)
-                if not other.get("discoverable") or blocked(own, other):
+                if (
+                    not other.get("discoverable")
+                    or not directory_listed(other)
+                    or blocked(own, other)
+                ):
                     continue
                 if other["public_id"] != public_id:
                     continue
@@ -119,6 +136,11 @@ class DirectoryService:
                         **public(other),
                         "display_name": other.get("directory_name", ""),
                         "status": own["friends"].get(uid, "none"),
+                        **(
+                            {"salutation": salutation_for(other)}
+                            if salutation_for(other) != "unset"
+                            else {}
+                        ),
                     }
                 )
                 if len(result) == MAX_RESULTS:
