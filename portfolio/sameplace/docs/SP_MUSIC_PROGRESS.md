@@ -1,6 +1,6 @@
 # SP-MUSIC — progress and resume ledger
 
-Updated: 2026-12-10. Branch: `feat/sameplace-sp-music`. Draft PR: #403 (open). Current checkpoint: M02B1 client routing candidate; M00, M01 and M02A verified (Owner-reported local gates and remote CI). Main audited: `6fee3be4cc35edb2e4b6923177fb9ffd10d808ce`. Runtime baseline: location radio / feature-gated track layout; see [architecture](SP_MUSIC_ARCHITECTURE.md). Product decisions: [requirements](SP_MUSIC_REQUIREMENTS.ru.md). Delivery gates: [plan](SP_MUSIC_PLAN.md).
+Updated: 2026-12-10. Branch: `feat/sameplace-sp-music`. Draft PR: #403 (open). Current checkpoint: M02B1 R02 CI repair candidate; M00, M01 and M02A verified (Owner-reported local gates and remote CI). Main audited: `6fee3be4cc35edb2e4b6923177fb9ffd10d808ce`. Runtime baseline: location radio / feature-gated track layout; see [architecture](SP_MUSIC_ARCHITECTURE.md). Product decisions: [requirements](SP_MUSIC_REQUIREMENTS.ru.md). Delivery gates: [plan](SP_MUSIC_PLAN.md).
 
 ## Checkpoint status
 
@@ -8,7 +8,7 @@ Updated: 2026-12-10. Branch: `feat/sameplace-sp-music`. Draft PR: #403 (open). C
 |---|---|---|
 | M00 | Verified | PR #403 `1895773`; CI run 48541482653 completed successfully |
 | M01 | Verified | Owner reports M01-R02 all local checks passed; PR #403 `b1a6395`, CI 48551531583 successful |
-| M02 | A verified; B1 candidate | A CI 48558371901 green; B1 client role routing; B2 authorized transport and output; C real MeshProvider/ASGI RTP acceptance |
+| M02 | A verified; B1 R02 repair pending | B1 local gate reported passed; CI 48563110315 frontend failed at SP05 fixture; verify R02 before B2 and C |
 | M03 | Not started | Local personal library |
 | M04 | Not started | Shared controller |
 | M05 | Not started | Photorealistic skins |
@@ -68,3 +68,10 @@ Entry template: date / checkpoint / base and applied commit / changed paths / lo
 ## 2026-12-10 — M02B1 R01 packaging correction
 
 - Owner installation stopped at `git apply --check --index` because the Taskfile hunk used line 1 from a reconstructed fragment rather than actual line 454. No code was applied by that check. Re-read PR #403 head `1de1c0001150f6605210b2c89310d334b8b9a7a6` and confirmed the exact Taskfile context and position (blob `faaa62f197f390be5c4e129e3f2a0ab16f6f028a`). Corrected the hunk to an interior insertion, preserving all runtime and test changes. Reproduced failure and verified the correction using a baseline fixture with preceding/following lines and the original source baselines; full Owner checkout remains the authoritative apply gate. M02B1 remains unverified until local checks and CI succeed.
+
+## 2026-12-10 — M02B1 R02 legacy test fixture repair
+
+- Owner reports all M02B1-R01 commands completed and pushed. PR #403 head `b513fa3f94ea35672f8d4fde1f3819b3a770318d`, main `6fee3be4cc35edb2e4b6923177fb9ffd10d808ce`, mergeable. [CI 48563110315](https://github.com/AlexTymosh/alextym.com/actions/runs/48563110315): backend, project, RAG and Docker passed; [frontend job 149210474181](https://github.com/AlexTymosh/alextym.com/actions/runs/48563110315/job/149210474181) failed in `frontend:sameplace-contract`, test SP05 controller in `localization.test.mjs` (0 offers instead of 1). Subsequent frontend browser checks were skipped. No B1 verification claim.
+- Root cause: legacy FakePeer generated `v=0` without media sections, did not persist localDescription or assign MIDs, and its receiver tracks lacked stop(). Production B1 now requires an actual two-section offer with unique MIDs and stops receiver tracks on teardown. Repair only the test double to model those semantics; retain original assertions and additionally verify exactly audio/video, negotiated MIDs, no music projection, and ended receiver tracks. No change to runtime validation or feature flag.
+- Package environment: reproduced the exact 0 !== 1 failure using the extracted SP05 test and exact B1 production mesh/types Git blobs; repaired extracted SP05 test passes, 24 existing M01/B1 isolated regressions pass (25 tests total), strict TypeScript compilation passes. Localization fixture context and line positions fetched from GitHub; whole localization suite, full checkout Ruff and CI remain Owner gates. Do not infer browser RTP acceptance.
+- Apply R02 after clean sync; run the whole localization suite, focused M01/B1 tests, repository hygiene and mandatory locked Ruff. Commit and push the repair in the same draft. M02B2 sender/output design remains a separate checkpoint after B1 CI is green; no B2 runtime changes in this package. Keep #402 cleanup and hosted feature disabled.

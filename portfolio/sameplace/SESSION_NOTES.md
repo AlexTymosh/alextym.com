@@ -1,5 +1,7 @@
 # SamePlace — Session notes and implementation roadmap
 
+> SP-MUSIC M02B1 R02 (2026-12-10): [ledger](docs/SP_MUSIC_PROGRESS.md). Owner local R01 passed, PR #403 `b513fa3`; CI 48563110315 frontend failed at legacy SP05 FakePeer. Reproduced and corrected fixture SDP/MIDs and receiver teardown; extracted SP05 plus 24 focused regressions passed. Full CI pending; M02B2 deferred until green. No runtime changes.
+
 > SP-MUSIC M02B1 candidate (2026-12-10): [client layout routing](docs/SP_MUSIC_M02B1_ROUTING.md), [ledger](docs/SP_MUSIC_PROGRESS.md). M02A Owner local gate reported passed; PR #403 `1de1c00`, CI 48558371901 green. PR #402 merged into branch; preserve its template cleanup. Eleven isolated frontend regressions passed; new sender and authorized playout remain M02B2, real ASGI RTP remains M02C. Flag remains off; no deployment or billing changes.
 
 > SP-MUSIC M02A candidate (2026-12-10): [server layout negotiation](docs/SP_MUSIC_M02A_NEGOTIATION.md), [ledger](docs/SP_MUSIC_PROGRESS.md). PR #403 M01 `b1a6395`: Owner local gate passed, remote CI green. M02A isolated signaling tests 32 passed; full checkout, locked Ruff and CI pending. Flag off by default; no new client transport, rollout or billing. Next M02B after verified A.
