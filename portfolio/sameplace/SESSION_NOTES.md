@@ -1,5 +1,7 @@
 # SamePlace — Session notes and implementation roadmap
 
+> PR #401 Candidate 4: [targeted admission and fenced empty-draft retirement](docs/SOCIAL_ROOM_MANAGEMENT_CHECKPOINT.md). Candidate 3 remote checks 10/10 successful at `cebab0e`. Existing game-only discard remains authoritative; no cross-room offline cleanup. Candidate 4 full integration and authenticated acceptance pending.
+
 > PR #401 Candidate 3: [account unfinished-game directory](docs/SOCIAL_ROOM_MANAGEMENT_CHECKPOINT.md). Existing live lifecycle remains the only mutation authority; no offline or bulk discard. Automated and authenticated acceptance pending.
 
 > PR #401 Candidate 2: [room-create invitations and ordinary portraits](docs/SOCIAL_ROOM_MANAGEMENT_CHECKPOINT.md). Pinned against merged lifecycle; automated and authenticated acceptance pending. Unfinished session management remains next.

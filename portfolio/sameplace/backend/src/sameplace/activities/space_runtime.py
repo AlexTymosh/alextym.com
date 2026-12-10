@@ -15,6 +15,7 @@ from . import persistence as p
 from .catalogue import project
 from .invitations import invitation_people
 from .lobby import Guest
+from .module_catalog import MODULES
 from .launch_policy import ready_connections
 from .organizer_handoff import DEPUTY_ACTIONS, OFFER_SECONDS, successor
 from .spaces import ActivitySpace, sync_joined_locations
@@ -160,6 +161,33 @@ def _can_enter(unit, runtime, room, actor, row, record, *, terminal_live=False):
     return access.allows_new()
 
 
+def _game_module(row):
+    spec = MODULES.get(rooms.primary(row)["module_id"])
+    return spec is not None and spec.category == "games" and spec.runtime_installed
+
+
+def _guard_target_binding(body, room, actor, row, record, space, participant):
+    if body.target_binding is None:
+        return
+    require(can(room, actor.uid, "organizer"))
+    expected = None if body.target_binding == "unbound" else body.target_binding
+    require(row["activity_id"] == expected, 409, "STALE_VERSION")
+    require(_game_module(row), 409, "NOT_SUPPORTED")
+    if record is None:
+        require(row["owner"] == participant, 403, "ACCESS_DENIED")
+        require(space is not None, 404, "LOBBY_NOT_FOUND")
+        require(space.sender == participant, 403, "ACCESS_DENIED")
+    else:
+        require(record["organizer"] == actor.uid, 403, "ACCESS_DENIED")
+        require(
+            record["lifecycle"] in {"configuring", "ready", "running", "paused", "final_review"}
+            and not record.get("discarded")
+            and not record.get("result_available"),
+            409,
+            "INVALID_ACTIVITY_PHASE",
+        )
+
+
 def directory(unit, runtime, room, actor, open_id, occupants, *, retained_counts=None):
     """One bounded read on explicit status, never a socket polling query."""
     idx = p.index(unit, room["id"])
@@ -189,12 +217,93 @@ def directory(unit, runtime, room, actor, open_id, occupants, *, retained_counts
                     row["id"], occupants if open_id == row["id"] else 0
                 ),
                 "can_enter": available,
+                **(
+                    {"can_retire_draft": True}
+                    if aid is None
+                    and open_id is None
+                    and not retained_counts
+                    and can(room, actor.uid, "organizer")
+                    and row["owner"] == public_id(actor.uid)
+                    and _game_module(row)
+                    else {}
+                ),
             }
         )
     return visible
 
 
+def retire_drafts(runtime, host, actor, slug, proof, body):
+    """Retire only explicitly selected, non-live, unbound game descriptors.
+
+    Reserve the same meeting-local mutation gate as join/start. The current
+    runtime epoch and transactional descriptor binding are independent fences.
+    Never load or mutate activity state, results, rankings or participant seats.
+    """
+    hub = runtime.hub
+    with hub.lock:
+        meeting = _capture(runtime, slug, actor, proof)
+        checked = check_transition(hub, meeting, actor.uid, "activity", body.action, body)
+        if checked is not None and checked[0] == "replayed":
+            transition_metrics.guard("activity", "replayed")
+            return {"transition_replayed": True}
+        require(
+            body.transition is not None and body.transition.location_id == "lounge",
+            409,
+            "RETRY_REALTIME",
+        )
+        require(
+            not meeting.activity_space_mutating and not live_spaces(meeting),
+            409,
+            "ACTIVITY_SLOT_OCCUPIED",
+        )
+        epoch, revision = hub.version(), meeting.activity_revision
+        participant = meeting.people[actor.uid].public_id
+        meeting.activity_space_mutating = True
+
+    def retire(unit):
+        room = host.rooms.authorized_room(unit, slug, actor)
+        host._epoch(unit)
+        host._present(room, actor, proof)
+        require(can(room, actor.uid, "organizer"))
+        parent = room["id"]
+        data = rooms.load(unit, parent)
+        require(len(data["rooms"]) <= rooms.MAX_ROOMS, 503, "ACTIVITY_STORAGE_LIMIT")
+        for child in body.draft_ids:
+            row = data["rooms"].get(child)
+            require(
+                row is not None and row["owner"] == participant and participant in row["grants"],
+                404,
+                "ROOM_NOT_FOUND",
+            )
+            require(row["activity_id"] is None, 409, "STALE_VERSION")
+            require(_game_module(row), 409, "NOT_SUPPORTED")
+            require(_can_enter(unit, runtime, room, actor, row, None), 404, "ROOM_NOT_FOUND")
+        # Validate the complete explicit selection before retiring anything.
+        return rooms.retire_empty_batch(unit, parent, body.draft_ids, participant)
+
+    try:
+        retired = host.store.run(retire)
+        with hub.lock:
+            require(
+                _capture(runtime, slug, actor, proof) is meeting
+                and hub.version() == epoch
+                and meeting.activity_revision == revision
+                and not live_spaces(meeting),
+                409,
+                "RETRY_REALTIME",
+            )
+            check_transition(hub, meeting, actor.uid, "activity", body.action, body)
+            _touch(hub, meeting)
+            commit_transition(meeting.people[actor.uid], "activity", body, checked)
+        return {"retired": retired}
+    finally:
+        with hub.lock:
+            meeting.activity_space_mutating = False
+
+
 def space_action(runtime, host, actor, slug, proof, body):
+    if body.action == "retire_drafts":
+        return retire_drafts(runtime, host, actor, slug, proof, body)
     hub = runtime.hub
     action = body.action
     with hub.lock:
@@ -443,6 +552,7 @@ def space_action(runtime, host, actor, slug, proof, body):
                 404,
                 "ROOM_NOT_FOUND",
             )
+            _guard_target_binding(body, room, actor, row, record, space, participant)
             if parked:
                 require(
                     record

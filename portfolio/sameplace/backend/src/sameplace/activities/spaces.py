@@ -28,6 +28,7 @@ class SpaceRequest(Contract):
         "leave",
         "watch",
         "close",
+        "retire_drafts",
         "join",
         "setup",
         "again",
@@ -46,6 +47,8 @@ class SpaceRequest(Contract):
     accept: bool | None = None
     resume_id: OpaqueId | None = None
     existing_only: bool = False
+    target_binding: Literal["unbound"] | OpaqueId | None = None
+    draft_ids: Annotated[list[OpaqueId], Field(min_length=1, max_length=12)] | None = None
     configuration: LobbyConfiguration | None = None
     expected_activity_id: OpaqueId | None = None
     seat_revision: Revision | None = None
@@ -59,9 +62,37 @@ class SpaceRequest(Contract):
         if self.transition is not None and (
             self.transition.connection_id != self.connection_id
             or self.action
-            not in {"invite", "join", "answer", "leave", "close", "finish_leave", "finish_exit"}
+            not in {
+                "invite",
+                "join",
+                "answer",
+                "leave",
+                "close",
+                "finish_leave",
+                "finish_exit",
+                "retire_drafts",
+            }
         ):
             raise ValueError("Invalid transition proof")
+        if self.action == "retire_drafts":
+            if (
+                self.transition is None
+                or self.transition.location_id != "lounge"
+                or not self.draft_ids
+                or len(set(self.draft_ids)) != len(self.draft_ids)
+                or self.model_fields_set - {"connection_id", "transition", "action", "draft_ids"}
+            ):
+                raise ValueError("Invalid empty draft retirement")
+            return self
+        if self.draft_ids is not None:
+            raise ValueError("Draft selection requires retirement")
+        if self.target_binding is not None and (
+            self.action != "join"
+            or not self.existing_only
+            or self.transition is None
+            or self.transition.location_id != "lounge"
+        ):
+            raise ValueError("Target binding requires guarded lounge admission")
         if self.existing_only and self.action != "join":
             raise ValueError("Existing-only admission requires join")
         if (self.participation is None) != (self.launch_revision is None) or (

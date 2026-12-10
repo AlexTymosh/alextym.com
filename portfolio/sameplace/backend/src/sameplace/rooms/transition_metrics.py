@@ -18,6 +18,7 @@ ACTIONS = {
     "leave",
     "invite",
     "close",
+    "retire_drafts",
     "finish_leave",
     "finish_exit",
 }
