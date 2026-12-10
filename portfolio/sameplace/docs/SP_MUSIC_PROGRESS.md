@@ -1,14 +1,14 @@
 # SP-MUSIC — progress and resume ledger
 
-Updated: 2026-12-10. Branch: `feat/sameplace-sp-music`. Draft PR: #403 (open). Current checkpoint: M01 R02 candidate; M00 remote CI green. Main audited: `6857ec4fecb3d77fb2604eb266da28cbdac182af`. Runtime baseline: location radio / two-transceiver mesh; see [architecture](SP_MUSIC_ARCHITECTURE.md). Product decisions: [requirements](SP_MUSIC_REQUIREMENTS.ru.md). Delivery gates: [plan](SP_MUSIC_PLAN.md).
+Updated: 2026-12-10. Branch: `feat/sameplace-sp-music`. Draft PR: #403 (open). Current checkpoint: M02A server negotiation candidate; M00 and M01 verified (Owner-reported local gate and remote CI). Main audited: `6857ec4fecb3d77fb2604eb266da28cbdac182af`. Runtime baseline: location radio / two-transceiver mesh; see [architecture](SP_MUSIC_ARCHITECTURE.md). Product decisions: [requirements](SP_MUSIC_REQUIREMENTS.ru.md). Delivery gates: [plan](SP_MUSIC_PLAN.md).
 
 ## Checkpoint status
 
 | ID | Status | Evidence / next gate |
 |---|---|---|
 | M00 | Verified | PR #403 `1895773`; CI run 48541482653 completed successfully |
-| M01 | R02 repair candidate, unverified | R01 11/11 local contract tests; inbound voice/music RTP grows but all measured tones null; repeat R02 browser gate |
-| M02 | Not started | Media SDK extension |
+| M01 | Verified | Owner reports M01-R02 all local checks passed; PR #403 `b1a6395`, CI 48551531583 successful |
+| M02 | M02A prepared; not yet verified | Server layout negotiation; M02B frontend; M02C real MeshProvider/ASGI RTP acceptance |
 | M03 | Not started | Local personal library |
 | M04 | Not started | Shared controller |
 | M05 | Not started | Photorealistic skins |
@@ -50,3 +50,10 @@ Entry template: date / checkpoint / base and applied commit / changed paths / lo
 - Owner R01 output: 11/11 Node tests passed. Initial stereo gate failed; consecutive inbound voice bytes 60524 -> 62630, music bytes 180026 -> 186292, same respective stats identities. All five tone measurements serialized as null. RTP transport is evidenced, decoded sound and stereo are not. JSON converts nonfinite FFT values to null; this is compatible with silent analyzer inputs, not proof of a missing RTP stream.
 - Hypothesis: Chromium remote audio requires an active HTML media element in addition to MediaStreamAudioSourceNode (https://issues.chromium.org/issues/40094084). Attach and play a retained low-volume element per remote audio role, suppress physical playback with the test-only browser mute flag, keep separate analysis graph, and clean up both. Add context, playout, track state and inbound audio-energy diagnostics. Normalize only negative infinity to a silence floor (-160 dB); finite dominant signal thresholds and stereo separation are unchanged. A local synthetic source calibration now fails early if the generator or analysis graph is silent. No new production contract or runtime code.
 - Package environment: 13/13 isolated Node tests passed. Actual Chromium 144 local source/analyzer calibration passed (voice -30.57 dB, left 440 Hz -30.11 dB, right 880 Hz -30.34 dB, opposite channels below -145 dB). Full remote probe unavailable here: isolated browser navigation/ICE restricted, no candidates in about:blank run. No end-to-end pass claim. Owner must repeat the exact browser gate, hygiene, locked Ruff and CI before M02. If failure persists, inspect audio energy, context and output diagnostics rather than relaxing the decoded-tone requirements.
+
+## 2026-12-10 — M02A server layout negotiation candidate
+
+- Owner reports `SP-MUSIC M01-R02: ALL LOCAL CHECKS PASSED`, pushed. GitHub PR #403 remains open/draft at `b1a6395ea2afc4e4bb3b3d713c760b0437c2ec8d`; [CI 48551531583](https://github.com/AlexTymosh/alextym.com/actions/runs/48551531583) completed successfully (all five jobs). M01 gate fulfilled by Owner report and CI; raw individual RTP samples not supplied. No hosted media certification. Main remains `6857ec4fecb3d77fb2604eb266da28cbdac182af`.
+- Split M02 into M02A server negotiation, M02B frontend and M02C actual production MeshProvider + ASGI RTP acceptance; same branch and draft PR. See [M02A contract](SP_MUSIC_M02A_NEGOTIATION.md). M02A adds an opt-in backend layout version and server-derived pair layouts, token rotation/queue fencing, SDP section shape guard. Scope protocol 2 remains; flag defaults off. No client opt-in, music transport UI, deployment, billing or flag activation. Legacy valid two-section signaling remains supported; existing empty test SDP remains accepted.
+- Actual fetched signaling baseline reconstructed with matching Git blob. New isolated production MediaState/synthetic membership tests: 32 passed; Python syntax checks passed. Scope module shim in package environment only, never delivered; full Hub/ASGI, locked Ruff and full CI not run in this environment. Session notes change is context-only insertion against fetched top lines. Do not claim complete M02.
+- Next: apply M02A after clean sync, run focused test suites, hygiene and mandatory locked Ruff, push to PR #403 and verify exact new HEAD CI. Repair any failures before M02B. M02B must negotiate only advertised support and route distinct media roles with no new camera/mic capture; M02C verifies real transport and legacy/mixed compatibility. Never activate hosted feature before acceptance and separate approval.

@@ -8,6 +8,8 @@ from secrets import token_hex
 from itertools import combinations
 from typing import Any
 
+from .track_layout import LEGACY_LAYOUT, MUSIC_LAYOUT, join_layout, pair_layout, permits_signal
+
 MAX_MEDIA_FRAME = 32768
 MAX_SDP = 24000
 MAX_PENDING = 96
@@ -19,6 +21,11 @@ STUN = re.compile(r"stuns?:[a-zA-Z0-9.-]+(?::[0-9]{1,5})?\Z")
 
 def configured_media():
     return os.getenv("SAMEPLACE_MEDIA_ENABLED") == "true"
+
+
+def configured_music_layout():
+    # Staged rollout only; no environment or deployment changes in M02A.
+    return os.getenv("SAMEPLACE_MUSIC_LAYOUT_ENABLED") == "true"
 
 
 def configured_media_capacity():
@@ -49,6 +56,7 @@ class Endpoint:
     camera: bool = False
     video_format: str = "normal"
     mute_request: str | None = None
+    track_layout_version: int = LEGACY_LAYOUT
 
 
 @dataclass
@@ -56,6 +64,7 @@ class Session:
     mode: str = "location"
     endpoints: dict[str, Endpoint] = field(default_factory=dict)
     pairs: dict[tuple[str, str], str] = field(default_factory=dict)
+    pair_layouts: dict[tuple[str, str], int] = field(default_factory=dict)
 
 
 class MediaState:
@@ -71,11 +80,13 @@ class MediaState:
         enabled=configured_media,
         ice_servers=configured_stun,
         capacity=configured_media_capacity,
+        music_layout=configured_music_layout,
     ):
         self.hub = hub
         self.enabled = enabled
         self.ice_servers = ice_servers
         self.capacity = capacity
+        self.music_layout = music_layout
         self.sessions: dict[str, Session] = {}
         self.hub.media_observer = self.observe
 
@@ -99,14 +110,33 @@ class MediaState:
             for left, right in combinations(sorted(session.endpoints), 2)
             if same_scope(meeting, left, right)
         }
-        session.pairs = {
-            key: session.pairs[key] if key in session.pairs else token_hex(16)
+        music_allowed = self.music_layout()
+        layouts = {
+            key: pair_layout(
+                session.endpoints[key[0]].track_layout_version,
+                session.endpoints[key[1]].track_layout_version,
+                music_allowed,
+            )
             for key in sorted(allowed)
         }
+        previous_pairs = session.pairs
+        layout_changed = any(
+            key in previous_pairs and session.pair_layouts.get(key) != layout
+            for key, layout in layouts.items()
+        )
+        session.pairs = {
+            key: (
+                previous_pairs[key]
+                if key in previous_pairs and session.pair_layouts.get(key) == layout
+                else token_hex(16)
+            )
+            for key, layout in layouts.items()
+        }
+        session.pair_layouts = layouts
         valid = set(session.pairs.values())
         for endpoint in session.endpoints.values():
             endpoint.inbox = [frame for frame in endpoint.inbox if frame["pair"] in valid]
-        return len(session.endpoints) != previous_count
+        return len(session.endpoints) != previous_count or layout_changed
 
     def _meeting(self, slug, uid, connection):
         if not self.hub.alive(slug, uid, connection):
@@ -151,6 +181,11 @@ class MediaState:
                             and session.endpoints[other].mute_request is None,
                             "camera": session.endpoints[other].camera,
                             **(
+                                {"track_layout_version": session.pair_layouts[key]}
+                                if own.track_layout_version == MUSIC_LAYOUT
+                                else {}
+                            ),
+                            **(
                                 {"video_format": session.endpoints[other].video_format}
                                 if session.endpoints[other].camera
                                 and session.endpoints[other].video_format != "normal"
@@ -169,6 +204,9 @@ class MediaState:
                 "peers": peers,
                 "ice_servers": self.ice_servers(),
             }
+            if self.music_layout():
+                # Optional discovery; the legacy parser ignores unknown state keys.
+                result["track_layout_max"] = MUSIC_LAYOUT
             if joined and own.mute_request:
                 result["mute_request"] = own.mute_request
             messages = own.inbox[:] if joined else []
@@ -204,17 +242,23 @@ class MediaState:
             kind = frame.get("type")
             own = session.endpoints.get(uid)
             if kind == "media.join":
-                # Mixed old/new frontend/backend must fail closed. The old client
-                # cannot enforce the new scope fence; never publish to it.
-                if set(frame) != {"type", "scope_protocol"} or frame["scope_protocol"] != 2:
+                # Scope protocol 2 remains mandatory. A layout is immutable for
+                # the life of an admitted endpoint; changing it requires leave/join.
+                layout = join_layout(frame, self.music_layout())
+                if layout is None:
                     return "MEDIA_INVALID"
                 if own and own.connection != connection:
                     return "MEDIA_TAB_LIMIT"
+                if own and own.track_layout_version != layout:
+                    return "MEDIA_INVALID"
                 if not own:
                     if len(meeting.people) > self.capacity():
                         return "MEDIA_CAPACITY"
                     session.endpoints[uid] = Endpoint(
-                        connection, meeting.people[uid].public_id, window_start=self.hub.clock()
+                        connection,
+                        meeting.people[uid].public_id,
+                        window_start=self.hub.clock(),
+                        track_layout_version=layout,
                     )
                     self._reconcile(meeting, session)
                 return None
@@ -325,6 +369,9 @@ class MediaState:
                 or session.pairs.get(tuple(sorted((uid, other)))) != pair
             ):
                 return "MEDIA_STALE_PEER"
+            key = tuple(sorted((uid, other)))
+            if not permits_signal(session.pair_layouts[key], signal):
+                return "MEDIA_INVALID"
             now = self.hub.clock()
             if now - own.window_start >= 60:
                 own.window_start, own.count = now, 0

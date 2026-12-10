@@ -1,5 +1,7 @@
 # SamePlace — Session notes and implementation roadmap
 
+> SP-MUSIC M02A candidate (2026-12-10): [server layout negotiation](docs/SP_MUSIC_M02A_NEGOTIATION.md), [ledger](docs/SP_MUSIC_PROGRESS.md). PR #403 M01 `b1a6395`: Owner local gate passed, remote CI green. M02A isolated signaling tests 32 passed; full checkout, locked Ruff and CI pending. Flag off by default; no new client transport, rollout or billing. Next M02B after verified A.
+
 > SP-MUSIC M01 candidate (2026-12-10): [contract and stereo spike](docs/SP_MUSIC_M01_CONTRACT.md), [ADR 0019](docs/adr/0019-music-track-layout.md), [resume ledger](docs/SP_MUSIC_PROGRESS.md). PR #403 draft; M00 CI green. Owner R01: 11/11 tests, both RTP counters grow but decoded tones null. R02 attaches audio elements and adds local calibration and diagnostics; 13/13 isolated tests and local Chromium source calibration passed. Remote stereo gate pending. No production changes.
 
 > SP-MUSIC M00 (2026-12-10): [requirements](docs/SP_MUSIC_REQUIREMENTS.ru.md), [plan](docs/SP_MUSIC_PLAN.md) and [resume ledger](docs/SP_MUSIC_PROGRESS.md). Documentation candidate only; Owner application, checks, draft PR and CI pending. Next M01 after verified M00. No runtime, deployment or billing changes.
