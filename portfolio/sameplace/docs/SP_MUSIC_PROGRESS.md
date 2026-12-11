@@ -1,6 +1,6 @@
 # SP-MUSIC — progress and resume ledger
 
-Updated: 2026-12-11. Branch: `feat/sameplace-sp-music`. Draft PR: #403 (open). Current checkpoint: M06B2 local host boundary candidate; M06A1 Owner local checks passed; M05 technical checks and CI passed; M00 through M03 verified; M04 Owner accepted available local evidence with explicit one-time waiver of remaining reports; final CI 48654459085 green. Owner permits continuing on required local evidence without waiting for pending CI; stop on observed failures. Main audited: `f77d3f1f636a9dbcf19ee97d606bb65bf1dde7f4`. Runtime baseline: location radio / feature-gated track layout; see [architecture](SP_MUSIC_ARCHITECTURE.md). Product decisions: [requirements](SP_MUSIC_REQUIREMENTS.ru.md). Delivery gates: [plan](SP_MUSIC_PLAN.md).
+Updated: 2026-12-11. Branch: `feat/sameplace-sp-music`. Draft PR: #403 (open). Current checkpoint: M06C1 R01 reconnect diagnosis; M06A1 Owner local checks passed; M05 technical checks and CI passed; M00 through M03 verified; M04 Owner accepted available local evidence with explicit one-time waiver of remaining reports; final CI 48654459085 green. Owner permits continuing on required local evidence without waiting for pending CI; stop on observed failures. Main audited: `f77d3f1f636a9dbcf19ee97d606bb65bf1dde7f4`. Runtime baseline: location radio / feature-gated track layout; see [architecture](SP_MUSIC_ARCHITECTURE.md). Product decisions: [requirements](SP_MUSIC_REQUIREMENTS.ru.md). Delivery gates: [plan](SP_MUSIC_PLAN.md).
 
 ## Checkpoint status
 
@@ -12,8 +12,16 @@ Updated: 2026-12-11. Branch: `feat/sameplace-sp-music`. Draft PR: #403 (open). C
 | M03 | Verified | A CI green, B 8/8 and C 4/4 browser outputs reviewed; CI 48584304163 completed successfully |
 | M04 | Owner gate accepted with one-time evidence waiver | `ee54fa6`, CI 48654459085 green; 3602 backend, six library and seven real ASGI/WebRTC PASS console lines; final R02 lint/Node/C3 and detailed D JSON not supplied |
 | M05 | Technical gate verified; art/rights pending | `df2eea1`, CI 48760984558 green; 3602 backend, 18 skipped, 119 Node, 6 controls/skins, 7 library, 208 design, lint/typecheck/Ruff pass |
-| M06 | A1/A2 verified; B1 local gate passed; B2 local candidate | `0029c9d`, 507 Node, 16 browser/ASGI scenarios including six-client resource/recovery; CI 48768059673 pending frontend at observation. [B2 host gate](SP_MUSIC_M06B2_HOST.md), real Next and host tests, hosted and provider verification, C/D remain |
+| M06 | A1/A2/B1 verified; B2 local gate passed; C1 candidate | `2fde23c`, 513 Node, 25 host cases, 16 browser/ASGI scenarios; CI 48769614800 frontend pending at observation. [C1 media soak](SP_MUSIC_M06C1_SOAK.md) smoke/full checkout pending; combined games/rematch C2, actual hosted/provider/visual/rights and D remain |
 | M07 | Deferred | Second stage queue; not part of base gate |
+
+## 2026-12-11 — M06C1 R01
+
+- M06C1 first local run: 521 Node, 25 host, eight mixed ASGI and four legacy AV scenarios passed. Six-client baseline and real five-listener stereo/AV passed (482.05 kbps outbound, 0% observed loss, zero stable requests/reads/writes); temporary reconnect timed out at the existing 45-second all-links gate. WinError 10054 followed the failure; root cause unconfirmed. No commit/push. R01 uses MeshProvider automatic resume rather than explicit join (which clears resumePlan), records bounded per-link state on timeout and requires restored actual AV and music. No runtime changes, no relaxed timeout or retry-to-pass. Owner permits merge and controlled hosted activation before long soak only after short gates, review and CI; combined game/rematch and final release review remain.
+
+## 2026-12-11 — M06B2 local evidence and M06C1 candidate
+
+- Owner M06B2 archive: 133/306/74 Node (513 total), 25 actual host/adapter/metrics cases, 8 mixed ASGI, 4 legacy AV and 4 six-client scenarios, lint/typecheck/Ruff/hygiene passed. Push `2fde23c2b33a00e11376362644c2187b3bcffa90` matches PR #403. CI 48768059673 all five green; current CI 48769614800 four green, frontend pending at observation. Six-client rerun: five outbound streams 482.48 kbps, each listener 96.5 kbps, loss 0%, jitter 2 ms, 12s idle and active windows zero music HTTP and synthetic reads/writes. Temporary recovery 2753 ms / 110 reads / 0 writes; fallback 30425 ms / 93 reads / 0 writes after rejoin. WinError 10054 warning noted. M06C1 adds opt-in media soak (90s smoke and 18000s separate), bounded fixture history, incremental diagnostics, actual media and no writes/recapture/replacement checks. Eight isolated tests passed; full checkout and smoke pending. Game/rematch combination M06C2 remains; do not spend five hours before C2 if a combined run is desired. Hosted identity, radio, actual provider quotas/Grafana, visuals/rights and final rollout approval remain. No runtime or hosted changes.
 
 ## 2026-12-11 — M06B1 local evidence and M06B2 candidate
 
