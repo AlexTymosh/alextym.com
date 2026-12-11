@@ -63,4 +63,23 @@ try{
  const history=await page.evaluate(()=>window.publicationLog);assert.equal(history.filter(x=>x.body.op==="commit"&&x.body.membership_id.endsWith("69")).length,1);
  assert.deepEqual(errors,[]);console.log("PASS: cross-tab withdrawal, explicit re-consent and fresh scope publication");
  console.log("SamePlace M04C1b React library acceptance: PASS (6 scenarios; isolated Chromium, synthetic server port)");
+ await expect(button("Моя музыкальная библиотека")).toHaveAttribute("aria-expanded","false");
+ // The catalogue contains only the readable track, but the local library keeps
+ // BOTH seeded references, including the unavailable one. Do not confuse them.
+ const localSnapshot=()=>page.evaluate(async()=>{const r=await window.readLibrary("fixture-C");return {tracks:r.tracks.map(t=>({id:t.id,title:t.title})),playlists:r.playlists,publicationConsent:r.publicationConsent};});
+ const beforeDrop=await localSnapshot();
+ assert.deepEqual(beforeDrop.tracks.map(t=>t.title).sort(),["Native fixture","Unavailable fixture"]);
+ assert.equal(new Set(beforeDrop.tracks.map(t=>t.id)).size,2);
+ const priorIds=new Set(beforeDrop.tracks.map(t=>t.id));
+ await page.locator('[data-music-library="true"]').evaluate((element,bytes)=>{const dataTransfer=new DataTransfer();dataTransfer.items.add(new File([new Uint8Array(bytes)],"drop-fixture.wav",{type:"audio/wav"}));element.dispatchEvent(new DragEvent("drop",{bubbles:true,cancelable:true,dataTransfer}));},Array.from(wav));
+ await expect(button("Моя музыкальная библиотека")).toHaveAttribute("aria-expanded","true");await expect(page.getByText("Добавлено: 1. Пропущено: 0.",{exact:true})).toBeVisible();
+ await expect.poll(async()=> (await localSnapshot()).tracks.length).toBe(beforeDrop.tracks.length+1);
+ const afterDrop=await localSnapshot();
+ assert.deepEqual(afterDrop.tracks.filter(t=>priorIds.has(t.id)),beforeDrop.tracks,"Existing local references must remain unchanged");
+ const added=afterDrop.tracks.filter(t=>!priorIds.has(t.id));
+ assert.equal(added.length,1);assert.equal(added[0].title,"drop-fixture");
+ assert.equal(new Set(afterDrop.tracks.map(t=>t.id)).size,3);
+ assert.deepEqual(afterDrop.playlists,beforeDrop.playlists,"Drop must preserve cassette entries");
+ assert.equal(afterDrop.publicationConsent,beforeDrop.publicationConsent,"Drop must preserve consent");
+ assert.deepEqual(errors,[]);console.log("PASS: drop audio directly onto collapsed account-bound library surface");console.log("SamePlace M05 room library drop: PASS (1 additional scenario)");
 }finally{await browser.close();}

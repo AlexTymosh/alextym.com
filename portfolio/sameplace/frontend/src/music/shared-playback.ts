@@ -73,6 +73,8 @@ export class PersonalPlayback {
  private frame:Frame|null=null;private generation=0;private graph:Graph|null=null;private grant:Grant|null=null;private grantProvider:Provider|null=null;private aborter:AbortController|null=null;private signature="";private playing=false;private ready=false;private sent=new Set<string>();private monitor={value:0,output:""};private failedSignature="";
  constructor(private access:FileAccess,private create:(ended:()=>void,failed:()=>void)=>Graph,private write:Port,private id:()=>string,private refresh:(revision?:number)=>void,private status:(value:string)=>void,private now=()=>performance.now()){}
  gain(value:number,output:string){this.monitor={value,output};this.graph?.gain(value,output);}
+ /** Borrow the current source for a read-only local meter. Never grant playback. */
+ meterTrack():MediaStreamTrack|null{const track=this.graph?.track;return this.playing&&this.ready&&this.current(this.generation)&&this.frame?.page.state.readiness==="ready"&&track?.readyState==="live"&&track.enabled?track:null;}
  private cut(){this.generation++;this.aborter?.abort();this.aborter=null;this.graph?.silence();if(this.grant)this.grantProvider?.stopMusic?.(this.grant);this.grant=null;this.grantProvider=null;this.graph?.close();this.graph=null;this.playing=false;this.ready=false;this.signature="";}
  suspend(){if(!this.frame&&!this.graph&&!this.grant&&!this.aborter)return;this.frame=null;this.cut();}
  close(){this.suspend();this.sent.clear();}

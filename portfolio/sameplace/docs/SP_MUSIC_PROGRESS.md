@@ -1,6 +1,6 @@
 # SP-MUSIC — progress and resume ledger
 
-Updated: 2026-12-10. Branch: `feat/sameplace-sp-music`. Draft PR: #403 (open). Current checkpoint: combined M04C2/C3/D candidate; M00 through M03 and M04A/B/C1 locally verified, C1b CI pending at observation. Owner permits continuing on required local evidence without waiting for pending CI; stop on observed failures. Main audited: `f77d3f1f636a9dbcf19ee97d606bb65bf1dde7f4`. Runtime baseline: location radio / feature-gated track layout; see [architecture](SP_MUSIC_ARCHITECTURE.md). Product decisions: [requirements](SP_MUSIC_REQUIREMENTS.ru.md). Delivery gates: [plan](SP_MUSIC_PLAN.md).
+Updated: 2026-12-10. Branch: `feat/sameplace-sp-music`. Draft PR: #403 (open). Current checkpoint: M05 three skin candidate; M00 through M03 verified; M04 Owner accepted available local evidence with explicit one-time waiver of remaining reports; final CI 48654459085 green. Owner permits continuing on required local evidence without waiting for pending CI; stop on observed failures. Main audited: `f77d3f1f636a9dbcf19ee97d606bb65bf1dde7f4`. Runtime baseline: location radio / feature-gated track layout; see [architecture](SP_MUSIC_ARCHITECTURE.md). Product decisions: [requirements](SP_MUSIC_REQUIREMENTS.ru.md). Delivery gates: [plan](SP_MUSIC_PLAN.md).
 
 ## Checkpoint status
 
@@ -10,8 +10,8 @@ Updated: 2026-12-10. Branch: `feat/sameplace-sp-music`. Draft PR: #403 (open). C
 | M01 | Verified | Owner reports M01-R02 all local checks passed; PR #403 `b1a6395`, CI 48551531583 successful |
 | M02 | Verified | C head `6805f06`, CI 48568715680 green; both local real ASGI/RTP reports reviewed, 7/7 legacy and 9/9 mixed music scenarios |
 | M03 | Verified | A CI green, B 8/8 and C 4/4 browser outputs reviewed; CI 48584304163 completed successfully |
-| M04 | A/B/C1 locally verified; C2/C3/D candidate | C1b 92 Node, 3602 backend, six Chromium; [combined C2/C3/D](SP_MUSIC_M04CD_ACCEPTANCE.md) three ordered commits; actual Owner browser/ASGI evidence required |
-| M05 | Not started | Photorealistic skins |
+| M04 | Owner gate accepted with one-time evidence waiver | `ee54fa6`, CI 48654459085 green; 3602 backend, six library and seven real ASGI/WebRTC PASS console lines; final R02 lint/Node/C3 and detailed D JSON not supplied |
+| M05 | R02 candidate | [three skins and R01/R02 evidence](SP_MUSIC_M05_SKINS.md); Owner R01 ESLint/typecheck/119 Node/6 shared UI+skin/6 library PASS; collapsed drop assertion incorrect (2 vs 3); strengthened R02 gate, remaining checks and art/rights review pending |
 | M06 | Not started | Integration and production acceptance |
 | M07 | Deferred | Second stage queue; not part of base gate |
 

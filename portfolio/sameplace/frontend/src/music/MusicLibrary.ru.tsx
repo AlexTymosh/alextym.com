@@ -52,7 +52,7 @@ export function MusicLibraryPanel({account,publication,registerPlaybackAccess,in
   if(supportsPicker(kind))importSources(()=>pickSources(kind));else (kind==="file"?fileInput:folderInput).current?.click();
  }
  function inputFiles(event:ChangeEvent<HTMLInputElement>){const files=Array.from(event.currentTarget.files??[]);event.currentTarget.value="";if(files.length)importSources(()=>Promise.resolve(files));}
- function drop(event:DragEvent<HTMLElement>){event.preventDefault();event.stopPropagation();if(!busy&&record)importSources(()=>captureDrop(event.dataTransfer));}
+ function drop(event:DragEvent<HTMLElement>){if(!Array.from(event.dataTransfer.types).includes("Files"))return;event.preventDefault();event.stopPropagation();setExpanded(true);setActivated(true);if(!busy&&record)importSources(()=>captureDrop(event.dataTransfer));else setNotice("Дождись загрузки библиотеки и перетащи файлы ещё раз.");}
  function inspect(track:LocalTrack){void run(async(current,base)=>{const value=await current.files.inspect(track,true);if(!current.active)return;setStatuses(old=>({...old,[track.id]:value.state}));if(value.state==="ready"&&value.durationMs!==undefined&&value.durationMs!==track.durationMs){const next=await current.store.apply({kind:"edit",id:track.id,title:track.title,artist:track.artist,durationMs:value.durationMs},base.revision);accept(current,next);setUndo(null);}},true);}
  function relink(track:LocalTrack){
   if(busy||!record)return;
@@ -71,10 +71,11 @@ export function MusicLibraryPanel({account,publication,registerPlaybackAccess,in
  const cassette=record?.playlists.find(p=>p.id===playlistId),pageView=record?libraryPage(record,playlistId,query,page):null;
  const entries=cassette?.trackIds??[],entryIndex=Math.min(entryPage,Math.max(0,Math.ceil(entries.length/25)-1));
  const previewValue=record&&preview?consentPreview(record):null,previewLength=previewValue?previewValue.tracks.length+previewValue.playlists.length:0,previewIndex=Math.min(previewPage,Math.max(0,Math.ceil(previewLength/25)-1));
- return <section data-music-library="true" style={column}>
+ return <section data-music-library="true" style={column} onDragOver={event=>{if(Array.from(event.dataTransfer.types).includes("Files")){event.preventDefault();event.stopPropagation();event.dataTransfer.dropEffect="copy";}}} onDrop={drop}>
   <button type="button" aria-expanded={expanded} onClick={()=>{setExpanded(v=>!v);setActivated(true);}}>Моя музыкальная библиотека</button>
-  {expanded&&<div style={column} onDragOver={event=>{event.preventDefault();event.stopPropagation();}} onDrop={drop}>
-   <small>Файлы остаются на этом устройстве. После согласия доступные метаданные публикуются в текущей локации, если общий музыкальный модуль включён. Воспроизведение будет подключено отдельно.</small>
+  {!expanded&&<small>Перетащи файлы или папки сюда, чтобы открыть и пополнить библиотеку.</small>}
+  {expanded&&<div style={column}>
+   <small>Файлы остаются на этом устройстве. После согласия доступные метаданные публикуются в текущей локации, если общий музыкальный модуль включён. Общее воспроизведение использует только текущую локацию.</small>
    {error&&<p role="alert">{error}</p>}{notice&&<p role="status">{notice}</p>}
    {!record&&<p role="status">{error?"Библиотека недоступна.":"Загрузка библиотеки…"}</p>}
    {record&&pageView&&<>
