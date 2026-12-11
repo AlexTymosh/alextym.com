@@ -1,6 +1,6 @@
 # SP-MUSIC — progress and resume ledger
 
-Updated: 2026-12-11. Branch: `feat/sameplace-sp-music`. Draft PR: #403 (open). Current checkpoint: M06B1 six-client integration candidate; M06A1 Owner local checks passed; M05 technical checks and CI passed; M00 through M03 verified; M04 Owner accepted available local evidence with explicit one-time waiver of remaining reports; final CI 48654459085 green. Owner permits continuing on required local evidence without waiting for pending CI; stop on observed failures. Main audited: `f77d3f1f636a9dbcf19ee97d606bb65bf1dde7f4`. Runtime baseline: location radio / feature-gated track layout; see [architecture](SP_MUSIC_ARCHITECTURE.md). Product decisions: [requirements](SP_MUSIC_REQUIREMENTS.ru.md). Delivery gates: [plan](SP_MUSIC_PLAN.md).
+Updated: 2026-12-11. Branch: `feat/sameplace-sp-music`. Draft PR: #403 (open). Current checkpoint: M06B2 local host boundary candidate; M06A1 Owner local checks passed; M05 technical checks and CI passed; M00 through M03 verified; M04 Owner accepted available local evidence with explicit one-time waiver of remaining reports; final CI 48654459085 green. Owner permits continuing on required local evidence without waiting for pending CI; stop on observed failures. Main audited: `f77d3f1f636a9dbcf19ee97d606bb65bf1dde7f4`. Runtime baseline: location radio / feature-gated track layout; see [architecture](SP_MUSIC_ARCHITECTURE.md). Product decisions: [requirements](SP_MUSIC_REQUIREMENTS.ru.md). Delivery gates: [plan](SP_MUSIC_PLAN.md).
 
 ## Checkpoint status
 
@@ -12,8 +12,12 @@ Updated: 2026-12-11. Branch: `feat/sameplace-sp-music`. Draft PR: #403 (open). C
 | M03 | Verified | A CI green, B 8/8 and C 4/4 browser outputs reviewed; CI 48584304163 completed successfully |
 | M04 | Owner gate accepted with one-time evidence waiver | `ee54fa6`, CI 48654459085 green; 3602 backend, six library and seven real ASGI/WebRTC PASS console lines; final R02 lint/Node/C3 and detailed D JSON not supplied |
 | M05 | Technical gate verified; art/rights pending | `df2eea1`, CI 48760984558 green; 3602 backend, 18 skipped, 119 Node, 6 controls/skins, 7 library, 208 design, lint/typecheck/Ruff pass |
-| M06 | A1 verified; A2 R01 local gate passed; B1 candidate | `523839f`, 503 Node, 8 shared ASGI and 4 legacy AV scenarios; CI 48766763463 pending frontend at preparation. [B1](SP_MUSIC_M06B1_INTEGRATION.md) six-client resource/recovery gates pending; B2/C/D remain |
+| M06 | A1/A2 verified; B1 local gate passed; B2 local candidate | `0029c9d`, 507 Node, 16 browser/ASGI scenarios including six-client resource/recovery; CI 48768059673 pending frontend at observation. [B2 host gate](SP_MUSIC_M06B2_HOST.md), real Next and host tests, hosted and provider verification, C/D remain |
 | M07 | Deferred | Second stage queue; not part of base gate |
+
+## 2026-12-11 — M06B1 local evidence and M06B2 candidate
+
+- Owner M06B1 archive: 127/306/74 Node (507 total), eight mixed ASGI/WebRTC, four legacy AV browser and four six-client cases; locked Ruff lint/format, ESLint/typecheck, hygiene passed. Push `0029c9dda0842bbbba6d34a1c7dc8d29a30bd3ee` matches PR #403. Previous CI 48766763463 all five green; CI 48768059673 four jobs green, frontend pending at observation. Six clients/15 pairs, five outbound streams about 482 kbps, five inbound about 96.4 kbps, decoded stereo+AV, 0% observed loss, both 12-second windows zero music HTTP and synthetic reads/writes. Temporary recovery 2885 ms full scenario, 110 reads/0 writes; deadline fallback 30687 ms once, 93 reads/0 writes through rejoin and no stale restart. Windows socket close warning 10054 noted. See [B2](SP_MUSIC_M06B2_HOST.md). New BFF handler tests use real production route/helper sources and loopback HTTP; six passed in reconstructed checkout with a Next shim, real installed Next and host tests pending. No runtime, production, billing or flag changes. Hosted identity, radio, Grafana and provider evidence, five-hour game/AV soak and final approval remain.
 
 ## 2026-12-11 — M06A2 R01 evidence and M06B1 candidate
 
