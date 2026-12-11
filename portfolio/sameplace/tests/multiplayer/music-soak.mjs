@@ -7,10 +7,11 @@ import {readFileSync} from "node:fs";
 
 export function parseMusicArgs(args){
  assert.equal(args.length,new Set(args).size,"Duplicate argument");
- assert.ok(args.every(x=>["--headed","--six","--soak-seconds=90","--soak-seconds=18000"].includes(x)),"Unknown option");
+ assert.ok(args.every(x=>["--headed","--six","--games","--soak-seconds=90","--soak-seconds=18000"].includes(x)),"Unknown option");
  const choices=args.filter(x=>x.startsWith("--soak-seconds="));
  assert.ok(choices.length<=1&&(!choices.length||args.includes("--six")),"Soak requires --six and exactly one duration");
- return {six:args.includes("--six"),seconds:choices.length?Number(choices[0].split("=")[1]):0};
+ assert.ok(!args.includes("--games")||args.includes("--six"),"Game cycle requires --six");
+ return {six:args.includes("--six"),seconds:choices.length?Number(choices[0].split("=")[1]):0,...(args.includes("--games")?{games:true}:{})};
 }
 
 // Monotonic time drives duration; wall time detects suspended machines.

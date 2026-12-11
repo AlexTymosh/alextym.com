@@ -4,8 +4,9 @@ import {performance} from "node:perf_hooks";
 import {setTimeout as sleep} from "node:timers/promises";
 import {readCounters,delta,steadyEvidence,assertQuality} from "./music-resource-evidence.mjs";
 import {runSoakClock,verifySoakResources} from "./music-soak.mjs";
+import {runGameCycle} from "./music-game-cycle.mjs";
 
-export async function runSix({client,scenario,key,id,view,command,stereo,quiet,stats,metrics,until,soak=null}){
+export async function runSix({client,scenario,key,id,view,command,stereo,quiet,stats,metrics,until,soak=null,games=false}){
  let owner,ownerId,listeners,all,trackIds,cassette;
  // Use only synthetic roster ordinals in reports, never SDP, credentials or RTP identifiers.
  const connected=async()=>{
@@ -14,11 +15,12 @@ export async function runSix({client,scenario,key,id,view,command,stereo,quiet,s
    last=await Promise.all(all.map(c=>c.page.evaluate(roster=>{
     const h=window.harness,state=h.meshView?.state,links=[...h.mesh.links.values()];
     return {socket:h.socket?.readyState??3,joined:state?.joined===true,restoring:h.meshView?.restoring===true,expectedPeers:state?.peers.length??0,
-     errorCount:h.errors.length,mediaStatus:/^MEDIA_[A-Z_]+$/.test(h.meshView?.status??"")?h.meshView.status:null,
+     errorCount:h.errors.length,closeEvents:h.socketCloses.slice(),mediaStatus:/^MEDIA_[A-Z_]+$/.test(h.meshView?.status??"")?h.meshView.status:null,
      links:links.map(l=>({peer:roster.indexOf(l.spec.id)+1,offerer:l.spec.offerer,layout:l.layout,closed:l.closed,connection:l.pc.connectionState,ice:l.pc.iceConnectionState,signaling:l.pc.signalingState,negotiated:l.negotiated,remoteReady:l.remoteReady,queuedCandidates:l.candidates.length,roles:l.roles.size}))};
    },roster)));
    const elapsedMs=Math.round(performance.now()-started);
    if(elapsedMs-lastRecorded>=5000){history.push({elapsedMs,clients:last});lastRecorded=elapsedMs;if(history.length>12)history.shift();}
+   if(last.some(c=>c.socket===3))throw Error("WebSocket closed during six-client media connection gate");
    return last.every(c=>c.socket===1&&c.joined&&c.expectedPeers===5&&c.links.length===5&&c.links.every(l=>!l.closed&&l.layout===2&&l.connection==="connected"));
   },45000);}catch(error){error.evidence={last,history};throw error;}
  };
@@ -110,4 +112,5 @@ export async function runSix({client,scenario,key,id,view,command,stereo,quiet,s
   assert.equal(await owner.page.evaluate(()=>window.harness.mesh.sampleMusicQuality()),null);
   return {observedMs,expired,afterReconnect:end};
  });
+ if(games)await scenario("Preferans game scope, actual music and AV, legal actions and rematch",()=>runGameCycle({all,ownerId,trackIds,cassette,key,id,view,command,stereo,quiet,until}));
 }

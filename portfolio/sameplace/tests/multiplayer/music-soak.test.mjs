@@ -6,6 +6,7 @@ test("soak is explicit, bounded and six modern clients only",()=>{
  assert.deepEqual(parseMusicArgs([]),{six:false,seconds:0});assert.deepEqual(parseMusicArgs(["--six","--soak-seconds=90"]),{six:true,seconds:90});assert.equal(parseMusicArgs(["--six","--headed","--soak-seconds=18000"]).seconds,18000);
  for(const args of [["--soak-seconds=90"],["--six","--soak-seconds=1"],["--six","--six"],["--six","--soak-seconds=90","--soak-seconds=18000"]])assert.throws(()=>parseMusicArgs(args));
 });
+test("game cycle is explicit and requires six clients",()=>{assert.throws(()=>parseMusicArgs(["--games"]));assert.deepEqual(parseMusicArgs(["--six","--soak-seconds=90","--games"]),{six:true,seconds:90,games:true});});
 function fixture(){let time=0,wall=1000;const records=[];return {records,options:{durationMs:90,intervalMs:20,now:()=>time,wall:()=>wall,wait:async ms=>{time+=ms;wall+=ms;},sample:async()=>({ok:true}),checkpoint:async v=>records.push(v),gapToleranceMs:10},jump(ms){wall+=ms;}};}
 test("clock covers the full duration and persists each observation",async()=>{const f=fixture();const result=await runSoakClock(f.options);assert.deepEqual(result,{samples:6,observedMs:90});assert.deepEqual(f.records.map(x=>x.elapsedMs),[0,20,40,60,80,90]);});
 test("operator stop is incomplete and preserves prior checkpoint",async()=>{const f=fixture();f.options.cancelled=()=>f.records.length>=2;await assert.rejects(runSoakClock(f.options),/cancelled/);assert.equal(f.records.length,2);});

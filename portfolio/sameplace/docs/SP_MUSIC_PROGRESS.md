@@ -1,6 +1,11 @@
 # SP-MUSIC — progress and resume ledger
 
-Updated: 2026-12-11. Branch: `feat/sameplace-sp-music`. Draft PR: #403 (open). Current checkpoint: M06C1 R01 reconnect diagnosis; M06A1 Owner local checks passed; M05 technical checks and CI passed; M00 through M03 verified; M04 Owner accepted available local evidence with explicit one-time waiver of remaining reports; final CI 48654459085 green. Owner permits continuing on required local evidence without waiting for pending CI; stop on observed failures. Main audited: `f77d3f1f636a9dbcf19ee97d606bb65bf1dde7f4`. Runtime baseline: location radio / feature-gated track layout; see [architecture](SP_MUSIC_ARCHITECTURE.md). Product decisions: [requirements](SP_MUSIC_REQUIREMENTS.ru.md). Delivery gates: [plan](SP_MUSIC_PLAN.md).
+## 2026-12-11 — M06C2 R03: confirmed input overload
+
+- R02 local archive: 799 formatted Python files, 524 Node contract tests, 25 host tests, 8 mixed ASGI/WebRTC and 4 legacy AV scenarios passed. Six-client baseline and steady music/AV passed. Automatic reconnect failed after 396 ms; server log `reason=InputOverload code=4400 stage=handle_input online_ms=78` confirms the bounded 32-frame input queue closed the new connection. No commit/push; local merge HEAD `2fc6cb31108311abc043b87c93084e97423fc068`, audited main `35502b9994e595f92127f14b9b6e8885719ca4eb`.
+- R03 production fix: up to 128 queued frames and 256 KiB compact ASCII JSON byte budget per connection; explicit smaller test bounds retained; FIFO, heartbeat fast path and fail-closed overload behavior preserved. No changes to authorization, frame size, 280/min media rate limit, signaling outbound limits or feature flags. Serialized budget is not a Python heap cap; with 120 connections worst-case queued serialized data is 30 MiB (plus object overhead and in-flight messages). Eight new isolated regression cases and three original pump tests passed; actual six-client reconnect, game/rematch, full locked gates and CI remain to be verified. The count and byte limits are engineering choices, not measured production requirements.
+
+Updated: 2026-12-11. Branch: `feat/sameplace-sp-music`. Draft PR: #403 (open). Current checkpoint: M06C2 R01 socket close diagnosis; M06A1 Owner local checks passed; M05 technical checks and CI passed; M00 through M03 verified; M04 Owner accepted available local evidence with explicit one-time waiver of remaining reports; final CI 48654459085 green. Owner permits continuing on required local evidence without waiting for pending CI; stop on observed failures. Main audited: `35502b9994e595f92127f14b9b6e8885719ca4eb`. Runtime baseline: location radio / feature-gated track layout; see [architecture](SP_MUSIC_ARCHITECTURE.md). Product decisions: [requirements](SP_MUSIC_REQUIREMENTS.ru.md). Delivery gates: [plan](SP_MUSIC_PLAN.md).
 
 ## Checkpoint status
 
@@ -12,8 +17,16 @@ Updated: 2026-12-11. Branch: `feat/sameplace-sp-music`. Draft PR: #403 (open). C
 | M03 | Verified | A CI green, B 8/8 and C 4/4 browser outputs reviewed; CI 48584304163 completed successfully |
 | M04 | Owner gate accepted with one-time evidence waiver | `ee54fa6`, CI 48654459085 green; 3602 backend, six library and seven real ASGI/WebRTC PASS console lines; final R02 lint/Node/C3 and detailed D JSON not supplied |
 | M05 | Technical gate verified; art/rights pending | `df2eea1`, CI 48760984558 green; 3602 backend, 18 skipped, 119 Node, 6 controls/skins, 7 library, 208 design, lint/typecheck/Ruff pass |
-| M06 | A1/A2/B1 verified; B2 local gate passed; C1 candidate | `2fde23c`, 513 Node, 25 host cases, 16 browser/ASGI scenarios; CI 48769614800 frontend pending at observation. [C1 media soak](SP_MUSIC_M06C1_SOAK.md) smoke/full checkout pending; combined games/rematch C2, actual hosted/provider/visual/rights and D remain |
+| M06 | A1/A2/B1/B2 local gates passed; C1 R01 verified; C2 candidate | `918dd7d`, 521 Node, 25 host, 16 browser/ASGI cases and 90s smoke; CI 48773958654 and main CI 48774022102 green. [C2 game cycle](SP_MUSIC_M06C2_GAME.md) local gate pending; D, hosted/manual and long soak remain |
 | M07 | Deferred | Second stage queue; not part of base gate |
+
+## 2026-12-11 — M06C2 R01
+
+- M06C2 local candidate at audited merge `2fc6cb31108311abc043b87c93084e97423fc068`: 524 Node (144/306/74), 25 host, 8 mixed ASGI, 4 legacy AV and lint/typecheck/Ruff passed. Six-client baseline, stereo/AV and temporary reconnect passed (2803 ms scenario). Expiry fallback/rejoin failed after 75703 ms; all nine link observations showed owner socket CLOSED, zero owner error frames, remaining five clients connected with four peers each. No close code captured; server close telemetry had been suppressed by warning log level. InputOverload/transport failure are hypotheses only. R01 captures bounded close codes, safe errors and existing sanitized backend close reason/stage in local harness, fails immediately on closed socket during link gate; no runtime change, retry or weakened assertions. Full local rerun and game/smoke required; stop on failure. No production activation.
+
+## 2026-12-11 — M06C1 R01 accepted; M06C2 candidate
+
+- R01 archive exact push `918dd7d`; 521 Node, 25 host, 8 mixed, 4 six-client, 4 legacy AV, 90s smoke passed. Six samples, 90004 ms, one explicit switch and two graph rotations; post-smoke recovery 2906 ms and deadline fallback 30483 ms once, actual AV and music, no writes. Both CI runs green. PR #406 merged into main `35502b9`, 22 paths, no overlap. C2 uses same local room for media soak and subsequent actual Preferans scope/rematch cycle; no production activation yet. Owner permits merge and limited manual production acceptance before long soak after short gates and CI; no paid resources or unverified radio rights. See [C2](SP_MUSIC_M06C2_GAME.md).
 
 ## 2026-12-11 — M06C1 R01
 
