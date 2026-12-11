@@ -1,5 +1,7 @@
 "use client";
 
+import { useAccessLocale } from "./access-locale";
+
 import { useRef, useState } from "react";
 import type { LifecycleAction, LifecycleSnapshot } from "../lib/portfolio-lab/account-lifecycle";
 import styles from "./access-directory.module.css";
@@ -13,6 +15,7 @@ export function AccountLifecycleEditor({ uid, lifecycle, owner, disabled, onSave
   uid: string; lifecycle: LifecycleSnapshot | null; owner: boolean; disabled: boolean;
   onSaved: (value: LifecycleSnapshot) => void;
 }) {
+  const { t } = useAccessLocale();
   const [action, setAction] = useState<LifecycleAction | null>(null);
   const [confirmed, setConfirmed] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -43,21 +46,21 @@ export function AccountLifecycleEditor({ uid, lifecycle, owner, disabled, onSave
     } catch { setFailed(true); setReloadRequired(true); setNotice("Operation outcome is unknown. Reopen details and inspect the audit log before another attempt."); }
     finally { inFlight.current = false; setBusy(false); }
   }
-  return <section className={styles.detailSection} aria-label="Account lifecycle">
-    <h4>Account lifecycle</h4>
-    {owner ? <p>Owner access is protected from these operations.</p> : disabled ? <p>Firebase Auth is disabled. Resolve this through the existing operator workflow; this panel never enables an externally disabled account.</p>
-      : !lifecycle ? <p>This identity is not eligible for lifecycle changes. Invitations, password recovery and unknown restriction states require separate operator review.</p> : <>
-      <p>Platform-level access only. External provider accounts and Firebase credentials are not disabled or deleted. Existing real-time connections may require their own reauthorization or disconnection.</p>
-      {lifecycle.sessionsRevokedAt !== null && <p>Sign-ins at or before {new Date(lifecycle.sessionsRevokedAt).toISOString()} are no longer accepted by the platform admission policy.</p>}
+  return <section className={styles.detailSection} aria-label={t("Account lifecycle")}>
+    <h4>{t("Account lifecycle")}</h4>
+    {owner ? <p>{t("Owner access is protected from these operations.")}</p> : disabled ? <p>{t("Firebase Auth is disabled. Resolve this through the existing operator workflow; this panel never enables an externally disabled account.")}</p>
+      : !lifecycle ? <p>{t("This identity is not eligible for lifecycle changes. Invitations, password recovery and unknown restriction states require separate operator review.")}</p> : <>
+      <p>{t("Platform-level access only. External provider accounts and Firebase credentials are not disabled or deleted. Existing real-time connections may require their own reauthorization or disconnection.")}</p>
+      {lifecycle.sessionsRevokedAt !== null && <p>{t("Sign-ins at or before {0} are no longer accepted by the platform admission policy.", new Date(lifecycle.sessionsRevokedAt).toISOString())}</p>}
       <div className={styles.adminActions}>{(lifecycle.status === "suspended" ? ["restore"] as const : ["suspend", "revoke_sessions"] as const).map(value =>
-        <button key={value} type="button" disabled={busy || reloadRequired} aria-pressed={action === value} onClick={() => { setAction(value); setConfirmed(false); setNotice(""); }}>{labels[value]}</button>)}</div>
+        <button key={value} type="button" disabled={busy || reloadRequired} aria-pressed={action === value} onClick={() => { setAction(value); setConfirmed(false); setNotice(""); }}>{t(labels[value])}</button>)}</div>
       {action && <div className={styles.grant}>
-        <h5>{labels[action]}</h5><p>{explanation[action]}</p>
-        <label><input type="checkbox" checked={confirmed} disabled={busy || reloadRequired} onChange={event => setConfirmed(event.target.checked)} /> I reviewed this account and understand the impact.</label>
-        <div className={styles.adminActions}><button type="button" disabled={!confirmed || busy || reloadRequired} onClick={() => void apply()}>{busy ? "Saving..." : "Confirm action"}</button>
-          <button type="button" disabled={busy} onClick={() => { setAction(null); setConfirmed(false); }}>Cancel</button></div>
+        <h5>{t(labels[action])}</h5><p>{t(explanation[action])}</p>
+        <label><input type="checkbox" checked={confirmed} disabled={busy || reloadRequired} onChange={event => setConfirmed(event.target.checked)} /> {t("I reviewed this account and understand the impact.")}</label>
+        <div className={styles.adminActions}><button type="button" disabled={!confirmed || busy || reloadRequired} onClick={() => void apply()}>{busy ? t("Saving...") : t("Confirm action")}</button>
+          <button type="button" disabled={busy} onClick={() => { setAction(null); setConfirmed(false); }}>{t("Cancel")}</button></div>
       </div>}
-      {notice && <p role={failed ? "alert" : "status"}>{notice}</p>}
+      {notice && <p role={failed ? "alert" : "status"}>{t(notice)}</p>}
     </>}
   </section>;
 }

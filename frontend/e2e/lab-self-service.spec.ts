@@ -47,6 +47,7 @@ async function ownerSession(request: APIRequestContext) {
 
 async function findUserRow(page: Page, uid: string) {
   await page.goto("/settings/access");
+  await page.getByRole("button", { name: "EN", exact: true }).click();
   await expect(page.getByRole("navigation", { name: "Settings sections", exact: true })).toHaveCount(1);
   for (let batch = 0; batch < 20; batch++) {
     await page.getByRole("searchbox", { name: "Search accounts" }).fill(uid);

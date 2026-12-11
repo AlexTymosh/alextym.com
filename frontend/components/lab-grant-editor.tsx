@@ -1,5 +1,7 @@
 "use client";
 
+import { useAccessLocale } from "./access-locale";
+
 import { useState, type FormEvent } from "react";
 import { projectRoles, type ProjectRole } from "../lib/portfolio-lab/project-grants";
 import styles from "./lab-auth.module.css";
@@ -8,6 +10,7 @@ export function LabGrantEditor({ uid, projectId, title, role, revision, disabled
   uid: string; projectId: string; title: string; role: string; revision: number; disabled: boolean;
   onSaved?: (role: ProjectRole | "No Access", revision: number, expiresAt: number | null) => void;
 }) {
+  const { t } = useAccessLocale();
   const [version, setVersion] = useState(revision);
   const [value, setValue] = useState(role);
   const [savedRole, setSavedRole] = useState(role);
@@ -60,13 +63,13 @@ export function LabGrantEditor({ uid, projectId, title, role, revision, disabled
       <label className={styles.field}>
         <span className={styles.srOnly}>{title}</span>
         <select name="role" value={value} onChange={event => setValue(event.target.value)} disabled={disabled || busy}>
-          {["No Access", ...projectRoles].map((option) => <option key={option}>{option}</option>)}
+          {["No Access", ...projectRoles].map((option) => <option key={option} value={option}>{t(option)}</option>)}
         </select>
       </label>
       <button className={styles.secondaryButton} disabled={disabled || busy || value === savedRole} type="submit">
-        {busy ? "Saving…" : "Save access"}
+        {busy ? t("Saving…") : t("Save access")}
       </button>
-      {notice && <p className={styles.hint} role={failed ? "alert" : "status"}>{notice}</p>}
+      {notice && <p className={styles.hint} role={failed ? "alert" : "status"}>{t(notice)}</p>}
     </form>
   );
 }

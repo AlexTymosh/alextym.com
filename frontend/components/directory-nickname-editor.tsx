@@ -1,5 +1,7 @@
 "use client";
 
+import { useAccessLocale } from "./access-locale";
+
 import { useState, type FormEvent } from "react";
 import { preferansAlias } from "../lib/portfolio-lab/preferans-alias";
 import styles from "./lab-auth.module.css";
@@ -8,6 +10,7 @@ import styles from "./lab-auth.module.css";
 export function DirectoryNicknameEditor({ uid, initial, disabled, onSaved }: {
   uid: string; initial: string; disabled: boolean; onSaved: (alias: string) => void;
 }) {
+  const { t } = useAccessLocale();
   const [value, setValue] = useState(initial);
   const [saved, setSaved] = useState(initial);
   const [busy, setBusy] = useState(false);
@@ -43,10 +46,10 @@ export function DirectoryNicknameEditor({ uid, initial, disabled, onSaved }: {
     } finally { setBusy(false); }
   }
   return <form className={styles.grantForm} onSubmit={save}>
-    <label className={styles.field}><span>Preferans nickname</span>
-      <input value={value} maxLength={40} disabled={disabled || busy} onChange={event => setValue(event.target.value)} placeholder="Account name" />
+    <label className={styles.field}><span>{t("Preferans nickname")}</span>
+      <input value={value} maxLength={40} disabled={disabled || busy} onChange={event => setValue(event.target.value)} placeholder={t("Account name")} />
     </label>
-    <button type="submit" className={styles.secondaryButton} disabled={disabled || busy || normalized === null || normalized === saved}>Save nickname</button>
-    {notice && <p className={styles.hint} role={failed ? "alert" : "status"}>{notice}</p>}
+    <button type="submit" className={styles.secondaryButton} disabled={disabled || busy || normalized === null || normalized === saved}>{t("Save nickname")}</button>
+    {notice && <p className={styles.hint} role={failed ? "alert" : "status"}>{t(notice)}</p>}
   </form>;
 }
