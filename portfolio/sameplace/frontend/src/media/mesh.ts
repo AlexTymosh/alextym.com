@@ -1,6 +1,7 @@
 import {acceptsMediaState,captureScope,MEDIA_SCOPE_PROTOCOL,prunePeers,readScopeFence,type ScopeFence} from "./scope-fence";
 import { emptyView, mediaJoinFrame, peerLayout, layoutRoles, roleKind, descriptionMids, bindTrackRoles, musicStereoDescription, type MusicGrant, type MusicScope, type MediaTrackRole, type TrackLayout, type MediaProvider, type MediaView, type MediaFrame, type MediaState, type Peer, type Send, type Signal, type TrackKind } from "./types";
 
+import { MusicQualitySampler,type MusicQuality,type QualityEndpoint } from "./music-quality";
 import { processBackground,type EffectMode,type ProcessedVideo } from "./effects";
 import {captureEffect,defaultVideoPreference,markVideoFormat,type RoomVideoPolicy,type VideoFormat} from "./video-policy";
 type Background={mode:EffectMode;file?:File;fallback?:boolean};
@@ -29,6 +30,31 @@ export class MeshProvider implements MediaProvider {
   private musicTrack:MediaStreamTrack|null=null;
   private musicSource:MediaStreamTrack|null=null;
   private musicEnded:(()=>void)|null=null;
+
+  private readonly musicQuality = new MusicQualitySampler();
+  /** Local diagnostic snapshot; caller chooses when to sample. No raw RTCStats escape. */
+  async sampleMusicQuality():Promise<MusicQuality|null>{
+    const grant=this.musicGrant;
+    if(!grant||grant.scope!==this.musicScope()){this.musicQuality.reset();return null;}
+    const endpoints:QualityEndpoint[]=[];
+    const valid=()=>this.musicGrant===grant&&grant.scope===this.musicScope();
+    for(const link of Array.from(this.links.values())){
+      const active=()=>valid()&&!link.closed&&link.layout===2&&link.negotiated&&link.remoteReady&&this.links.get(link.spec.id)===link&&!!this.scopeFence?.peers.has(link.spec.id)&&link.pc.connectionState==="connected";
+      if(!active())continue;
+      const t=Array.from(link.roles.entries()).find(([,role])=>role==="music")?.[0];
+      if(!t)continue;
+      if(grant.publisher==="self"){
+        const sender=t.sender,track=this.musicTrack;
+        const current=()=>active()&&!!track&&track===this.musicTrack&&track.readyState==="live"&&sender.track===track;
+        if(current())endpoints.push({direction:"outbound",identity:sender,read:()=>sender.getStats(),current});
+      }else if(grant.publisher===link.spec.id&&this.musicPair===link.spec.pair){
+        const receiver=t.receiver,track=receiver.track;
+        const current=()=>active()&&this.musicPair===link.spec.pair&&receiver.track===track&&track.readyState==="live"&&track.enabled&&this.view.selectedMusic?.stream===link.music&&link.music.getTracks().includes(track);
+        if(current())endpoints.push({direction:"inbound",identity:receiver,read:()=>receiver.getStats(),current});
+      }
+    }
+    return this.musicQuality.sample(grant,endpoints,valid);
+  }
 
   /** A controller must obtain this only after current authoritative selection.
    * The token is stable through same-location snapshot updates, never reconnects. */
@@ -71,6 +97,7 @@ export class MeshProvider implements MediaProvider {
     this.musicTrack?.stop();this.musicTrack=null;
   }
   private clearMusic(){
+    this.musicQuality.reset();
     this.musicGrant=null;this.musicPair=null;this.clearMusicTrack();
     this.refreshMusicOutput();this.queueMusic();
   }

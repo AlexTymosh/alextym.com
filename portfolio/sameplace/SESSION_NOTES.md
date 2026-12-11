@@ -1,5 +1,7 @@
 # SamePlace — Session notes and implementation roadmap
 
+> SP-MUSIC M06A2 candidate (2026-12-11): [local quality diagnostics](docs/SP_MUSIC_M06A2_QUALITY.md), [ledger](docs/SP_MUSIC_PROGRESS.md). M06A1 R01 82 focused / 3610 backend / 18 skipped, Ruff and hygiene pass, PR #403 `673392d`; CI 48764033227 all five jobs green. Eight isolated stats tests pass; full Node, provider, host and real ASGI/Chromium checks required. No client upload, automatic sampling, rollout or billing. B/C/D remain.
+
 > SP-MUSIC M06A1 candidate (2026-12-11): [server telemetry and Grafana](docs/SP_MUSIC_M06A1_OBSERVABILITY.md), [ledger](docs/SP_MUSIC_PROGRESS.md). M05 R02 exact head `df2eea1`, CI 48760984558 green; all local gates pass, art/rights pending. Six isolated metrics tests pass; Owner integration/Ruff/CI pending. A2 client quality and subsequent acceptance remain. No hosted flags or billing changes.
 
 > SP-MUSIC M05 candidate (2026-12-10): [three skins, signal meter and acceptance](docs/SP_MUSIC_M05_SKINS.md), [ledger](docs/SP_MUSIC_PROGRESS.md). M04 `ee54fa6`, CI 48654459085 green, Owner supplied 3602 backend, 6 library and 7 ASGI/RTP PASS lines; explicitly waived remaining M04 reports this time only. Universal, Vesna and two-component Vega share existing controller, per-account/template local preference and read-only stereo tap. 27 isolated Node and actual Chromium signal check passed. Full host UI/browser, design, backend reports and art/rights approval required before M06. No flags, billing or protected renderer changes.

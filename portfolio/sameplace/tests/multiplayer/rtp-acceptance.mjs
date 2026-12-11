@@ -47,7 +47,7 @@ async function meshClient(number){
   await c.context.route(`${origin}/__rtp_modules/**`,route=>{
     const path=new URL(route.request().url()).pathname;
     const name=path.split("/").at(-1).replace(/\.js$/,"");
-    if(!["mesh","types","effects","video-policy","scope-fence"].includes(name))return route.abort();
+    if(!["mesh","types","effects","video-policy","scope-fence","music-quality"].includes(name))return route.abort();
     return route.fulfill({contentType:"text/javascript",path:join(compiled,name+".js")});
   });
   await c.page.evaluate(async ({url,legacy})=>{

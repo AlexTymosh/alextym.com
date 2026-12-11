@@ -1,6 +1,6 @@
 # SP-MUSIC — progress and resume ledger
 
-Updated: 2026-12-11. Branch: `feat/sameplace-sp-music`. Draft PR: #403 (open). Current checkpoint: M06A1 server telemetry candidate; M05 technical checks and CI passed; M00 through M03 verified; M04 Owner accepted available local evidence with explicit one-time waiver of remaining reports; final CI 48654459085 green. Owner permits continuing on required local evidence without waiting for pending CI; stop on observed failures. Main audited: `f77d3f1f636a9dbcf19ee97d606bb65bf1dde7f4`. Runtime baseline: location radio / feature-gated track layout; see [architecture](SP_MUSIC_ARCHITECTURE.md). Product decisions: [requirements](SP_MUSIC_REQUIREMENTS.ru.md). Delivery gates: [plan](SP_MUSIC_PLAN.md).
+Updated: 2026-12-11. Branch: `feat/sameplace-sp-music`. Draft PR: #403 (open). Current checkpoint: M06A2 local RTP diagnostic candidate; M06A1 Owner local checks passed; M05 technical checks and CI passed; M00 through M03 verified; M04 Owner accepted available local evidence with explicit one-time waiver of remaining reports; final CI 48654459085 green. Owner permits continuing on required local evidence without waiting for pending CI; stop on observed failures. Main audited: `f77d3f1f636a9dbcf19ee97d606bb65bf1dde7f4`. Runtime baseline: location radio / feature-gated track layout; see [architecture](SP_MUSIC_ARCHITECTURE.md). Product decisions: [requirements](SP_MUSIC_REQUIREMENTS.ru.md). Delivery gates: [plan](SP_MUSIC_PLAN.md).
 
 ## Checkpoint status
 
@@ -12,8 +12,13 @@ Updated: 2026-12-11. Branch: `feat/sameplace-sp-music`. Draft PR: #403 (open). C
 | M03 | Verified | A CI green, B 8/8 and C 4/4 browser outputs reviewed; CI 48584304163 completed successfully |
 | M04 | Owner gate accepted with one-time evidence waiver | `ee54fa6`, CI 48654459085 green; 3602 backend, six library and seven real ASGI/WebRTC PASS console lines; final R02 lint/Node/C3 and detailed D JSON not supplied |
 | M05 | Technical gate verified; art/rights pending | `df2eea1`, CI 48760984558 green; 3602 backend, 18 skipped, 119 Node, 6 controls/skins, 7 library, 208 design, lint/typecheck/Ruff pass |
-| M06 | A1 candidate | [Server telemetry](SP_MUSIC_M06A1_OBSERVABILITY.md); isolated tests pass, owner integration/Ruff/CI pending. A2 client quality, B integration, C soak, D rollout pending |
+| M06 | A1 locally verified; A2 candidate | `673392d`, 82 focused and 3610 full backend passed, 18 skipped; CI 48764033227 all five jobs green. [Local RTP quality](SP_MUSIC_M06A2_QUALITY.md), eight isolated tests; Owner provider/browser/typecheck/Ruff gates pending. B/C/D remain |
 | M07 | Deferred | Second stage queue; not part of base gate |
+
+## 2026-12-11 — M06A1 local evidence and M06A2 candidate
+
+- Owner R01 archive: 82 focused passed, 3610 full backend passed, 18 skipped, one existing Starlette warning; locked Ruff lint/format (799 files), eight Cyrillic guard tests passed. Push `673392d1f26ec66364b8c082d762856afed1288c` matches PR #403; main `f77d3f1`; CI 48764033227 all five jobs green. Owner permits continuation on local evidence; stop if CI fails.
+- [M06A2](SP_MUSIC_M06A2_QUALITY.md): on-demand scoped music-only sender/receiver stats, bounded interval deltas and no raw identifiers, new transport or polling. Eight isolated collector tests and strict TypeScript compile passed; two actual provider synthetic tests and expanded eight-scenario ASGI/Chromium report pending. No hosted changes. B integration, C soak, D final audit remain; dashboard live import and art/rights pending.
 
 ## 2026-12-11 — M05 verified technical gate and M06A1 candidate
 

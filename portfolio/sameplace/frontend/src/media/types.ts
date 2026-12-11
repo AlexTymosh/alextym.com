@@ -22,6 +22,7 @@ export interface MediaProvider {
   mode(mode: MediaState["mode"]): void;
   moderate(target: string, muted: boolean): void;
   musicScope?():MusicScope|null;
+  sampleMusicQuality?():Promise<import("./music-quality").MusicQuality|null>;
   selectMusic?(scope:MusicScope,publisher:string|null):MusicGrant|null;
   publishMusic?(grant:MusicGrant,track:MediaStreamTrack):boolean;
   stopMusic?(grant:MusicGrant):void;

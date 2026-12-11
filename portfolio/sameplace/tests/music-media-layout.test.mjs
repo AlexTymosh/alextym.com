@@ -156,3 +156,25 @@ test("source end, ICE loss and flag downgrade revoke music without changing AV c
 test("legacy layout does not expose music grants",async()=>{
  const f=fixture(legacy,{});try{f.signal("offer",sdp(["audio","video"]));await f.link.queue;assert.equal(f.provider.musicScope(),null);assert.equal(f.provider.selectMusic(null,"self"),null);assert.equal(f.view.selectedMusic,undefined);assert.equal(f.link.pc.ts.length,2);}finally{f.close();}
 });
+
+test("on-demand quality reads only selected negotiated music receiver, not voice or camera",async()=>{
+ const f=fixture();try{f.signal("offer");await f.link.queue;f.link.pc.connectionState="connected";
+ const voice=f.link.pc.ts[0].receiver, camera=f.link.pc.ts[1].receiver, music=f.link.pc.ts[2].receiver;
+ let reads=0;voice.getStats=camera.getStats=async()=>{throw Error("unexpected AV read");};music.getStats=async()=>{reads++;return music.report;};
+ assert.equal(await f.provider.sampleMusicQuality(),null);assert.equal(reads,0);
+ const scope=f.provider.musicScope();assert.ok(f.provider.selectMusic(scope,peer));
+ music.report=stats({type:"inbound-rtp",kind:"audio",id:"local",ssrc:10,timestamp:1000,bytesReceived:1000,packetsReceived:10,packetsLost:0,jitter:0.003});
+ assert.equal((await f.provider.sampleMusicQuality()).inbound.measured,0);
+ music.report=stats({type:"inbound-rtp",kind:"audio",id:"local",ssrc:10,timestamp:2000,bytesReceived:13000,packetsReceived:109,packetsLost:1,jitter:0.004});
+ assert.deepEqual((await f.provider.sampleMusicQuality()).inbound,{streams:1,measured:1,bitrateKbps:96,packetLossPercent:1,jitterMaxMs:4});
+ f.provider.selectMusic(scope,null);assert.equal(await f.provider.sampleMusicQuality(),null);assert.equal(reads,2);
+ }finally{f.close();}
+});
+test("on-demand publisher quality reads only the active clone and revokes in-flight results",async()=>{
+ const f=fixture();try{f.signal("offer");await f.link.queue;f.link.pc.connectionState="connected";
+ const scope=f.provider.musicScope(),grant=f.provider.selectMusic(scope,"self"),source=new Track("audio");assert.ok(f.provider.publishMusic(grant,source));await f.link.queue;
+ const sender=f.link.pc.ts[2].sender;sender.report=stats({type:"outbound-rtp",kind:"audio",id:"local",ssrc:12,timestamp:1000,bytesSent:1000});assert.equal((await f.provider.sampleMusicQuality()).outbound.measured,0);
+ sender.report=stats({type:"outbound-rtp",kind:"audio",id:"local",ssrc:12,timestamp:2000,bytesSent:13000});assert.equal((await f.provider.sampleMusicQuality()).outbound.bitrateKbps,96);
+ let finish;sender.getStats=()=>new Promise(ok=>{finish=ok;});const pending=f.provider.sampleMusicQuality();await tick();f.provider.stopMusic(grant);finish(sender.report);assert.equal(await pending,null);assert.equal(source.readyState,"live");
+ }finally{f.close();}
+});
