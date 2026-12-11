@@ -1,6 +1,6 @@
 # SP-MUSIC — progress and resume ledger
 
-Updated: 2026-12-11. Branch: `feat/sameplace-sp-music`. Draft PR: #403 (open). Current checkpoint: M06A2 local RTP diagnostic candidate; M06A1 Owner local checks passed; M05 technical checks and CI passed; M00 through M03 verified; M04 Owner accepted available local evidence with explicit one-time waiver of remaining reports; final CI 48654459085 green. Owner permits continuing on required local evidence without waiting for pending CI; stop on observed failures. Main audited: `f77d3f1f636a9dbcf19ee97d606bb65bf1dde7f4`. Runtime baseline: location radio / feature-gated track layout; see [architecture](SP_MUSIC_ARCHITECTURE.md). Product decisions: [requirements](SP_MUSIC_REQUIREMENTS.ru.md). Delivery gates: [plan](SP_MUSIC_PLAN.md).
+Updated: 2026-12-11. Branch: `feat/sameplace-sp-music`. Draft PR: #403 (open). Current checkpoint: M06A2 R01 legacy test loader repair; M06A1 Owner local checks passed; M05 technical checks and CI passed; M00 through M03 verified; M04 Owner accepted available local evidence with explicit one-time waiver of remaining reports; final CI 48654459085 green. Owner permits continuing on required local evidence without waiting for pending CI; stop on observed failures. Main audited: `f77d3f1f636a9dbcf19ee97d606bb65bf1dde7f4`. Runtime baseline: location radio / feature-gated track layout; see [architecture](SP_MUSIC_ARCHITECTURE.md). Product decisions: [requirements](SP_MUSIC_REQUIREMENTS.ru.md). Delivery gates: [plan](SP_MUSIC_PLAN.md).
 
 ## Checkpoint status
 
@@ -12,8 +12,13 @@ Updated: 2026-12-11. Branch: `feat/sameplace-sp-music`. Draft PR: #403 (open). C
 | M03 | Verified | A CI green, B 8/8 and C 4/4 browser outputs reviewed; CI 48584304163 completed successfully |
 | M04 | Owner gate accepted with one-time evidence waiver | `ee54fa6`, CI 48654459085 green; 3602 backend, six library and seven real ASGI/WebRTC PASS console lines; final R02 lint/Node/C3 and detailed D JSON not supplied |
 | M05 | Technical gate verified; art/rights pending | `df2eea1`, CI 48760984558 green; 3602 backend, 18 skipped, 119 Node, 6 controls/skins, 7 library, 208 design, lint/typecheck/Ruff pass |
-| M06 | A1 locally verified; A2 candidate | `673392d`, 82 focused and 3610 full backend passed, 18 skipped; CI 48764033227 all five jobs green. [Local RTP quality](SP_MUSIC_M06A2_QUALITY.md), eight isolated tests; Owner provider/browser/typecheck/Ruff gates pending. B/C/D remain |
+| M06 | A1 verified; A2 local evidence passed, CI repair pending | `0fb9506`, 129 Node and 8 ASGI/WebRTC scenarios, ESLint/typecheck/Ruff/hygiene passed; CI 48765604723 frontend failed on old data URL loader. [A2 R01](SP_MUSIC_M06A2_QUALITY.md), full contract/browser/CI gates pending; B/C/D remain |
 | M07 | Deferred | Second stage queue; not part of base gate |
+
+## 2026-12-11 — M06A2 evidence and R01 CI correction
+
+- Owner M06A2 archive: 129 Node, 8/8 actual local ASGI/WebRTC scenarios, typecheck, ESLint, Ruff and hygiene passed. JSON at base `673392d`, dirty true (pre-commit candidate); push `0fb95067c8f67544b19a6b170aee7a3d0827a320` matches PR #403. Real loopback RTP listener 97.21 kbps, publisher 97.20 kbps, inbound loss 0%, jitter 0 ms; decoded tones confirm stereo. No WAN, actual hosted auth, full six-client or soak claim. CI 48765604723: project, backend, Docker, RAG successful; frontend failed in frontend:sameplace-contract, attributed to localization.test.mjs importing sp0753-r06-media.test.mjs. Its data URL dependency rewriting omitted ./music-quality, causing ERR_UNSUPPORTED_RESOLVE_REQUEST. Local targeted gate missed the older consumer.
+- R01 repairs the real dependency mapping in that test and the independent media-browser-check allowlist. No runtime change, new metric, dependency, policy or weakened assertion. Repeat all three Node contract groups from Taskfile, existing lint/typecheck, standalone legacy media browser check, shared ASGI report, Ruff and hygiene. Isolated loader reproduction and eight existing stats tests are package checks; actual full checkout and browser evidence remain Owner gates. Stop on any failed CI; do not begin M06B until correction verified. Art/rights, hosted dashboard, B/C/D remain open.
 
 ## 2026-12-11 — M06A1 local evidence and M06A2 candidate
 

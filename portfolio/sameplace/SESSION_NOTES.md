@@ -1,5 +1,7 @@
 # SamePlace — Session notes and implementation roadmap
 
+> SP-MUSIC M06A2 R01 (2026-12-11): PR #403 `0fb9506`, Owner 129 Node and 8 ASGI/WebRTC scenarios, lint/typecheck/Ruff/hygiene passed. CI 48765604723 frontend failed on the older R06 data URL loader. Repair test dependency mapping and browser allowlist only; full contracts, browser and CI gates required before M06B. See [quality and R01](docs/SP_MUSIC_M06A2_QUALITY.md) and [ledger](docs/SP_MUSIC_PROGRESS.md). No hosted activation.
+
 > SP-MUSIC M06A2 candidate (2026-12-11): [local quality diagnostics](docs/SP_MUSIC_M06A2_QUALITY.md), [ledger](docs/SP_MUSIC_PROGRESS.md). M06A1 R01 82 focused / 3610 backend / 18 skipped, Ruff and hygiene pass, PR #403 `673392d`; CI 48764033227 all five jobs green. Eight isolated stats tests pass; full Node, provider, host and real ASGI/Chromium checks required. No client upload, automatic sampling, rollout or billing. B/C/D remain.
 
 > SP-MUSIC M06A1 candidate (2026-12-11): [server telemetry and Grafana](docs/SP_MUSIC_M06A1_OBSERVABILITY.md), [ledger](docs/SP_MUSIC_PROGRESS.md). M05 R02 exact head `df2eea1`, CI 48760984558 green; all local gates pass, art/rights pending. Six isolated metrics tests pass; Owner integration/Ruff/CI pending. A2 client quality and subsequent acceptance remain. No hosted flags or billing changes.
