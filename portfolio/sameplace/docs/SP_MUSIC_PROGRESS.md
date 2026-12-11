@@ -1,6 +1,6 @@
 # SP-MUSIC — progress and resume ledger
 
-Updated: 2026-12-10. Branch: `feat/sameplace-sp-music`. Draft PR: #403 (open). Current checkpoint: M05 three skin candidate; M00 through M03 verified; M04 Owner accepted available local evidence with explicit one-time waiver of remaining reports; final CI 48654459085 green. Owner permits continuing on required local evidence without waiting for pending CI; stop on observed failures. Main audited: `f77d3f1f636a9dbcf19ee97d606bb65bf1dde7f4`. Runtime baseline: location radio / feature-gated track layout; see [architecture](SP_MUSIC_ARCHITECTURE.md). Product decisions: [requirements](SP_MUSIC_REQUIREMENTS.ru.md). Delivery gates: [plan](SP_MUSIC_PLAN.md).
+Updated: 2026-12-11. Branch: `feat/sameplace-sp-music`. Draft PR: #403 (open). Current checkpoint: M06A1 server telemetry candidate; M05 technical checks and CI passed; M00 through M03 verified; M04 Owner accepted available local evidence with explicit one-time waiver of remaining reports; final CI 48654459085 green. Owner permits continuing on required local evidence without waiting for pending CI; stop on observed failures. Main audited: `f77d3f1f636a9dbcf19ee97d606bb65bf1dde7f4`. Runtime baseline: location radio / feature-gated track layout; see [architecture](SP_MUSIC_ARCHITECTURE.md). Product decisions: [requirements](SP_MUSIC_REQUIREMENTS.ru.md). Delivery gates: [plan](SP_MUSIC_PLAN.md).
 
 ## Checkpoint status
 
@@ -11,9 +11,20 @@ Updated: 2026-12-10. Branch: `feat/sameplace-sp-music`. Draft PR: #403 (open). C
 | M02 | Verified | C head `6805f06`, CI 48568715680 green; both local real ASGI/RTP reports reviewed, 7/7 legacy and 9/9 mixed music scenarios |
 | M03 | Verified | A CI green, B 8/8 and C 4/4 browser outputs reviewed; CI 48584304163 completed successfully |
 | M04 | Owner gate accepted with one-time evidence waiver | `ee54fa6`, CI 48654459085 green; 3602 backend, six library and seven real ASGI/WebRTC PASS console lines; final R02 lint/Node/C3 and detailed D JSON not supplied |
-| M05 | R02 candidate | [three skins and R01/R02 evidence](SP_MUSIC_M05_SKINS.md); Owner R01 ESLint/typecheck/119 Node/6 shared UI+skin/6 library PASS; collapsed drop assertion incorrect (2 vs 3); strengthened R02 gate, remaining checks and art/rights review pending |
-| M06 | Not started | Integration and production acceptance |
+| M05 | Technical gate verified; art/rights pending | `df2eea1`, CI 48760984558 green; 3602 backend, 18 skipped, 119 Node, 6 controls/skins, 7 library, 208 design, lint/typecheck/Ruff pass |
+| M06 | A1 candidate | [Server telemetry](SP_MUSIC_M06A1_OBSERVABILITY.md); isolated tests pass, owner integration/Ruff/CI pending. A2 client quality, B integration, C soak, D rollout pending |
 | M07 | Deferred | Second stage queue; not part of base gate |
+
+## 2026-12-11 — M05 verified technical gate and M06A1 candidate
+
+- Owner R02 reports verified: 3602 backend passed, 18 skipped; 119 Node; six shared UI/skin and seven library browser scenarios; 208 design checks; ESLint, typecheck, Ruff lint/format passed. Outcome pushed `df2eea1ade9887e4b23a02014b8b535b71f2e7d6`, exact PR #403 head; CI 48760984558 all five green, main `f77d3f1`. Art and rights approval remain pending.
+- M06A1 adds bounded server metrics at the existing exporter, real commit and shared service instrumentation, provisionable Grafana JSON, six isolated metrics tests and two full-checkout integration tests. No frontend/network polling, new endpoint, provider, flags, billing or production changes. Isolated tests passed; full checkout, integration, locked Ruff and dashboard import pending. See [M06A1](SP_MUSIC_M06A1_OBSERVABILITY.md).
+- Next: verify A1 focused regressions, full backend/CI; then A2 actual browser quality diagnostics, B integration/resource, C 5h six-person soak, D release review. Do not enable hosted flags.
+
+## 2026-12-11 — M06A1 R01
+
+- Owner M06A1 initial gate: locked Ruff passed, 799 files formatted; 81/82 focused tests passed. One integration assertion incorrectly expected disabled-route HTTP 404 to enter the music service. PrivateRoute rejects before dependencies/service; R01 verifies zero additional music observations and reads, then an actual service ACL 404 and epoch conflict 409. Production code and all metric families unchanged. Full focused/backend/hygiene gates and push still pending.
+- Resume the existing ten staged files; no reset or reapplication from a clean checkout. PR #403 head `df2eea1` remains the audited base.
 
 ## 2026-12-10 — M00 preparation
 

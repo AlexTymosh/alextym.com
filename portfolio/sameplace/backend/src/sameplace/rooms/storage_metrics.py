@@ -6,6 +6,7 @@ from threading import Lock
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from .game_storage_metrics import GameStorageMetrics
+from .music_metrics import music_metrics
 from .transition_metrics import transition_metrics
 
 OPERATIONS = frozenset(
@@ -159,6 +160,7 @@ class StorageMetrics:
             ("\n".join(lines) + "\n").encode("ascii")
             + self.games.payload()
             + transition_metrics.payload()
+            + music_metrics.payload()
         )
 
 

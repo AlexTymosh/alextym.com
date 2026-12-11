@@ -11,6 +11,7 @@ from hashlib import sha256
 from time import monotonic, time
 from uuid import uuid4
 
+from ..rooms.music_metrics import music_metrics
 from .music_catalogue import CatalogueError, ResolvedCollection, Scope, encoded, opaque
 
 RECOVERY_SECONDS = 30.0
@@ -106,15 +107,17 @@ class LocationPlayback:
         require(revision == self.state.revision, 409, "MUSIC_CONFLICT")
         return key, fingerprint, None
 
-    def _commit(self, value):
-        self.state = replace(value, revision=self.state.revision + 1)
+    def _commit(self, value, *, fallback_reason=None):
+        before = self.state
+        self.state = replace(value, revision=before.revision + 1)
+        music_metrics.transition(before, self.state, self.clock(), fallback_reason)
         return self.state.revision
 
-    def _record(self, scope, receipt, value):
+    def _record(self, scope, receipt, value, *, fallback_reason=None):
         key, fingerprint, old = receipt
         if old is not None:
             return old
-        revision = self._commit(value)
+        revision = self._commit(value, fallback_reason=fallback_reason)
         self.receipts[key] = (scope, fingerprint, revision)
         while len(self.receipts) > MAX_RECEIPTS:
             self.receipts.pop(next(iter(self.receipts)))
@@ -200,7 +203,8 @@ class LocationPlayback:
         invalid = s.personal is not None and s.readiness != "recovering" and not self._current(s)
         unavailable_radio = s.radio is not None and self._radio(s.radio) is None
         if expired or invalid or unavailable_radio:
-            self._commit(self._fallback(s))
+            reason = "deadline" if expired else "stale_source" if invalid else "radio_unavailable"
+            self._commit(self._fallback(s), fallback_reason=reason)
             return True
         return False
 
@@ -340,6 +344,7 @@ class LocationPlayback:
         if receipt[2] is not None:
             return receipt[2]
         s = self.state
+        fallback_reason = None
         if action == "select":
             value = self._select(scope, payload["source"])
         elif action == "play":
@@ -354,6 +359,7 @@ class LocationPlayback:
             value = self._restart(s, desired, self._position(s) if desired == "paused" else 0)
             if s.personal is not None and not self._current(s):
                 value = self._fallback(value)
+                fallback_reason = "inactive"
         elif action == "seek":
             pos = payload["position_ms"]
             duration = self._duration(s)
@@ -375,7 +381,7 @@ class LocationPlayback:
             value = replace(s, shuffle=enabled, order=order)
         else:
             value = replace(s, repeat=payload["mode"])
-        return self._record(scope, receipt, value)
+        return self._record(scope, receipt, value, fallback_reason=fallback_reason)
 
     def event(self, scope, request_id, revision, epoch, generation, action):
         self._scope(scope, True)
@@ -411,7 +417,12 @@ class LocationPlayback:
             value = self._advance(s, 1, ended=True)
         else:
             value = self._fallback(s)
-        return self._record(scope, receipt, value)
+        return self._record(
+            scope,
+            receipt,
+            value,
+            fallback_reason="publisher_failed" if action == "failed" else None,
+        )
 
     def loss(self, scope, generation, *, transient):
         """Trusted lifecycle notification for the exact selected publication."""
@@ -419,7 +430,7 @@ class LocationPlayback:
         if s.personal is None or s.personal.scope != scope or s.personal.generation != generation:
             return False
         if s.deadline is not None and self.clock() >= s.deadline:
-            self._commit(self._fallback(s))
+            self._commit(self._fallback(s), fallback_reason="deadline")
         elif transient and s.desired == "playing":
             if s.readiness == "recovering":
                 return False
@@ -435,7 +446,7 @@ class LocationPlayback:
                 )
             )
         else:
-            self._commit(self._fallback(s))
+            self._commit(self._fallback(s), fallback_reason="explicit_loss")
         return True
 
     def restore(self, scope, generation, epoch):

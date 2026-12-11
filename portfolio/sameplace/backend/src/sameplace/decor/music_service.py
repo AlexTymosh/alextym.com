@@ -3,6 +3,7 @@
 from copy import deepcopy
 from hashlib import sha256
 
+from ..rooms.music_metrics import music_metrics
 from ..rooms.service import RoomError, can, require
 from .music_catalogue import CatalogueError, Scope
 from .music_playback import PlaybackError
@@ -40,6 +41,11 @@ def legacy_music(life, scope, meeting, command, seed, registry, dj, change, now)
 
 
 def shared_music(decor, hub, actor, slug, command):
+    with music_metrics.request(command):
+        return _shared_music(decor, hub, actor, slug, command)
+
+
+def _shared_music(decor, hub, actor, slug, command):
     life = getattr(hub, "music_lifecycle", None)
     require(life is not None and life.active(), 404, "MUSIC_DISABLED")
     epoch = hub.version()
