@@ -26,7 +26,7 @@ try{
     if(u.pathname==="/")return route.fulfill({contentType:"text/html",body:'<!doctype html><html><body><script type="module" src="/bootstrap.js"></script></body></html>'});
     if(u.pathname==="/bootstrap.js")return route.fulfill({contentType:"text/javascript",body:'import { MeshProvider } from "/mesh.js"; window.MeshProvider = MeshProvider;'});
     const name=u.pathname.slice(1).replace(/\.js$/,"");
-    if(["mesh","types","effects","video-policy","scope-fence"].includes(name))return route.fulfill({contentType:"text/javascript",path:join(temp,name+".js")});
+    if(["mesh","types","effects","video-policy","scope-fence","music-quality"].includes(name))return route.fulfill({contentType:"text/javascript",path:join(temp,name+".js")});
     return route.abort();
   });
   await page.goto(origin+"/");

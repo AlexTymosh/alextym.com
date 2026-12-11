@@ -100,6 +100,7 @@ class Hub:
         self.public_last_seen: set[str] = set()
         self.handshakes = 0
         self.media_observer = None
+        self.music_lifecycle = None
         self.capacity_edits: set[str] = set()
         self.wakeups = Wakeups()
 
@@ -114,6 +115,10 @@ class Hub:
         meeting.gossip_recovery.sync(locations, self.clock())
         meeting.local_chat.sync(locations)
         meeting.local_radio.sync(meeting.local_chat)
+        # Room SDK ports may omit the optional music integration.
+        music = getattr(self, "music_lifecycle", None)
+        if music is not None:
+            music.sync()
 
     def _touch(self, meeting):
         self.sync_local_chat(meeting)
@@ -129,6 +134,8 @@ class Hub:
 
     def _cleanup(self):
         now = self.clock()
+        if self.music_lifecycle is not None:
+            self.music_lifecycle.expire_connections(now)
         for key in list(self.tickets):
             if self.tickets[key].expires <= now:
                 del self.tickets[key]
@@ -161,6 +168,8 @@ class Hub:
                 and now - meeting.idle_at >= GRACE_SECONDS
             ):
                 del self.meetings[slug]
+        if self.music_lifecycle is not None:
+            self.music_lifecycle.sync()
 
     def _remove(self, meeting, uid, *, recover_gossip=False):
         person = meeting.people.pop(uid)
@@ -293,6 +302,8 @@ class Hub:
                     del self.tickets[key]
             for key, meeting in self.meetings.items():
                 if slug is None or key == slug:
+                    if self.music_lifecycle is not None:
+                        self.music_lifecycle.invalidate(meeting, uid)
                     meeting.room_revision += 1
                     if uid is None:
                         meeting.gossip_recovery.clear()
@@ -303,11 +314,17 @@ class Hub:
                         if uid is None or user == uid:
                             self._remove(meeting, user)
 
-    def leave(self, slug, uid, connection):
+    def leave(self, slug, uid, connection, *, transient=False):
         with self.lock:
             meeting = self.meetings.get(slug)
             person = meeting.people.get(uid) if meeting else None
             if person and connection in person.connections:
+                if self.music_lifecycle is not None:
+                    self.music_lifecycle.connection_lost(
+                        meeting, uid, connection, transient=transient
+                    )
+                    if not transient and len(person.connections) == 1:
+                        self.music_lifecycle.invalidate(meeting, uid)
                 previous_quality = person.network_bad
                 del person.connections[connection]
                 person.quality_reports.pop(connection, None)
@@ -394,7 +411,12 @@ class Hub:
             from ..media.scope import project_media_scope
 
             self.sync_local_chat(meeting)
+            music = getattr(self, "music_lifecycle", None)
+            hint = (
+                music.hint(slug, uid, connection) if music is not None and music.active() else None
+            )
             return {
+                **({"shared_music": hint} if hint is not None else {}),
                 "protocol_version": 1,
                 "type": "room.snapshot",
                 "media_scope": project_media_scope(meeting, uid),

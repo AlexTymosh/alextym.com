@@ -1,0 +1,29 @@
+# SP-MUSIC M06C1 — opt-in six-client media soak
+
+Base PR #403 `2fde23c2b33a00e11376362644c2187b3bcffa90`, main `f77d3f1f636a9dbcf19ee97d606bb65bf1dde7f4`. Owner B2 report: 133/306/74 Node (513 total), 25 actual host/adapter/metrics integration cases, 8 mixed ASGI, 4 legacy browser and 4 six-client scenarios; lint/typecheck/locked Ruff/hygiene passed, push exact HEAD. Prior CI 48768059673 all five jobs green; CI 48769614800 pending at preparation; stop if red. B2 synthetic fixture tests exercise installed Next handler and existing local ASGI, not real hosted Firebase or provider billing. B2 repeated six-client test observed five outbound streams, 482.48 kbps in steady second sample, five listeners 96.5 kbps each, 0% observed loss, 2 ms jitter, decoded stereo and AV. Two 12s steady windows zero music HTTP and store reads/writes. Reconnect 2753 ms scenario / 110 reads / 0 writes; deadline 30425 ms / 93 reads / 0 writes through rejoin. WinError 10054 socket teardown warning recurred; no scenario failed.
+
+## Scope
+
+Reuse actual `shared-music-acceptance.mjs --six`, same local synthetic ASGI process, production file decoder/controller/mesh, six isolated Chromium contexts with fake camera/mic. The long interval occurs after existing steady music+AV case and before the two recovery cases. No runtime code, production account, endpoint, external traffic, billing or flag changes. `--soak-seconds=90` exercises the same clock, observation, report and stop logic, but is not a duration acceptance. `--soak-seconds=18000` is explicitly opt-in and requires a clean checkout; it is never run by the installer or CI. Test source is compiled to a temporary directory. The long duration excludes setup and final recovery checks.
+
+- Every 20s (smoke) or 60s (long) sample: six current sockets and all 30 directed peer objects, no replacement or AV recapture, live local microphone/camera tracks, exactly one owner graph and no listener graphs, five measured outbound and five inbound music streams, actual decoded stereo and publisher-to-listener voice/video RTP. Verify no unexpected durable write or recovery/timeout fallback over the media-only interval. Sampled checks cannot prove absence of sub-interval glitches.
+- Explicit next command initially and about every five minutes, avoiding natural-end races; repeat-all also exercises natural track ends. Observe fresh graph and unchanged peer links. Long gate requires at least 60 graph rotations. Count read and music HTTP requests (legitimate command/track transitions may incur reads; not a zero-read assertion across whole run). Retain no old ended graph references or request history in soak mode; keep cumulative counts so harness does not fabricate a memory leak.
+- Record Python child working set/RSS (Windows/Linux), each Chromium context's CDP JS heap and runner RSS. JS heaps may share a renderer; do not sum as total native/browser RAM. RSS is not a leak diagnosis; inspect trends after warmup, GC and workload. No invented RAM/CPU ceiling; full provider and native browser process evidence remains open.
+- Append each sample to unique report JSONL under `.tmp/sameplace-shared-music`. Final JSON records commit, duration, scenarios and completion status. No raw IDs, SDP, titles, credentials or media. User can create the printed `.stop` file in another shell; clock checks between probes and at <=5s sleep slices. Cancellation/failure is incomplete; cleanup is attempted and JSONL remains. Forced termination may prevent final JSON/cleanup. Do not stop unrelated processes. Clock gap or wall-clock divergence fails; do not suspend the PC. Do not modify this worktree, switch its branch, or reinstall its dependencies during test; other worktrees and projects are allowed. Heavy concurrent workloads affect measurement and should be recorded.
+
+## Run
+
+From the dedicated music worktree `backend` directory, with its locked environment:
+
+```powershell
+uv run --locked --extra dev node.exe ../portfolio/sameplace/tests/multiplayer/shared-music-acceptance.mjs --six --soak-seconds=90
+uv run --locked --extra dev node.exe ../portfolio/sameplace/tests/multiplayer/shared-music-acceptance.mjs --six --soak-seconds=18000
+```
+
+Run only one command at a time. The installer runs the 90s smoke and archives its JSON and JSONL; the long command is separate. Return both final JSON and JSONL plus console stderr (including any socket warning); if interrupted, send partial JSONL and logs. A long media-only pass is not full M06C game/rematch acceptance. Prepare M06C2 combined activity scenarios before spending five hours if the owner wants a single final long run. Existing mixed/legacy/host checks remain required. Hosted Firebase/BFF/actual radio rights and decode, actual WAN/other browsers, Grafana, provider quotas, visuals, game/rematch soak and rollout approval remain unverified; do not merge or activate. M07 queue remains deferred.
+
+Eight isolated Node tests cover argument bounds, complete duration, incremental records, cancellation, failed sample, sleep gap, resource regressions and RSS probe. Actual complete checkout, smoke and all long gates remain pending.
+
+## R01 — reconnect investigation
+
+M06C1 first local run: 521 Node, 25 host, eight mixed ASGI and four legacy AV scenarios passed. Six-client baseline and real five-listener stereo/AV passed (482.05 kbps outbound, 0% observed loss, zero stable requests/reads/writes); temporary reconnect timed out at the existing 45-second all-links gate. WinError 10054 followed the failure; root cause unconfirmed. No commit/push. R01 uses MeshProvider automatic resume rather than explicit join (which clears resumePlan), records bounded per-link state on timeout and requires restored actual AV and music. No runtime changes, no relaxed timeout or retry-to-pass. Owner permits merge and controlled hosted activation before long soak only after short gates, review and CI; combined game/rematch and final release review remain.

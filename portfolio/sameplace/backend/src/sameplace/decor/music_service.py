@@ -1,0 +1,201 @@
+"""Authorized shared music adapter. All durable reads precede the Hub lock."""
+
+from copy import deepcopy
+from hashlib import sha256
+
+from ..rooms.music_metrics import music_metrics
+from ..rooms.service import RoomError, can, require
+from .music_catalogue import CatalogueError, Scope
+from .music_playback import PlaybackError
+from .music_lifecycle import catalogue_stamp
+from .music_radio_bridge import bind, mirror
+
+
+def legacy_music(life, scope, meeting, command, seed, registry, dj, change, now):
+    """Translate old radio requests into the same controller; never mix sources."""
+    controller = bind(life, scope, meeting, seed, now)
+    before = controller.state.revision
+    controller.maintain()
+    if controller.state.revision != before:
+        life._notify(meeting.id)
+    mirror(controller, meeting, now)
+    personal = controller.state.personal is not None
+    permitted = dj and not personal and scope.publisher_id not in controller.denied
+    if not change:
+        return meeting.local_radio.page(
+            scope.location_id, scope.membership_id, seed, registry, permitted, now
+        )
+    require(
+        permitted, 409 if personal else 403, "MUSIC_SHARED_SOURCE" if personal else "ACCESS_DENIED"
+    )
+    payload = {}
+    if command.action == "select":
+        payload = {"source": {"kind": "radio", "source_id": command.source_id}}
+    elif command.action == "seek":
+        payload = {"position_ms": command.position_ms}
+    request_id = sha256(("legacy-radio\0" + command.request_id).encode()).hexdigest()[:32]
+    revision = controller.command(scope, request_id, command.revision, command.action, payload)
+    if controller.state.revision != before:
+        life._notify(meeting.id)
+    return {"revision": revision}
+
+
+def shared_music(decor, hub, actor, slug, command):
+    with music_metrics.request(command):
+        return _shared_music(decor, hub, actor, slug, command)
+
+
+def _shared_music(decor, hub, actor, slug, command):
+    life = getattr(hub, "music_lifecycle", None)
+    require(life is not None and life.active(), 404, "MUSIC_DISABLED")
+    epoch = hub.version()
+    registry = decor.registry()
+    needs_controller = command.op in {"view", "command", "moderate", "event", "restore"}
+
+    def authorize(unit):
+        room = decor.rooms.authorized_room(unit, slug, actor)
+        return (
+            room["id"],
+            room["owner_uid"],
+            can(room, actor.uid, "moderator"),
+            decor._state(unit, room, registry)["music"] if needs_controller else None,
+        )
+
+    room_id, owner_uid, moderator, seeds = decor.store.run(authorize)
+    try:
+        with hub.lock:
+            require(life.active(), 404, "MUSIC_DISABLED")
+            require(epoch == hub.version(), 409, "RETRY_REALTIME")
+            require(hub.alive(slug, actor.uid, command.connection_id), 403, "REALTIME_REVOKED")
+            meeting = hub.meetings[slug]
+            require(
+                meeting.room_id == room_id and meeting.id == command.meeting_id,
+                409,
+                "RETRY_REALTIME",
+            )
+            hub.sync_local_chat(meeting)
+            scope = life.scope_for(slug, actor.uid, command.connection_id)
+            require(scope.membership_id == command.membership_id, 409, "RETRY_REALTIME")
+            # Metadata and publication operations do not read decor defaults or create a controller.
+            if command.op == "catalogue_page":
+                return life.catalogue.page(
+                    scope, command.publisher_id, command.generation, command.kind, command.offset
+                )
+            controller = (
+                bind(life, scope, meeting, seeds.get(scope.location_id, seeds["room"]), hub.wall())
+                if needs_controller
+                else None
+            )
+            before = controller.state.revision if controller is not None else None
+            try:
+                return dispatch(
+                    life, controller, scope, meeting, actor, owner_uid, moderator, command
+                )
+            finally:
+                # Maintenance can advance a revision even when a command is rejected.
+                if controller is not None and controller.state.revision != before:
+                    life._notify(meeting.id)
+    except (CatalogueError, PlaybackError) as error:
+        raise RoomError(error.status, error.code) from error
+
+
+def dispatch(life, controller, scope, meeting, actor, owner_uid, moderator, command):
+    cat = life.catalogue
+    op = command.op
+    if op == "view":
+        consent = life.consents.get(scope.key)
+        if consent is not None and consent.scope != scope:
+            consent = None
+        publishers = cat.publishers(scope)
+        return {
+            "membership_id": scope.membership_id,
+            "state": controller.view(scope),
+            "sources": deepcopy(life.registry()),
+            "publishers": publishers,
+            "catalogue_version": catalogue_stamp(publishers),
+            "can_moderate": moderator,
+            "can_publish": life._current(scope, endpoint=True),
+            "consent": {"generation": consent.generation, "allowed": consent.allowed}
+            if consent is not None
+            else None,
+        }
+    if op == "consent":
+        return {"generation": life.set_consent(scope, command.allowed, command.expected)}
+    if op == "command":
+        return {
+            "revision": controller.command(
+                scope, command.request_id, command.revision, command.action, command.payload
+            )
+        }
+    if op == "moderate":
+        require(moderator, 403, "ACCESS_DENIED")
+        uid, person = life._person(meeting, command.target)
+        require(
+            person is not None
+            and uid != actor.uid
+            and (uid != owner_uid or actor.uid == owner_uid),
+            403,
+            "ACCESS_DENIED",
+        )
+        # Resolve a current target in the same authoritative location; never trust a
+        # target connection/membership supplied by the browser.
+        membership = meeting.local_chat.memberships.get(uid)
+        require(membership is not None and membership[0] == scope.location_id, 403, "ACCESS_DENIED")
+        connection = next(
+            (c for c, expiry in person.connections.items() if expiry > life.hub.clock()), None
+        )
+        require(connection is not None, 403, "ACCESS_DENIED")
+        target = Scope(meeting.id, membership[0], person.public_id, connection, membership[1])
+        # Fresh ACL applies only to this invocation under Hub.lock, never cached.
+        previous = controller.moderator
+        controller.moderator = lambda current: current == scope and moderator
+        try:
+            revision = controller.moderate(
+                scope, target, command.denied, command.request_id, command.revision
+            )
+        finally:
+            controller.moderator = previous
+        return {"revision": revision}
+    life.require_consent(scope, command.consent_generation)
+    if op == "begin":
+        return {
+            "generation": cat.begin(
+                scope,
+                command.expected,
+                command.request_id,
+                command.track_count,
+                command.playlist_count,
+            )
+        }
+    if op == "append":
+        return {
+            "next_index": cat.append(
+                scope, command.generation, command.index, command.kind, command.items
+            )
+        }
+    if op == "abort":
+        cat.abort(scope, command.generation)
+        return {"ok": True}
+    if op == "commit":
+        replay = cat.is_current(scope, command.generation)
+        generation = cat.commit(scope, command.generation)
+        if not replay:
+            current = life.controllers.get(scope.location)
+            if current is not None:
+                current.maintain()
+            life._notify(meeting.id)
+        return {"generation": generation}
+    if op == "restore":
+        return {"revision": controller.restore(scope, command.generation, command.epoch)}
+    if op == "event":
+        return {
+            "revision": controller.event(
+                scope,
+                command.request_id,
+                command.revision,
+                command.epoch,
+                command.generation,
+                command.action,
+            )
+        }
+    raise RoomError(422, "INVALID_REQUEST")

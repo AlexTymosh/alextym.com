@@ -1,0 +1,66 @@
+"use client";
+import {useEffect,useLayoutEffect,useRef,useState} from "react";
+import {newLibraryId} from "./library-files";
+import {integer,parseCatalogue,type Page,type Port,type Target,type Track,type Cassette} from "./shared-playback";
+import {name} from "../decor/labels";
+import {MusicSkinSurface,type SkinContext} from "./MusicSkinSurface.ru";
+import {canTransport,skinPreferenceKey} from "./music-skins";
+const row={display:"flex",flexWrap:"wrap",gap:6,alignItems:"center"} as const;
+const column={display:"grid",gap:6,minWidth:0} as const;
+const format=(ms:number|null)=>ms===null?"—":`${Math.floor(ms/60000)}:${String(Math.floor(ms/1000)%60).padStart(2,"0")}`;
+const desired={playing:"Играет",paused:"Пауза",stopped:"Остановлено"};
+const readiness={idle:"",preparing:"Подготовка файла",ready:"",recovering:"Восстановление владельца (до 30 с)",failed:"Источник недоступен"};
+export function MusicControls({target,page,port,open,people,refresh,skin}:{target:Target;page:Page|null;port:Port;open:boolean;people:readonly {id:string;nickname:string;self:boolean}[];refresh:(revision?:number)=>void;skin?:SkinContext}){
+ const [publisherId,setPublisher]=useState(""),[cassetteId,setCassette]=useState(""),[trackId,setTrack]=useState(""),[offset,setOffset]=useState(0),[seek,setSeek]=useState("0"),[moderated,setModerated]=useState(""),[busy,setBusy]=useState(false),[error,setError]=useState(""),[reload,setReload]=useState(0);
+ const [catalogue,setCatalogue]=useState<{key:string;tracks:Track[];cassettes:Cassette[];total:number}|null>(null);
+ const active=useRef<AbortController|null>(null),alive=useRef(false);
+ const current=page?.state,source=current?.source;
+ const publisher=page?.publishers.find(p=>p.publisher_id===publisherId)??page?.publishers.find(p=>source?.kind==="personal"&&p.publisher_id===source.publisher_id)??page?.publishers[0];
+ const publisherKey=publisher?`${publisher.publisher_id}:${publisher.generation}`:"";
+ const pageOffset=publisher?Math.min(offset,Math.max(0,Math.floor((publisher.track_count-1)/50)*50)):0;
+ const catalogueKey=publisherKey?`${publisherKey}:${pageOffset}`:"";
+ const list= catalogueKey&&catalogue?.key===catalogueKey?catalogue:null;
+ const selectedCassette=list?.cassettes.find(p=>p.id===cassetteId);
+ const tracks=list?.tracks.filter(t=>!selectedCassette||selectedCassette.track_ids.includes(t.id))??[];
+ const selected=tracks.find(t=>t.id===trackId)??tracks.find(t=>source?.kind==="personal"&&t.id===source.track_id)??tracks[0];
+ const nickname=(id:string)=>people.find(p=>p.id===id)?.nickname??"Участник";
+ useLayoutEffect(()=>{alive.current=true;return()=>{alive.current=false;active.current?.abort();active.current=null;};},[]);
+ useEffect(()=>{if(!open||!publisher||!catalogueKey)return;const abort=new AbortController(),timer=setTimeout(()=>abort.abort(),15000),proof=target.proof;
+  const get=async(kind:"tracks"|"playlists",start:number)=>{const raw=await port(true,{...proof,op:"catalogue_page",publisher_id:publisher.publisher_id,generation:publisher.generation,kind,offset:start},abort.signal);const result=parseCatalogue(raw,publisher,kind,start);if(!result)throw Error("MUSIC_CATALOGUE_INVALID");return result;};
+  void Promise.all([get("tracks",pageOffset),get("playlists",0)]).then(([t,p])=>{if(!abort.signal.aborted){setCatalogue({key:catalogueKey,tracks:t.items as Track[],cassettes:p.items as Cassette[],total:t.total});setError("");}}).catch(()=>{if(!abort.signal.aborted){setCatalogue(null);setError("Каталог изменился или недоступен. Обнови список.");}}).finally(()=>clearTimeout(timer));
+  return()=>{abort.abort();clearTimeout(timer);};
+ // Exact catalogue generation and offset, not page object identity, invalidate the reads.
+ // eslint-disable-next-line react-hooks/exhaustive-deps
+ },[open,catalogueKey,port,reload]);
+ async function write(fields:object,moderation=false){if(!current||!page||active.current||(!moderation&&!current.can_control)||(moderation&&!page.can_moderate))return;
+  const abort=new AbortController();active.current=abort;setBusy(true);setError("");const timer=setTimeout(()=>abort.abort(),15000);
+  try{const raw=await port(false,{...target.proof,request_id:newLibraryId(),revision:current.revision,...fields},abort.signal);
+   if(!alive.current||abort.signal.aborted)return;const revision=(raw as {revision?:unknown}|null)?.revision;if(!integer(revision)||revision<=current.revision)throw Error("MUSIC_COMMAND_INVALID");refresh(revision);
+  }catch{if(alive.current){setError("Команда не подтверждена. Состояние обновляется; повтори действие при необходимости.");refresh();}}
+  finally{clearTimeout(timer);if(active.current===abort){active.current=null;if(alive.current)setBusy(false);}}
+ }
+ const command=(action:string,payload:object={})=>void write({op:"command",action,payload});
+ const blocked=!current?.can_control||busy;
+ const personal=source?.kind==="personal";
+ const activeTrack=personal&&source.publisher_id===publisher?.publisher_id&&source.generation===publisher?.generation?list?.tracks.find(t=>t.id===source.track_id):undefined;
+ const activeTitle=activeTrack?.title;
+ const trackTitle=source?.kind==="radio"?name(source.source_id):personal?`${nickname(source.publisher_id)} · ${activeTitle??"Локальная композиция"}`:"Нет источника";
+ const duration=personal?activeTrack?.duration_ms??null:source?.kind==="radio"?page?.sources[source.source_id]?.duration_ms??null:null;
+ const transport=<div style={row}>{([['previous','Предыдущая','◀◀'],['play','Играть','▶'],['pause','Пауза','Ⅱ'],['stop','Стоп','■'],['next','Следующая','▶▶']] as const).map(([action,title,symbol])=><button key={action} type="button" data-music-action={action} title={title} aria-label={title} disabled={!canTransport(action,current,busy)} onClick={()=>command(action)}>{skin&&<span data-music-symbol="true" aria-hidden="true">{symbol}</span>}<span data-music-title="true">{title}</span></button>)}</div>;
+ const seekMs=Math.round(Number(seek)*1000),seekable=personal||source?.kind==="radio"&&page?.sources[source.source_id]?.mode==="recorded";
+ return <div style={column} data-shared-music-controls="true">
+  {skin&&<MusicSkinSurface key={skinPreferenceKey(skin.account,skin.template)} context={skin} current={current} title={trackTitle} artist={activeTrack?.artist??""} duration={duration} busy={busy} open={open} onAction={command}>{transport}</MusicSkinSurface>}
+  {current?<>{!skin&&<><strong>{trackTitle} — {desired[current.desired]}</strong><small>{readiness[current.readiness]} · {format(current.position_ms)}</small></>}{!current.can_control&&<small>Управление ограничено модератором. Локальный звук доступен.</small>}</>:!skin&&<p>Ожидаем подтверждение сервера.</p>}
+  {error&&<p role="alert">{error}</p>}
+  {page&&<><label>Радиостанция <select aria-label="Радиостанция" value={source?.kind==="radio"?source.source_id:""} disabled={blocked} onChange={e=>{if(e.target.value)command("select",{source:{kind:"radio",source_id:e.target.value}});}}><option value="">Выбрать радио</option>{Object.values(page.sources).map(s=><option key={s.id} value={s.id} disabled={!s.available}>{name(s.id)}</option>)}</select></label>
+  <label>Владелец музыки <select aria-label="Владелец музыки" value={publisher?.publisher_id??""} onChange={e=>{setPublisher(e.target.value);setCassette("");setTrack("");setOffset(0);}}><option value="" disabled>Нет доступных владельцев</option>{page.publishers.map(p=><option key={p.publisher_id} value={p.publisher_id}>{nickname(p.publisher_id)} ({p.track_count})</option>)}</select></label>
+  {publisher&&<><label>Кассета <select aria-label="Кассета" value={selectedCassette?.id??""} disabled={!list} onChange={e=>{setCassette(e.target.value);setTrack("");}}><option value="">Все композиции</option>{list?.cassettes.map(p=><option key={p.id} value={p.id}>{p.title} ({p.track_ids.length})</option>)}</select></label>
+   <label>Композиция <select aria-label="Композиция" value={selected?.id??""} disabled={!list||!tracks.length} onChange={e=>setTrack(e.target.value)}>{tracks.length?tracks.map(t=><option key={t.id} value={t.id}>{t.title}{t.artist?` — ${t.artist}`:""} · {format(t.duration_ms)}</option>):<option value="">Нет на этой странице</option>}</select></label>
+   <div style={row}><button type="button" disabled={pageOffset===0} onClick={()=>{setOffset(v=>Math.max(0,v-50));setTrack("");}}>Назад</button><span>{pageOffset+1}–{Math.min(pageOffset+50,publisher.track_count)} / {publisher.track_count}</span><button type="button" disabled={pageOffset+50>=publisher.track_count} onClick={()=>{setOffset(v=>v+50);setTrack("");}}>Далее</button><button type="button" onClick={()=>setReload(v=>v+1)}>Обновить каталог</button></div>
+   <button type="button" disabled={blocked||!selected||!list} onClick={()=>{if(selected)command("select",{source:{kind:"personal",publisher_id:publisher.publisher_id,generation:publisher.generation,playlist_id:selectedCassette?.id??null,track_id:selected.id}});}}>Выбрать композицию</button></>}
+  {!skin&&transport}
+  <div style={row}><label>Позиция (сек) <input aria-label="Позиция (сек)" type="number" min="0" max="3600" step="1" value={seek} disabled={blocked||!seekable} onChange={e=>setSeek(e.target.value)}/></label><button type="button" disabled={blocked||!seekable||!integer(seekMs,3600000)} onClick={()=>command("seek",{position_ms:seekMs})}>Перейти</button></div>
+  <label><input type="checkbox" checked={current?.shuffle??false} disabled={blocked||!personal} onChange={e=>command("shuffle",{enabled:e.target.checked})}/>Случайный порядок</label><label>Повтор <select aria-label="Повтор" disabled={blocked||!personal} value={current?.repeat??"off"} onChange={e=>command("repeat",{mode:e.target.value})}><option value="off">Нет</option><option value="one">Одна композиция</option><option value="all">Вся кассета</option></select></label>
+  {page.can_moderate&&<div style={column}><label>Управление участником <select aria-label="Управление участником" value={moderated} onChange={e=>setModerated(e.target.value)}><option value="">Выбрать участника</option>{people.filter(p=>!p.self).map(p=><option key={p.id} value={p.id}>{p.nickname}</option>)}</select></label><div style={row}><button type="button" disabled={busy||!people.some(p=>!p.self&&p.id===moderated)} onClick={()=>void write({op:"moderate",target:moderated,denied:true},true)}>Ограничить</button><button type="button" disabled={busy||!people.some(p=>!p.self&&p.id===moderated)} onClick={()=>void write({op:"moderate",target:moderated,denied:false},true)}>Разрешить</button></div></div>}</>}
+ </div>;
+}

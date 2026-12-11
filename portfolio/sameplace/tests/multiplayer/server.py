@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import logging
 import os
 import sys
 from pathlib import Path
@@ -120,6 +121,18 @@ def main():
         "sameplace-multiplayer-"
     ):
         raise SystemExit("Invalid test checkpoint path")
+    # Only the existing sanitized WebSocket close telemetry, not HTTP access logs.
+    logger = logging.getLogger("sameplace.social.api")
+    handler = logging.StreamHandler()
+    handler.setLevel(logging.INFO)
+    handler.addFilter(
+        lambda record: (
+            isinstance(record.msg, str) and record.msg.startswith("sameplace.ws.closed trace=")
+        )
+    )
+    logger.addHandler(handler)
+    logger.setLevel(logging.INFO)
+    logger.propagate = False
     uvicorn.run(
         make_app(args.port, args.nonce, args.checkpoint),
         host="127.0.0.1",

@@ -32,7 +32,7 @@ export class BrowserClient {
     await this.page.goto(this.origin, {waitUntil:"domcontentloaded",timeout:15000});
     await this.page.evaluate(({uid, nonce}) => {
       document.querySelector("h1").textContent = `SamePlace simulator: ${uid}`;
-      window.harness = {snapshot:null, packet:null, media:null, updates:0, errors:[], socket:null, timer:null, authorization:`Harness ${nonce}:${uid}`};
+      window.harness = {snapshot:null, packet:null, media:null, updates:0, errors:[], socket:null, timer:null, socketSerial:0, socketCloses:[], authorization:`Harness ${nonce}:${uid}`};
       // Test adapter for the source-fenced production ActivityReentry controller.
       window.harness.recoverySource=s=>{
         const local=s?.local_chat,scope=s?.media_scope,connection=s?.activity_runtime?.connection_id;
@@ -72,6 +72,7 @@ export class BrowserClient {
       const h = window.harness;
       clearInterval(h.timer); h.snapshot=null; h.packet=null; h.media=null; h.errors=[]; h.updates=0;
       const ws = new WebSocket(`ws://${location.host}/api/sameplace/realtime`);
+      const serial=++h.socketSerial,openedAt=performance.now();
       h.socket=ws;
       ws.onopen=()=>{
         h.mesh?.transport(frame=>{
@@ -98,7 +99,10 @@ export class BrowserClient {
         const panel=document.querySelector("pre");
         if(panel){const snap=h.snapshot,view=h.packet?.view;panel.textContent=JSON.stringify({connected:ws.readyState===WebSocket.OPEN,people:snap?.people.length,location:snap?.people.find(p=>p.self)?.location,admission:snap?.activity_runtime?.space?.state??null,role:view?.role,phase:view?.lifecycle,revision:view?.revision,round:view?.view?.round_no,handCount:view?.view?.hand?.length,mediaPeers:h.media?.peers.length,updates:h.updates,errors:h.errors},null,2);}
       };
-      ws.onclose=()=>{if(h.socket===ws){h.mesh?.transport(null);h.reentry?.disconnected();clearInterval(h.timer);const panel=document.querySelector("pre");if(panel)panel.textContent="Disconnected";}};
+      ws.onclose=e=>{
+        h.socketCloses.push({serial,code:e.code,clean:e.wasClean,reason:e.reason==="CLIENT_RECONNECT"?"CLIENT_RECONNECT":e.reason?"other":null,elapsedMs:Math.round(performance.now()-openedAt),errors:h.errors.filter(x=>typeof x==="string"&&/^[A-Z_]{3,64}$/.test(x)).slice(-20)});
+        if(h.socketCloses.length>12)h.socketCloses.shift();
+        if(h.socket===ws){h.mesh?.transport(null);h.reentry?.disconnected();clearInterval(h.timer);const panel=document.querySelector("pre");if(panel)panel.textContent="Disconnected";}};
     }, ticket.ticket);
     await until(`client ${this.number} initial snapshot`, async()=> (await this.state()).snapshot);
     if(joinMedia){

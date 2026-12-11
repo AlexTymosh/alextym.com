@@ -1,8 +1,8 @@
 "use client";
-import {useEffect,useRef,useState,type RefObject} from "react";
+import {useEffect,useLayoutEffect,useRef,useState,type RefObject} from "react";
 import {createTranslator} from "../i18n/messages";
 import type {MediaProvider,MediaView} from "./types";
-import type {AudioPreferences} from "./preferences";
+import {musicGain,type AudioPreferences} from "./preferences";
 import type {Person} from "../social/types";
 import styles from "./media.module.css";
 import { BackgroundEffects } from "./BackgroundEffects";
@@ -29,10 +29,21 @@ type Props={provider:RefObject<MediaProvider|null>;view:MediaView;audio:AudioPre
 export function TrackButtons({provider,view,audio}:{provider:RefObject<MediaProvider|null>;view:MediaView;audio:AudioPreferences}){
   return <div className={styles.trackButtons} data-media-track-buttons="true">{(["audio","video"] as const).map(kind=>{const mic=kind==="audio",on=mic?view.microphone:view.camera;const text=t(mic?(on?"media.mic_off":"media.mic_on"):(on?"media.cam_off":"media.cam_on"));return <button key={kind} type="button" className={styles.trackSwitch} aria-pressed={on} disabled={!view.state?.joined||(mic&&view.state.muted)} title={text} aria-label={text} onClick={()=>void provider.current?.toggle(kind,mic?audio.microphone:audio.camera)}><RoomIcon name={mic?"mic":"camera"} off={!on}/><span className={styles.switchTrack} data-media-switch-track="true" aria-hidden="true"><i/></span></button>;})}</div>;
 }
+/** Mount at most one explicitly selected remote music output. The provider
+ * disables revoked receiver tracks synchronously, before React commits. */
+function MusicSink({stream,gain,output,onBlocked}:{stream:MediaStream;gain:number;output:string;onBlocked:()=>void}){
+  const ref=useRef<HTMLAudioElement>(null);
+  useLayoutEffect(()=>{const node=ref.current;if(node){node.volume=gain;node.muted=gain===0;}},[gain,stream]);
+  useLayoutEffect(()=>{const node=ref.current;if(!node)return;let active=true;node.srcObject=stream;void node.play().catch(()=>{if(active)onBlocked();});return()=>{active=false;node.pause();node.srcObject=null;};},[stream,onBlocked]);
+  useEffect(()=>{const node=ref.current as (HTMLAudioElement&{setSinkId?:(id:string)=>Promise<void>})|null;if(node?.setSinkId)void node.setSinkId(output).catch(()=>undefined);},[output]);
+  return <audio ref={ref} autoPlay data-media-music-output="true" muted={gain===0}/>;
+}
 export function RemoteAudio({view,audio,retryRef,onBlocked}:{view:MediaView;audio:AudioPreferences;retryRef:RefObject<(()=>void)|null>;onBlocked:()=>void}){
   const sinks=useRef<HTMLDivElement>(null);
   useEffect(()=>{retryRef.current=()=>{for(const node of Array.from(sinks.current?.querySelectorAll("audio")??[]))void node.play().catch(onBlocked);};return()=>{retryRef.current=null;};},[retryRef,onBlocked]);
-  return <div ref={sinks} hidden>{view.state?.peers.map(peer=>view.remote[peer.id]&&<Voice key={peer.pair} stream={view.remote[peer.id]} volume={audio.voices} muted={audio.masterMute||peer.muted||!peer.microphone} output={audio.output} onBlocked={onBlocked}/>)}</div>;
+  const selected=view.selectedMusic;
+  const music=selected&&view.state?.joined&&view.state.track_layout_max===2&&view.state.peers.some(peer=>peer.id===selected.peerId&&peer.pair===selected.pair&&peer.track_layout_version===2)&&view.remoteMusic?.[selected.peerId]===selected.stream?selected:null;
+  return <div ref={sinks} hidden>{view.state?.peers.map(peer=>view.remote[peer.id]&&<Voice key={peer.pair} stream={view.remote[peer.id]} volume={audio.voices} muted={audio.masterMute||peer.muted||!peer.microphone} output={audio.output} onBlocked={onBlocked}/>)}{music&&<MusicSink key={`music:${music.pair}`} stream={music.stream} gain={musicGain(audio,view.speaking)} output={audio.output} onBlocked={onBlocked}/>}</div>;
 }
 export function MediaPanel({provider,view,audio,blocked=false,retrySound=()=>undefined}:Pick<Props,"provider"|"view"|"audio"> & {blocked?:boolean;retrySound?:()=>void}){
   const state=view.state;
