@@ -293,6 +293,38 @@ class MusicCatalogues:
         stage.last_hash = fingerprint
         return stage.next_index
 
+    def extension_predecessor(self, scope, generation):
+        """Only a strictly additive, exact-scope replacement is eligible.
+
+        Called under the Hub lock immediately before commit. This is not a
+        commit or a permission grant; commit still validates the whole stage.
+        No previous payload is retained after the replacement.
+        """
+        stage = self._stage(scope, generation)
+        previous = self._live.get(scope.key)
+        if (
+            previous is None
+            or previous.scope != scope
+            or previous.generation != stage.entry.expected
+        ):
+            return None
+        old = json.loads(previous.payload)
+        new = json.loads(stage.entry.payload)
+        if new["tracks"][: len(old["tracks"])] != old["tracks"]:
+            return None
+        if len(new["playlists"]) < len(old["playlists"]):
+            return None
+        for before, after in zip(old["playlists"], new["playlists"], strict=False):
+            if (
+                before["id"] != after["id"]
+                or before["title"] != after["title"]
+                or after["track_ids"][: len(before["track_ids"])] != before["track_ids"]
+            ):
+                return None
+        if old == new:
+            return None
+        return previous.generation
+
     def commit(self, scope, generation):
         self._require(scope, True)
         check(opaque(generation))

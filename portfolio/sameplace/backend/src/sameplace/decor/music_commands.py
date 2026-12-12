@@ -52,6 +52,7 @@ class Batch(Publication):
 class Commit(Publication):
     op: Literal["commit", "abort"]
     generation: Opaque
+    preserve_epoch: Opaque | None = None
 
 
 class PlaybackCommand(LocalChatAccess):

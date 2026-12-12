@@ -177,14 +177,20 @@ def dispatch(life, controller, scope, meeting, actor, owner_uid, moderator, comm
             )
         }
     if op == "abort":
+        require(command.preserve_epoch is None, 422, "INVALID_REQUEST")
         cat.abort(scope, command.generation)
         return {"ok": True}
     if op == "commit":
         replay = cat.is_current(scope, command.generation)
+        predecessor = None
+        if not replay and command.preserve_epoch is not None:
+            predecessor = cat.extension_predecessor(scope, command.generation)
         generation = cat.commit(scope, command.generation)
         if not replay:
             current = life.controllers.get(scope.location)
             if current is not None:
+                if predecessor is not None:
+                    current.adopt_extension(scope, predecessor, generation, command.preserve_epoch)
                 current.maintain()
             life._notify(meeting.id)
         return {"generation": generation}

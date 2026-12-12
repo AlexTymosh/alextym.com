@@ -1,5 +1,7 @@
 # SamePlace — Session notes and implementation roadmap
 
+> SP-MUSIC visual D04B2A candidate (2026-12-12): [ledger](docs/SP_MUSIC_VISUAL_PROGRESS.md). Draft #407 D04B1 pushed. Opt-in additive catalogue adoption preserves server playback epoch and clock; browser/import activation and real RTP continuity still pending in D04B2B. No media or production change.
+
 > SP-MUSIC visual D04B1 candidate (2026-12-12): [ledger](docs/SP_MUSIC_VISUAL_PROGRESS.md). Draft #407 D04A pushed; opt-in authoritative upcoming and active metadata, no playback transport change. D04B2 drop/append continuity remains open. Local and CI gates pending.
 
 > SP-MUSIC visual D04A candidate (2026-12-12): [ledger](docs/SP_MUSIC_VISUAL_PROGRESS.md). Draft #407 D03 pushed; compact catalogue list and bounded honest upcoming preview. D04B must resolve active publication generation replacement before main-drawer drop; no media/backend changes in D04A. Local and exact CI gates pending.

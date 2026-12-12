@@ -674,3 +674,64 @@ def test_preview_is_opt_in_and_keeps_legacy_view_shape(w):
     assert modern.pop("playback_preview") is None
     assert modern.keys() == legacy.keys()
     assert modern["state"]["revision"] == legacy["state"]["revision"]
+
+
+@pytest.mark.parametrize("preserve", [False, True])
+def test_append_commit_opt_in_and_replay(w, preserve):
+    consent, generation = w.publication()
+    w.select(generation)
+    before = w.view()["state"]
+    w.post(
+        "owner",
+        w.h.owner,
+        "event",
+        consent_generation=consent,
+        generation=generation,
+        revision=before["revision"],
+        epoch=before["playback_epoch"],
+        request_id=token(),
+        action="ready",
+    )
+    before = w.view()["state"]
+    new = w.post(
+        "owner",
+        w.h.owner,
+        "begin",
+        consent_generation=consent,
+        expected=generation,
+        request_id=token(),
+        track_count=2,
+        playlist_count=0,
+    )["generation"]
+    w.post(
+        "owner",
+        w.h.owner,
+        "append",
+        consent_generation=consent,
+        generation=new,
+        index=0,
+        kind="tracks",
+        items=[
+            {"id": "1" * 32, "title": "Song", "artist": "", "duration_ms": 60000},
+            {"id": "2" * 32, "title": "Next", "artist": "", "duration_ms": 60000},
+        ],
+    )
+    fields = {"consent_generation": consent, "generation": new}
+    if preserve:
+        fields["preserve_epoch"] = before["playback_epoch"]
+    assert w.post("owner", w.h.owner, "commit", **fields) == {"generation": new}
+    after = w.view()["state"]
+    if preserve:
+        assert after["source"]["kind"] == "personal"
+        assert after["source"]["generation"] == new
+        assert after["playback_epoch"] == before["playback_epoch"]
+        assert after["readiness"] == "ready"
+        preview = w.post("owner", w.h.owner, "view", include_upcoming=True)["playback_preview"]
+        assert preview["next"][0]["track"]["title"] == "Next"
+    else:
+        assert after["source"]["kind"] == "radio"
+    assert w.post("owner", w.h.owner, "commit", **fields) == {"generation": new}
+    assert w.view()["state"]["revision"] == after["revision"]
+    w.post("owner", w.h.owner, "consent", allowed=False, expected=consent)
+    assert w.view()["publishers"] == []
+    assert w.view()["state"]["source"]["kind"] == "radio"

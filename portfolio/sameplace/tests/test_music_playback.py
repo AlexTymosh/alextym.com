@@ -592,3 +592,99 @@ def test_preview_cross_page_is_bounded(h):
     h.select(gen=generation, playlist=False, number=49)
     result = h.player.preview(h.guest)
     assert [row["track"]["title"] for row in result["next"]] == [f"Song {i}" for i in range(50, 55)]
+
+
+def stage_extension(h, *, change=None):
+    items = [track(i) for i in (1, 2, 3, 4)]
+    cassette = {
+        "id": h.playlist_id,
+        "title": "Tape",
+        "track_ids": [items[i]["id"] for i in (0, 1, 0, 3)],
+    }
+    if change == "metadata":
+        items[0]["title"] = "Changed"
+    elif change == "order":
+        cassette["track_ids"][:2] = reversed(cassette["track_ids"][:2])
+    elif change == "remove":
+        items = items[1:]
+        cassette["track_ids"] = [item["id"] for item in items]
+    elif change == "duration":
+        items[0]["duration_ms"] = 10000
+    elif change == "rename":
+        cassette["title"] = "Changed"
+    gen = h.catalogue.begin(h.owner, h.generation, token(), len(items), 1)
+    h.catalogue.append(h.owner, gen, 0, "tracks", items)
+    h.catalogue.append(h.owner, gen, 1, "playlists", [cassette])
+    return gen
+
+
+@pytest.mark.parametrize("shuffle", [False, True])
+@pytest.mark.parametrize("playlist", [False, True])
+def test_extension_preserves_ready_epoch_clock_and_existing_order(h, shuffle, playlist):
+    h.select(playlist=playlist)
+    h.cmd("play")
+    h.event("ready")
+    h.cmd("next")
+    h.event("ready")
+    h.cmd("shuffle", {"enabled": shuffle})
+    h.now += 2
+    before = h.view()
+    old = h.player.state
+    generation = stage_extension(h)
+    predecessor = h.catalogue.extension_predecessor(h.owner, generation)
+    assert predecessor == h.generation
+    h.catalogue.commit(h.owner, generation)
+    assert h.player.adopt_extension(h.owner, predecessor, generation, old.epoch)
+    after = h.view()
+    assert after["revision"] == before["revision"] + 1
+    assert after["playback_epoch"] == before["playback_epoch"]
+    assert after["position_ms"] == before["position_ms"] == 2000
+    assert after["readiness"] == "ready"
+    assert after["source"]["generation"] == generation
+    assert after["source"]["entry_index"] == before["source"]["entry_index"]
+    assert after["source"]["track_id"] == before["source"]["track_id"]
+    assert h.player.state.anchor == old.anchor
+    assert h.player.state.order == old.order + (3,)
+    assert not h.player.maintain()
+    error("MUSIC_EVENT_STALE", h.event, "ended", generation=h.generation)
+    h.now += 1
+    assert h.view()["position_ms"] == 3000
+    h.event("ended", generation=generation)
+    assert h.view()["playback_epoch"] != old.epoch
+
+
+@pytest.mark.parametrize("change", ["metadata", "order", "remove", "duration", "rename"])
+def test_non_additive_catalogue_replacement_still_fails_closed(h, change):
+    h.start()
+    old = h.player.state
+    generation = stage_extension(h, change=change)
+    assert h.catalogue.extension_predecessor(h.owner, generation) is None
+    h.catalogue.commit(h.owner, generation)
+    assert not h.player.adopt_extension(h.owner, None, generation, old.epoch)
+    assert h.player.maintain()
+    assert h.view()["source"]["kind"] == "radio"
+
+
+def test_extension_rejects_stale_epoch_and_preserves_normal_fallback(h):
+    h.start()
+    generation = stage_extension(h)
+    predecessor = h.catalogue.extension_predecessor(h.owner, generation)
+    h.catalogue.commit(h.owner, generation)
+    assert not h.player.adopt_extension(h.owner, predecessor, generation, token())
+    assert h.player.maintain()
+    assert h.view()["source"]["kind"] == "radio"
+
+
+def test_extension_never_bypasses_preparing_or_revocation(h):
+    h.select()
+    h.cmd("play")
+    generation = stage_extension(h)
+    predecessor = h.catalogue.extension_predecessor(h.owner, generation)
+    h.catalogue.commit(h.owner, generation)
+    assert not h.player.adopt_extension(h.owner, predecessor, generation, h.player.state.epoch)
+    assert h.player.maintain()
+    h.select(gen=generation)
+    h.event("ready", generation=generation)
+    h.catalogue.revoke(h.owner)
+    assert h.player.maintain()
+    assert h.view()["source"]["kind"] == "radio"
