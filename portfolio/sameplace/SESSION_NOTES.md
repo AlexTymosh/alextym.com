@@ -1,5 +1,7 @@
 # SamePlace — Session notes and implementation roadmap
 
+> SP-MUSIC visual D03 (2026-12-12): [ledger](docs/SP_MUSIC_VISUAL_PROGRESS.md). Draft #407 D02 pushed at `64dad69`; D01 architecture guard now passes. D03 candidate modern glass transport, timeline, local mute and appearance popup; no backend/media or library runtime change. Exact CI and browser gate pending. Keep M06 worktree separate.
+
 > SP-MUSIC visual D02 (2026-12-12): [ledger](docs/SP_MUSIC_VISUAL_PROGRESS.md). Draft #407; D01 project CI rejected global CSS selector, corrected in D02 candidate. Two-width drawer, settings and control-permission popups, grouped sources; playback and library runtime unchanged. Local browser and exact CI pending. Preserve parallel M06 worktree.
 
 
