@@ -1,5 +1,8 @@
 # SamePlace — Session notes and implementation roadmap
 
+> SP-MUSIC visual D02 (2026-12-12): [ledger](docs/SP_MUSIC_VISUAL_PROGRESS.md). Draft #407; D01 project CI rejected global CSS selector, corrected in D02 candidate. Two-width drawer, settings and control-permission popups, grouped sources; playback and library runtime unchanged. Local browser and exact CI pending. Preserve parallel M06 worktree.
+
+
 > SP-MUSIC visual D01 (2026-12-12): [visual refinement plan and recovery ledger](docs/SP_MUSIC_VISUAL_PROGRESS.md). Separate UI worktree; preserve active M06 tests. Candidate fixes local contrast and explains unavailable live radio; no provider or media changes. D01 acceptance and PR pending.
 
 > M06C2-R03 (2026-12-11): R02 confirmed `InputOverload` / 4400 within 78 ms of reconnect. Bounded input queue increased from 32 to 128 with 256 KiB serialized budget; existing fail-closed and heartbeat behavior retained. 11 isolated pump tests passed (8 new, 3 original). Real short gates, CI, hosted and long acceptance pending. No rollout changes.

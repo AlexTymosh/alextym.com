@@ -1,7 +1,7 @@
 "use client";
 import {useCallback,useEffect,useLayoutEffect,useRef,useState,type RefObject} from "react";
 import {roomRequest,RoomRequestError,type Room} from "../rooms/client";
-import {RoomIcon} from "../social/RoomIcon";
+import {MusicDrawer} from "./MusicDrawer.ru";
 import {command,failure} from "../social/helpers";
 import type {Snapshot} from "../social/types";
 import {musicGain,type AudioPreferences} from "../media/preferences";
@@ -76,8 +76,8 @@ export function RoomRadio({room,snapshot,online,open,onClose,preferences,speakin
   }
   const source=page?.sources[page.state.source_id];
   const waiting=busy===key||!fresh;
-  return <><audio ref={node} preload="none" onLoadedMetadata={()=>output.current?.sync(true)} onError={()=>output.current?.failed()}/><section hidden={!open} className={styles.drawer} role="dialog" aria-label="Радио локации">
-    <header><RoomIcon name="music"/><strong>{sharedMode?"Музыка локации":"Радио локации"}</strong><button type="button" onClick={onClose} aria-label="Закрыть радио">×</button></header>
+  const library=libraryAccount?<MusicLibraryPanel key={libraryAccount} account={libraryAccount} publication={{target,send:sendPublication}} registerPlaybackAccess={registerFileAccess} invalidatePlayback={invalidatePlayback}/>:undefined;
+  return <><audio ref={node} preload="none" onLoadedMetadata={()=>output.current?.sync(true)} onError={()=>output.current?.failed()}/><MusicDrawer open={open} onClose={onClose} title={sharedMode?"Музыка локации":"Радио локации"} scopeKey={JSON.stringify([libraryAccount,shared?.key??key])} settings={library}>
     {sharedMode?(shared?<SharedPlayback key={shared.key} target={shared} revision={revision} version={hintVersion(snapshot?.shared_music)} media={mediaView} provider={mediaProvider} fileAccess={fileAccess} registerInvalidate={registerInvalidate} preferences={preferences} speaking={speaking} open={open} people={sharedPeople} updateAudio={updateAudio} skinProfile={libraryAccount?{account:libraryAccount,template:room.interior}:undefined}/>:<p>Ожидаем подтверждения музыкального доступа.</p>):!scope?<p>Ожидаем подтверждения локации.</p>:<><p>{locationId==="lounge"?"Гостиная":locationId==="gossip"?"Уединение":"Игровая комната"} · {page?`${name(page.state.source_id)} · ${name(page.state.playback)}`:"Загрузка…"}</p>
     {error?.key===key&&<p role="alert">{error.text}</p>}
     <button type="button" onClick={()=>setReload(v=>v+1)}>Обновить</button>
@@ -86,6 +86,5 @@ export function RoomRadio({room,snapshot,online,open,onClose,preferences,speakin
     <label><input type="checkbox" checked={preferences.musicMute} onChange={e=>updateAudio({musicMute:e.target.checked})}/>{t("decor.mute")}</label>
     {page?.can_dj&&<div className={styles.controls}><label>{t("decor.source")}<select disabled={waiting} value={page.state.source_id} onChange={e=>void change("select",{source_id:e.target.value})}>{Object.values(page.sources).map(s=><option key={s.id} value={s.id} disabled={!s.available}>{name(s.id)}{s.available?"":" — недоступно"}</option>)}</select></label><div className={styles.actions}>{(["play","pause","stop"] as const).map(action=><button type="button" key={action} disabled={waiting||action==="play"&&!source?.available} onClick={()=>void change(action)}>{name(action)}</button>)}{source?.mode==="recorded"&&<button type="button" disabled={waiting} onClick={()=>void change("seek",{position_ms:0})}>{t("decor.rewind")}</button>}</div></div>}
     <small>Источник общий только для участников этой локации. Громкость и отключение звука — личные.</small></>}
-    {libraryAccount&&<MusicLibraryPanel key={libraryAccount} account={libraryAccount} publication={{target,send:sendPublication}} registerPlaybackAccess={registerFileAccess} invalidatePlayback={invalidatePlayback}/>}
-  </section></>;
+  </MusicDrawer></>;
 }
