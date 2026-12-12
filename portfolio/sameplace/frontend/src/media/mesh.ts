@@ -25,6 +25,8 @@ export class MeshProvider implements MediaProvider {
   private resumeRunning=false;
   private scopeFence:ScopeFence|null=null;
   private musicScopeToken:MusicScope|null=null;
+  // Existing grants only: a room snapshot and its matching media.state arrive separately.
+  private musicScopeGap:{timer:ReturnType<typeof setTimeout>;until:number}|null=null;
   private musicGrant:MusicGrant|null=null;
   private musicPair:string|null=null;
   private musicTrack:MediaStreamTrack|null=null;
@@ -60,14 +62,26 @@ export class MeshProvider implements MediaProvider {
    * The token is stable through same-location snapshot updates, never reconnects. */
   musicScope():MusicScope|null {
     const state=this.view.state,fence=this.scopeFence;
-    if(this.ended||!state?.joined||state.occupied||state.track_layout_max!==2||!fence||!acceptsMediaState(fence,state))return null;
+    if(this.ended||!state?.joined||state.occupied||state.track_layout_max!==2||!fence)return null;
+    if(!acceptsMediaState(fence,state)){
+      // No new token, grant or track may be created during this bounded gap.
+      const gap=this.musicScopeGap,token=this.musicScopeToken;
+      return gap&&performance.now()<gap.until&&token&&this.musicGrant?.scope===token&&token.meetingId===fence.meetingId&&token.locationId===fence.locationId?token:null;
+    }
     if(!this.musicScopeToken)this.musicScopeToken=Object.freeze({meetingId:fence.meetingId,locationId:fence.locationId});
     return this.musicScopeToken;
+  }
+  private clearMusicScopeGap(){if(this.musicScopeGap)clearTimeout(this.musicScopeGap.timer);this.musicScopeGap=null;}
+  private beginMusicScopeGap(){
+    if(this.musicScopeGap)return; // Repeated snapshots cannot extend the deadline.
+    const until=performance.now()+1000;
+    const timer=setTimeout(()=>{this.revokeMusicScope();this.emit();},1000);
+    this.musicScopeGap={timer,until};
   }
   /** One selected source. "self" is a local publisher, otherwise a peer ID.
    * M04 supplies the server-authorized source/epoch; there is no auto-selection. */
   selectMusic(scope:MusicScope,publisher:string|null):MusicGrant|null {
-    if(!scope||scope!==this.musicScope())return null;
+    if(!scope||!this.view.state||!acceptsMediaState(this.scopeFence,this.view.state)||scope!==this.musicScope())return null;
     if(publisher===null){this.clearMusic();this.emit();return null;}
     const link=publisher==="self"?null:this.links.get(publisher);
     this.clearMusic();
@@ -82,6 +96,7 @@ export class MeshProvider implements MediaProvider {
     if(grant!==this.musicGrant||grant.publisher!=="self"||grant.scope!==this.musicScope()||track.kind!=="audio"||track.readyState!=="live"||Array.from(this.tracks.values()).includes(track))return false;
     // A grant accepts only one source; a new song requires a fresh selection.
     if(this.musicSource)return this.musicSource===track&&this.musicTrack?.readyState==="live";
+    if(!this.view.state||!acceptsMediaState(this.scopeFence,this.view.state))return false;
     let clone:MediaStreamTrack;try{clone=track.clone();}catch{return false;}
     this.clearMusicTrack();
     this.musicSource=track;this.musicTrack=clone;
@@ -97,6 +112,7 @@ export class MeshProvider implements MediaProvider {
     this.musicTrack?.stop();this.musicTrack=null;
   }
   private clearMusic(){
+    this.clearMusicScopeGap();
     this.musicQuality.reset();
     this.musicGrant=null;this.musicPair=null;this.clearMusicTrack();
     this.refreshMusicOutput();this.queueMusic();
@@ -124,6 +140,8 @@ export class MeshProvider implements MediaProvider {
     const sender=Array.from(link.roles.entries()).find(([,role])=>role==="music")?.[0].sender;
     if(!sender)return; // answerer has not yet received a validated offer
     const track=this.musicGrant?.publisher==="self"&&this.musicGrant.scope===this.musicScopeToken&&this.view.state?.joined&&this.view.state.track_layout_max===2&&this.scopeFence?.peers.has(link.spec.id)&&!["failed","disconnected","closed"].includes(link.pc.connectionState)&&this.musicTrack?.readyState==="live"?this.musicTrack:null;
+    // Retain an attached track only; do not attach to a new sender until the matching state.
+    if(track&&this.musicScopeGap&&sender.track!==track)return;
     try{if(sender.track!==track)await sender.replaceTrack(track);}
     catch(error){if(track&&track===this.musicTrack){this.clearMusic();this.emit();}throw error;}
     if(link.closed||!track||track!==this.musicTrack)return;
@@ -135,9 +153,17 @@ export class MeshProvider implements MediaProvider {
   applyRoomScope(value:unknown,meetingId:string,revision:number){
     const next=readScopeFence(value,meetingId,revision);
     if(this.scopeFence?.meetingId===meetingId&&revision<this.scopeFence.revision)return;
-    const changed=!next||this.scopeFence?.meetingId!==next.meetingId||this.scopeFence?.locationId!==next.locationId;
+    const previous=this.scopeFence,state=this.view.state;
+    const changed=!next||previous?.meetingId!==next.meetingId||previous?.locationId!==next.locationId;
+    const samePeers=!!next&&!!previous&&next.peers.size===previous.peers.size&&Array.from(next.peers).every(id=>previous.peers.has(id));
+    const existing=!!this.musicScopeToken&&this.musicGrant?.scope===this.musicScopeToken;
+    const canBridge=!changed&&samePeers&&existing&&!!state&&state.joined&&!state.occupied&&state.track_layout_max===2&&
+      (acceptsMediaState(previous,state)||!!this.musicScopeGap&&performance.now()<this.musicScopeGap.until);
     this.scopeFence=next;
-    if(changed)this.revokeMusicScope();
+    if(changed||!samePeers)this.revokeMusicScope();
+    else if(state&&!acceptsMediaState(next,state)&&existing){
+      if(canBridge)this.beginMusicScopeGap();else this.revokeMusicScope();
+    }
     const scope=captureScope(next),allowed=next?.peers??new Set<string>();
     if(this.resumeRunning&&this.resumePlan&&this.resumePlan.scope!==scope){
       this.generation++;this.pending.clear();this.stop("audio");this.stop("video");this.clearResume();
@@ -241,6 +267,8 @@ export class MeshProvider implements MediaProvider {
   }
   receive(frame:MediaFrame){if(this.ended||!this.send)return;if(frame.type==="media.disabled"){this.clearResume();this.reset();return;}if(frame.type==="media.error"){if(this.resumePlan&&!this.view.state?.joined)this.clearResume();this.error(frame.code);return;}if(frame.type==="media.state"){
       if(!acceptsMediaState(this.scopeFence,frame))return;
+      const hadMusicGap=!!this.musicScopeGap;
+      if(this.musicScopeGap&&performance.now()>=this.musicScopeGap.until)this.revokeMusicScope();else this.clearMusicScopeGap();
       if(this.view.state&&this.view.state.meeting_id!==frame.meeting_id){this.clearResume();this.reset();}
       if(this.resumePlan&&(this.resumePlan.meeting!==frame.meeting_id||Date.now()>this.resumePlan.until||frame.occupied))this.clearResume();
       if(!frame.joined&&this.view.state?.joined){this.clearResume();this.reset();}this.view.state=frame;
@@ -259,7 +287,7 @@ export class MeshProvider implements MediaProvider {
       for(const [id,link] of Array.from(this.links.entries())){const spec=allowed.get(id);if(!frame.joined||!spec||spec.pair!==link.spec.pair){if(spec&&spec.pair!==link.spec.pair&&link.layout===2&&this.musicGrant?.publisher==="self")this.clearMusic();this.close(link);this.links.delete(id);delete this.view.remote[id];if(this.view.remoteMusic)delete this.view.remoteMusic[id];delete this.view.connections[id];}else if(peerLayout(spec)!==link.layout){this.failLayout(link);}else if(!link.closed){link.spec=spec;markVideoFormat(link.remote,spec.video_format??"normal");}}
       if(frame.joined){for(const spec of frame.peers)if(!this.links.has(spec.id)){try{this.add(spec,frame.ice_servers);}catch{this.error("MEDIA_UNAVAILABLE");}}if(!this.timer)this.timer=setInterval(()=>void this.sample(),1500);}
       else if(this.timer){clearInterval(this.timer);this.timer=null;}
-      this.reconcileMusic();this.maybeResume();this.emit();return;
+      this.reconcileMusic();if(hadMusicGap&&this.musicGrant)this.queueMusic();this.maybeResume();this.emit();return;
     }
     const link=this.links.get(frame.from);if(!this.scopeFence?.peers.has(frame.from)||!link||link.spec.pair!==frame.pair)return;this.enqueue(link,()=>this.signal(link,frame.signal));
   }

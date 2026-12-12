@@ -146,6 +146,31 @@ test("same-location revision retains a grant; pair rotation and transport loss r
  const fresh=f.provider.selectMusic(scope,"self");assert.ok(f.provider.publishMusic(fresh,source));f.provider.transport(null);assert.equal(f.provider.musicScope(),null);assert.equal(f.provider.publishMusic(fresh,source),false);assert.equal(source.readyState,"live");
  }finally{f.close();}
 });
+test("snapshot/state gap retains the exact existing sender grant but never creates a new one",async()=>{
+ const f=fixture();try{f.signal("offer");await f.link.queue;const scope=f.provider.musicScope(),grant=f.provider.selectMusic(scope,"self"),source=new Track("audio");assert.ok(f.provider.publishMusic(grant,source));await f.link.queue;const clone=f.link.pc.ts[2].sender.track;
+ f.provider.applyRoomScope({protocol:2,location_id:"lounge",revision:2,peers:[peer]},meeting,2);
+ assert.equal(f.provider.musicScope(),scope);assert.equal(clone.readyState,"live");assert.equal(f.provider.selectMusic(scope,"self"),null);assert.equal(f.provider.publishMusic(grant,new Track("audio")),false);assert.equal(f.provider.publishMusic(grant,source),true);
+ const gap=f.provider.musicScopeGap;assert.ok(gap);f.provider.applyRoomScope({protocol:2,location_id:"lounge",revision:3,peers:[peer]},meeting,3);assert.equal(f.provider.musicScopeGap,gap);
+ f.provider.receive(state(extended,{scope_revision:2,track_layout_max:2}));assert.equal(f.provider.musicScopeGap,gap,"stale media.state cannot resolve the gap");
+ f.provider.receive(state(extended,{scope_revision:3,track_layout_max:2}));await f.link.queue;assert.equal(f.provider.musicScopeGap,null);assert.equal(f.provider.musicScope(),scope);assert.equal(f.link.pc.ts[2].sender.track,clone);assert.equal(clone.readyState,"live");
+ }finally{f.close();}
+});
+test("gap retains existing listener but immediately revokes on peer-set change",async()=>{
+ const f=fixture();try{f.signal("offer");await f.link.queue;const scope=f.provider.musicScope(),grant=f.provider.selectMusic(scope,peer);assert.ok(grant);const selected=f.view.selectedMusic,remote=selected.stream.getTracks()[0];
+ f.provider.applyRoomScope({protocol:2,location_id:"lounge",revision:2,peers:[peer]},meeting,2);assert.equal(f.provider.musicScope(),scope);assert.equal(f.view.selectedMusic.stream,selected.stream);assert.equal(remote.enabled,true);assert.equal(f.provider.selectMusic(scope,peer),null);
+ f.provider.applyRoomScope({protocol:2,location_id:"lounge",revision:3,peers:[]},meeting,3);assert.equal(f.provider.musicScope(),null);assert.equal(f.view.selectedMusic,undefined);assert.equal(remote.readyState,"ended");assert.equal(f.provider.musicScopeGap,null);
+ }finally{f.close();}
+});
+test("unmatched media state expires an existing grant; snapshots do not renew it",async()=>{
+ const f=fixture();try{f.signal("offer");await f.link.queue;const scope=f.provider.musicScope(),grant=f.provider.selectMusic(scope,"self"),source=new Track("audio");assert.ok(f.provider.publishMusic(grant,source));await f.link.queue;const clone=f.link.pc.ts[2].sender.track;
+ f.provider.applyRoomScope({protocol:2,location_id:"lounge",revision:2,peers:[peer]},meeting,2);assert.ok(f.provider.musicScopeGap);await new Promise(resolve=>setTimeout(resolve,1100));assert.equal(f.provider.musicScope(),null);assert.equal(clone.readyState,"ended");assert.equal(f.provider.publishMusic(grant,source),false);assert.equal(f.provider.musicScopeGap,null);
+ f.provider.receive(state(extended,{scope_revision:2,track_layout_max:2}));assert.notEqual(f.provider.musicScope(),scope);assert.equal(f.provider.publishMusic(grant,source),false);
+ }finally{f.close();}
+});
+test("gap without an already published source cannot authorize a new graph",()=>{
+ const f=fixture();try{const scope=f.provider.musicScope(),grant=f.provider.selectMusic(scope,"self");assert.ok(grant);f.provider.applyRoomScope({protocol:2,location_id:"lounge",revision:2,peers:[peer]},meeting,2);assert.equal(f.provider.publishMusic(grant,new Track("audio")),false);assert.equal(f.provider.selectMusic(scope,"self"),null);f.provider.receive(state(extended,{scope_revision:2,track_layout_max:2}));assert.ok(f.provider.publishMusic(grant,new Track("audio")));
+ }finally{f.close();}
+});
 test("source end, ICE loss and flag downgrade revoke music without changing AV capture",async()=>{
  const f=fixture();try{f.signal("offer");await f.link.queue;const scope=f.provider.musicScope(),grant=f.provider.selectMusic(scope,"self"),source=new Track("audio");f.provider.publishMusic(grant,source);await f.link.queue;const clone=f.link.pc.ts[2].sender.track;
  source.end();assert.equal(clone.readyState,"ended");await f.link.queue;assert.equal(f.link.pc.ts[2].sender.track,null);

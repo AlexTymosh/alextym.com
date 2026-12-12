@@ -1,5 +1,10 @@
 # SamePlace — Session notes and implementation roadmap
 
+> SP-MUSIC visual D05B-R02 candidate (2026-12-12): [ledger](docs/SP_MUSIC_VISUAL_PROGRESS.md). R01 traced graph replacement to the snapshot/media.state revision handoff; bounded existing-grant retention, no new grants during gap. Strict integration gate pending; M06 separate.
+
+> SP-MUSIC visual D05B candidate (2026-12-12): [ledger](docs/SP_MUSIC_VISUAL_PROGRESS.md), [acceptance gates](docs/SP_MUSIC_VISUAL_ACCEPTANCE.md). D05A pushed at `5524210`; Project guard passed. Bounded real ASGI/RTP continuity scenario added; full local results, exact CI, actual room/OS drag and radio acceptance pending. No deploy or M06 change.
+
+
 > SP-MUSIC visual D05A candidate (2026-12-12): [ledger](docs/SP_MUSIC_VISUAL_PROGRESS.md). D04B2B pushed at `3105d23`; CI project failed on react-dom import. Compose settings/import as React children without a portal; compact local library and grouped settings. Local/CI, real two-client continuity and visual acceptance pending. M06 separate.
 
 > SP-MUSIC visual D04B2B candidate (2026-12-12): [ledger](docs/SP_MUSIC_VISUAL_PROGRESS.md). Drawer import and ready-epoch continuity candidate; real two-client RTP acceptance, local tests and CI pending. No deployment; M06 separate.
