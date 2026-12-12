@@ -107,7 +107,7 @@ def dispatch(life, controller, scope, meeting, actor, owner_uid, moderator, comm
         if consent is not None and consent.scope != scope:
             consent = None
         publishers = cat.publishers(scope)
-        return {
+        result = {
             "membership_id": scope.membership_id,
             "state": controller.view(scope),
             "sources": deepcopy(life.registry()),
@@ -119,6 +119,9 @@ def dispatch(life, controller, scope, meeting, actor, owner_uid, moderator, comm
             if consent is not None
             else None,
         }
+        if command.include_upcoming:
+            result["playback_preview"] = controller.preview(scope)
+        return result
     if op == "consent":
         return {"generation": life.set_consent(scope, command.allowed, command.expected)}
     if op == "command":

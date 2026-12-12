@@ -1,6 +1,6 @@
 "use client";
 import {useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState,type RefObject} from "react";
-import {roomRequest} from "../rooms/client";
+import {roomRequest,RoomRequestError} from "../rooms/client";
 import type {MediaProvider,MediaView} from "../media/types";
 import {musicGain,type AudioPreferences} from "../media/preferences";
 import {demoWave} from "../decor/audio";
@@ -14,6 +14,7 @@ import {parsePage,radioProjection,PersonalPlayback,type FileAccess,type Page,typ
 export type SharedPlaybackProps={target:Target;revision:number;version:string;media?:MediaView;provider?:RefObject<MediaProvider|null>;fileAccess:RefObject<FileAccess|null>;registerInvalidate:(callback:()=>void)=>()=>void;preferences:AudioPreferences;speaking:boolean;open:boolean;updateAudio:(change:Partial<AudioPreferences>)=>void;people:readonly {id:string;nickname:string;self:boolean}[];skinProfile?:{account:string;template:string}};
 export function SharedPlayback({target,revision,version,media,provider,fileAccess,registerInvalidate,preferences,speaking,updateAudio,open,people,skinProfile}:SharedPlaybackProps){
  const [loaded,setLoaded]=useState<{page:Page;received:number}|null>(null),[error,setError]=useState(""),[floor,setFloor]=useState(0),[reload,setReload]=useState(0),[unlocked,setUnlocked]=useState(false),[ownerCheck,setOwnerCheck]=useState(0),[status,setStatus]=useState("");
+ const previewSupported=useRef(true);
  const ctx=useRef<AudioContext|null>(null),alive=useRef(false),radioNode=useRef<HTMLAudioElement>(null),radio=useRef<RadioOutput|null>(null),engine=useRef<PersonalPlayback|null>(null);
  const {slug,proof:{meeting_id,connection_id,membership_id}}=target;
  const port=useCallback<Port>((read,body,signal)=>roomRequest(`rooms/${slug}/decor/${read?"local_music_v2_page":"local_music_v2"}`,body,signal),[slug]);
@@ -29,7 +30,8 @@ export function SharedPlayback({target,revision,version,media,provider,fileAcces
   return()=>{alive.current=false;releaseFence();controller.close();engine.current=null;output.dispose();radio.current=null;const context=ctx.current;ctx.current=null;if(context)void context.close().catch(()=>undefined);};
  },[fileAccess,registerInvalidate,port,refresh]);
  useEffect(()=>{const abort=new AbortController();const timer=setTimeout(()=>abort.abort(),15000);const body={meeting_id,connection_id,membership_id,op:"view"};
-  void port(true,body,abort.signal).then(raw=>{if(abort.signal.aborted)return;const value=parsePage(raw,target,minimum);if(!value){setLoaded(null);setError("Состояние музыки обновляется.");return;}setLoaded(old=>old&&old.page.state.revision>value.state.revision?old:{page:value,received:performance.now()});setError("");}).catch(()=>{if(!abort.signal.aborted){setLoaded(null);setError("Не удалось получить состояние музыки.");}}).finally(()=>clearTimeout(timer));
+  const read=async()=>{if(previewSupported.current){try{return await port(true,{...body,include_upcoming:true},abort.signal);}catch(cause){if(abort.signal.aborted||!(cause instanceof RoomRequestError)||cause.status!==422||cause.code!=="INVALID_REQUEST")throw cause;previewSupported.current=false;}}return port(true,body,abort.signal);};
+  void read().then(raw=>{if(abort.signal.aborted)return;const value=parsePage(raw,target,minimum);if(!value){setLoaded(null);setError("Состояние музыки обновляется.");return;}setLoaded(old=>old&&old.page.state.revision>value.state.revision?old:{page:value,received:performance.now()});setError("");}).catch(()=>{if(!abort.signal.aborted){setLoaded(null);setError("Не удалось получить состояние музыки.");}}).finally(()=>clearTimeout(timer));
   return()=>{abort.abort();clearTimeout(timer);};
  // Target is keyed by exact membership in the parent, not snapshot object identity.
  // eslint-disable-next-line react-hooks/exhaustive-deps

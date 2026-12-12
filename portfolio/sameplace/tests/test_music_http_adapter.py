@@ -665,3 +665,12 @@ def test_read_write_routes_cannot_bypass_limits_or_publish_private_fields(w):
     )
     assert "PRIVATE_FILE_PATH" not in str(result)
     assert w.view()["publishers"] == []
+
+
+def test_preview_is_opt_in_and_keeps_legacy_view_shape(w):
+    legacy = w.view()
+    assert "playback_preview" not in legacy
+    modern = w.post("owner", w.h.owner, "view", include_upcoming=True)
+    assert modern.pop("playback_preview") is None
+    assert modern.keys() == legacy.keys()
+    assert modern["state"]["revision"] == legacy["state"]["revision"]

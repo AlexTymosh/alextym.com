@@ -244,6 +244,33 @@ class LocationPlayback:
             "can_control": scope.publisher_id not in self.denied,
         }
 
+    def preview(self, scope):
+        """Read-only bounded projection of the real automatic advancement order."""
+        self._scope(scope)
+        s = self.state
+        collection = s.personal
+        if collection is None or s.readiness == "recovering" or not self._current(s):
+            return None
+        index = s.order.index(s.cursor)
+        if s.repeat == "one":
+            upcoming = (s.cursor,)
+        elif s.repeat == "all":
+            count = len(s.order)
+            upcoming = tuple(s.order[(index + i) % count] for i in range(1, min(5, count) + 1))
+        else:
+            upcoming = s.order[index + 1 : index + 6]
+        positions = (s.cursor, *upcoming)
+        ids = [collection.entries[i][0] for i in positions]
+        try:
+            tracks = self.catalogue.preview_tracks(scope, collection, ids)
+        except CatalogueError as error:
+            raise PlaybackError(error.status, error.code) from error
+        rows = [
+            {"index": i, "track": tracks[identifier]}
+            for i, identifier in zip(positions, ids, strict=True)
+        ]
+        return {"current": rows[0], "next": rows[1:]}
+
     @staticmethod
     def _order(collection, cursor, shuffle, seed):
         indices = tuple(range(len(collection.entries)))

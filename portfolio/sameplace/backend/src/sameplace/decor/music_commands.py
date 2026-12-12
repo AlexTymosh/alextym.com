@@ -12,6 +12,7 @@ Revision = Annotated[int, Field(ge=0, le=9007199254740991)]
 
 class View(LocalChatAccess):
     op: Literal["view"]
+    include_upcoming: bool = False
 
 
 class CataloguePage(LocalChatAccess):

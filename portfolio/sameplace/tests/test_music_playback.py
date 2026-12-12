@@ -537,3 +537,58 @@ def test_denial_limit_never_evicts_existing_restriction(h):
         h.view()["revision"],
     )
     assert len(h.player.denied) == 120
+
+
+def test_preview_matches_actual_shuffled_advancement(h):
+    h.start()
+    h.cmd("shuffle", {"enabled": True})
+    before = h.view()
+    preview = h.player.preview(h.guest)
+    assert preview["current"]["track"]["id"] == before["source"]["track_id"]
+    assert h.view() == before
+    assert [row["index"] for row in preview["next"]] == list(h.player.state.order[1:])
+    for row in preview["next"]:
+        h.cmd("next")
+        assert h.view()["source"]["entry_index"] == row["index"]
+        assert h.view()["source"]["track_id"] == row["track"]["id"]
+
+
+def test_preview_repeat_duplicates_and_end(h):
+    h.start()
+    assert [row["index"] for row in h.player.preview(h.guest)["next"]] == [1, 2]
+    h.cmd("repeat", {"mode": "one"})
+    preview = h.player.preview(h.guest)
+    assert preview["next"] == [preview["current"]]
+    h.cmd("repeat", {"mode": "all"})
+    assert [row["index"] for row in h.player.preview(h.guest)["next"]] == [1, 2, 0]
+    h.cmd("next")
+    h.cmd("next")
+    h.cmd("repeat", {"mode": "off"})
+    assert h.player.preview(h.guest)["next"] == []
+
+
+def test_preview_authorization_and_recovery(h):
+    h.start()
+    error("REALTIME_REVOKED", h.player.preview, h.outsider)
+    h.disconnect()
+    assert h.player.preview(h.guest) is None
+    h.now += 31
+    h.view()
+    assert h.player.preview(h.guest) is None
+
+
+def test_preview_stale_generation_never_returns_old_metadata(h):
+    h.start()
+    h.publish(h.owner, expected=h.generation)
+    assert h.player.preview(h.guest) is None
+
+
+def test_preview_cross_page_is_bounded(h):
+    ids = [track(i) for i in range(1, 61)]
+    generation = h.catalogue.begin(h.owner, h.generation, token(), len(ids), 0)
+    h.catalogue.append(h.owner, generation, 0, "tracks", ids[:50])
+    h.catalogue.append(h.owner, generation, 1, "tracks", ids[50:])
+    h.catalogue.commit(h.owner, generation)
+    h.select(gen=generation, playlist=False, number=49)
+    result = h.player.preview(h.guest)
+    assert [row["track"]["title"] for row in result["next"]] == [f"Song {i}" for i in range(50, 55)]

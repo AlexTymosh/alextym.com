@@ -46,9 +46,9 @@ export function MusicControls({target,page,port,open,people,refresh,skin}:{targe
  const blocked=!current?.can_control||busy;
  const personal=source?.kind==="personal";
  const samePublisher=personal&&source.publisher_id===publisher?.publisher_id&&source.generation===publisher?.generation;
- const activeTrack=samePublisher?list?.tracks.find(t=>t.id===source.track_id):undefined;
+ const activeTrack=page?.playback_preview?.current.track??(samePublisher?list?.tracks.find(t=>t.id===source.track_id):undefined);
  const activeIndex=samePublisher&&source.playlist_id===(selectedCassette?.id??null)?source.entry_index:null;
- const preview=current&&samePublisher&&slice?upcoming(current,slice):null;
+ const preview=page?.playback_preview?{kind:"ready" as const,rows:page.playback_preview.next}:page?.playback_preview===null?null:current&&samePublisher&&slice?upcoming(current,slice):null;
  const activePublisher=personal?page?.publishers.find(p=>p.publisher_id===source.publisher_id&&p.generation===source.generation):undefined;
  const activeTitle=activeTrack?.title;
  const trackTitle=source?.kind==="radio"?name(source.source_id):personal?`${nickname(source.publisher_id)} · ${activeTitle??"Локальная композиция"}`:"Нет источника";

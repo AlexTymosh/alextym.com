@@ -369,6 +369,24 @@ class MusicCatalogues:
             "total": len(values),
         }
 
+    def preview_tracks(self, viewer, collection, ids):
+        """Resolve at most six track descriptors under the exact current scope fence."""
+        self._require(viewer, False)
+        check(len(ids) <= 6 and all(opaque(value) for value in ids))
+        check(
+            collection.scope.location == viewer.location
+            and self.is_current(collection.scope, collection.generation),
+            409,
+            "MUSIC_CATALOGUE_CONFLICT",
+        )
+        entry = self._live[collection.scope.key]
+        wanted = set(ids)
+        result = {
+            item["id"]: item for item in json.loads(entry.payload)["tracks"] if item["id"] in wanted
+        }
+        check(result.keys() == wanted, 409, "MUSIC_CATALOGUE_CONFLICT")
+        return result
+
     def is_current(self, scope, generation):
         """Internal O(1) generation fence for an already resolved selection."""
         entry = self._live.get(scope.key)
