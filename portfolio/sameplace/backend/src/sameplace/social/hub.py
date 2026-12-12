@@ -416,7 +416,16 @@ class Hub:
                 music.hint(slug, uid, connection) if music is not None and music.active() else None
             )
             return {
-                **({"shared_music": hint} if hint is not None else {}),
+                **(
+                    {
+                        "shared_music": hint,
+                        "shared_music_continuity": music.continuity_hint(
+                            slug, uid, connection, hint["catalogue_version"]
+                        ),
+                    }
+                    if hint is not None
+                    else {}
+                ),
                 "protocol_version": 1,
                 "type": "room.snapshot",
                 "media_scope": project_media_scope(meeting, uid),

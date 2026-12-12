@@ -1,2 +1,42 @@
-.drawer{position:fixed;z-index:80;right:12px;top:90px;width:min(380px,calc(100vw - 24px));max-height:calc(100dvh - 108px);overflow:auto;padding:14px;border:1px solid #9c8b70;border-radius:10px;background:var(--surface,#263433);color:var(--foreground,#fff5df);box-shadow:0 8px 28px #0005;display:grid;gap:10px}
-.drawer[hidden]{display:none}.drawer header{display:flex;align-items:center;gap:8px}.drawer header strong{flex:1}.drawer header button{font-size:1.2rem}.drawer label{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.drawer input[type=range]{flex:1;min-width:80px}.drawer button,.drawer select{font:inherit;padding:6px 9px;min-height:34px;max-width:100%;border:1px solid #a49372;border-radius:5px;background:#283a37;color:#fff5df}.drawer button:disabled{opacity:.5}.controls{display:grid;gap:8px}.actions{display:flex;flex-wrap:wrap;gap:6px}.drawer small{opacity:.8}
+/* The host already owns color-scheme. Inherit it without a global selector. */
+.drawer{
+  --music-panel-surface:#202e2b;--music-panel-ink:#edf4f0;--music-panel-field:#293c36;--music-panel-border:#708b80;
+  position:fixed;z-index:80;right:12px;top:90px;width:min(380px,calc(100vw - 24px));max-height:calc(100dvh - 108px);min-width:0;
+  overflow:hidden;border:1px solid var(--music-panel-border);border-radius:18px;background:var(--music-panel-surface);color:var(--music-panel-ink);color-scheme:inherit;
+  box-shadow:0 8px 28px #0005;display:grid;grid-template-rows:auto minmax(0,1fr);box-sizing:border-box;
+}
+@supports (color:light-dark(black,white)){
+  .drawer{--music-panel-surface:light-dark(#f8faf9,#202e2b);--music-panel-ink:light-dark(#22362e,#edf4f0);--music-panel-field:light-dark(#fff,#293c36);--music-panel-border:light-dark(#778b81,#708b80)}
+}
+.drawer[data-wide=true]{width:min(640px,calc(100vw - 24px))}
+.drawer[hidden],.drawer [hidden]{display:none}
+.drawer .drawerHeader{display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--music-panel-border);min-width:0}
+.drawerHeader>strong{flex:1;min-width:0;overflow-wrap:anywhere;font-size:14px}
+.drawerBody{display:grid;gap:10px;min-width:0;min-height:0;overflow:auto;overscroll-behavior:contain;padding:12px;align-content:start}
+.drawer label{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.drawer input[type=range]{flex:1;min-width:80px;max-width:100%}
+.drawer button,.drawer select{font:inherit;padding:6px 9px;min-height:34px;max-width:100%;border:1px solid var(--music-panel-border);border-radius:9px;background:var(--music-panel-field);color:var(--music-panel-ink)}
+.drawer button:disabled{opacity:.5}
+.drawer .iconButton{display:grid;place-items:center;flex:none;width:36px;height:36px;padding:0;border-radius:50%}
+.drawer .iconButton[aria-expanded=true],.drawer .iconButton[aria-pressed=true]{box-shadow:inset 0 0 0 1px currentColor}
+.settingsAnchor{display:flex;flex:none}
+.drawer [data-music-popover-panel]{display:grid;gap:8px;min-width:0;padding:12px;border:1px solid var(--music-panel-border);border-radius:14px;background:var(--music-panel-surface);color:var(--music-panel-ink)}
+.drawer [data-music-popover-panel][hidden]{display:none}
+.drawer .settingsPanel{position:absolute;z-index:5;top:60px;right:8px;left:8px;max-height:calc(100% - 68px);overflow:auto;overscroll-behavior:contain;align-content:start;box-shadow:0 8px 24px #0005}
+.drawer [data-music-source-picker]{display:grid;gap:8px;min-width:0;margin:0;padding:10px;border:1px solid var(--music-panel-border);border-radius:12px}
+.drawer [data-music-source-picker] legend{padding:0 5px;font-weight:600;font-size:13px}
+.drawer [data-music-source-picker] label{display:grid;gap:4px}
+.drawer [data-music-source-picker] select{width:100%}
+.controls{display:grid;gap:8px}.actions{display:flex;flex-wrap:wrap;gap:6px}.drawer small{opacity:1}
+.drawer select,.drawer input:not([type="range"]):not([type="checkbox"]):not([type="file"]),.drawer textarea{background:var(--music-panel-field);color:var(--music-panel-ink);border:1px solid var(--music-panel-border);border-radius:6px;min-width:0;max-width:100%}
+.drawer [data-music-skin]{background:var(--music-panel-surface);color:var(--music-panel-ink);border-color:var(--music-panel-border)}
+.drawer select:disabled,.drawer input:disabled{opacity:.7}
+.drawer select option{background:var(--music-panel-field);color:var(--music-panel-ink)}
+.drawer :is(button,select,input,textarea):focus-visible{outline:2px solid currentColor;outline-offset:2px}
+@media(max-height:420px){.drawer{top:12px;max-height:calc(100dvh - 24px)}}
+
+/* One visible drop target; the account-bound editor owns its portal. */
+.drawer [data-music-drop-zone]{display:grid;justify-items:center;gap:8px;min-width:0;padding:16px 12px;border:1px dashed currentColor;border-radius:16px;text-align:center;overflow-wrap:anywhere}
+.drawer [data-music-drop-zone] svg{opacity:.85}
+.drawer [data-music-drop-zone] button{min-height:36px}
+.drawer [data-music-drop-zone]:focus-within{outline:2px solid currentColor;outline-offset:2px}

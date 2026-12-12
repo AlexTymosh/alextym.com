@@ -1,5 +1,20 @@
 # SamePlace — Session notes and implementation roadmap
 
+> SP-MUSIC visual D04B2B candidate (2026-12-12): [ledger](docs/SP_MUSIC_VISUAL_PROGRESS.md). Drawer import and ready-epoch continuity candidate; real two-client RTP acceptance, local tests and CI pending. No deployment; M06 separate.
+
+> SP-MUSIC visual D04B2A candidate (2026-12-12): [ledger](docs/SP_MUSIC_VISUAL_PROGRESS.md). Draft #407 D04B1 pushed. Opt-in additive catalogue adoption preserves server playback epoch and clock; browser/import activation and real RTP continuity still pending in D04B2B. No media or production change.
+
+> SP-MUSIC visual D04B1 candidate (2026-12-12): [ledger](docs/SP_MUSIC_VISUAL_PROGRESS.md). Draft #407 D04A pushed; opt-in authoritative upcoming and active metadata, no playback transport change. D04B2 drop/append continuity remains open. Local and CI gates pending.
+
+> SP-MUSIC visual D04A candidate (2026-12-12): [ledger](docs/SP_MUSIC_VISUAL_PROGRESS.md). Draft #407 D03 pushed; compact catalogue list and bounded honest upcoming preview. D04B must resolve active publication generation replacement before main-drawer drop; no media/backend changes in D04A. Local and exact CI gates pending.
+
+> SP-MUSIC visual D03 (2026-12-12): [ledger](docs/SP_MUSIC_VISUAL_PROGRESS.md). Draft #407 D02 pushed at `64dad69`; D01 architecture guard now passes. D03 candidate modern glass transport, timeline, local mute and appearance popup; no backend/media or library runtime change. Exact CI and browser gate pending. Keep M06 worktree separate.
+
+> SP-MUSIC visual D02 (2026-12-12): [ledger](docs/SP_MUSIC_VISUAL_PROGRESS.md). Draft #407; D01 project CI rejected global CSS selector, corrected in D02 candidate. Two-width drawer, settings and control-permission popups, grouped sources; playback and library runtime unchanged. Local browser and exact CI pending. Preserve parallel M06 worktree.
+
+
+> SP-MUSIC visual D01 (2026-12-12): [visual refinement plan and recovery ledger](docs/SP_MUSIC_VISUAL_PROGRESS.md). Separate UI worktree; preserve active M06 tests. Candidate fixes local contrast and explains unavailable live radio; no provider or media changes. D01 acceptance and PR pending.
+
 > M06C2-R03 (2026-12-11): R02 confirmed `InputOverload` / 4400 within 78 ms of reconnect. Bounded input queue increased from 32 to 128 with 256 KiB serialized budget; existing fail-closed and heartbeat behavior retained. 11 isolated pump tests passed (8 new, 3 original). Real short gates, CI, hosted and long acceptance pending. No rollout changes.
 
 > SP-MUSIC M06C2 R01: M06C2 local candidate at audited merge `2fc6cb31108311abc043b87c93084e97423fc068`: 524 Node (144/306/74), 25 host, 8 mixed ASGI, 4 legacy AV and lint/typecheck/Ruff passed. Six-client baseline, stereo/AV and temporary reconnect passed (2803 ms scenario). Expiry fallback/rejoin failed after 75703 ms; all nine link observations showed owner socket CLOSED, zero owner error frames, remaining five clients connected with four peers each. No close code captured; server close telemetry had been suppressed by warning log level. InputOverload/transport failure are hypotheses only. R01 captures bounded close codes, safe errors and existing sanitized backend close reason/stage in local harness, fails immediately on closed socket during link gate; no runtime change, retry or weakened assertions. Full local rerun and game/smoke required; stop on failure. No production activation.

@@ -192,6 +192,43 @@ class LocationPlayback:
             collection.scope, collection.generation
         )
 
+    def adopt_extension(self, scope, predecessor, generation, epoch):
+        """Keep the exact ready source alive after a verified additive commit.
+
+        The adapter must obtain predecessor from extension_predecessor before
+        committing under the same Hub lock. Never use this for recovery or
+        arbitrary catalogue replacement. Commands/events keep their existing
+        revision and generation fences.
+        """
+        s = self.state
+        old = s.personal
+        if (
+            old is None
+            or predecessor is None
+            or old.scope != scope
+            or old.generation != predecessor
+            or generation == predecessor
+            or s.epoch != epoch
+            or s.desired != "playing"
+            or s.readiness != "ready"
+            or s.recovery
+            or s.deadline is not None
+            or not self.authorize(scope, True)
+        ):
+            return False
+        try:
+            collection = self._resolve(scope, scope.publisher_id, generation, old.playlist_id)
+        except PlaybackError:
+            return False
+        if collection.scope != scope or collection.entries[: len(old.entries)] != old.entries:
+            return False
+        # Keep every previously selected position, including duplicate entries.
+        # In shuffle mode the existing randomized sequence remains unchanged;
+        # newly appended entries are visited after that sequence.
+        order = s.order + tuple(range(len(old.entries), len(collection.entries)))
+        self._commit(replace(s, personal=collection, order=order))
+        return True
+
     def maintain(self):
         """Run on the existing bounded maintenance and before every projection.
 
@@ -243,6 +280,33 @@ class LocationPlayback:
             "repeat": s.repeat,
             "can_control": scope.publisher_id not in self.denied,
         }
+
+    def preview(self, scope):
+        """Read-only bounded projection of the real automatic advancement order."""
+        self._scope(scope)
+        s = self.state
+        collection = s.personal
+        if collection is None or s.readiness == "recovering" or not self._current(s):
+            return None
+        index = s.order.index(s.cursor)
+        if s.repeat == "one":
+            upcoming = (s.cursor,)
+        elif s.repeat == "all":
+            count = len(s.order)
+            upcoming = tuple(s.order[(index + i) % count] for i in range(1, min(5, count) + 1))
+        else:
+            upcoming = s.order[index + 1 : index + 6]
+        positions = (s.cursor, *upcoming)
+        ids = [collection.entries[i][0] for i in positions]
+        try:
+            tracks = self.catalogue.preview_tracks(scope, collection, ids)
+        except CatalogueError as error:
+            raise PlaybackError(error.status, error.code) from error
+        rows = [
+            {"index": i, "track": tracks[identifier]}
+            for i, identifier in zip(positions, ids, strict=True)
+        ]
+        return {"current": rows[0], "next": rows[1:]}
 
     @staticmethod
     def _order(collection, cursor, shuffle, seed):

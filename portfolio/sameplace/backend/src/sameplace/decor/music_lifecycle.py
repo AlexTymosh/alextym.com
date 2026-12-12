@@ -142,6 +142,34 @@ class MusicLifecycle:
             return None
         return {"protocol": 1, "catalogue_version": version}
 
+    def continuity_hint(self, slug, uid, connection, version):
+        """A current ready epoch, never a grant or a stale-state grace period."""
+        try:
+            scope = self.scope_for(slug, uid, connection)
+        except CatalogueError:
+            return None
+        controller = self.controllers.get(scope.location)
+        if controller is None:
+            return None
+        state = controller.state
+        selected = state.personal
+        if (
+            selected is None
+            or state.desired != "playing"
+            or state.readiness != "ready"
+            or state.recovery
+            or state.deadline is not None
+            or not controller._current(state)
+        ):
+            return None
+        return {
+            "membership_id": scope.membership_id,
+            "catalogue_version": version,
+            "revision": state.revision,
+            "epoch": state.epoch,
+            "own_playlist_id": selected.playlist_id if selected.scope == scope else None,
+        }
+
     def _notify(self, meeting_id):
         meeting = self._meeting(meeting_id)
         if meeting is not None:

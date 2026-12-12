@@ -293,6 +293,38 @@ class MusicCatalogues:
         stage.last_hash = fingerprint
         return stage.next_index
 
+    def extension_predecessor(self, scope, generation):
+        """Only a strictly additive, exact-scope replacement is eligible.
+
+        Called under the Hub lock immediately before commit. This is not a
+        commit or a permission grant; commit still validates the whole stage.
+        No previous payload is retained after the replacement.
+        """
+        stage = self._stage(scope, generation)
+        previous = self._live.get(scope.key)
+        if (
+            previous is None
+            or previous.scope != scope
+            or previous.generation != stage.entry.expected
+        ):
+            return None
+        old = json.loads(previous.payload)
+        new = json.loads(stage.entry.payload)
+        if new["tracks"][: len(old["tracks"])] != old["tracks"]:
+            return None
+        if len(new["playlists"]) < len(old["playlists"]):
+            return None
+        for before, after in zip(old["playlists"], new["playlists"], strict=False):
+            if (
+                before["id"] != after["id"]
+                or before["title"] != after["title"]
+                or after["track_ids"][: len(before["track_ids"])] != before["track_ids"]
+            ):
+                return None
+        if old == new:
+            return None
+        return previous.generation
+
     def commit(self, scope, generation):
         self._require(scope, True)
         check(opaque(generation))
@@ -368,6 +400,24 @@ class MusicCatalogues:
             "items": values[offset : offset + PAGE_SIZE],
             "total": len(values),
         }
+
+    def preview_tracks(self, viewer, collection, ids):
+        """Resolve at most six track descriptors under the exact current scope fence."""
+        self._require(viewer, False)
+        check(len(ids) <= 6 and all(opaque(value) for value in ids))
+        check(
+            collection.scope.location == viewer.location
+            and self.is_current(collection.scope, collection.generation),
+            409,
+            "MUSIC_CATALOGUE_CONFLICT",
+        )
+        entry = self._live[collection.scope.key]
+        wanted = set(ids)
+        result = {
+            item["id"]: item for item in json.loads(entry.payload)["tracks"] if item["id"] in wanted
+        }
+        check(result.keys() == wanted, 409, "MUSIC_CATALOGUE_CONFLICT")
+        return result
 
     def is_current(self, scope, generation):
         """Internal O(1) generation fence for an already resolved selection."""

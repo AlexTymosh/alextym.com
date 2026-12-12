@@ -43,3 +43,37 @@ test("SDK grant rotation rebinds the existing decoded source, no second decode",
 test("only returned owner with new committed generation can request exact recovery",async()=>{const h=harness(),p=fixture({readiness:"recovering",recovering:true});p.publishers=[{...pub,generation:id(80)}];h.observe(p);await tick();assert.equal(h.graphs.length,0);assert.equal(h.writes.length,1);assert.equal(h.writes[0].op,"restore");assert.equal(h.writes[0].generation,id(80));assert.equal(h.writes[0].epoch,epoch);h.observe(p);await tick();assert.equal(h.writes.length,1);h.player.close();});
 test("no grant, file access or events with expired deadline or locked owner",async()=>{const h=harness();h.observe(fixture(),{unlocked:false});assert.equal(h.graphs.length,0);h.observe(fixture({deadline_ms:1000}));await tick();assert.equal(h.graphs.length,0);assert.equal(h.writes.length,0);h.player.close();});
 test("ended notification uses newest revision and only once per epoch",async()=>{const h=harness();h.observe(ready());await tick();h.observe(ready({revision:9}));h.graphs[0].ended();h.graphs[0].ended();h.observe(ready({revision:9}));await tick();assert.equal(h.graphs.length,1);assert.equal(h.writes.length,1);assert.equal(h.writes[0].action,"ended");assert.equal(h.writes[0].revision,9);h.player.close();});
+
+test("optional authoritative preview validates current entry and preserves legacy compatibility",()=>{
+ const current={index:0,track:{id:track,title:"Current",artist:"",duration_ms:8000}},next={index:1,track:{id:id(6),title:"Next",artist:"",duration_ms:null}};
+ const raw=ready();
+ assert.ok(parsePage(raw,target,7));
+ assert.ok(parsePage({...raw,playback_preview:null},target,7));
+ const preview={current,next:[next]};
+ assert.deepEqual(parsePage({...raw,playback_preview:preview},target,7)?.playback_preview,preview);
+ for(const bad of [{...preview,current:{...current,index:1}},{...preview,current:{...current,track:{...current.track,id:id(6)}}},{...preview,next:[next,next]},{...preview,next:[{...next,track:{...next.track,path:"C:/music.mp3"}}]},{...preview,next:Array(6).fill(next)},{...preview,extra:true}])assert.equal(parsePage({...raw,playback_preview:bad},target,7),null);
+ const one=ready({repeat:"one"});
+ assert.ok(parsePage({...one,playback_preview:{current,next:[current]}},target,7));
+ assert.equal(parsePage({...one,playback_preview:preview},target,7),null);
+ assert.equal(parsePage({...ready({readiness:"recovering",deadline_ms:31000}),playback_preview:preview},target,7),null);
+});
+
+const {readContinuityHint,readyPageForContinuity}=createRequire(join(out,"entry.cjs"))("./shared-playback.js");
+const proofHint=(revision=8)=>({membership_id:target.proof.membership_id,catalogue_version:"b".repeat(64),revision,epoch,own_playlist_id:null});
+const extended=()=>{const p=ready({revision:8,source:{...ready().state.source,generation:id(80)}});p.publishers=[{...pub,generation:id(80),track_count:2}];p.catalogue_version="b".repeat(64);return p;};
+test("continuity hint is exact, viewer revision and catalogue fenced",()=>{
+ const v=proofHint();assert.deepEqual(readContinuityHint(v,target.proof.membership_id,8,v.catalogue_version),v);
+ for(const bad of [{...v,epoch:"x"},{...v,extra:true},{...v,membership_id:id(99)},{...v,revision:9}])assert.equal(readContinuityHint(bad,target.proof.membership_id,8,v.catalogue_version),null);
+});
+test("fresh HTTP page must not contradict the snapshot ready epoch",()=>{
+ const hint=proofHint();assert.ok(readyPageForContinuity(extended(),target,hint));assert.equal(readyPageForContinuity(ready({playback_epoch:id(90)}),target,hint),false);assert.equal(readyPageForContinuity({...extended(),consent:{generation:id(20),allowed:false}},target,hint),false);
+});
+test("verified additive generation preserves owner graph and grant",async()=>{
+ const h=harness();h.observe(ready());await tick();h.player.hold(target,h.provider,h.scope,proofHint(),"pair-a");h.observe(extended());await tick();assert.equal(h.graphs.length,1);assert.equal(h.calls.filter(x=>x[0]==="play").length,1);assert.equal(h.calls.filter(x=>x[0]==="stop").length,0);h.player.close();
+});
+test("ended during verified update uses fresh generation once",async()=>{
+ const h=harness();h.observe(ready());await tick();h.player.hold(target,h.provider,h.scope,proofHint(),"pair-a");h.graphs[0].ended();await tick();assert.equal(h.writes.length,0);h.observe(extended());await tick();assert.equal(h.writes.length,1);assert.equal(h.writes[0].action,"ended");assert.equal(h.writes[0].generation,id(80));assert.equal(h.writes[0].revision,8);h.observe(extended());await tick();assert.equal(h.writes.length,1);h.player.close();
+});
+test("different epoch, lost scope and explicit local invalidation cut during hold",async()=>{
+ for(const mode of ["epoch","scope","withdraw"]){const h=harness();h.observe(ready());await tick();if(mode==="epoch")h.player.hold(target,h.provider,h.scope,{...proofHint(),epoch:id(90)},"pair-a");else{h.player.hold(target,h.provider,h.scope,proofHint(),"pair-a");if(mode==="scope"){h.lose();h.player.hold(target,h.provider,h.scope,proofHint(),"pair-a");}else h.player.invalidateOwner();}assert.equal(h.calls.filter(x=>x[0]==="stop").length,1);assert.ok(h.calls.some(x=>x[0]==="close"));h.player.close();}
+});
