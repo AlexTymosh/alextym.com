@@ -1,5 +1,7 @@
 # SamePlace — Session notes and implementation roadmap
 
+> SP-MUSIC visual D05A candidate (2026-12-12): [ledger](docs/SP_MUSIC_VISUAL_PROGRESS.md). D04B2B pushed at `3105d23`; CI project failed on react-dom import. Compose settings/import as React children without a portal; compact local library and grouped settings. Local/CI, real two-client continuity and visual acceptance pending. M06 separate.
+
 > SP-MUSIC visual D04B2B candidate (2026-12-12): [ledger](docs/SP_MUSIC_VISUAL_PROGRESS.md). Drawer import and ready-epoch continuity candidate; real two-client RTP acceptance, local tests and CI pending. No deployment; M06 separate.
 
 > SP-MUSIC visual D04B2A candidate (2026-12-12): [ledger](docs/SP_MUSIC_VISUAL_PROGRESS.md). Draft #407 D04B1 pushed. Opt-in additive catalogue adoption preserves server playback epoch and clock; browser/import activation and real RTP continuity still pending in D04B2B. No media or production change.

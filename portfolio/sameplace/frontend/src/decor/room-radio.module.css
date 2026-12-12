@@ -40,3 +40,26 @@
 .drawer [data-music-drop-zone] svg{opacity:.85}
 .drawer [data-music-drop-zone] button{min-height:36px}
 .drawer [data-music-drop-zone]:focus-within{outline:2px solid currentColor;outline-offset:2px}
+
+/* Personal music settings: one compact list, scoped to the room drawer. */
+.drawer [data-library-toolbar]{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.drawer [data-library-toolbar] button{display:inline-flex;align-items:center;gap:6px}
+.drawer [data-library-group]{min-width:0;padding:8px;border:1px solid var(--music-panel-border);border-radius:12px;background:var(--music-panel-surface)}
+.drawer [data-library-group]>summary{cursor:pointer;font-weight:600;padding:4px;overflow-wrap:anywhere}
+.drawer [data-library-group][open]>summary{margin-bottom:8px}
+.drawer [data-library-group]>:not(summary){margin-top:6px}
+.drawer [data-library-track-list]{display:grid;gap:4px;min-width:0}
+.drawer [data-library-track]{position:relative;display:grid;gap:4px;min-width:0;border:1px solid var(--music-panel-border);border-radius:10px;padding:6px;background:var(--music-panel-field);color:var(--music-panel-ink)}
+.drawer [data-library-track-head]{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:4px;align-items:center;min-width:0;padding-right:35px}
+.drawer [data-library-track-text]{display:grid;gap:2px;min-width:0}
+.drawer [data-library-track-text] strong{font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.drawer [data-library-track-text] small{font-size:11px;overflow-wrap:anywhere}
+.drawer [data-library-icon],.drawer [data-library-track-menu]>summary{display:grid;place-items:center;width:30px;min-height:30px;padding:0;border:0;border-radius:8px;background:transparent;color:var(--music-panel-ink);cursor:pointer}
+.drawer [data-library-icon]:hover,.drawer [data-library-track-menu]>summary:hover{background:var(--music-panel-surface)}
+.drawer [data-library-track-menu]>summary{position:absolute;right:6px;top:6px;list-style:none}
+.drawer [data-library-track-menu]>summary::-webkit-details-marker{display:none}
+.drawer [data-library-track-menu]>summary:focus-visible,.drawer [data-library-group]>summary:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+.drawer [data-library-track-menu-body]{display:grid;gap:6px;padding:6px 0 0;border-top:1px solid var(--music-panel-border)}
+.drawer [data-library-track-menu-body] label{display:grid;gap:4px}
+.drawer [data-library-track-menu-body] select{width:100%}
+.drawer [data-library-track]:has(form) [data-library-track-head]{padding-right:0}
