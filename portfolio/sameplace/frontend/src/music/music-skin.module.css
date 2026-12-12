@@ -50,3 +50,19 @@
 .skin .modernPlayer :is(button,input):focus-visible{outline:2px solid currentColor;outline-offset:2px}
 @media(prefers-reduced-motion:reduce){.skin .modernPlayer{backdrop-filter:none}.skin .modernMeters b,.skin .modernPlayer .playerButton{transition:none}}
 @media(max-width:350px){.skin .modernPlayer{padding:10px;gap:9px}.skin .modernHeading{grid-template-columns:48px minmax(0,1fr);gap:8px}.skin .sourceArt{height:48px}.skin .modernPlayer .playerButton{width:32px;height:32px;min-height:32px}.skin .modernPlayer .primaryButton{width:44px;height:44px;min-height:44px}.skin .modernTransport{gap:1px}}
+
+/* D04A: compact catalogue rows; no global selectors or player lifecycle changes. */
+.trackList,.upcoming{min-width:0;display:grid;gap:6px;color:var(--music-panel-ink,#edf4f0)}
+.trackItems{list-style:none;padding:0;margin:0;display:grid;gap:2px;min-width:0}
+.trackList .trackItems{max-height:244px;overflow:auto;overscroll-behavior:contain;padding:2px}
+.trackList .trackRow,.upcomingRow{display:grid;grid-template-columns:2.1em minmax(0,1fr) auto;align-items:center;gap:8px;min-width:0;width:100%;text-align:left;font-size:13px;padding:7px 8px;box-sizing:border-box;border-radius:8px}
+.trackList .trackRow{min-height:40px;border:1px solid transparent;background:transparent;color:inherit;cursor:pointer}
+.trackList .trackRow:not(:disabled):hover,.trackList .trackRow[aria-current=true]{background:var(--music-panel-field,#293c36);border-color:var(--music-panel-border,#708b80)}
+.trackList .trackRow[aria-current=true]{font-weight:600;border-inline-start:3px solid currentColor}
+.trackList .trackRow:disabled{opacity:.64;cursor:default}
+.trackList .trackRow[aria-current=true]:disabled{opacity:1}
+.trackText{display:grid;gap:2px;min-width:0;overflow:hidden}
+.trackText strong,.trackText small{display:block;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.trackText strong{font-size:13px;font-weight:600}.trackText small{font-size:11px;font-weight:400}
+.trackNumber,.trackTime{font-size:11px;font-variant-numeric:tabular-nums;display:flex;align-items:center;justify-content:center;white-space:nowrap}
+.trackTime{justify-content:flex-end}.upcoming{padding:10px;border:1px solid var(--music-panel-border,#708b80);border-radius:12px}.upcoming h3{margin:0;font-size:13px;font-weight:600}.upcomingRow{min-height:33px}.upcomingRow+.upcomingRow{border-top:1px solid var(--music-panel-border,#708b80)}
