@@ -3,7 +3,7 @@ import {plan,type CandidateTrack,type CandidatePlaylist} from "./publication-pla
 /** The caller owns the authenticated scope, consent and cancellation lifecycle.
  * Never pass a local library record, a UID or a file object to the HTTP port. */
 export type PublicationProof={meeting_id:string;connection_id:string;membership_id:string};
-export type PublicationInput={proof:PublicationProof;consentGeneration:string;expected:string|null;requestId:string;allowed:boolean;tracks:readonly CandidateTrack[];playlists:readonly CandidatePlaylist[];available:ReadonlySet<string>};
+export type PublicationInput={proof:PublicationProof;consentGeneration:string;expected:string|null;preserveEpoch?:string;requestId:string;allowed:boolean;tracks:readonly CandidateTrack[];playlists:readonly CandidatePlaylist[];available:ReadonlySet<string>};
 export type PublicationPort=(body:object,signal:AbortSignal)=>Promise<unknown>;
 const opaque=(value:unknown):value is string=>typeof value==="string"&&/^[a-f0-9]{32}$/.test(value);
 const response=(value:unknown,key:string):unknown=>value!==null&&typeof value==="object"&&!Array.isArray(value)&&Object.keys(value).length===1&&Object.prototype.hasOwnProperty.call(value,key)?(value as Record<string,unknown>)[key]:undefined;
@@ -20,7 +20,7 @@ export async function publishCatalogue(input:PublicationInput,send:PublicationPo
  if(input.allowed!==true)return null;
  const {meeting_id,connection_id,membership_id}=input.proof;
  const {consentGeneration,expected,requestId}=input;
- if(![meeting_id,connection_id,membership_id,consentGeneration,requestId].every(opaque)||(expected!==null&&!opaque(expected)))throw invalid();
+ if(![meeting_id,connection_id,membership_id,consentGeneration,requestId].every(opaque)||(expected!==null&&!opaque(expected))||(input.preserveEpoch!==undefined&&(!opaque(input.preserveEpoch)||expected===null)))throw invalid();
  const projection=plan(true,input.tracks,input.playlists,input.available);
  if(!projection)throw invalid();
  const proof={meeting_id,connection_id,membership_id,consent_generation:consentGeneration};
@@ -37,7 +37,7 @@ export async function publishCatalogue(input:PublicationInput,send:PublicationPo
   const next=response(await call({op:"append",generation,index:batch.index,kind:batch.kind,items:batch.items}),"next_index");
   if(next!==batch.index+1)throw invalid();
  }
- const committed=response(await call({op:"commit",generation}),"generation");
+ const committed=response(await call({op:"commit",generation,...(input.preserveEpoch?{preserve_epoch:input.preserveEpoch}:{})}),"generation");
  if(committed!==generation)throw invalid();
  return {generation,trackCount:projection.tracks.length,playlistCount:projection.playlists.length,limited:projection.limited};
 }

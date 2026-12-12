@@ -34,3 +34,9 @@
 .drawer select option{background:var(--music-panel-field);color:var(--music-panel-ink)}
 .drawer :is(button,select,input,textarea):focus-visible{outline:2px solid currentColor;outline-offset:2px}
 @media(max-height:420px){.drawer{top:12px;max-height:calc(100dvh - 24px)}}
+
+/* One visible drop target; the account-bound editor owns its portal. */
+.drawer [data-music-drop-zone]{display:grid;justify-items:center;gap:8px;min-width:0;padding:16px 12px;border:1px dashed currentColor;border-radius:16px;text-align:center;overflow-wrap:anywhere}
+.drawer [data-music-drop-zone] svg{opacity:.85}
+.drawer [data-music-drop-zone] button{min-height:36px}
+.drawer [data-music-drop-zone]:focus-within{outline:2px solid currentColor;outline-offset:2px}

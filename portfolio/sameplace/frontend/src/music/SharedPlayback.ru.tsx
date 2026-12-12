@@ -9,10 +9,10 @@ import {newLibraryId} from "./library-files";
 import {LocalAudio} from "./local-audio";
 import {MusicControls} from "./MusicControls.ru";
 import type {MeterInput} from "./music-meter";
-import {parsePage,radioProjection,PersonalPlayback,type FileAccess,type Page,type Target,type Port} from "./shared-playback";
+import {parsePage,radioProjection,readContinuityHint,readyPageForContinuity,PersonalPlayback,type FileAccess,type Page,type Target,type Port} from "./shared-playback";
 
-export type SharedPlaybackProps={target:Target;revision:number;version:string;media?:MediaView;provider?:RefObject<MediaProvider|null>;fileAccess:RefObject<FileAccess|null>;registerInvalidate:(callback:()=>void)=>()=>void;preferences:AudioPreferences;speaking:boolean;open:boolean;updateAudio:(change:Partial<AudioPreferences>)=>void;people:readonly {id:string;nickname:string;self:boolean}[];skinProfile?:{account:string;template:string}};
-export function SharedPlayback({target,revision,version,media,provider,fileAccess,registerInvalidate,preferences,speaking,updateAudio,open,people,skinProfile}:SharedPlaybackProps){
+export type SharedPlaybackProps={target:Target;revision:number;version:string;continuityHint?:unknown;media?:MediaView;provider?:RefObject<MediaProvider|null>;fileAccess:RefObject<FileAccess|null>;registerInvalidate:(callback:()=>void)=>()=>void;preferences:AudioPreferences;speaking:boolean;open:boolean;updateAudio:(change:Partial<AudioPreferences>)=>void;people:readonly {id:string;nickname:string;self:boolean}[];skinProfile?:{account:string;template:string}};
+export function SharedPlayback({target,revision,version,continuityHint,media,provider,fileAccess,registerInvalidate,preferences,speaking,updateAudio,open,people,skinProfile}:SharedPlaybackProps){
  const [loaded,setLoaded]=useState<{page:Page;received:number}|null>(null),[error,setError]=useState(""),[floor,setFloor]=useState(0),[reload,setReload]=useState(0),[unlocked,setUnlocked]=useState(false),[ownerCheck,setOwnerCheck]=useState(0),[status,setStatus]=useState("");
  const previewSupported=useRef(true);
  const ctx=useRef<AudioContext|null>(null),alive=useRef(false),radioNode=useRef<HTMLAudioElement>(null),radio=useRef<RadioOutput|null>(null),engine=useRef<PersonalPlayback|null>(null);
@@ -41,16 +41,19 @@ export function SharedPlayback({target,revision,version,media,provider,fileAcces
  useEffect(()=>{const node=radioNode.current as HTMLAudioElement&{setSinkId?:(id:string)=>Promise<void>};if(node?.setSinkId)void node.setSinkId(preferences.output).catch(()=>undefined);},[preferences.output]);
  const projectedRadio=useMemo(()=>page?radioProjection(page):null,[page]);
  const source=page?.state.source;const own=source?.kind==="personal"&&source.publisher_id===target.publisherId;
- const pairs=media?.state?.peers??[];const remote=source?.kind==="personal"?pairs.find(p=>p.id===source.publisher_id&&p.track_layout_version===2):undefined;
- const pair=own?pairs.filter(p=>p.track_layout_version===2).map(p=>`${p.id}:${p.pair}:${media?.connections[p.id]??""}`).sort().join("|"):remote&&!(["failed","disconnected","closed"].includes(media?.connections[remote.id]??""))?remote.pair:"";
+ const audioSource=source??loaded?.page.state.source;
+ const audioOwn=audioSource?.kind==="personal"&&audioSource.publisher_id===target.publisherId;
+ const pairs=media?.state?.peers??[];const remote=audioSource?.kind==="personal"?pairs.find(p=>p.id===audioSource.publisher_id&&p.track_layout_version===2):undefined;
+ const pair=audioOwn?pairs.filter(p=>p.track_layout_version===2).map(p=>`${p.id}:${p.pair}:${media?.connections[p.id]??""}`).sort().join("|"):remote&&!(["failed","disconnected","closed"].includes(media?.connections[remote.id]??""))?remote.pair:"";
  // Reading the live provider token inside the effect also checks the synchronous
  // SDK fence, not merely a cached React media view. No render-time provider calls.
  useLayoutEffect(()=>{const controller=engine.current,mesh=provider?.current,token=mesh?.musicScope?.();if(!controller)return;
-  if(!page||!loaded||!mesh||!token||source?.kind!=="personal"){controller.suspend();return;}
+  if(!page){const hint=readContinuityHint(continuityHint,membership_id,revision,version);if(loaded&&!error&&minimum===revision&&mesh&&token&&hint&&readyPageForContinuity(loaded.page,target,hint)){controller.hold(target,mesh,token,hint,pair);}else controller.suspend();return;}
+  if(!loaded||!mesh||!token||source?.kind!=="personal"){controller.suspend();return;}
   radio.current?.set(null,null);controller.observe({target,page,received:loaded.received,provider:mesh,token,unlocked,pair});
  // Parent keys this component by target.key; only the actual proof, not its object identity, matters.
  // eslint-disable-next-line react-hooks/exhaustive-deps
- },[page,loaded,provider,target.key,source,unlocked,pair,ownerCheck,media?.state?.joined,media?.state?.occupied,media?.state?.scope_revision]);
+ },[page,loaded,provider,target.key,source,unlocked,pair,ownerCheck,media?.state?.joined,media?.state?.occupied,media?.state?.scope_revision,continuityHint,revision,version,minimum,error]);
  useLayoutEffect(()=>{radio.current?.set(target.key,projectedRadio);},[target.key,projectedRadio]);
  useEffect(()=>{const timer=setInterval(()=>radio.current?.sync(),2000);return()=>clearInterval(timer);},[]);
  const unlock=useCallback(()=>{if(!ctx.current)try{ctx.current=new AudioContext();}catch{setStatus("file_error");return;}const context=ctx.current;void context.resume().then(()=>{if(alive.current&&ctx.current===context){setUnlocked(context.state==="running");setStatus(context.state==="running"?"":"unlock");}},()=>{if(alive.current)setStatus("unlock");});},[]);

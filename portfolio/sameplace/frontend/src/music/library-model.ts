@@ -5,7 +5,7 @@ export type LocalTrack = {id:string;title:string;artist:string;durationMs:number
 export type LocalPlaylist = {id:string;title:string;trackIds:string[]};
 export type LibraryRecord = {schema:1;revision:number;publicationConsent:boolean;missingPolicy:MissingPolicy;tracks:LocalTrack[];playlists:LocalPlaylist[]};
 export type LibraryCommand =
-  | {kind:"add";tracks:LocalTrack[]}
+  | {kind:"add";tracks:LocalTrack[];playlistId?:string}
   | {kind:"edit";id:string;title:string;artist:string;durationMs:number|null}
   | {kind:"relink";id:string;handle?:FileSystemFileHandle}
   | {kind:"remove";id:string}
@@ -47,7 +47,13 @@ export function changeLibrary(current:LibraryRecord,command:LibraryCommand):Libr
   const next:LibraryRecord={...current,revision:current.revision+1,tracks:current.tracks.slice(),playlists:current.playlists.slice()};
   switch(command.kind){
     case "add":
-      if(!keys(command,["kind","tracks"])||!Array.isArray(command.tracks)||command.tracks.length===0||command.tracks.length>LIBRARY_LIMITS.batch||!dense(command.tracks)||!command.tracks.every(track))return rejected();
+      if(!keys(command,["kind","tracks"],["playlistId"])||!Array.isArray(command.tracks)||command.tracks.length===0||command.tracks.length>LIBRARY_LIMITS.batch||!dense(command.tracks)||!command.tracks.every(track))return rejected();
+      if(command.playlistId!==undefined){
+       if(!id(command.playlistId))return rejected();
+       const index=next.playlists.findIndex(p=>p.id===command.playlistId);if(index<0)return rejected();
+       const p=next.playlists[index],remaining=LIBRARY_LIMITS.entries-p.trackIds.length;
+       next.playlists[index]={...p,trackIds:[...p.trackIds,...command.tracks.slice(0,remaining).map(t=>t.id)]};
+      }
       next.tracks.push(...command.tracks.map(t=>({...t})));break;
     case "edit": {
       if(!keys(command,["kind","id","title","artist","durationMs"]))return rejected();
