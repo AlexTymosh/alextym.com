@@ -10,7 +10,7 @@ export type FileState="ready"|"permission"|"missing-unconfirmed"|"relink"|"unsup
 export type FileResult={state:"ready";file:File}|{state:Exclude<FileState,"ready">};
 type PermissionHandle=FileSystemFileHandle&{queryPermission?:(options:{mode:"read"})=>Promise<PermissionState>;requestPermission?:(options:{mode:"read"})=>Promise<PermissionState>};
 type Candidate={file:File;handle?:FileSystemFileHandle};
-export type ImportResult={record:LibraryRecord;added:number;skipped:number;limited:boolean};
+export type ImportResult={record:LibraryRecord;added:number;skipped:number;limited:boolean;addedToPlaylist:number;requiresRelink:number};
 const MAX_IMPORT=5000,MAX_SCAN=10000,MAX_DEPTH=12;
 function failure(error:unknown):FileResult {
  const name=error instanceof Error?error.name:"";
@@ -75,8 +75,8 @@ export class LibraryFiles {
   const result=await this.access(track,request);if(result.state!=="ready")return {state:result.state};
   try{const durationMs=await inspectAudio(result.file,this.aborter.signal);this.check();return {state:"ready",durationMs};}catch{this.check();return {state:"unreadable"};}
  }
- async importSources(sources:readonly (FileSystemHandle|File)[],base:LibraryRecord):Promise<ImportResult>{
-  this.check();let record=base,added=0,skipped=0,visited=0,limited=sources.length>MAX_IMPORT;const batch:Candidate[]=[];
+ async importSources(sources:readonly (FileSystemHandle|File)[],base:LibraryRecord,playlistId?:string):Promise<ImportResult>{
+  this.check();let record=base,added=0,skipped=0,visited=0,requiresRelink=0,limited=sources.length>MAX_IMPORT;const batch:Candidate[]=[];
   async function* walk(source:FileSystemHandle|File,depth:number):AsyncGenerator<Candidate>{
    if(++visited>MAX_SCAN||depth>MAX_DEPTH){limited=true;return;}
    try{if(source instanceof File){yield {file:source};return;}
@@ -88,7 +88,7 @@ export class LibraryFiles {
    }catch{skipped++;}
   }
   const flush=async()=>{if(!batch.length)return;this.check();const entries=batch.splice(0).map(item=>({id:newLibraryId(),title:clean(item.file.name.replace(/\.[^.]+$/,"")),artist:"",durationMs:null,...(item.handle?{handle:item.handle}:{})}));
-   record=await this.store.apply({kind:"add",tracks:entries},record.revision);this.check();added+=entries.length;};
+   record=await this.store.apply({kind:"add",tracks:entries,...(playlistId?{playlistId}:{})},record.revision);this.check();added+=entries.length;requiresRelink+=entries.filter(t=>!t.handle).length;};
   // Keep session Files only after the associated persistent descriptor commits.
   const commitBatch=async()=>{const retained=batch.slice();const first=record.tracks.length;await flush();retained.forEach((item,i)=>{if(!item.handle)this.session.set(record.tracks[first+i].id,item.file);});};
   for(const source of sources.slice(0,MAX_IMPORT)){for await(const candidate of walk(source,0)){
@@ -96,7 +96,7 @@ export class LibraryFiles {
    if(record.tracks.length+batch.length>=LIBRARY_LIMITS.tracks){limited=true;break;}
    batch.push(candidate);if(batch.length===LIBRARY_LIMITS.batch)await commitBatch();
   }if(limited&&record.tracks.length+batch.length>=LIBRARY_LIMITS.tracks||visited>=MAX_SCAN)break;}
-  await commitBatch();return {record,added,skipped,limited};
+  await commitBatch();const addedToPlaylist=playlistId?(record.playlists.find(p=>p.id===playlistId)?.trackIds.length??0)-(base.playlists.find(p=>p.id===playlistId)?.trackIds.length??0):0;return {record,added,skipped,limited,addedToPlaylist,requiresRelink};
  }
  async relink(track:LocalTrack,source:FileSystemHandle|File,revision:number):Promise<LibraryRecord>{
   this.check();const handle=nativeFile(source)?source:undefined,file=handle?await handle.getFile():source instanceof File?source:null;

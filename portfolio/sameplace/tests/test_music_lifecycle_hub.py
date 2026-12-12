@@ -186,3 +186,27 @@ def test_real_hub_archive_and_expired_meeting_release_state(h):
     assert not h.life.consents and not h.life.controllers
     with h.hub.lock, pytest.raises(CatalogueError):
         h.life.scope_for("room-one", "owner", h.owner.connection_id)
+
+
+def test_continuity_hint_is_ready_and_membership_scoped(h):
+    player, _ = h.play()
+    with h.hub.lock:
+        owner_hint = h.life.hint("room-one", "owner", h.owner.connection_id)
+        guest_hint = h.life.hint("room-one", "guest", h.guest.connection_id)
+        assert set(owner_hint) == {"protocol", "catalogue_version"}
+        owner = h.life.continuity_hint(
+            "room-one", "owner", h.owner.connection_id, owner_hint["catalogue_version"]
+        )
+        guest = h.life.continuity_hint(
+            "room-one", "guest", h.guest.connection_id, guest_hint["catalogue_version"]
+        )
+        assert owner["epoch"] == guest["epoch"] == player.state.epoch
+        assert owner["membership_id"] == h.owner.membership_id
+        assert guest["membership_id"] == h.guest.membership_id
+        player.command(h.guest, token(), player.state.revision, "stop", {})
+        assert (
+            h.life.continuity_hint(
+                "room-one", "owner", h.owner.connection_id, owner_hint["catalogue_version"]
+            )
+            is None
+        )

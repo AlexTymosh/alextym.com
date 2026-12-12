@@ -6,6 +6,7 @@ import {join,resolve} from "node:path";
 import {fileURLToPath} from "node:url";
 import {createRequire} from "node:module";
 import {after,test} from "node:test";
+import "./music-list-view.test.mjs";
 const root=fileURLToPath(new URL("../../../",import.meta.url)),host=createRequire(resolve(root,"frontend/package.json")),out=mkdtempSync(join(tmpdir(),"sameplace-music-skins-"));
 after(()=>rmSync(out,{recursive:true,force:true}));
 const src=resolve(root,"portfolio/sameplace/frontend/src/music");

@@ -106,3 +106,8 @@ test("cassette order can move and remove individual repeated entries",()=>{
 test("consent preview never contains handles, paths, IDs or file bytes",()=>{
  const s=changeLibrary(changeLibrary(emptyLibrary(),add(track(1))),put(10,[id(1)]));assert.deepEqual(consentPreview(s),{tracks:[{title:"Track 1",artist:"",durationMs:null}],playlists:[{title:"Cassette",count:1}]});
 });
+
+test("add can append new tracks atomically to one existing cassette",()=>{
+ let s=changeLibrary(emptyLibrary(),add(track(1)));s=changeLibrary(s,put(10,[id(1)]));s=changeLibrary(s,put(11,[id(1)]));
+ const next=changeLibrary(s,{kind:"add",tracks:[track(2),track(3)],playlistId:id(10)});assert.deepEqual(next.playlists[0].trackIds,[id(1),id(2),id(3)]);assert.deepEqual(next.playlists[1].trackIds,[id(1)]);assert.equal(next.revision,s.revision+1);invalid(s,{kind:"add",tracks:[track(2)],playlistId:id(99)});
+});
