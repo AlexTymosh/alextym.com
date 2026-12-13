@@ -20,7 +20,8 @@ test("unfinished directory mounts only on its explicit page and uses read-only t
 });
 test("room directory groups unfinished entries and retains guarded live join",()=>{
  const space=read("activities/ActivitySpaces.tsx");
- assert.match(space,/<details key=\{filter\} open=\{filter==="unfinished"\?true:undefined\}/);
+ assert.match(space,/!switchFrom&&<details><summary><RoomIcon name="locations"\/> \{t\("space.directory"\)\}/);
+ assert.match(space,/unfinishedRows.length&&<details><summary>\{t\("retro.unfinished"\)\}/);
  assert.match(space,/unfinishedRows.map\(row=>/);
  assert.match(space,/send\("space",\{action:"join",space_id:row.id\}\)/);
  assert.match(space,/disabled=\{busy\|\|!fresh\|\|!row.can_enter\}/);
