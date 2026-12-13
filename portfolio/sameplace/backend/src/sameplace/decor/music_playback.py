@@ -13,6 +13,7 @@ from uuid import uuid4
 
 from ..rooms.music_metrics import music_metrics
 from .music_catalogue import CatalogueError, ResolvedCollection, Scope, encoded, opaque
+from .music_queue import MusicQueue
 
 RECOVERY_SECONDS = 30.0
 PREPARING_SECONDS = 30.0
@@ -55,6 +56,8 @@ class Playback:
     shuffle: bool = False
     repeat: str = "off"
     last_radio: str | None = None
+    queue_entry: str | None = None
+    queue_order: tuple[str, ...] = ()
 
 
 class LocationPlayback:
@@ -84,6 +87,7 @@ class LocationPlayback:
         self.clock = clock
         self.wall = wall
         self.state = Playback(epoch=uuid4().hex)
+        self.queue = MusicQueue()
         self.denied: set[str] = set()
         self.receipts: dict[tuple[str, str], tuple[Scope, bytes, int]] = {}
 
@@ -164,15 +168,164 @@ class LocationPlayback:
             recovery=recovery and personal,
         )
 
-    def _fallback(self, state):
+    def _fallback(self, state, lost_scope=None):
+        if state.queue_entry is not None and state.desired == "playing":
+            return self._queue_advance(state, 1, failure=True, lost_scope=lost_scope)
+        return self._radio_fallback(state)
+
+    def _radio_fallback(self, state):
         registry = self.registry()
         available = [
             k for k, v in registry.items() if v.get("available") and v.get("mode") == "live_radio"
         ]
         radio = state.last_radio if state.last_radio in available else next(iter(available), None)
         desired = state.desired if radio is not None else "stopped"
-        candidate = replace(state, radio=radio, personal=None, cursor=0, order=(), last_radio=radio)
+        candidate = replace(
+            state,
+            radio=radio,
+            personal=None,
+            cursor=0,
+            order=(),
+            last_radio=radio,
+            queue_entry=None,
+            queue_order=(),
+        )
         return self._restart(candidate, desired, 0)
+
+    def _queue_catalogue(self, scope):
+        if scope.location != self.location:
+            return None
+        return self.catalogue.queue_tracks(scope)
+
+    def sync_queue(self, scope, *, enqueue=True):
+        self._scope(scope, True)
+        current = self._queue_catalogue(scope)
+        if current is not None and self.queue.sync(
+            scope, [t["id"] for t in current[1]], enqueue=enqueue
+        ):
+            self._commit(self.state)
+
+    def queue_view(self, scope):
+        self._scope(scope)
+        current = {}
+        rows = []
+        for row in self.queue.entries:
+            if row.scope not in current:
+                result = self._queue_catalogue(row.scope)
+                current[row.scope] = (
+                    (result[0], {t["id"]: t for t in result[1]}) if result else None
+                )
+            result = current[row.scope]
+            if result and row.track_id in result[1]:
+                rows.append(
+                    {
+                        "id": row.id,
+                        "publisher_id": row.scope.publisher_id,
+                        "generation": result[0],
+                        "track": result[1][row.track_id],
+                    }
+                )
+        return {
+            "current_id": self.state.queue_entry
+            if any(row["id"] == self.state.queue_entry for row in rows)
+            else None,
+            "entries": rows,
+        }
+
+    def _queue_candidate(self, s, row, desired=None):
+        current = self._queue_catalogue(row.scope)
+        require(current is not None, 409, "SOURCE_UNAVAILABLE")
+        collection = self._resolve(row.scope, row.scope.publisher_id, current[0], None)
+        cursor = next(
+            (i for i, entry in enumerate(collection.entries) if entry[0] == row.track_id), None
+        )
+        require(cursor is not None, 409, "SOURCE_UNAVAILABLE")
+        value = replace(
+            s,
+            personal=collection,
+            radio=None,
+            cursor=cursor,
+            order=tuple(range(len(collection.entries))),
+            queue_entry=row.id,
+        )
+        return self._restart(value, desired or s.desired, 0)
+
+    def _queue_sequence(self, s):
+        rows = self.queue.entries
+        if not s.shuffle:
+            return list(rows)
+        by_id = {row.id: row for row in rows}
+        ordered = [by_id.pop(identifier) for identifier in s.queue_order if identifier in by_id]
+        return ordered + list(by_id.values())
+
+    def _shuffle_queue(self, selected):
+        ids = [row.id for row in self.queue.entries if row.id != selected]
+        seed = uuid4().hex
+        ids.sort(key=lambda identifier: sha256(f"{seed}:{identifier}".encode()).digest())
+        return (selected, *ids) if selected is not None else tuple(ids)
+
+    def _queue_advance(self, s, direction, *, ended=False, failure=False, lost_scope=None):
+        rows = self._queue_sequence(s)
+        index = next((i for i, row in enumerate(rows) if row.id == s.queue_entry), None)
+        if index is None:
+            return self._radio_fallback(s)
+        if ended and s.repeat == "one" and not failure:
+            try:
+                return self._queue_candidate(s, rows[index])
+            except PlaybackError:
+                pass
+        indices = list(range(index + direction, len(rows) if direction > 0 else -1, direction))
+        if s.repeat == "all":
+            indices += (
+                list(range(0, index + 1))
+                if direction > 0
+                else list(range(len(rows) - 1, index - 1, -1))
+            )
+        elif direction < 0 and not indices and not failure:
+            indices = [index]
+        for i in indices:
+            if (failure and rows[i].id == s.queue_entry) or rows[i].scope == lost_scope:
+                continue
+            try:
+                return self._queue_candidate(s, rows[i])
+            except PlaybackError:
+                continue
+        return self._radio_fallback(s)
+
+    def _queue_command(self, scope, action, payload):
+        s = self.state
+        if action == "queue_add":
+            self._scope(scope, True)
+            current = self._queue_catalogue(scope)
+            require(
+                current is not None and any(t["id"] == payload["track_id"] for t in current[1]),
+                409,
+                "SOURCE_UNAVAILABLE",
+            )
+            require(self.queue.add(scope, payload["track_id"]), 409, "MUSIC_QUEUE_LIMIT")
+            return s
+        row = self.queue.find(payload["id"])
+        require(
+            row is not None and self._queue_catalogue(row.scope) is not None,
+            409,
+            "SOURCE_UNAVAILABLE",
+        )
+        if action == "queue_select":
+            candidate = self._queue_candidate(s, row, "playing")
+            return replace(candidate, queue_order=self._shuffle_queue(row.id) if s.shuffle else ())
+        require(row.scope == scope, 403, "ACCESS_DENIED")
+        if action == "queue_move":
+            before = self.queue.find(payload["before"]) if payload["before"] is not None else None
+            require(
+                payload["before"] is None or before is not None and before != row,
+                409,
+                "MUSIC_CONFLICT",
+            )
+            self.queue.move(row, before)
+            return s
+        value = self._queue_advance(s, 1, failure=True) if s.queue_entry == row.id else s
+        self.queue.remove(row)
+        return value
 
     def _resolve(self, viewer, publisher, generation, playlist_id):
         try:
@@ -242,8 +395,11 @@ class LocationPlayback:
         if expired or invalid or unavailable_radio:
             reason = "deadline" if expired else "stale_source" if invalid else "radio_unavailable"
             self._commit(self._fallback(s), fallback_reason=reason)
-            return True
-        return False
+        preserve = self.state.queue_entry if self.state.readiness == "recovering" else None
+        changed = self.queue.prune(self.catalogue.queue_scope_current, preserve)
+        if changed and not (expired or invalid or unavailable_radio):
+            self._commit(self.state)
+        return expired or invalid or unavailable_radio or changed
 
     def view(self, scope):
         self._scope(scope)
@@ -289,7 +445,9 @@ class LocationPlayback:
         if collection is None or s.readiness == "recovering" or not self._current(s):
             return None
         index = s.order.index(s.cursor)
-        if s.repeat == "one":
+        if s.queue_entry is not None and s.repeat != "one":
+            upcoming = ()
+        elif s.repeat == "one":
             upcoming = (s.cursor,)
         elif s.repeat == "all":
             count = len(s.order)
@@ -320,7 +478,7 @@ class LocationPlayback:
         return (cursor, *rest)
 
     def _select(self, scope, source):
-        s = self.state
+        s = replace(self.state, queue_entry=None, queue_order=())
         require(type(source) is dict)
         if source.get("kind") == "radio":
             require(set(source) == {"kind", "source_id"})
@@ -355,6 +513,8 @@ class LocationPlayback:
         return self._restart(candidate, s.desired, 0)
 
     def _advance(self, s, direction, *, ended=False):
+        if s.queue_entry is not None:
+            return self._queue_advance(s, direction, ended=ended)
         require(s.personal is not None and self._current(s), 409, "SOURCE_UNAVAILABLE")
         index = s.order.index(s.cursor)
         target = index if ended and s.repeat == "one" else index + direction
@@ -373,6 +533,10 @@ class LocationPlayback:
         require(type(payload) is dict and isinstance(action, str))
         expected = {
             "select": {"source"},
+            "queue_select": {"id"},
+            "queue_remove": {"id"},
+            "queue_move": {"id", "before"},
+            "queue_add": {"track_id"},
             "seek": {"position_ms"},
             "shuffle": {"enabled"},
             "repeat": {"mode"},
@@ -397,6 +561,8 @@ class LocationPlayback:
                     for k, v in source.items()
                 )
             )
+        elif action.startswith("queue_"):
+            require(all(opaque(v) or k == "before" and v is None for k, v in payload.items()))
         elif action == "seek":
             require(strict_position(payload["position_ms"]))
         elif action == "shuffle":
@@ -409,7 +575,9 @@ class LocationPlayback:
             return receipt[2]
         s = self.state
         fallback_reason = None
-        if action == "select":
+        if action.startswith("queue_"):
+            value = self._queue_command(scope, action, payload)
+        elif action == "select":
             value = self._select(scope, payload["source"])
         elif action == "play":
             require(
@@ -442,7 +610,14 @@ class LocationPlayback:
             order = s.order
             if s.personal is not None and enabled != s.shuffle:
                 order = self._order(s.personal, s.cursor, enabled, uuid4().hex)
-            value = replace(s, shuffle=enabled, order=order)
+            queue_order = (
+                self._shuffle_queue(s.queue_entry)
+                if enabled and enabled != s.shuffle
+                else s.queue_order
+                if enabled
+                else ()
+            )
+            value = replace(s, shuffle=enabled, order=order, queue_order=queue_order)
         else:
             value = replace(s, repeat=payload["mode"])
         return self._record(scope, receipt, value, fallback_reason=fallback_reason)
@@ -494,7 +669,7 @@ class LocationPlayback:
         if s.personal is None or s.personal.scope != scope or s.personal.generation != generation:
             return False
         if s.deadline is not None and self.clock() >= s.deadline:
-            self._commit(self._fallback(s), fallback_reason="deadline")
+            self._commit(self._fallback(s, lost_scope=scope), fallback_reason="deadline")
         elif transient and s.desired == "playing":
             if s.readiness == "recovering":
                 return False
@@ -510,7 +685,7 @@ class LocationPlayback:
                 )
             )
         else:
-            self._commit(self._fallback(s), fallback_reason="explicit_loss")
+            self._commit(self._fallback(s, lost_scope=scope), fallback_reason="explicit_loss")
         return True
 
     def restore(self, scope, generation, epoch):
@@ -534,6 +709,8 @@ class LocationPlayback:
             409,
             "SOURCE_UNAVAILABLE",
         )
+        if s.queue_entry is not None:
+            self.queue.rebind(s.queue_entry, scope)
         value = self._restart(
             replace(s, personal=collection),
             "playing",

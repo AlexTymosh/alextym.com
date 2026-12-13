@@ -6,6 +6,7 @@ import {AUDIO_ACCEPT,LibraryFiles,captureDrop,pickSources,supportsPicker,missing
 import {appendPlaylist,consentPreview,libraryPage,playlistChange} from "./library-view";
 import {AutomaticPublication,type PublicationStatus,type PublicationTarget,type PublicationTransport} from "./publication-runtime";
 import type {FileAccess} from "./shared-playback";
+import {LocalQueueActionsContext,type LocalQueueView} from "./queue-local";
 
 const labels:Record<FileState,string>={ready:"Доступен",permission:"Нужно разрешение", "missing-unconfirmed":"Файл или диск недоступен",relink:"Нужно заново выбрать файл",unsupported:"Формат не поддерживается",unreadable:"Не удалось прочитать аудио"};
 const failure=(error:unknown)=>error instanceof Error&&error.message==="MUSIC_LIBRARY_CONFLICT"?"Библиотека изменена в другой вкладке. Данные обновлены; повтори действие.":"Операция не завершена. Обнови библиотеку и проверь доступ к файлам.";
@@ -19,13 +20,17 @@ function LibraryIcon({name}:{name:LibraryIconName}){
  return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={paths[name]}/></svg>;
 }
 /** Account-bound editor and publication share one file-access lifetime. */
-export function MusicLibraryPanel({account,publication,registerPlaybackAccess,invalidatePlayback,renderLayout,activePlaylist}:{account:string;renderLayout?:(settings:ReactNode,importZone:ReactNode)=>ReactNode;activePlaylist?:string|null;publication?:{target:PublicationTarget|null;send:PublicationTransport};registerPlaybackAccess?:(access:FileAccess)=>()=>void;invalidatePlayback?:()=>void}){
+export function MusicLibraryPanel({account,publication,registerPlaybackAccess,invalidatePlayback,renderLayout,activePlaylist,queueScope,joinMedia}:{account:string;queueScope?:string;joinMedia?:()=>void;renderLayout?:(settings:ReactNode,importZone:ReactNode,local?:LocalQueueView)=>ReactNode;activePlaylist?:string|null;publication?:{target:PublicationTarget|null;send:PublicationTransport};registerPlaybackAccess?:(access:FileAccess)=>()=>void;invalidatePlayback?:()=>void}){
  const [expanded,setExpanded]=useState(!!renderLayout),[activated,setActivated]=useState(!!renderLayout),[record,setRecord]=useState<LibraryRecord|null>(null),[busy,setBusy]=useState(false),[notice,setNotice]=useState(""),[error,setError]=useState(""),[statuses,setStatuses]=useState<Record<string,FileState>>({});
  const [query,setQuery]=useState(""),[page,setPage]=useState(0),[playlistId,setPlaylistId]=useState(""),[playlistName,setPlaylistName]=useState(""),[entryPage,setEntryPage]=useState(0),[preview,setPreview]=useState(false),[previewPage,setPreviewPage]=useState(0),[edit,setEdit]=useState<{id:string;title:string;artist:string;revision:number}|null>(null),[undo,setUndo]=useState<UndoReference|null>(null);
  const [publicationStatus,setPublicationStatus]=useState<PublicationStatus>("inactive");
  const target=useRef<PublicationTarget|null>(null),send=publication?.send,needsLibrary=activated||!!send;
- const importPlaylist=useRef<string|undefined>(undefined);
+ const importPlaylist=useRef<string|undefined>(undefined),importToQueue=useRef<{scope:string;ids:Set<string>}|null>(null);
+ const shared=useRef<{scope:string;ids:Set<string>}>({scope:queueScope??"",ids:new Set()});
+ const [localQueue,setLocalQueue]=useState<string[]>([]);
+ const queueAvailable=useRef(false);
  const session=useRef<Session|null>(null),fileInput=useRef<HTMLInputElement>(null),folderInput=useRef<HTMLInputElement>(null),relinkInput=useRef<HTMLInputElement>(null),relinkTarget=useRef<{track:LocalTrack;revision:number}|null>(null);
+ useLayoutEffect(()=>{queueAvailable.current=!!queueScope;if(queueScope&&shared.current.scope!==queueScope){shared.current={scope:queueScope,ids:new Set()};queueMicrotask(()=>setLocalQueue([]));session.current?.publisher?.refresh();}},[queueScope]);
  useLayoutEffect(()=>{
   if(!needsLibrary)return;let disposed=false;let owned:Session|null=null;let releaseAccess:(()=>void)|undefined;
   const refresh=()=>{if(!owned?.active)return;invalidatePlayback?.();const current=owned;current.publisher?.refresh();void current.store.read().then(value=>{if(current.active)setRecord(old=>!old||value.revision>=old.revision?value:old);}).catch(()=>{if(current.active)setError("Не удалось обновить локальную библиотеку.");});};
@@ -35,10 +40,10 @@ export function MusicLibraryPanel({account,publication,registerPlaybackAccess,in
    let channel:BroadcastChannel|null=null;try{if(typeof BroadcastChannel!=="undefined")channel=new BroadcastChannel("sameplace.personal-music.changed.v1");}catch{/* Focus/explicit refresh remains available. */}
    const current:Session={store,files:new LibraryFiles(store),channel,active:true,busy:false,importing:false};owned=current;session.current=current;
    if(registerPlaybackAccess)releaseAccess=registerPlaybackAccess(async(id,signal)=>{
-    if(!current.active||signal.aborted)return null;const before=await current.store.read();const track=before.tracks.find(t=>t.id===id);if(!current.active||signal.aborted||!before.publicationConsent||!track)return null;
-    const result=await current.files.access(track,false);if(!current.active||signal.aborted||result.state!=="ready")return null;const latest=await current.store.read();return current.active&&!signal.aborted&&latest.publicationConsent&&latest.revision===before.revision?result.file:null;
+    if(!current.active||signal.aborted)return null;const before=await current.store.read();const track=before.tracks.find(t=>t.id===id);if(!current.active||signal.aborted||(!before.publicationConsent&&(!queueAvailable.current||!shared.current.ids.has(id)))||!track)return null;
+    const result=await current.files.access(track,false);if(!current.active||signal.aborted||result.state!=="ready")return null;const latest=await current.store.read();return current.active&&!signal.aborted&&(latest.publicationConsent||queueAvailable.current&&shared.current.ids.has(id))&&latest.revision===before.revision?result.file:null;
    });
-   if(send){current.publisher=new AutomaticPublication(()=>current.store.read(),async track=>(await current.files.access(track,false)).state==="ready",send,newLibraryId,value=>{queueMicrotask(()=>{if(current.active)setPublicationStatus(value);});});current.publisher.observe(target.current);}
+   if(send){current.publisher=new AutomaticPublication(async()=>{const value=await current.store.read();if(value.publicationConsent||!queueAvailable.current||!shared.current.ids.size)return value;return {...value,publicationConsent:true,tracks:value.tracks.filter(t=>shared.current.ids.has(t.id)),playlists:[]};},async track=>(await current.files.access(track,false)).state==="ready",send,newLibraryId,value=>{queueMicrotask(()=>{if(current.active)setPublicationStatus(value);});});current.publisher.observe(target.current);}
    if(channel)channel.onmessage=refresh;window.addEventListener("focus",focus);
    const value=await store.read();if(current.active)setRecord(old=>!old||value.revision>=old.revision?value:old);
   }).catch(()=>{if(!disposed)setError("Локальное хранилище недоступно. Данные не удалены.");});
@@ -52,13 +57,14 @@ export function MusicLibraryPanel({account,publication,registerPlaybackAccess,in
   finally{if(current.active){if(changed){try{current.channel?.postMessage("changed");}catch{/* Focus refresh fallback. */}}refresh(!additive||!succeeded);current.busy=false;current.importing=false;setBusy(false);}}
  }
  function accept(current:Session,value:LibraryRecord){if(current.active)setRecord(old=>!old||value.revision>=old.revision?value:old);}
- function change(command:LibraryCommand){void run(async(current,base)=>{const next=await current.store.apply(command,base.revision);if(current.active&&command.kind==="consent"&&!command.allowed){invalidatePlayback?.();current.publisher?.refresh(true);}accept(current,next);if(current.active)setUndo(null);});}
- function importSources(sources:()=>Promise<(FileSystemHandle|File)[]>,playlistId?:string){void run(async(current,base)=>{const result=await current.files.importSources(await sources(),base,playlistId);accept(current,result.record);if(current.active){setUndo(null);setNotice(`Добавлено: ${result.added}. Пропущено: ${result.skipped}.${playlistId?` В активную кассету: ${result.addedToPlaylist}.`:""}${result.limited?" Достигнут лимит; импорт остановлен.":""}${result.requiresRelink?` Для ${result.requiresRelink} файлов браузер не сохранил постоянный доступ. После перезагрузки потребуется восстановить ссылку.`:""}`);}},true,publication?.target?.preserveReady===true);}
- function choose(kind:"file"|"directory",playlistId?:string){
+ function change(command:LibraryCommand){void run(async(current,base)=>{const next=await current.store.apply(command,base.revision);if(current.active&&command.kind==="consent"&&!command.allowed){shared.current.ids.clear();setLocalQueue([]);invalidatePlayback?.();current.publisher?.refresh(true);}accept(current,next);if(current.active)setUndo(null);});}
+ function share(ids:string[]){if(!queueScope||!queueAvailable.current||shared.current.scope!==queueScope)return;ids.forEach(id=>{if(shared.current.ids.size<500)shared.current.ids.add(id);});setLocalQueue(Array.from(shared.current.ids));session.current?.publisher?.refresh();joinMedia?.();}
+ function importSources(sources:()=>Promise<(FileSystemHandle|File)[]>,playlistId?:string,toQueue=false){const queueToken=shared.current;void run(async(current,base)=>{const result=await current.files.importSources(await sources(),base,playlistId);accept(current,result.record);if(current.active){if(toQueue&&shared.current===queueToken)share(result.record.tracks.slice(base.tracks.length).map(t=>t.id));setUndo(null);setNotice(`Добавлено: ${result.added}. Пропущено: ${result.skipped}.${playlistId?` В активную кассету: ${result.addedToPlaylist}.`:""}${result.limited?" Достигнут лимит; импорт остановлен.":""}${result.requiresRelink?` Для ${result.requiresRelink} файлов браузер не сохранил постоянный доступ. После перезагрузки потребуется восстановить ссылку.`:""}`);}},true,publication?.target?.preserveReady===true);}
+ function choose(kind:"file"|"directory",playlistId?:string,toQueue=false){
   if(busy||!record)return;
-  if(supportsPicker(kind))importSources(()=>pickSources(kind),playlistId);else{importPlaylist.current=playlistId;(kind==="file"?fileInput:folderInput).current?.click();}
+  if(supportsPicker(kind))importSources(()=>pickSources(kind),playlistId,toQueue);else{importPlaylist.current=playlistId;importToQueue.current=toQueue?shared.current:null;(kind==="file"?fileInput:folderInput).current?.click();}
  }
- function inputFiles(event:ChangeEvent<HTMLInputElement>){const files=Array.from(event.currentTarget.files??[]),playlistId=importPlaylist.current;importPlaylist.current=undefined;event.currentTarget.value="";if(files.length)importSources(()=>Promise.resolve(files),playlistId);}
+ function inputFiles(event:ChangeEvent<HTMLInputElement>){const files=Array.from(event.currentTarget.files??[]),playlistId=importPlaylist.current;importPlaylist.current=undefined;event.currentTarget.value="";const toQueue=importToQueue.current!==null&&importToQueue.current===shared.current;importToQueue.current=null;if(files.length)importSources(()=>Promise.resolve(files),playlistId,toQueue);}
  function drop(event:DragEvent<HTMLElement>){if(!Array.from(event.dataTransfer.types).includes("Files"))return;event.preventDefault();event.stopPropagation();setExpanded(true);setActivated(true);if(!busy&&record)importSources(()=>captureDrop(event.dataTransfer));else setNotice("Дождись загрузки библиотеки и перетащи файлы ещё раз.");}
  function inspect(track:LocalTrack){void run(async(current,base)=>{const value=await current.files.inspect(track,true);if(!current.active)return;setStatuses(old=>({...old,[track.id]:value.state}));if(value.state==="ready"&&value.durationMs!==undefined&&value.durationMs!==track.durationMs){const next=await current.store.apply({kind:"edit",id:track.id,title:track.title,artist:track.artist,durationMs:value.durationMs},base.revision);accept(current,next);setUndo(null);}},true);}
  function relink(track:LocalTrack){
@@ -79,10 +85,10 @@ export function MusicLibraryPanel({account,publication,registerPlaybackAccess,in
  const entries=cassette?.trackIds??[],entryIndex=Math.min(entryPage,Math.max(0,Math.ceil(entries.length/25)-1));
  const previewValue=record&&preview?consentPreview(record):null,previewLength=previewValue?previewValue.tracks.length+previewValue.playlists.length:0,previewIndex=Math.min(previewPage,Math.max(0,Math.ceil(previewLength/25)-1));
  const mainPlaylist=activePlaylist&&record?.playlists.some(p=>p.id===activePlaylist)?activePlaylist:undefined;
- const importZone=<section data-music-drop-zone="true" aria-label="Добавление музыки" onDragOver={event=>{if(Array.from(event.dataTransfer.types).includes("Files")){event.preventDefault();event.stopPropagation();event.dataTransfer.dropEffect=busy||!record?"none":"copy";}}} onDrop={event=>{if(!Array.from(event.dataTransfer.types).includes("Files"))return;event.preventDefault();event.stopPropagation();if(busy||!record){setNotice("Дождись готовности библиотеки и повтори добавление.");return;}importSources(()=>captureDrop(event.dataTransfer),mainPlaylist);}}>
+ const importZone=<section data-music-drop-zone="true" aria-label="Добавление музыки" onDragOver={event=>{if(Array.from(event.dataTransfer.types).includes("Files")){event.preventDefault();event.stopPropagation();event.dataTransfer.dropEffect=busy||!record?"none":"copy";}}} onDrop={event=>{if(!Array.from(event.dataTransfer.types).includes("Files"))return;event.preventDefault();event.stopPropagation();if(busy||!record){setNotice("Дождись готовности библиотеки и повтори добавление.");return;}importSources(()=>captureDrop(event.dataTransfer),mainPlaylist,!!queueScope);}}>
    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M4 16v5h16v-5" strokeLinecap="round" strokeLinejoin="round"/></svg>
-   <strong>Перетащи музыку сюда</strong><small>{mainPlaylist?"В мою библиотеку и активную кассету":"В мою музыкальную библиотеку"}</small>
-   <div style={row}><button type="button" disabled={busy||!record} onClick={()=>choose("file",mainPlaylist)}>Выбрать файлы</button><button type="button" disabled={busy||!record} onClick={()=>choose("directory",mainPlaylist)}>Выбрать папку</button></div>
+   <strong>Перетащи музыку сюда</strong><small>{queueScope?"В общий плейлист · файлы остаются на устройстве":mainPlaylist?"В мою библиотеку и активную кассету":"В мою музыкальную библиотеку"}</small>
+   <div style={row}><button type="button" disabled={busy||!record} onClick={()=>choose("file",mainPlaylist,!!queueScope)}>Выбрать файлы</button><button type="button" disabled={busy||!record} onClick={()=>choose("directory",mainPlaylist,!!queueScope)}>Выбрать папку</button></div>
    {busy&&<small role="status">Добавляем музыку…</small>}{notice&&<small role="status">{notice}</small>}{error&&<small role="alert">{error}</small>}{publication&&<small>{publicationLabels[publicationStatus]}</small>}
   </section>;
  const settings=<section data-music-library="true" style={column} onDragOver={event=>{if(Array.from(event.dataTransfer.types).includes("Files")){event.preventDefault();event.stopPropagation();event.dataTransfer.dropEffect="copy";}}} onDrop={drop}>
@@ -102,7 +108,7 @@ export function MusicLibraryPanel({account,publication,registerPlaybackAccess,in
      {publication&&<small role="status">{publicationLabels[publicationStatus]}</small>}
      <button type="button" disabled={busy} aria-expanded={preview} onClick={()=>{setPreview(v=>!v);setPreviewPage(0);}}>Просмотреть метаданные</button>
      {previewValue&&<div style={column}><small>Композиции: {previewValue.tracks.length}; кассеты: {previewValue.playlists.length}. Предварительный просмотр всей локальной коллекции, не сетевой каталог.</small><ul style={{overflowWrap:"anywhere"}}>{[...previewValue.tracks.map(t=>`${t.title}${t.artist?` — ${t.artist}`:""}`),...previewValue.playlists.map(p=>`Кассета: ${p.title} (${p.count})`)].slice(previewIndex*25,(previewIndex+1)*25).map((value,i)=><li key={i}>{value}</li>)}</ul><div style={row}><button type="button" disabled={previewIndex===0} onClick={()=>setPreviewPage(previewIndex-1)}>Назад</button><span>{previewIndex+1} / {Math.max(1,Math.ceil(previewLength/25))}</span><button type="button" disabled={(previewIndex+1)*25>=previewLength} onClick={()=>setPreviewPage(previewIndex+1)}>Далее</button></div>{!record.publicationConsent&&<button type="button" disabled={busy} onClick={()=>{if(window.confirm("Разрешить автоматическую публикацию доступных метаданных в посещаемых локациях при включённом общем музыкальном модуле?"))change({kind:"consent",allowed:true});}}>Разрешить публикацию</button>}</div>}
-     {record.publicationConsent&&<button type="button" disabled={busy} onClick={()=>change({kind:"consent",allowed:false})}>Отозвать согласие</button>}
+     {(record.publicationConsent||localQueue.length>0)&&<button type="button" disabled={busy} onClick={()=>change({kind:"consent",allowed:false})}>Отозвать согласие</button>}
      </div>
     </details>
     <details data-library-group="true" open={!renderLayout}><summary>Кассеты</summary>
@@ -128,5 +134,6 @@ export function MusicLibraryPanel({account,publication,registerPlaybackAccess,in
    </>}
   </div>}
  </section>;
- return renderLayout?renderLayout(settings,importZone):settings;
+ const local:LocalQueueView|undefined=queueScope&&record?{tracks:[...record.tracks.filter(t=>localQueue.includes(t.id)),...record.tracks.filter(t=>!localQueue.includes(t.id))].slice(0,500).map(t=>({id:t.id,title:t.title,artist:t.artist,durationMs:t.durationMs,shared:localQueue.includes(t.id)||record.publicationConsent})),pending:publicationStatus!=="published"&&publicationStatus!=="limited",status:publicationLabels[publicationStatus]}:undefined;
+ return renderLayout?<LocalQueueActionsContext.Provider value={{share,join:joinMedia}}>{renderLayout(settings,importZone,local)}</LocalQueueActionsContext.Provider>:settings;
 }

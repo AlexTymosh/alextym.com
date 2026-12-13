@@ -13,6 +13,7 @@ Revision = Annotated[int, Field(ge=0, le=9007199254740991)]
 class View(LocalChatAccess):
     op: Literal["view"]
     include_upcoming: bool = False
+    include_queue: bool = False
 
 
 class CataloguePage(LocalChatAccess):
@@ -53,6 +54,7 @@ class Commit(Publication):
     op: Literal["commit", "abort"]
     generation: Opaque
     preserve_epoch: Opaque | None = None
+    enqueue: bool = False
 
 
 class PlaybackCommand(LocalChatAccess):
@@ -60,7 +62,19 @@ class PlaybackCommand(LocalChatAccess):
     request_id: Opaque
     revision: Revision
     action: Literal[
-        "select", "play", "pause", "stop", "seek", "next", "previous", "shuffle", "repeat"
+        "select",
+        "play",
+        "pause",
+        "stop",
+        "seek",
+        "next",
+        "previous",
+        "shuffle",
+        "repeat",
+        "queue_select",
+        "queue_move",
+        "queue_remove",
+        "queue_add",
     ]
     payload: dict
 

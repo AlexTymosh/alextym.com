@@ -419,6 +419,7 @@ class Hub:
                 **(
                     {
                         "shared_music": hint,
+                        "shared_music_queue": 1,
                         "shared_music_continuity": music.continuity_hint(
                             slug, uid, connection, hint["catalogue_version"]
                         ),

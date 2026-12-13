@@ -1,5 +1,9 @@
 # SamePlace — Session notes and implementation roadmap
 
+## M07 implementation candidate — shared queue and radio directory
+
+The shared queue, room-local import opt-in, Winamp-style list and platform-owner radio directory are implemented as a review candidate. Base #407. Require full CI, owner-approved UI and actual multi-publisher RTP acceptance before merging. See `docs/SP_MUSIC_M07_QUEUE_DRAFT.md`. Parallel M06 remains untouched.
+
 > SP-MUSIC visual D05B-R02 candidate (2026-12-12): [ledger](docs/SP_MUSIC_VISUAL_PROGRESS.md). R01 traced graph replacement to the snapshot/media.state revision handoff; bounded existing-grant retention, no new grants during gap. Strict integration gate pending; M06 separate.
 
 > SP-MUSIC visual D05B candidate (2026-12-12): [ledger](docs/SP_MUSIC_VISUAL_PROGRESS.md), [acceptance gates](docs/SP_MUSIC_VISUAL_ACCEPTANCE.md). D05A pushed at `5524210`; Project guard passed. Bounded real ASGI/RTP continuity scenario added; full local results, exact CI, actual room/OS drag and radio acceptance pending. No deploy or M06 change.
@@ -737,3 +741,15 @@ Baseline `af15e4cc` (#371). Correct tab-root occlusion and spacing, keep overflo
 ## Phase 4 candidate 1 — retirement and inventory
 
 [Checkpoint](docs/LEGACY_CLEANUP_CHECKPOINT.md). PR #401 merged at `6857ec4`; final head checks 10/10. Existing records and protected games retained. Production inventory, full CI and irreversible cleanup approval pending.
+
+### M07-R01 — bounded interactive music request lanes
+
+Local M07 acceptance passed seven scenarios including additive RTP continuity, then a listener state read returned HTTP 429 during withdrawal. Separate bounded view/event lanes preserve generic and withdrawal budgets. Browser state reads retry after Retry-After without using stale playback state. Full regression and cross-owner browser acceptance remain required.
+
+### M07-R02 — deterministic request windows
+
+R01 backend acceptance: 169 passed, one withdrawal-budget assertion failed. Generic read and withdrawal lanes now use the same injected monotonic clock as the existing limiter. Preserve their original 30/180 budgets; verify exact window rollover and re-exhaustion. Full regression and cross-owner acceptance remain pending.
+
+### SP-MUSIC M07 final acceptance
+
+Added an opt-in `--shared-queue` mode to the real loopback ASGI/Chromium harness: two publishers, three observers, revision-fenced ownership and ordering, decoder-driven cross-publisher RTP, active removal, re-add, and authenticated radio directory updates. External radio decoding, hosted identity and visual acceptance remain separate.

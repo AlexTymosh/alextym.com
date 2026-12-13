@@ -124,6 +124,27 @@ class Harness:
         return new, gen
 
 
+def test_shared_queue_cross_owner_advance_and_ownership():
+    h = Harness()
+    h.player.sync_queue(h.owner)
+    h.publishers.add(h.guest)
+    generation = h.publish(h.guest)
+    h.player.sync_queue(h.guest)
+    rows = h.player.queue_view(h.guest)["entries"]
+    assert len(rows) == 6
+    error("ACCESS_DENIED", h.cmd, "queue_move", {"id": rows[0]["id"], "before": None})
+    h.cmd("queue_move", {"id": rows[3]["id"], "before": rows[1]["id"]})
+    h.cmd("queue_select", {"id": rows[0]["id"]})
+    h.event("ready")
+    h.event("ended")
+    assert h.view()["source"]["publisher_id"] == h.guest.publisher_id
+    assert h.view()["source"]["generation"] == generation
+    assert h.view()["desired"] == "playing"
+    h.event("ready", actor=h.guest, generation=generation)
+    h.cmd("queue_remove", {"id": rows[3]["id"]})
+    assert h.view()["source"]["publisher_id"] == h.owner.publisher_id
+
+
 @pytest.fixture
 def h():
     return Harness()

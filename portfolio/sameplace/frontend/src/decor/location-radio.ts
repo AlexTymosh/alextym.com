@@ -6,6 +6,7 @@ export type RadioScope=LocalChatScope&{radioRevision:number};
 export type RadioPage={membership_id:string;state:MusicState;sources:Record<string,Source>;can_dj:boolean;server_now_ms:number};
 const integer=(x:unknown):x is number=>typeof x==="number"&&Number.isSafeInteger(x)&&x>=0;
 const identifiers=["test_disco","test_retro","melodia_disco","radio_roks","retro_radio"];
+const radioId=(v:string)=>identifiers.includes(v)||/^radio_[a-f0-9]{32}$/.test(v);
 export function radioScope(snapshot:(Parameters<typeof localChatScope>[0]&{local_radio_revision?:unknown})|null):RadioScope|null{
   const scope=localChatScope(snapshot);
   return scope&&integer(snapshot?.local_radio_revision)?{...scope,radioRevision:snapshot.local_radio_revision}:null;
@@ -14,11 +15,11 @@ export const radioProof=localChatProof;
 export function radioPage(raw:unknown,scope:RadioScope):RadioPage|null{
   if(!raw||typeof raw!=="object")return null;
   const p=raw as RadioPage,s=p.state;
-  if(p.membership_id!==scope.membershipId||typeof p.can_dj!=="boolean"||!integer(p.server_now_ms)||!s||!integer(s.revision)||s.revision<scope.radioRevision||!identifiers.includes(s.source_id)||!["playing","paused","stopped"].includes(s.playback)||!integer(s.position_ms)||!integer(s.started_at_ms)||!p.sources||typeof p.sources!=="object"||Array.isArray(p.sources))return null;
+  if(p.membership_id!==scope.membershipId||typeof p.can_dj!=="boolean"||!integer(p.server_now_ms)||!s||!integer(s.revision)||s.revision<scope.radioRevision||!radioId(s.source_id)||!["playing","paused","stopped"].includes(s.playback)||!integer(s.position_ms)||!integer(s.started_at_ms)||!p.sources||typeof p.sources!=="object"||Array.isArray(p.sources))return null;
   const entries=Object.entries(p.sources);
-  if(entries.length>5||!Object.prototype.hasOwnProperty.call(p.sources,s.source_id))return null;
+  if(entries.length>15||!Object.prototype.hasOwnProperty.call(p.sources,s.source_id))return null;
   if(!entries.every(([id,v])=>{
-    if(!identifiers.includes(id)||!v||v.id!==id||typeof v.available!=="boolean")return false;
+    if(!radioId(id)||!v||v.id!==id||typeof v.available!=="boolean")return false;
     if(id.startsWith("test_"))return v.mode==="recorded"&&integer(v.duration_ms)&&v.duration_ms>0&&v.url===undefined;
     if(v.mode!=="live_radio"||v.duration_ms!==null)return false;
     if(!v.available)return v.url===undefined;

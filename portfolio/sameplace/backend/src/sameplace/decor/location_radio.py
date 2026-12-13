@@ -45,6 +45,8 @@ class LocationRadio:
 
     def page(self, location, token, seed, registry, can_dj, now):
         state = self.current(location, seed)
+        if state["source_id"] not in registry:
+            state.update(source_id="test_disco", playback="stopped", position_ms=0)
         return {
             "membership_id": token,
             "state": deepcopy(state),

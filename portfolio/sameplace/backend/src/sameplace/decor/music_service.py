@@ -50,7 +50,9 @@ def _shared_music(decor, hub, actor, slug, command):
     require(life is not None and life.active(), 404, "MUSIC_DISABLED")
     epoch = hub.version()
     registry = decor.registry()
-    needs_controller = command.op in {"view", "command", "moderate", "event", "restore"}
+    needs_controller = command.op in {"view", "command", "moderate", "event", "restore"} or (
+        command.op == "commit" and command.enqueue
+    )
 
     def authorize(unit):
         room = decor.rooms.authorized_room(unit, slug, actor)
@@ -121,6 +123,8 @@ def dispatch(life, controller, scope, meeting, actor, owner_uid, moderator, comm
         }
         if command.include_upcoming:
             result["playback_preview"] = controller.preview(scope)
+        if command.include_queue:
+            result["queue"] = controller.queue_view(scope)
         return result
     if op == "consent":
         return {"generation": life.set_consent(scope, command.allowed, command.expected)}
@@ -177,7 +181,7 @@ def dispatch(life, controller, scope, meeting, actor, owner_uid, moderator, comm
             )
         }
     if op == "abort":
-        require(command.preserve_epoch is None, 422, "INVALID_REQUEST")
+        require(command.preserve_epoch is None and not command.enqueue, 422, "INVALID_REQUEST")
         cat.abort(scope, command.generation)
         return {"ok": True}
     if op == "commit":
@@ -192,6 +196,8 @@ def dispatch(life, controller, scope, meeting, actor, owner_uid, moderator, comm
                 if predecessor is not None:
                     current.adopt_extension(scope, predecessor, generation, command.preserve_epoch)
                 current.maintain()
+                if command.enqueue or scope in current.queue.seen:
+                    current.sync_queue(scope, enqueue=command.enqueue)
             life._notify(meeting.id)
         return {"generation": generation}
     if op == "restore":

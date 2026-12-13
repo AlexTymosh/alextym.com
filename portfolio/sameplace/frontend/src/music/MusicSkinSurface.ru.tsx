@@ -44,7 +44,7 @@ export function MusicSkinSurface({context,current,title,artist,duration,busy,ope
    {hardware.counter&&<span aria-hidden="true" className={styles.counter} style={areaStyle(hardware.counter,hardware)}>{String(Math.floor(position/1000)%1000).padStart(3,"0")}</span>}
   </div>:<ModernMusicPlayer current={current} title={title} artist={artist} duration={duration} position={position} status={stateText(current)} levels={levels} busy={busy} volume={context.volume} muted={context.muted} setVolume={context.setVolume} setMuted={context.setMuted} onAction={onAction} onSeek={onSeek} onShuffle={onShuffle} onRepeat={onRepeat} live={live}/>}
   {hardware&&<div className={styles.caption}><strong>{title}</strong><span>{stateText(current)} · {format(position)}</span></div>}
-  <small className={styles.meterLabel}>{meterLabel}</small>
+  <small className={hardware?styles.meterLabel:styles.srOnly}>{meterLabel}</small>
   {hardware?<><div className={styles.transport}>{children}</div>
   <div className={styles.audio}><label>Громкость музыки <input aria-label="Громкость музыки" type="range" min="0" max="100" value={context.volume} onChange={event=>context.setVolume(Number(event.target.value))}/><output>{context.volume}%</output></label><label><input type="checkbox" checked={context.muted} onChange={event=>context.setMuted(event.target.checked)}/>Отключить музыку</label></div>{legacyExtras}</>:personal&&duration===null?seekFallback:null}
  </section>;

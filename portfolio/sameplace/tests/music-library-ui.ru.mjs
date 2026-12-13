@@ -15,7 +15,7 @@ const modules={};
 const packages=[['react','react','react.production.js'],['react/jsx-runtime','react','react-jsx-runtime.production.js'],['react-dom','react-dom','react-dom.production.js'],['react-dom/client','react-dom','react-dom-client.production.js']];
 for(const [key,pkg,file] of packages)modules[key]=readFileSync(join(dirname(host.resolve(`${pkg}/package.json`)),"cjs",file),"utf8");
 const domRequire=createRequire(host.resolve("react-dom/client"));modules.scheduler=readFileSync(join(dirname(domRequire.resolve("scheduler/package.json")),"cjs","scheduler.production.js"),"utf8");
-for(const file of ["library-model.ts","library-store.ts","library-files.ts","library-view.ts","publication-plan.ts","publication-transaction.ts","publication-runtime.ts","MusicLibrary.ru.tsx"]){
+for(const file of ["library-model.ts","library-store.ts","library-files.ts","library-view.ts","publication-plan.ts","publication-transaction.ts","publication-runtime.ts","queue-local.ts","MusicLibrary.ru.tsx"]){
  const result=ts.transpileModule(readFileSync(join(source,file),"utf8"),{fileName:file,compilerOptions:{target:ts.ScriptTarget.ES2020,module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX},reportDiagnostics:true});
  assert.equal(result.diagnostics.length,0,`Transpile ${file}`);modules["./"+file.replace(/\.tsx?$/,"")]=result.outputText;
 }

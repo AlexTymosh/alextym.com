@@ -67,9 +67,13 @@ def bind(life, scope, meeting, seed, now):
         shuffle=False,
         repeat="off",
         last_radio=identifier if available and source["mode"] == "live_radio" else None,
+        queue_entry=None,
+        queue_order=(),
     )
     controller.legacy_channel = legacy
     controller.receipts.clear()
+    controller.queue.entries.clear()
+    controller.queue.seen.clear()
     for uid, membership in meeting.local_chat.memberships.items():
         if membership[0] == scope.location_id:
             meeting.local_radio.receipts.pop(uid, None)

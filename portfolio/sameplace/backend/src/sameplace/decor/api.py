@@ -10,8 +10,10 @@ from ..rooms.store import FirestoreStore
 from .models import DeleteTemplate, LocalMusicCommand, MusicCommand, PublishScene, SaveTemplate
 from ..social.models import LocalChatAccess
 from .service import DecorService
-from .music_commands import MUSIC_BODY_BYTES, Consent, ReadMusic, WriteMusic
+from .music_commands import MUSIC_BODY_BYTES, Consent, Event, ReadMusic, Restore, View, WriteMusic
 from .music_service import shared_music
+from .radio_registry import RadioDirectory, RadioRegistry
+from .sources import sources
 
 
 def make_decor_router(identify, database_provider, enabled, hub, circuit, limiter):
@@ -19,10 +21,19 @@ def make_decor_router(identify, database_provider, enabled, hub, circuit, limite
         feature_enabled = staticmethod(enabled)
 
     router = APIRouter(prefix="/sameplace", route_class=EnabledRoute, include_in_schema=False)
-    reads = RequestLimiter()
+    reads = RequestLimiter(clock=limiter.clock)
+    # Interactive state reads and decoder acknowledgements have independent
+    # bounded lanes. Catalogue writes cannot starve a ready/ended event.
+    playback_views = RequestLimiter(clock=limiter.clock, per_user=60, global_limit=360)
+    playback_events = RequestLimiter(clock=limiter.clock, per_user=60, global_limit=360)
     # Privacy withdrawal must not compete with normal publication/control writes.
     # This lane is independently bounded and cannot grant consent or publish.
-    withdrawals = RequestLimiter()
+    withdrawals = RequestLimiter(clock=limiter.clock)
+    radio_registry = RadioRegistry()
+    life = getattr(hub, "music_lifecycle", None)
+    managed = life is None or life.registry is sources
+    if life is not None and managed:
+        life.registry = radio_registry.current
 
     def run(callback):
         try:
@@ -61,9 +72,45 @@ def make_decor_router(identify, database_provider, enabled, hub, circuit, limite
     def service():
         def build():
             db, transactional = database_provider()
-            return DecorService(FirestoreStore(db, transactional))
+            store = FirestoreStore(db, transactional)
+            if managed:
+                radio_registry.load(store)
+            if managed:
+                return DecorService(store, registry=radio_registry.current)
+            return DecorService(store)
 
         return run(build)
+
+    @router.get("/admin/radio_stations")
+    def radio_directory(current=Depends(actor), decor=Depends(service)):
+        return run(lambda: radio_registry.view(decor.store, current))
+
+    @router.post("/admin/radio_stations")
+    def save_radio_directory(
+        command: RadioDirectory, current=Depends(actor), decor=Depends(service)
+    ):
+        result = run(lambda: radio_registry.save(decor.store, current, command))
+        with hub.lock:
+            music = getattr(hub, "music_lifecycle", None)
+            registry = radio_registry.current()
+            mirrored = set()
+            if music is not None and managed:
+                for controller in music.controllers.values():
+                    if not controller.maintain():
+                        controller._commit(controller.state)
+                    mirrored.add(controller.location)
+            for meeting in hub.meetings.values():
+                for location, state in meeting.local_radio.channels.items():
+                    if (meeting.id, location) in mirrored:
+                        continue
+                    if not registry.get(state["source_id"], {}).get("available"):
+                        state.update(source_id="test_disco", playback="stopped", position_ms=0)
+                    state["revision"] += 1
+                if music is not None and managed:
+                    music._notify(meeting.id)
+                else:
+                    hub._touch(meeting)
+        return result
 
     @router.get("/rooms/{slug}/decor")
     def get(slug: SlugPath, current=Depends(actor), decor=Depends(service)):
@@ -123,14 +170,19 @@ def make_decor_router(identify, database_provider, enabled, hub, circuit, limite
     shared_writes = APIRouter(route_class=SharedWriteRoute, include_in_schema=False)
 
     @shared_reads.post("/rooms/{slug}/decor/local_music_v2_page")
-    def shared_page(
-        slug: SlugPath, command: ReadMusic, current=Depends(actor), decor=Depends(service)
-    ):
+    def shared_page(slug: SlugPath, command: ReadMusic, current=Depends(identified)):
+        pressure(current, playback_views if isinstance(command, View) else reads)
+        decor = service()
         return run(lambda: shared_music(decor, hub, current, slug, command))
 
     @shared_writes.post("/rooms/{slug}/decor/local_music_v2")
     def shared_command(slug: SlugPath, command: WriteMusic, current=Depends(identified)):
-        selected = withdrawals if isinstance(command, Consent) and not command.allowed else limiter
+        if isinstance(command, Consent) and not command.allowed:
+            selected = withdrawals
+        elif isinstance(command, (Event, Restore)):
+            selected = playback_events
+        else:
+            selected = limiter
         pressure(current, selected)
         decor = service()
         return run(lambda: shared_music(decor, hub, current, slug, command))
