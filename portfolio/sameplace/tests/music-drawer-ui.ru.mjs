@@ -9,8 +9,8 @@ const root=fileURLToPath(new URL("../../../",import.meta.url)),host=createRequir
 const modules={};
 for(const [key,pkg,file] of [['react','react','react.production.js'],['react/jsx-runtime','react','react-jsx-runtime.production.js'],['react-dom','react-dom','react-dom.production.js'],['react-dom/client','react-dom','react-dom-client.production.js']])modules[key]=readFileSync(join(dirname(host.resolve(`${pkg}/package.json`)),"cjs",file),"utf8");
 const domRequire=createRequire(host.resolve("react-dom/client"));modules.scheduler=readFileSync(join(dirname(domRequire.resolve("scheduler/package.json")),"cjs","scheduler.production.js"),"utf8");
-modules["./room-radio.module.css"]="exports.default=new Proxy({}, {get:(_object,name)=>name});";
-for(const [key,file] of [["../social/RoomIcon","social/RoomIcon.tsx"],["../music/MusicPopover.ru","music/MusicPopover.ru.tsx"],["./MusicDrawer.ru","decor/MusicDrawer.ru.tsx"]]){
+modules["./room-radio.module.css"]="exports.default=new Proxy({}, {get:(_object,name)=>name});";modules["../music/winamp.module.css"]=modules["./room-radio.module.css"];
+for(const [key,file] of [["../social/RoomIcon","social/RoomIcon.tsx"],["../music/MusicPopover.ru","music/MusicPopover.ru.tsx"],["../music/music-panel-settings","music/music-panel-settings.ts"],["../music/music-skins","music/music-skins.ts"],["./MusicDrawer.ru","decor/MusicDrawer.ru.tsx"]]){
  const result=ts.transpileModule(readFileSync(join(source,file),"utf8"),{fileName:file,compilerOptions:{target:ts.ScriptTarget.ES2020,module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX},reportDiagnostics:true});assert.equal(result.diagnostics.length,0);modules[key]=result.outputText;
 }
 const factories=Object.entries(modules).map(([id,code])=>`${JSON.stringify(id)}:function(module,exports,require){\n${code}\n}`).join(",\n");

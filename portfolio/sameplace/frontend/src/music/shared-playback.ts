@@ -16,7 +16,7 @@ export type Radio={id:string;mode:"recorded"|"live_radio";available:boolean;dura
 export type PreviewEntry={index:number;track:Track};
 export type PlaybackPreview={current:PreviewEntry;next:PreviewEntry[]};
 export type QueueRow={id:string;publisher_id:string;generation:string;track:Track};
-export type MusicQueue={current_id:string|null;entries:QueueRow[]};
+export type MusicQueue={current_id:string|null;entries:QueueRow[];owner_id?:string|null;next_id?:string|null};
 export type Page={queue?:MusicQueue;membership_id:string;state:State;sources:Record<string,Radio>;publishers:Publisher[];catalogue_version:string;can_moderate:boolean;can_publish:boolean;playback_preview?:PlaybackPreview|null;consent:{generation:string;allowed:boolean}|null};
 export type Track={id:string;title:string;artist:string;duration_ms:number|null};
 export type Cassette={id:string;title:string;track_ids:string[]};
@@ -88,7 +88,8 @@ export function parsePage(raw:unknown,target:Target,minimum:number):Page|null{
  if(Object.prototype.hasOwnProperty.call(raw,"playback_preview")&&!validPlaybackPreview(raw.playback_preview,s as unknown as State))return null;
  if(Object.prototype.hasOwnProperty.call(raw,"queue")){
   const q=raw.queue,publishers=raw.publishers as Publisher[];
-  if(!object(q)||!exact(q,["current_id","entries"])||(q.current_id!==null&&!opaque(q.current_id))||!Array.isArray(q.entries)||q.entries.length>200||!q.entries.every(r=>object(r)&&exact(r,["id","publisher_id","generation","track"])&&opaque(r.id)&&opaque(r.publisher_id)&&opaque(r.generation)&&publishers.some(p=>p.publisher_id===r.publisher_id&&p.generation===r.generation)&&previewEntry({index:0,track:r.track}))||new Set(q.entries.map(r=>r.id)).size!==q.entries.length)return null;
+  if(!object(q)||!exact(q,["current_id","entries",...(Object.prototype.hasOwnProperty.call(q,"owner_id")?["owner_id","next_id"]:[])])||(q.current_id!==null&&!opaque(q.current_id))||!Array.isArray(q.entries)||q.entries.length>200||!q.entries.every(r=>object(r)&&exact(r,["id","publisher_id","generation","track"])&&opaque(r.id)&&opaque(r.publisher_id)&&opaque(r.generation)&&publishers.some(p=>p.publisher_id===r.publisher_id&&p.generation===r.generation)&&previewEntry({index:0,track:r.track}))||new Set(q.entries.map(r=>r.id)).size!==q.entries.length)return null;
+  if(Object.prototype.hasOwnProperty.call(q,"owner_id")&&((q.owner_id!==null&&!opaque(q.owner_id))||(q.next_id!==null&&(!opaque(q.next_id)||!q.entries.some(r=>r.id===q.next_id)))))return null;
  }
  return raw as unknown as Page;
 }

@@ -65,3 +65,16 @@
 .drawer [data-library-track]:has(form) [data-library-track-head]{padding-right:0}
 
 .drawer [data-queue-radio=true]{border:0;padding:0;margin:0}.drawer [data-queue-radio=true] summary{cursor:pointer;font-weight:600;padding:5px 0}.drawer [data-queue-radio=true] label{margin-top:6px}
+
+/* M08: the music overlay occupies its own fixed layer, not scene/grid space. */
+.drawer[data-winamp=true]{top:90px;bottom:12px;height:calc(100dvh - 102px);max-height:none;width:min(470px,calc(100vw - 24px));--music-panel-surface:#1a302ddc;--music-panel-ink:#e5f1eb;--music-panel-field:#263f38;--music-panel-border:#7fa18d66;background:#18302de0;color:#e5f1eb;color-scheme:dark;border:1px solid #b6d9c44d;backdrop-filter:blur(18px) saturate(125%);-webkit-backdrop-filter:blur(18px) saturate(125%);box-shadow:0 12px 40px #0007;border-radius:16px}
+.drawer[data-winamp=true][data-wide=true]{width:min(640px,calc(100vw - 24px))}
+.drawer[data-winamp=true] .drawerHeader{height:48px;padding:6px 10px;box-sizing:border-box}
+.drawer[data-winamp=true] .drawerHeader>strong{font-size:13px;letter-spacing:.02em}
+.drawer[data-winamp=true] .drawerBody{display:grid;grid-template-rows:minmax(0,1fr);height:100%;padding:9px;gap:0;overflow:hidden;align-content:stretch}
+.drawer[data-winamp=true] [data-shared-music=true]{display:grid;grid-template-rows:minmax(0,1fr);height:100%;min-height:0;min-width:0}
+.drawer[data-winamp=true] [data-library-group]{background:#142b27;border-color:#83b29b40}
+.drawer[data-winamp=true] [data-library-track]{border-radius:6px;background:#243e35;border-color:#83b29b33}
+.drawer[data-winamp=true] [data-library-toolbar] button{font-size:12px;padding:5px 8px;min-height:32px}
+@media(max-width:600px){.drawer[data-winamp=true]{right:6px;bottom:6px;width:calc(100vw - 12px);height:calc(100dvh - 96px)}}
+@media(max-height:500px){.drawer[data-winamp=true]{top:6px;bottom:6px;height:calc(100dvh - 12px)}.drawer[data-winamp=true] .drawerBody{overflow:auto}}

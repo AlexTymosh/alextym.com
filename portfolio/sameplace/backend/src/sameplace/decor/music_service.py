@@ -124,16 +124,23 @@ def dispatch(life, controller, scope, meeting, actor, owner_uid, moderator, comm
         if command.include_upcoming:
             result["playback_preview"] = controller.preview(scope)
         if command.include_queue:
-            result["queue"] = controller.queue_view(scope)
+            result["queue"] = controller.queue_view(scope, extended=command.include_queue_scope)
         return result
     if op == "consent":
         return {"generation": life.set_consent(scope, command.allowed, command.expected)}
     if op == "command":
-        return {
-            "revision": controller.command(
-                scope, command.request_id, command.revision, command.action, command.payload
-            )
-        }
+        # A moderator may remove a shared row, but not publish or decode another user's files.
+        # This permission is refreshed per invocation and never retained in the controller.
+        previous = controller.moderator
+        controller.moderator = lambda current: current == scope and moderator
+        try:
+            return {
+                "revision": controller.command(
+                    scope, command.request_id, command.revision, command.action, command.payload
+                )
+            }
+        finally:
+            controller.moderator = previous
     if op == "moderate":
         require(moderator, 403, "ACCESS_DENIED")
         uid, person = life._person(meeting, command.target)

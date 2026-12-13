@@ -14,6 +14,7 @@ class View(LocalChatAccess):
     op: Literal["view"]
     include_upcoming: bool = False
     include_queue: bool = False
+    include_queue_scope: bool = False
 
 
 class CataloguePage(LocalChatAccess):
@@ -72,6 +73,9 @@ class PlaybackCommand(LocalChatAccess):
         "shuffle",
         "repeat",
         "queue_select",
+        "queue_select_owner",
+        "queue_play_next",
+        "radio_play",
         "queue_move",
         "queue_remove",
         "queue_add",
