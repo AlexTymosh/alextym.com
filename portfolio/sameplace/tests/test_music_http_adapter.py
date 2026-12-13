@@ -594,6 +594,19 @@ def test_withdrawal_has_bounded_lane_when_normal_writes_are_exhausted(w):
         )
     w.post("owner", w.h.owner, "consent", allowed=False, expected=revoked, status=429)
     w.post("owner", w.h.owner, "consent", allowed=True, expected=revoked, status=429)
+    # All lanes must use the injected clock. A real wall-clock minute rollover
+    # must not replenish the budget while the authoritative clock is unchanged.
+    boundary = (w.h.hub.now // 60 + 1) * 60
+    w.h.hub.now = boundary - 0.001
+    w.post("owner", w.h.owner, "consent", allowed=False, expected=revoked, status=429)
+    w.h.hub.now = boundary
+    assert (
+        w.post("owner", w.h.owner, "consent", allowed=False, expected=revoked)["generation"]
+        == revoked
+    )
+    for _ in range(29):
+        w.post("owner", w.h.owner, "consent", allowed=False, expected=revoked)
+    w.post("owner", w.h.owner, "consent", allowed=False, expected=revoked, status=429)
 
 
 def test_takeover_preserves_prior_radio_but_fences_old_receipts(w):
@@ -735,3 +748,55 @@ def test_append_commit_opt_in_and_replay(w, preserve):
     w.post("owner", w.h.owner, "consent", allowed=False, expected=consent)
     assert w.view()["publishers"] == []
     assert w.view()["state"]["source"]["kind"] == "radio"
+
+
+def test_interactive_music_view_budget_is_independent_and_bounded(w):
+    scope = w.h.owner
+    for _ in range(60):
+        assert w.view()["membership_id"] == scope.membership_id
+    assert w.post("owner", scope, "view", status=429)["detail"] == "RATE_LIMIT"
+    assert w.view("guest", w.h.guest)["membership_id"] == w.h.guest.membership_id
+    # State-read saturation does not consume the normal write budget.
+    assert w.limiter.allow("owner")
+
+
+def test_decoder_event_survives_normal_write_saturation(w):
+    consent, generation = w.publication()
+    w.select(generation)
+    state = w.view()["state"]
+    for _ in range(30):
+        w.limiter.allow("owner")
+    assert not w.limiter.allow("owner")
+    result = w.post(
+        "owner",
+        w.h.owner,
+        "event",
+        consent_generation=consent,
+        request_id=token(),
+        revision=state["revision"],
+        epoch=state["playback_epoch"],
+        generation=generation,
+        action="ready",
+    )
+    assert result["revision"] > state["revision"]
+    assert w.view()["state"]["readiness"] == "ready"
+    w.post("owner", w.h.owner, "consent", allowed=True, expected=consent, status=429)
+    revoked = w.post("owner", w.h.owner, "consent", allowed=False, expected=consent)
+    assert w.view()["consent"]["generation"] == revoked["generation"]
+    assert not w.view()["publishers"]
+
+
+def test_configurable_request_limiter_retains_per_user_global_and_window_bounds():
+    now = [0.0]
+    limiter = RequestLimiter(clock=lambda: now[0], per_user=2, global_limit=3)
+    assert limiter.allow("one")
+    assert limiter.allow("one")
+    assert not limiter.allow("one")
+    assert limiter.allow("two")
+    assert not limiter.allow("three")
+    now[0] = 60.0
+    assert limiter.allow("three")
+    # Default policy is unchanged for all existing callers.
+    default = RequestLimiter(clock=lambda: 0.0)
+    assert all(default.allow("one") for _ in range(30))
+    assert not default.allow("one")

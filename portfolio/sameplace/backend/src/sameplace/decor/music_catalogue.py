@@ -401,6 +401,17 @@ class MusicCatalogues:
             "total": len(values),
         }
 
+    def queue_scope_current(self, scope):
+        entry = self._live.get(scope.key)
+        return entry is not None and entry.scope == scope and self._authorize(scope, True)
+
+    def queue_tracks(self, scope):
+        """Current exact-scope catalogue only; no speculative rejoin."""
+        entry = self._live.get(scope.key)
+        if entry is None or entry.scope != scope or not self._authorize(scope, True):
+            return None
+        return entry.generation, json.loads(entry.payload)["tracks"]
+
     def preview_tracks(self, viewer, collection, ids):
         """Resolve at most six track descriptors under the exact current scope fence."""
         self._require(viewer, False)

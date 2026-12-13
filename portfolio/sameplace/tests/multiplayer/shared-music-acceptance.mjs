@@ -16,15 +16,15 @@ import {receivedGrowth,stereoTones,waitForEvidence} from "./music-spike-sampling
 import {runSix} from "./music-six-client.mjs";
 import {parseMusicArgs,backendRss} from "./music-soak.mjs";
 const root=fileURLToPath(new URL("../../../../",import.meta.url)),here=fileURLToPath(new URL(".",import.meta.url));
-const rawArgs=process.argv.slice(2),visualContinuity=rawArgs.includes("--visual-continuity");
+const rawArgs=process.argv.slice(2),queueAcceptance=rawArgs.includes("--shared-queue"),visualContinuity=rawArgs.includes("--visual-continuity")||queueAcceptance;
 assert.equal(rawArgs.length,new Set(rawArgs).size,"Duplicate argument");
-const args=rawArgs.filter(x=>x!=="--visual-continuity"),{six,seconds:soakSeconds,games=false}=parseMusicArgs(args);
+const args=rawArgs.filter(x=>x!=="--visual-continuity"&&x!=="--shared-queue"),{six,seconds:soakSeconds,games=false}=parseMusicArgs(args);
 assert.ok(!visualContinuity||!six,"Visual continuity is a bounded non-soak scenario");
 const temp=mkdtempSync(join(tmpdir(),"sameplace-multiplayer-")),compiled=join(temp,"compiled"),nonce=randomUUID().replaceAll("-","");mkdirSync(compiled);
 const reportDir=resolve(root,".tmp/sameplace-shared-music");mkdirSync(reportDir,{recursive:true});
 const reportPath=join(reportDir,`report-${new Date().toISOString().replace(/[:.]/g,"-")}.json`);
 const samplePath=reportPath.replace(/\.json$/,".jsonl"),stopPath=reportPath.replace(/\.json$/,".stop");
-const report={version:1,mode:visualContinuity?"real-asgi-visual-continuity":soakSeconds?"real-asgi-six-client-media-soak":six?"real-asgi-six-client-resources":"real-asgi-local-file-shared-controller",status:"running",started:new Date().toISOString(),scenarios:[],limitations:["Synthetic accounts and store; real loopback ASGI HTTP/WebSocket, IndexedDB/OPFS, local audio decoder and WebRTC.","Browser adapter drives the production controller and uses a test FFT output, not the React UI or deployed BFF/auth.","Fallback station is an intentionally non-resolving approved fixture; verify authoritative fallback selection, not external radio decoding.","No WAN, TURN, production traffic or hosted acceptance claim. Duration is certified only by an explicit successful soak scenario; --games verifies a subsequent short real Preferans/rematch cycle, not continuous gameplay."]};
+const report={version:1,mode:queueAcceptance?"real-asgi-shared-queue":visualContinuity?"real-asgi-visual-continuity":soakSeconds?"real-asgi-six-client-media-soak":six?"real-asgi-six-client-resources":"real-asgi-local-file-shared-controller",status:"running",started:new Date().toISOString(),scenarios:[],limitations:["Synthetic accounts and store; real loopback ASGI HTTP/WebSocket, IndexedDB/OPFS, local audio decoder and WebRTC.","Browser adapter drives the production controller and uses a test FFT output, not the React UI or deployed BFF/auth.","Fallback station is an intentionally non-resolving approved fixture; verify authoritative fallback selection, not external radio decoding.","No WAN, TURN, production traffic or hosted acceptance claim. Duration is certified only by an explicit successful soak scenario; --games verifies a subsequent short real Preferans/rematch cycle, not continuous gameplay."]};
 let browser,server,exited,origin;const clients=[];
 const key=fields=>({request_id:randomUUID().replaceAll("-",""),...fields});
 const path="/rooms/harness-room/decor/";
@@ -43,7 +43,7 @@ async function client(number){const c=await BrowserClient.create(browser,origin,
  await c.context.grantPermissions(["camera","microphone"],{origin});
  const modules=new Set(["media/mesh","media/types","media/effects","media/video-policy","media/scope-fence","media/music-quality","music/shared-playback","music/local-audio","music/library-model","music/library-store","music/library-files","music/publication-plan","music/publication-transaction","music/publication-runtime","social/local-chat"]);
  await c.context.route(`${origin}/__shared_modules/**`,route=>{const name=new URL(route.request().url()).pathname.slice("/__shared_modules/".length).replace(/\.js$/,"");if(!modules.has(name)||!existsSync(join(compiled,name+".js")))return route.abort();return route.fulfill({contentType:"text/javascript",path:join(compiled,name+".js")});});
- await c.page.evaluate(async({base,owner,legacy,soakMode,visualContinuity})=>{
+ await c.page.evaluate(async({base,owner,legacy,soakMode,visualContinuity,queueAcceptance})=>{
   const h=window.harness,mod=async name=>import(base+name+".js");
   const {MeshProvider}=await mod("media/mesh"),{parseMedia}=await mod("media/types"),{localChatScope}=await mod("social/local-chat"),{PersonalPlayback,sharedTarget,hintVersion,parsePage,readContinuityHint,readyPageForContinuity}=await mod("music/shared-playback"),{LocalAudio}=await mod("music/local-audio"),{AutomaticPublication,publicationTarget}=await mod("music/publication-runtime"),{openPersonalLibrary}=await mod("music/library-store"),{LibraryFiles,newLibraryId}=await mod("music/library-files");
   const ctx=new AudioContext();await ctx.resume();
@@ -77,12 +77,12 @@ async function client(number){const c=await BrowserClient.create(browser,origin,
   h.publisher=owner?new AutomaticPublication(()=>h.store.read(),async t=>(await h.files.access(t)).state==="ready",(_target,read,body,signal)=>send(read,body,signal),newLibraryId,value=>{h.publicationStatus=value;}):null;
   function schedule(){if(closed||queued)return;queued=true;queueMicrotask(()=>{queued=false;if(!closed)sync();});}
   function sync(){const s=h.snapshot,scope=localChatScope(s),me=s?.people.find(p=>p.self)?.id,next=h.socket?.readyState===WebSocket.OPEN&&h.meshView?.state?sharedTarget("harness-room",scope,s?.shared_music,me):null;
-   const pubTarget=next?publicationTarget({slug:"harness-room",scope,hint:s.shared_music,self:me,media:h.meshView.state,preserveReady:visualContinuity&&s.shared_music_continuity!==undefined}):null;h.publisher?.observe(pubTarget);
+   const pubTarget=next?publicationTarget({slug:"harness-room",scope,hint:s.shared_music,self:me,media:h.meshView.state,preserveReady:visualContinuity&&s.shared_music_continuity!==undefined,queue:queueAcceptance}):null;h.publisher?.observe(pubTarget);
    if(next?.key!==target?.key){request?.abort();h.controller.suspend();current=null;h.sharedPage=null;target=next;floor=0;wanted="";h.sharedError="";}
    if(!next){h.controller.suspend();return;}
    const minimum=Math.max(s.local_radio_revision??0,floor),version=hintVersion(s.shared_music),fingerprint=JSON.stringify([next.key,minimum,version]);
    if(current&&(current.state.revision<minimum||current.catalogue_version!==version)){h.sharedPage=null;if(!visualContinuity){current=null;h.controller.suspend();}}
-   if(wanted!==fingerprint){wanted=fingerprint;request?.abort();const abort=new AbortController();request=abort;const timer=setTimeout(()=>abort.abort(),15000);void send(true,{...next.proof,op:"view",...(visualContinuity?{include_upcoming:true}:{})},abort.signal).then(raw=>{if(abort.signal.aborted||wanted!==fingerprint||target?.key!==next.key)return;const parsed=parsePage(raw,next,minimum);if(!parsed){trace("view:rejected",{minimum,version,received:stateSummary(raw),snapshot:snapshotSummary()});throw Error("Invalid shared view");}if(parsed.catalogue_version!==version){trace("view:version-mismatch",{minimum,version,received:stateSummary(parsed),snapshot:snapshotSummary()});return;}current=parsed;loadedAt=performance.now();h.sharedPage=parsed;h.sharedError="";observe();}).catch(error=>{if(!abort.signal.aborted){h.sharedError=String(error.message);current=null;h.sharedPage=null;h.controller.suspend();}}).finally(()=>clearTimeout(timer));}
+   if(wanted!==fingerprint){wanted=fingerprint;request?.abort();const abort=new AbortController();request=abort;const timer=setTimeout(()=>abort.abort(),15000);void send(true,{...next.proof,op:"view",...(visualContinuity?{include_upcoming:true}:{}),...(queueAcceptance?{include_queue:true}:{})},abort.signal).then(raw=>{if(abort.signal.aborted||wanted!==fingerprint||target?.key!==next.key)return;const parsed=parsePage(raw,next,minimum);if(!parsed){trace("view:rejected",{minimum,version,received:stateSummary(raw),snapshot:snapshotSummary()});throw Error("Invalid shared view");}if(parsed.catalogue_version!==version){trace("view:version-mismatch",{minimum,version,received:stateSummary(parsed),snapshot:snapshotSummary()});return;}current=parsed;loadedAt=performance.now();h.sharedPage=parsed;h.sharedError="";observe();}).catch(error=>{if(!abort.signal.aborted){h.sharedError=String(error.message);current=null;h.sharedPage=null;h.controller.suspend();}}).finally(()=>clearTimeout(timer));}
    observe();
   }
   h.mesh=new MeshProvider(v=>{h.meshView=v;schedule();});
@@ -103,7 +103,7 @@ async function client(number){const c=await BrowserClient.create(browser,origin,
    const result={context:ctx.state,music:{streams:[],tones:[strength(l,440),strength(l,880),strength(r,440),strength(r,880)]},voice:{streams:[]},camera:{streams:[]},output:{paused:output.node.paused,trackEnabled:selected.stream.getAudioTracks()[0]?.enabled??false}};const link=h.mesh.links.get(peer);if(link&&!link.closed)for(const [t,role] of link.roles){(await t.receiver.getStats()).forEach(v=>{if(v.type==="inbound-rtp"&&Number.isFinite(v.bytesReceived))result[role].streams.push({id:v.id,ssrc:v.ssrc,bytes:v.bytesReceived});});}return result;
   };
   h.disposeShared=()=>{closed=true;clearInterval(h.sharedTimer);request?.abort();h.controller.close();h.publisher?.close();h.files.close();detach();void ctx.close();};
- },{base:`${origin}/__shared_modules/`,owner:number===1,legacy:!six&&number===3,soakMode:soakSeconds>0,visualContinuity});return c;}
+ },{base:`${origin}/__shared_modules/`,owner:number===1||queueAcceptance&&number===2,legacy:!six&&!queueAcceptance&&number===3,soakMode:soakSeconds>0,visualContinuity,queueAcceptance});return c;}
 async function view(c,predicate=()=>true,timeout=25000){let p;await until("fresh authoritative music page",async()=>{p=await c.page.evaluate(()=>window.harness.sharedPage);return !!p&&predicate(p);},timeout);return p;}
 async function command(c,action,payload={}){const p=await view(c),s=(await c.state()).snapshot;const result=await c.ok(path+"local_music_v2",{...proof(s),...key({op:"command",revision:p.state.revision,action,payload})});await c.page.evaluate(r=>window.harness.refreshShared(r),result.revision);return result.revision;}
 async function moderate(c,other,denied){const p=await view(c),s=(await c.state()).snapshot;return c.ok(path+"local_music_v2",{...proof(s),...key({op:"moderate",revision:p.state.revision,target:other,denied})});}
@@ -120,6 +120,81 @@ try{
  if(six){
   async function musicMetrics(){const r=await fetch(`${origin}/__harness/game-metrics`,{headers:{"x-harness-nonce":nonce},signal:AbortSignal.timeout(5000)});assert.ok(r.ok);return r.text();}
   await runSix({client,scenario,key,id,view,command,stereo,quiet,stats,metrics:musicMetrics,until,games,soak:soakSeconds?{seconds:soakSeconds,cancelled:()=>existsSync(stopPath),checkpoint:value=>appendFileSync(samplePath,JSON.stringify(value)+"\n"),backendRss:()=>backendRss(server.pid)}:null});
+ }else if(queueAcceptance){
+  let a,b,c,owner,guest,aRows,bRows;
+  const snapshotQueue=async(revision,predicate=()=>true)=>{
+   const pages=await Promise.all([a,b,c].map(x=>view(x,p=>p.state.revision>=revision&&p.queue&&predicate(p.queue),30000)));
+   assert.deepEqual(pages[0].queue,pages[1].queue);assert.deepEqual(pages[1].queue,pages[2].queue);
+   return pages[2];
+  };
+  async function queueCommand(actor,action,payload,status=200){
+   const latest=await view(actor),s=(await actor.state()).snapshot;
+   const r=await actor.request(path+"local_music_v2",{...proof(s),...key({op:"command",revision:latest.state.revision,action,payload})},{retryRateLimit:false});
+   assert.equal(r.status,status,`${action}: ${JSON.stringify(r.body)}`);
+   if(status===200)await actor.page.evaluate(r=>window.harness.refreshShared(r),r.body.revision);
+   return r.body;
+  }
+  await scenario("M07 two real publishers and identical shared queue in three browsers",async()=>{
+   [a,b,c]=await Promise.all([1,2,3].map(client));
+   await a.ok("/rooms",key({slug:"harness-room",name:"M07 queue acceptance",capacity:3}));
+   for(const g of [b,c]){const room=await a.ok("/rooms/harness-room"),invite=await a.ok("/rooms/harness-room/invite",key({version:room.version,target_kind:"uid",target:g.uid}));await g.ok("/redeem",key({token:invite.invitation_token}));}
+   for(const x of [a,b,c])await x.connect();owner=await id(a);guest=await id(b);
+   const page=await snapshotQueue(0,q=>q.entries.length===4&&q.entries.filter(r=>r.publisher_id===owner).length===2&&q.entries.filter(r=>r.publisher_id===guest).length===2);
+   const aTracks=await a.page.evaluate(()=>window.harness.trackIds),bTracks=await b.page.evaluate(()=>window.harness.trackIds);
+   aRows=aTracks.map(t=>page.queue.entries.find(r=>r.publisher_id===owner&&r.track.id===t));bRows=bTracks.map(t=>page.queue.entries.find(r=>r.publisher_id===guest&&r.track.id===t));assert.ok([...aRows,...bRows].every(Boolean));
+   for(const x of [a,b])assert.equal(await x.page.evaluate(()=>window.harness.captureCalls),0);
+   return {participants:3,publishers:2,tracks:4,identicalQueue:true};
+  });
+  await scenario("M07 ownership, interleaved ordering and queue removal",async()=>{
+   const initial=await snapshotQueue(0,q=>q.entries.length===4);
+   await queueCommand(b,"queue_move",{id:aRows[0].id,before:null},403);await queueCommand(b,"queue_remove",{id:aRows[0].id},403);
+   await snapshotQueue(initial.state.revision,q=>JSON.stringify(q)===JSON.stringify(initial.queue));
+   const desired=[aRows[0],bRows[0],aRows[1],bRows[1]];
+   for(let i=desired.length-1;i>=0;i--){const row=desired[i],before=desired[i+1]?.id??null;
+    const latest=await snapshotQueue(0,q=>q.entries.length===4);const ids=latest.queue.entries.map(r=>r.id);const at=ids.indexOf(row.id);
+    if((ids[at+1]??null)===before)continue;
+    const result=await queueCommand(row.publisher_id===owner?a:b,"queue_move",{id:row.id,before});
+    await snapshotQueue(result.revision,q=>{const x=q.entries.map(r=>r.id);return (x[x.indexOf(row.id)+1]??null)===before;});
+   }
+   const ordered=await snapshotQueue(0,q=>q.entries.map(r=>r.id).join()===desired.map(r=>r.id).join());
+   assert.deepEqual(ordered.queue.entries.map(r=>r.id),desired.map(r=>r.id));
+   return {ownershipEnforced:true,interleaved:true,identicalQueue:true};
+  });
+  await scenario("M07 real decoder end automatically switches publisher and stereo RTP",async()=>{
+   const result=await queueCommand(c,"queue_select",{id:aRows[0].id});
+   const first=await view(c,p=>p.state.revision>result.revision&&p.state.readiness==="ready"&&p.state.source.publisher_id===owner&&p.queue?.current_id===aRows[0].id,30000);
+   const firstRtp=await stereo(c,owner);
+   const seek=await queueCommand(c,"seek",{position_ms:118000});
+   const second=await view(c,p=>p.state.revision>seek.revision&&p.state.readiness==="ready"&&p.state.source.publisher_id===guest&&p.queue?.current_id===bRows[0].id,30000);
+   assert.notEqual(second.state.playback_epoch,first.state.playback_epoch);
+   const secondRtp=await stereo(c,guest);
+   await until("old publisher graph revoked",()=>a.page.evaluate(()=>window.harness.graphs.every(g=>g.track.readyState==="ended")),10000);
+   await snapshotQueue(second.state.revision,q=>q.current_id===bRows[0].id);
+   return {firstRtp,secondRtp,automaticNext:true,oldGraphRevoked:true,epochChanged:true};
+  });
+  await scenario("M07 deleting playing own row advances to next publisher; removal and re-add converge",async()=>{
+   const result=await queueCommand(b,"queue_remove",{id:bRows[0].id});
+   const next=await view(c,p=>p.state.revision>result.revision&&p.state.readiness==="ready"&&p.state.source.publisher_id===owner&&p.queue?.current_id===aRows[1].id,30000);
+   const rtp=await stereo(c,owner);await snapshotQueue(next.state.revision,q=>q.entries.length===3&&!q.entries.some(r=>r.id===bRows[0].id));
+   const deleted=await queueCommand(b,"queue_remove",{id:bRows[1].id});await snapshotQueue(deleted.revision,q=>q.entries.length===2);
+   const added=await queueCommand(b,"queue_add",{track_id:bRows[1].track.id});await snapshotQueue(added.revision,q=>q.entries.length===3&&q.entries.some(r=>r.publisher_id===guest&&r.track.id===bRows[1].track.id));
+   return {rtp,activeRemovalAdvances:true,readded:true};
+  });
+  await scenario("M07 authenticated radio administration persists and updates current location",async()=>{
+   const adminPath="/admin/radio_stations",initial=await a.ok(adminPath);
+   assert.equal((await b.request(adminPath,undefined,{retryRateLimit:false})).status,403);
+   const station={id:"radio_"+randomUUID().replaceAll("-",""),name:"M07 fixture radio",url:"https://example.com/m07-fixture",enabled:true};
+   const document={revision:initial.revision,stations:[station]};
+   assert.equal((await b.request(adminPath,document,{retryRateLimit:false})).status,403);
+   const saved=await a.ok(adminPath,document);assert.equal(saved.revision,initial.revision+1);assert.deepEqual(saved.stations,[station]);assert.deepEqual(await a.ok(adminPath),saved);
+   assert.equal((await a.request(adminPath,document,{retryRateLimit:false})).status,409);
+   const updated=await view(c,p=>p.sources[station.id]?.available===true,30000);assert.equal(updated.sources[station.id].name,station.name);
+   await queueCommand(c,"select",{source:{kind:"radio",source_id:station.id}});
+   await view(c,p=>p.state.source.kind==="radio"&&p.state.source.source_id===station.id,30000);await quiet(c);
+   const changed=await a.ok(adminPath,{revision:saved.revision,stations:[{...station,name:"M07 renamed radio",enabled:false}]});assert.equal(changed.revision,saved.revision+1);
+   await view(c,p=>p.sources[station.id]?.available===false&&p.sources[station.id].name==="M07 renamed radio"&&!(p.state.source.kind==="radio"&&p.state.source.source_id===station.id&&p.state.desired==="playing"),30000);
+   return {guestDenied:true,staleRevisionRejected:true,saveReadBack:true,liveRegistryRefresh:true,externalAudioNotTested:true};
+  });
  }else{
  let a,b,c,owner,guest,trackIds,cassette,baseWrites;
  await scenario("actual automatic catalogue, guest selects local file and real stereo RTP",async()=>{[a,b,c]=await Promise.all([1,2,3].map(client));await a.ok("/rooms",key({slug:"harness-room",name:"Shared music acceptance",capacity:3}));for(const g of [b,c]){const room=await a.ok("/rooms/harness-room"),invite=await a.ok("/rooms/harness-room/invite",key({version:room.version,target_kind:"uid",target:g.uid}));await g.ok("/redeem",key({token:invite.invitation_token}));}for(const x of [a,b,c])await x.connect();owner=await id(a);guest=await id(b);({trackIds,cassette}=await a.page.evaluate(()=>({trackIds:window.harness.trackIds,cassette:window.harness.cassette})));

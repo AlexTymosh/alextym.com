@@ -8,6 +8,7 @@ export function roomOperation(method: string, parts: string[], authoringEnabled 
   if (method === "GET" && parts.length === 2 && parts[0] === "activities" && parts[1] === "catalogue") return parts.join("/");
   if (method === "GET" && parts.length === 1 && ["identity", "rooms"].includes(parts[0])) return parts[0];
   if (method === "POST" && parts.length === 1 && ["rooms", "redeem"].includes(parts[0])) return parts[0];
+  if ((method === "GET" || method === "POST") && parts.length === 2 && parts[0] === "admin" && parts[1] === "radio_stations") return parts.join("/");
   if (method === "POST" && parts.length === 2 && parts[0] === "admin" && ["approval", "limits", "activity_catalogue", "activity_licence"].includes(parts[1])) return parts.join("/");
   if (parts[0] === "places") {
     if (method === "GET" && parts.length === 1) return "places";

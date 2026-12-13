@@ -33,8 +33,8 @@ export function ModernMusicPlayer({current,title,artist,duration,position,status
  const main:TransportAction=playing?"pause":"play",repeat=current?.repeat??"off";
  const action=(id:TransportAction,label:string,primary=false)=><button type="button" className={`${styles.playerButton} ${primary?styles.primaryButton:""}`} data-music-action={id} aria-label={label} title={label} disabled={!canTransport(id,current,busy)} onClick={()=>onAction(id)}><Glyph name={id}/></button>;
  return <div className={styles.modernPlayer} data-modern-player="true">
-  <div className={styles.modernHeading}><div className={styles.sourceArt}><Glyph name={current?.source.kind==="radio"?"radio":"music"}/></div><div className={styles.nowPlaying}><small>{playing?"Сейчас играет":"Выбранный источник"}</small><strong>{title}</strong>{artist&&<span>{artist}</span>}<span className={styles.playerStatus} data-active={playing&&current?.readiness==="ready"}><i aria-hidden="true"/>{status}</span></div></div>
-  <div className={styles.modernMeters} aria-hidden="true">{[0,1].map(i=><div key={i}><span>{i===0?"Л":"П"}</span><i><b style={{width:`${levels?.[i]??0}%`}}/></i></div>)}</div>
+  <div className={styles.nowPlaying}><small>{playing?"Сейчас играет":"Выбранный источник"}{artist?` · ${artist}`:""}</small><strong>{title}</strong><span className={styles.srOnly} role="status">{status}</span></div>
+  <div className={`${styles.modernMeters} ${styles.srOnly}`} aria-hidden="true">{[0,1].map(i=><div key={i}><span>{i===0?"Л":"П"}</span><i><b style={{width:`${levels?.[i]??0}%`}}/></i></div>)}</div>
   {live?<div className={styles.liveLabel}><i aria-hidden="true"/>Прямой эфир</div>:<Timeline current={current} duration={duration} position={position} busy={busy} onSeek={onSeek}/>}
   <div className={styles.modernTransport}>
    <button type="button" className={styles.playerButton} aria-label="Случайный порядок" title="Случайный порядок" aria-pressed={current?.shuffle??false} disabled={blocked||!personal} onClick={()=>onShuffle(!current?.shuffle)}><Glyph name="shuffle"/></button>

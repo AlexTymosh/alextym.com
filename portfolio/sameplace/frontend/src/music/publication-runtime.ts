@@ -1,11 +1,11 @@
 import {plan,type CandidateTrack,type CandidatePlaylist} from "./publication-plan";
 import {publishCatalogue,type PublicationProof} from "./publication-transaction";
 
-export type PublicationTarget={key:string;slug:string;proof:PublicationProof;publisherId:string;preserveReady?:boolean};
+export type PublicationTarget={key:string;slug:string;proof:PublicationProof;publisherId:string;preserveReady?:boolean;queue?:boolean};
 export type PublicationStatus="inactive"|"checking"|"publishing"|"published"|"limited"|"off"|"waiting"|"error"|"withdrawal_pending";
 export type PublicationLibrary<T extends CandidateTrack>={revision:number;publicationConsent:boolean;tracks:T[];playlists:CandidatePlaylist[]};
 export type PublicationTransport=(target:PublicationTarget,read:boolean,body:object,signal:AbortSignal)=>Promise<unknown>;
-export type PublicationContext={slug:string;scope:{meetingId:string;connectionId:string;membershipId:string;locationId:string}|null;hint:unknown;self:unknown;preserveReady?:boolean;media:{meeting_id:string;joined:boolean;occupied:boolean;track_layout_max?:number}|null|undefined};
+export type PublicationContext={slug:string;scope:{meetingId:string;connectionId:string;membershipId:string;locationId:string}|null;hint:unknown;self:unknown;preserveReady?:boolean;queue?:boolean;media:{meeting_id:string;joined:boolean;occupied:boolean;track_layout_max?:number}|null|undefined};
 const opaque=(v:unknown):v is string=>typeof v==="string"&&/^[a-f0-9]{32}$/.test(v);
 const object=(v:unknown):v is Record<string,unknown>=>v!==null&&typeof v==="object"&&!Array.isArray(v);
 const exact=(v:Record<string,unknown>,keys:string[])=>Object.keys(v).length===keys.length&&keys.every(k=>Object.prototype.hasOwnProperty.call(v,k));
@@ -15,10 +15,10 @@ const stale=()=>new Error("MUSIC_PUBLICATION_STALE");
 const invalid=()=>new Error("MUSIC_PUBLICATION_INVALID");
 /** The room snapshot proof is necessary, but only the fresh server view can
  * authorize publication. A media state can lag a snapshot by one frame. */
-export function publicationTarget({slug,scope,hint,self,media,preserveReady}:PublicationContext):PublicationTarget|null{
+export function publicationTarget({slug,scope,hint,self,media,preserveReady,queue}:PublicationContext):PublicationTarget|null{
  if(!/^[a-z0-9][a-z0-9-]{1,46}[a-z0-9]$/.test(slug)||!scope||!object(hint)||!exact(hint,["protocol","catalogue_version"])||hint.protocol!==1||!stamp(hint.catalogue_version)||!opaque(self)||!opaque(scope.meetingId)||!opaque(scope.connectionId)||!opaque(scope.membershipId)||!(["lounge","table","gossip"].includes(scope.locationId)||opaque(scope.locationId))||!media||media.meeting_id!==scope.meetingId||media.joined!==true||media.occupied!==false||media.track_layout_max!==2)return null;
  const proof={meeting_id:scope.meetingId,connection_id:scope.connectionId,membership_id:scope.membershipId};
- return {key:JSON.stringify([slug,scope.meetingId,scope.connectionId,scope.membershipId,scope.locationId,self]),slug,proof,publisherId:self,...(preserveReady===true?{preserveReady:true}:{})};
+ return {key:JSON.stringify([slug,scope.meetingId,scope.connectionId,scope.membershipId,scope.locationId,self]),slug,proof,publisherId:self,...(preserveReady===true?{preserveReady:true}:{}),...(queue===true?{queue:true}:{})};
 }
 type Consent={generation:string;allowed:boolean};
 type View={eligible:boolean;consent:Consent|null;generation:string|null;preserveEpoch?:string};
@@ -113,7 +113,7 @@ export class AutomaticPublication<T extends CandidateTrack>{
     const generation=state.consent?.allowed?state.consent.generation:await consent(true,state.consent?.generation??null);
     this.status("publishing");const deadline=setTimeout(()=>abort.abort(),25000);
     try{
-     const result=await publishCatalogue({proof:target.proof,consentGeneration:generation,expected:state.generation,preserveEpoch:state.preserveEpoch,requestId:this.id(),allowed:true,tracks:library.tracks,playlists:library.playlists,available},async(body)=>{
+     const result=await publishCatalogue({proof:target.proof,consentGeneration:generation,expected:state.generation,preserveEpoch:state.preserveEpoch,enqueue:target.queue===true,requestId:this.id(),allowed:true,tracks:library.tracks,playlists:library.playlists,available},async(body)=>{
       const latest=await io(this.read());if(latest.revision!==library.revision||!latest.publicationConsent){this.queued=true;throw stale();}
       const raw=await call(false,body);if(object(body)&&body.op==="begin")this.stage={key:target.key,consent:generation,generation:receipt(raw),fingerprint};return raw;
      },abort.signal,current);

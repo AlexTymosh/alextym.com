@@ -5,6 +5,7 @@ import {command,failure,t} from "../social/helpers";
 import {useCatalogue,type Item,type Policy} from "./Catalogue";
 import {PlatformBadge,PlatformButton,PlatformDialog,PlatformField,PlatformInput,PlatformSelect,PlatformState,PlatformTable,PlatformTextarea} from "../design-system/PlatformPrimitives";
 import platformStyles from "../design-system/platform.module.css";
+import {RadioAdmin} from "../music/RadioAdmin.ru";
 export function CatalogueAdmin(){
   const {data,error,reload}=useCatalogue();
   const [busy,setBusy]=useState(false),[status,setStatus]=useState(""),[failed,setFailed]=useState(false),[slug,setSlug]=useState(""),[scope,setScope]=useState<"room"|"user">("room"),[activity,setActivity]=useState("preferans");
@@ -29,6 +30,7 @@ export function CatalogueAdmin(){
       <PlatformField label={t("activity.game")}><PlatformSelect value={licenceActivity} onChange={e=>setActivity(e.target.value)} disabled={busy||!licensable.length}>{licensable.map(item=><option key={item.id} value={item.id}>{t(item.label)}</option>)}</PlatformSelect></PlatformField>
       </div><div className={platformStyles.experienceActions}><PlatformButton variant="primary" disabled={busy||!slug.trim()||!licenceActivity} onClick={()=>void licence(true)}>{t("catalogue.grant")}</PlatformButton><PlatformButton disabled={busy||!slug.trim()||!licenceActivity} onClick={()=>{if(window.confirm(t("platform.confirm_revoke")))void licence(false);}}>{t("catalogue.revoke")}</PlatformButton></div>
     </section>
+    <RadioAdmin/>
     {status&&<PlatformState kind={failed?"error":"success"}>{status}</PlatformState>}
     {selected&&data&&<PlatformDialog title={t(selected.label)} drawer onDismiss={()=>{if(!busy)setEditing(null);}}><PolicyEditor key={`${data.revision}:${selected.id}`} item={selected} disabled={busy} save={(policy,description)=>void save(selected,policy,description)}/>{status&&<PlatformState kind={failed?"error":"success"}>{status}</PlatformState>}<PlatformButton disabled={busy} onClick={()=>setEditing(null)}>{t("company.close")}</PlatformButton></PlatformDialog>}
   </div>;

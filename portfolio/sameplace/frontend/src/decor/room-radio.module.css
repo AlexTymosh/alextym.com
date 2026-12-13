@@ -63,3 +63,5 @@
 .drawer [data-library-track-menu-body] label{display:grid;gap:4px}
 .drawer [data-library-track-menu-body] select{width:100%}
 .drawer [data-library-track]:has(form) [data-library-track-head]{padding-right:0}
+
+.drawer [data-queue-radio=true]{border:0;padding:0;margin:0}.drawer [data-queue-radio=true] summary{cursor:pointer;font-weight:600;padding:5px 0}.drawer [data-queue-radio=true] label{margin-top:6px}
