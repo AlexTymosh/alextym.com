@@ -6,7 +6,7 @@ import {MusicPanelSettingsContext} from "../music/music-panel-settings";
 import {readSkin,writeSkin,skinPreferenceKey,isSkin,SKINS,type SkinId} from "../music/music-skins";
 import styles from "./room-radio.module.css";
 import winampStyles from "../music/winamp.module.css";
-const skinNames:Record<SkinId,string>={universal:"Winamp", "vesna-212s4":"Весна М-212С-4", "vega-122s":"Вега МП-122С"};
+const skinNames:Record<SkinId,string>={universal:"SamePlace Classic", "vesna-212s4":"Весна М-212С-4", "vega-122s":"Вега МП-122С + 50У-122С"};
 const storage=()=>{try{return typeof window==="undefined"?null:window.localStorage;}catch{return null;}};
 /** The player and hidden library stay mounted; neither visibility nor a new revision owns audio. */
 export function MusicDrawer({open,onClose,title,scopeKey,settings,children,winamp=false,skinProfile,soundSettings}:{open:boolean;onClose:()=>void;title:string;scopeKey:string;settings?:ReactNode;children:ReactNode;winamp?:boolean;skinProfile?:{account:string;template:string};soundSettings?:ReactNode}){
@@ -19,15 +19,17 @@ export function MusicDrawer({open,onClose,title,scopeKey,settings,children,winam
  const [selection,setSelection]=useState(()=>({key:profileKey,skin:readSkin(storage(),account,template)}));
  useEffect(()=>{let active=true;queueMicrotask(()=>{if(active)setSelection(old=>old.key===profileKey?old:{key:profileKey,skin:readSkin(storage(),account,template)});});return()=>{active=false;};},[profileKey,account,template]);
  const skin=selection.key===profileKey?selection.skin:"universal";
- const back=useRef<HTMLButtonElement>(null),returnFocus=useRef<HTMLElement|null>(null);
+ const back=useRef<HTMLButtonElement>(null),returnFocus=useRef<HTMLElement|null>(null),root=useRef<HTMLElement>(null);
+ useEffect(()=>{if(!open||!winamp)return;function outside(event:PointerEvent){const target=event.target;if(target instanceof Element&&!root.current?.contains(target)&&!target.closest("[data-room-music-toolbar],[data-music-toggle]"))onClose();}document.addEventListener("pointerdown",outside,true);return()=>document.removeEventListener("pointerdown",outside,true);},[open,winamp,onClose]);
  useEffect(()=>{if(!shown)return;back.current?.focus();const escape=(event:KeyboardEvent)=>{if(event.key==="Escape"){event.preventDefault();event.stopPropagation();setPopup({boundary,shown:false});returnFocus.current?.focus();}};document.addEventListener("keydown",escape,true);return()=>document.removeEventListener("keydown",escape,true);},[shown,boundary]);
  function showSettings(){returnFocus.current=document.activeElement instanceof HTMLElement?document.activeElement:null;setPopup({boundary,shown:true});}
  function closeSettings(){setPopup({boundary,shown:false});returnFocus.current?.focus();}
  const resizeLabel=wide?"Сузить музыкальную панель":"Расширить музыкальную панель";
- return <section hidden={!open} className={styles.drawer} data-music-drawer="true" data-winamp={winamp} data-wide={wide} role="dialog" aria-label={winamp?"Музыка локации":"Радио локации"}>
+ return <section ref={root} hidden={!open} className={styles.drawer} data-music-drawer="true" data-winamp={winamp} data-wide={wide} role="dialog" aria-label={winamp?"Музыка":"Радио локации"}>
   <header className={styles.drawerHeader}>
-   <RoomIcon name="music"/><strong>{title}</strong>
+   <RoomIcon name="music"/><strong>{winamp?"Музыка":title}</strong>
    {!winamp&&settings&&<MusicPopover enabled={open} scopeKey={scopeKey} label="Настройки музыки" trigger={<RoomIcon name="manage"/>} className={styles.settingsAnchor} panelClassName={styles.settingsPanel} buttonClassName={styles.iconButton}><strong>Настройки музыки</strong>{settings}</MusicPopover>}
+   {winamp&&<button type="button" className={styles.iconButton} aria-label="Настройки музыки" title="Настройки музыки" aria-expanded={shown} onClick={()=>shown?closeSettings():showSettings()}><RoomIcon name="manage"/></button>}
    <button type="button" className={styles.iconButton} aria-label={resizeLabel} title={resizeLabel} aria-pressed={wide} onClick={()=>setWide(v=>!v)}><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden="true"><path d="M3 5h18v14H3zM15 5v14"/><path d={wide?"m7 9 3 3-3 3":"m10 9-3 3 3 3"}/></svg></button>
    <button type="button" className={styles.iconButton} onClick={onClose} aria-label="Закрыть радио" title="Закрыть музыку"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
   </header>

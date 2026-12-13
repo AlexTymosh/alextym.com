@@ -77,3 +77,13 @@ test("ended during verified update uses fresh generation once",async()=>{
 test("different epoch, lost scope and explicit local invalidation cut during hold",async()=>{
  for(const mode of ["epoch","scope","withdraw"]){const h=harness();h.observe(ready());await tick();if(mode==="epoch")h.player.hold(target,h.provider,h.scope,{...proofHint(),epoch:id(90)},"pair-a");else{h.player.hold(target,h.provider,h.scope,proofHint(),"pair-a");if(mode==="scope"){h.lose();h.player.hold(target,h.provider,h.scope,proofHint(),"pair-a");}else h.player.invalidateOwner();}assert.equal(h.calls.filter(x=>x[0]==="stop").length,1);assert.ok(h.calls.some(x=>x[0]==="close"));h.player.close();}
 });
+
+
+test("M09 metadata-command acknowledgement retains the existing graph until the new page",async()=>{
+ const h=harness();const initial=ready();h.observe(initial);await tick();
+ const hint={...proofHint(),catalogue_version:initial.catalogue_version,epoch:initial.state.playback_epoch,revision:initial.state.revision+1};
+ assert.ok(readContinuityHint(hint,target.proof.membership_id,hint.revision,initial.catalogue_version));
+ h.player.hold(target,h.provider,h.scope,hint,"pair-a");
+ h.observe({...initial,state:{...initial.state,revision:hint.revision,repeat:"all",shuffle:true}});await tick();
+ assert.equal(h.graphs.length,1);assert.equal(h.calls.filter(x=>x[0]==="play").length,1);assert.equal(h.calls.filter(x=>x[0]==="stop").length,0);h.player.close();
+});

@@ -8,7 +8,7 @@ import {MusicPopover} from "./MusicPopover.ru";
 import styles from "./music-skin.module.css";
 
 export type SkinContext={account:string;template:string;volume:number;muted:boolean;setVolume:(value:number)=>void;setMuted:(value:boolean)=>void;signal:()=>MeterInput|null;received:number};
-const titles:Record<SkinId,string>={universal:"Современный", "vesna-212s4":"Весна М-212С-4", "vega-122s":"Вега МП-122С + 50У-122С"};
+const titles:Record<SkinId,string>={universal:"SamePlace Classic", "vesna-212s4":"Весна М-212С-4", "vega-122s":"Вега МП-122С + 50У-122С"};
 const commands:Record<TransportAction,string>={play:"Играть",pause:"Пауза",stop:"Стоп",previous:"Предыдущая композиция",next:"Следующая композиция"};
 const storage=()=>{try{return typeof window==="undefined"?null:window.localStorage;}catch{return null;}};
 const format=(ms:number)=>`${Math.floor(ms/60000)}:${String(Math.floor(ms/1000)%60).padStart(2,"0")}`;

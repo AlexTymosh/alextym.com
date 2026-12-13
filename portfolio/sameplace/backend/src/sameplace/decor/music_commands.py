@@ -81,6 +81,7 @@ class PlaybackCommand(LocalChatAccess):
         "queue_add",
     ]
     payload: dict
+    include_continuity: bool = False
 
 
 class Event(Publication):
