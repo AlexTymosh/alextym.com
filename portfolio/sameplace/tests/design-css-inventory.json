@@ -25,6 +25,7 @@
   "media/media.module.css": "room",
   "music/music-skin.module.css": "room",
   "music/shared-queue.module.css": "room",
+  "music/winamp.module.css": "room",
   "rooms/rooms.module.css": "shared-legacy",
   "social/company.module.css": "notebook",
   "social/location-navigation.module.css": "room",
