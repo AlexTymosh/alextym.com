@@ -58,6 +58,8 @@ class Playback:
     last_radio: str | None = None
     queue_entry: str | None = None
     queue_order: tuple[str, ...] = ()
+    queue_owner: str | None = None
+    queue_next: str | None = None
 
 
 class LocationPlayback:
@@ -189,6 +191,8 @@ class LocationPlayback:
             last_radio=radio,
             queue_entry=None,
             queue_order=(),
+            queue_owner=None,
+            queue_next=None,
         )
         return self._restart(candidate, desired, 0)
 
@@ -205,7 +209,7 @@ class LocationPlayback:
         ):
             self._commit(self.state)
 
-    def queue_view(self, scope):
+    def queue_view(self, scope, *, extended=False):
         self._scope(scope)
         current = {}
         rows = []
@@ -225,12 +229,20 @@ class LocationPlayback:
                         "track": result[1][row.track_id],
                     }
                 )
-        return {
+        result = {
             "current_id": self.state.queue_entry
             if any(row["id"] == self.state.queue_entry for row in rows)
             else None,
             "entries": rows,
         }
+        if extended:
+            result["owner_id"] = self.state.queue_owner if self.state.queue_entry else None
+            result["next_id"] = (
+                self.state.queue_next
+                if any(row["id"] == self.state.queue_next for row in rows)
+                else None
+            )
+        return result
 
     def _queue_candidate(self, s, row, desired=None):
         current = self._queue_catalogue(row.scope)
@@ -247,24 +259,48 @@ class LocationPlayback:
             cursor=cursor,
             order=tuple(range(len(collection.entries))),
             queue_entry=row.id,
+            queue_next=None,
         )
         return self._restart(value, desired or s.desired, 0)
 
     def _queue_sequence(self, s):
-        rows = self.queue.entries
+        rows = [
+            row
+            for row in self.queue.entries
+            if s.queue_owner is None or row.scope.publisher_id == s.queue_owner
+        ]
         if not s.shuffle:
             return list(rows)
         by_id = {row.id: row for row in rows}
         ordered = [by_id.pop(identifier) for identifier in s.queue_order if identifier in by_id]
         return ordered + list(by_id.values())
 
-    def _shuffle_queue(self, selected):
-        ids = [row.id for row in self.queue.entries if row.id != selected]
+    def _shuffle_queue(self, selected, owner=None):
+        ids = [
+            row.id
+            for row in self.queue.entries
+            if row.id != selected and (owner is None or row.scope.publisher_id == owner)
+        ]
         seed = uuid4().hex
         ids.sort(key=lambda identifier: sha256(f"{seed}:{identifier}".encode()).digest())
         return (selected, *ids) if selected is not None else tuple(ids)
 
     def _queue_advance(self, s, direction, *, ended=False, failure=False, lost_scope=None):
+        if direction > 0 and s.queue_next is not None:
+            target = self.queue.find(s.queue_next)
+            s = replace(s, queue_next=None)
+            if target is not None and target.id != s.queue_entry and target.scope != lost_scope:
+                try:
+                    owner = s.queue_owner
+                    if owner is not None and target.scope.publisher_id != owner:
+                        owner = None
+                    candidate = self._queue_candidate(replace(s, queue_owner=owner), target)
+                    return replace(
+                        candidate,
+                        queue_order=self._shuffle_queue(target.id, owner) if s.shuffle else (),
+                    )
+                except PlaybackError:
+                    pass
         rows = self._queue_sequence(s)
         index = next((i for i, row in enumerate(rows) if row.id == s.queue_entry), None)
         if index is None:
@@ -310,10 +346,15 @@ class LocationPlayback:
             409,
             "SOURCE_UNAVAILABLE",
         )
-        if action == "queue_select":
-            candidate = self._queue_candidate(s, row, "playing")
-            return replace(candidate, queue_order=self._shuffle_queue(row.id) if s.shuffle else ())
-        require(row.scope == scope, 403, "ACCESS_DENIED")
+        if action in ("queue_select", "queue_select_owner"):
+            owner = row.scope.publisher_id if action == "queue_select_owner" else None
+            candidate = self._queue_candidate(replace(s, queue_owner=owner), row, "playing")
+            return replace(
+                candidate, queue_order=self._shuffle_queue(row.id, owner) if s.shuffle else ()
+            )
+        if action == "queue_play_next":
+            require(s.queue_entry is not None and row.id != s.queue_entry, 409, "MUSIC_CONFLICT")
+            return replace(s, queue_next=row.id)
         if action == "queue_move":
             before = self.queue.find(payload["before"]) if payload["before"] is not None else None
             require(
@@ -323,8 +364,11 @@ class LocationPlayback:
             )
             self.queue.move(row, before)
             return s
+        require(row.scope == scope or self.moderator(scope), 403, "ACCESS_DENIED")
         value = self._queue_advance(s, 1, failure=True) if s.queue_entry == row.id else s
         self.queue.remove(row)
+        if value.queue_next == row.id:
+            value = replace(value, queue_next=None)
         return value
 
     def _resolve(self, viewer, publisher, generation, playlist_id):
@@ -478,7 +522,7 @@ class LocationPlayback:
         return (cursor, *rest)
 
     def _select(self, scope, source):
-        s = replace(self.state, queue_entry=None, queue_order=())
+        s = replace(self.state, queue_entry=None, queue_order=(), queue_owner=None, queue_next=None)
         require(type(source) is dict)
         if source.get("kind") == "radio":
             require(set(source) == {"kind", "source_id"})
@@ -534,6 +578,9 @@ class LocationPlayback:
         expected = {
             "select": {"source"},
             "queue_select": {"id"},
+            "queue_select_owner": {"id"},
+            "queue_play_next": {"id"},
+            "radio_play": {"source_id"},
             "queue_remove": {"id"},
             "queue_move": {"id", "before"},
             "queue_add": {"track_id"},
@@ -563,6 +610,11 @@ class LocationPlayback:
             )
         elif action.startswith("queue_"):
             require(all(opaque(v) or k == "before" and v is None for k, v in payload.items()))
+        elif action == "radio_play":
+            identifier = payload["source_id"]
+            require(
+                isinstance(identifier, str) and identifier.isascii() and 0 < len(identifier) <= 48
+            )
         elif action == "seek":
             require(strict_position(payload["position_ms"]))
         elif action == "shuffle":
@@ -579,6 +631,9 @@ class LocationPlayback:
             value = self._queue_command(scope, action, payload)
         elif action == "select":
             value = self._select(scope, payload["source"])
+        elif action == "radio_play":
+            selected = self._select(scope, {"kind": "radio", "source_id": payload["source_id"]})
+            value = self._restart(selected, "playing", 0)
         elif action == "play":
             require(
                 s.personal is not None or self._radio(s.radio) is not None,
@@ -611,7 +666,7 @@ class LocationPlayback:
             if s.personal is not None and enabled != s.shuffle:
                 order = self._order(s.personal, s.cursor, enabled, uuid4().hex)
             queue_order = (
-                self._shuffle_queue(s.queue_entry)
+                self._shuffle_queue(s.queue_entry, s.queue_owner)
                 if enabled and enabled != s.shuffle
                 else s.queue_order
                 if enabled

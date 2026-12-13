@@ -132,7 +132,10 @@ def test_shared_queue_cross_owner_advance_and_ownership():
     h.player.sync_queue(h.guest)
     rows = h.player.queue_view(h.guest)["entries"]
     assert len(rows) == 6
-    error("ACCESS_DENIED", h.cmd, "queue_move", {"id": rows[0]["id"], "before": None})
+    h.cmd("queue_move", {"id": rows[0]["id"], "before": None})
+    assert h.player.queue_view(h.guest)["entries"][-1]["id"] == rows[0]["id"]
+    error("ACCESS_DENIED", h.cmd, "queue_remove", {"id": rows[0]["id"]})
+    h.cmd("queue_move", {"id": rows[0]["id"], "before": rows[1]["id"]})
     h.cmd("queue_move", {"id": rows[3]["id"], "before": rows[1]["id"]})
     h.cmd("queue_select", {"id": rows[0]["id"]})
     h.event("ready")
@@ -709,3 +712,47 @@ def test_extension_never_bypasses_preparing_or_revocation(h):
     h.catalogue.revoke(h.owner)
     assert h.player.maintain()
     assert h.view()["source"]["kind"] == "radio"
+
+
+def test_m08_owner_filter_next_override_and_moderator_removal():
+    h = Harness()
+    h.player.sync_queue(h.owner)
+    h.publishers.add(h.guest)
+    generation = h.publish(h.guest)
+    h.player.sync_queue(h.guest)
+    rows = h.player.queue_view(h.guest)["entries"]
+    h.cmd("queue_select_owner", {"id": rows[0]["id"]})
+    assert h.player.queue_view(h.guest, extended=True)["owner_id"] == h.owner.publisher_id
+    h.event("ready")
+    h.event("ended")
+    assert h.view()["source"]["publisher_id"] == h.owner.publisher_id
+    h.event("ready")
+    h.cmd("repeat", {"mode": "one"})
+    h.cmd("shuffle", {"enabled": True})
+    epoch = h.view()["playback_epoch"]
+    h.cmd("queue_play_next", {"id": rows[3]["id"]})
+    assert h.view()["playback_epoch"] == epoch
+    assert h.player.queue_view(h.guest, extended=True)["next_id"] == rows[3]["id"]
+    h.event("ended")
+    assert h.view()["source"]["generation"] == generation
+    assert h.player.queue_view(h.guest, extended=True)["owner_id"] is None
+    assert h.player.queue_view(h.guest, extended=True)["next_id"] is None
+    h.event("ready", actor=h.guest, generation=generation)
+    error("ACCESS_DENIED", h.cmd, "queue_remove", {"id": rows[0]["id"]})
+    h.player.moderator = lambda actor: actor == h.guest
+    h.cmd("queue_remove", {"id": rows[0]["id"]})
+    assert all(row["id"] != rows[0]["id"] for row in h.player.queue_view(h.guest)["entries"])
+
+
+def test_m08_queue_projection_remains_compatible_and_moderation_is_enforced():
+    h = Harness()
+    h.player.sync_queue(h.owner)
+    row = h.player.queue_view(h.guest)["entries"][0]
+    assert set(h.player.queue_view(h.guest)) == {"current_id", "entries"}
+    h.player.denied.add(h.guest.publisher_id)
+    for action, payload in (
+        ("queue_select_owner", {"id": row["id"]}),
+        ("queue_move", {"id": row["id"], "before": None}),
+        ("queue_play_next", {"id": row["id"]}),
+    ):
+        error("ACCESS_DENIED", h.cmd, action, payload)
