@@ -800,3 +800,51 @@ def test_configurable_request_limiter_retains_per_user_global_and_window_bounds(
     default = RequestLimiter(clock=lambda: 0.0)
     assert all(default.allow("one") for _ in range(30))
     assert not default.allow("one")
+
+
+def test_m09_command_ack_proves_only_the_unchanged_ready_epoch(w):
+    consent, generation = w.publication()
+    w.select(generation)
+    view = w.view()
+    w.post(
+        "owner",
+        w.h.owner,
+        "event",
+        consent_generation=consent,
+        generation=generation,
+        revision=view["state"]["revision"],
+        epoch=view["state"]["playback_epoch"],
+        request_id=token(),
+        action="ready",
+    )
+    viewer = w.h.guest
+    before = w.view("guest", viewer)
+    command = dict(
+        action="repeat",
+        payload={"mode": "all"},
+        request_id=token(),
+        revision=before["state"]["revision"],
+        include_continuity=True,
+    )
+    result = w.post("guest", viewer, "command", **command)
+    assert result["revision"] == command["revision"] + 1
+    assert result["continuity"] == {
+        "membership_id": viewer.membership_id,
+        "catalogue_version": before["catalogue_version"],
+        "revision": result["revision"],
+        "epoch": before["state"]["playback_epoch"],
+        "own_playlist_id": None,
+    }
+    assert w.post("guest", viewer, "command", **command) == {"revision": result["revision"]}
+    paused = w.post(
+        "guest",
+        viewer,
+        "command",
+        action="pause",
+        payload={},
+        request_id=token(),
+        revision=result["revision"],
+        include_continuity=True,
+    )
+    assert "continuity" not in paused
+    assert w.view("guest", viewer)["state"]["desired"] == "paused"

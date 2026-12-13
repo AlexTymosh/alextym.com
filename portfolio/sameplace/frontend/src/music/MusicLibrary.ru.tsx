@@ -135,6 +135,6 @@ export function MusicLibraryPanel({account,publication,registerPlaybackAccess,in
    </>}
   </div>}
  </section>;
- const local:LocalQueueView|undefined=queueScope&&record?{tracks:[...record.tracks.filter(t=>localQueue.includes(t.id)),...record.tracks.filter(t=>!localQueue.includes(t.id))].slice(0,500).map(t=>({id:t.id,title:t.title,artist:t.artist,durationMs:t.durationMs,shared:localQueue.includes(t.id)||record.publicationConsent})),pending:publicationStatus!=="published"&&publicationStatus!=="limited",status:publicationLabels[publicationStatus]}:undefined;
+ const local:LocalQueueView|undefined=queueScope&&record?{tracks:[...record.tracks.filter(t=>localQueue.includes(t.id)),...record.tracks.filter(t=>!localQueue.includes(t.id))].slice(0,500).map(t=>({id:t.id,title:t.title,artist:t.artist,durationMs:t.durationMs,queued:localQueue.includes(t.id),shared:localQueue.includes(t.id)||record.publicationConsent})),pending:publicationStatus!=="published"&&publicationStatus!=="limited",status:publicationLabels[publicationStatus]}:undefined;
  return renderLayout?<LocalQueueActionsContext.Provider value={{share,join:joinMedia,drop:dropToQueue}}>{renderLayout(settings,importZone,local)}</LocalQueueActionsContext.Provider>:settings;
 }

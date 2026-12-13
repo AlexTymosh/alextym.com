@@ -134,11 +134,43 @@ def dispatch(life, controller, scope, meeting, actor, owner_uid, moderator, comm
         previous = controller.moderator
         controller.moderator = lambda current: current == scope and moderator
         try:
-            return {
-                "revision": controller.command(
-                    scope, command.request_id, command.revision, command.action, command.payload
+            before = controller.state
+            revision = controller.command(
+                scope, command.request_id, command.revision, command.action, command.payload
+            )
+            result = {"revision": revision}
+            state = controller.state
+            if (
+                command.include_continuity
+                and command.action
+                in (
+                    "repeat",
+                    "shuffle",
+                    "queue_move",
+                    "queue_play_next",
+                    "queue_add",
+                    "queue_remove",
                 )
-            }
+                and before.revision == command.revision
+                and revision == before.revision + 1 == state.revision
+                and before.epoch == state.epoch
+                and state.personal is not None
+                and state.desired == "playing"
+                and state.readiness == "ready"
+                and not state.recovery
+                and state.deadline is None
+                and controller._current(state)
+            ):
+                result["continuity"] = {
+                    "membership_id": scope.membership_id,
+                    "catalogue_version": catalogue_stamp(cat.publishers(scope)),
+                    "revision": revision,
+                    "epoch": state.epoch,
+                    "own_playlist_id": state.personal.playlist_id
+                    if state.personal.scope == scope
+                    else None,
+                }
+            return result
         finally:
             controller.moderator = previous
     if op == "moderate":

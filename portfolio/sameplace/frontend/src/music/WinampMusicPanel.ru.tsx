@@ -1,24 +1,29 @@
 "use client";
-import {useContext,useState,type ReactNode} from "react";
+import {useContext,useEffect,useState,type ReactNode} from "react";
 import type {Page,QueueRow,Target} from "./shared-playback";
 import type {LocalQueueView} from "./queue-local";
 import {MusicPanelSettingsContext} from "./music-panel-settings";
 import {MusicSkinSurface,type SkinContext} from "./MusicSkinSurface.ru";
 import {WinampPlayer,MusicGlyph} from "./WinampPlayer.ru";
-import {PlaylistTabs,WinampPlaylist} from "./WinampPlaylist.ru";
-import {activeRow,activeTab,filterRows,tabKey,validTab,trackLabel,type MusicTab,type Person} from "./winamp-model";
+import {WinampPlaylist} from "./WinampPlaylist.ru";
+import {activeRow,activeTab,filterRows,tabKey,validTab,trackLabel,emptyFavorites,readFavorites,favoriteStorageKey,toggleFavorite,sortFavoriteRadios,type Favorites,type MusicTab,type Person} from "./winamp-model";
 import styles from "./winamp.module.css";
-export function WinampMusicPanel({target,page,displayPage,staleCatalogue,open,people,skin,local,importZone,command,busy,notice,unlocked,unlock}:{target:Target;page:Page|null;displayPage:Page|null;staleCatalogue:boolean;open:boolean;people:readonly Person[];skin:SkinContext;local?:LocalQueueView;importZone?:ReactNode;command:(action:string,payload?:object)=>void;busy:boolean;notice:string;unlocked:boolean;unlock:()=>void}){
- const settings=useContext(MusicPanelSettingsContext),safe=staleCatalogue?null:displayPage,display=safe?.state,source=display?.source,serverTab=validTab(activeTab(displayPage),people),serverKey=tabKey(serverTab);
+export function WinampMusicPanel({target,page,displayPage,staleCatalogue,continuityDisplay=false,open,people,skin,local,importZone,command,busy,notice,unlocked,unlock}:{target:Target;page:Page|null;displayPage:Page|null;staleCatalogue:boolean;continuityDisplay?:boolean;open:boolean;people:readonly Person[];skin:SkinContext;local?:LocalQueueView;importZone?:ReactNode;command:(action:string,payload?:object)=>void;busy:boolean;notice:string;unlocked:boolean;unlock:()=>void}){
+ const settings=useContext(MusicPanelSettingsContext),safe=staleCatalogue?null:displayPage,selectionPage=safe??(continuityDisplay?displayPage:null),display=selectionPage?.state,source=display?.source,serverTab=validTab(activeTab(displayPage),people),serverKey=tabKey(serverTab);
  const [browse,setBrowse]=useState<{base:string;tab:MusicTab}|null>(null),[query,setQuery]=useState(""),[selected,setSelected]=useState("");
- const tab=validTab(browse?.base===serverKey?browse.tab:serverTab,people),queue=safe?.queue,blocked=!page?.state.can_control||busy;
- const row=activeRow(safe),track=row?.track??safe?.playback_preview?.current.track;
- const title=staleCatalogue?"Обновляем композицию…":source?.kind==="radio"?safe?.sources[source.source_id]?.name??(safe?.sources[source.source_id]?.mode==="recorded"?"Тестовая мелодия":"Радио"):source?.kind==="personal"?track?trackLabel(track.title,track.artist):"Локальная композиция":"Нет выбранной композиции";
+ const account=skin.account;
+ const [saved,setSaved]=useState<{account:string;value:Favorites}>(()=>({account,value:emptyFavorites()}));
+ const favorites=saved.account===account?saved.value:emptyFavorites();
+ useEffect(()=>{let active=true;const load=()=>{try{const value=readFavorites(window.localStorage,account);if(active)setSaved({account,value});}catch{if(active)setSaved({account,value:emptyFavorites()});}};queueMicrotask(load);const sync=(event:StorageEvent)=>{if(event.key===favoriteStorageKey(account))load();};window.addEventListener("storage",sync);return()=>{active=false;window.removeEventListener("storage",sync);};},[account]);
+ function star(kind:keyof Favorites,id:string){const value=toggleFavorite(favorites,kind,id);setSaved({account,value});try{window.localStorage.setItem(favoriteStorageKey(account),JSON.stringify(value));}catch{/* Optional local preference. */}}
+ const tab=validTab(browse&&(browse.base===serverKey||browse.tab.kind==="favorites"&&serverTab.kind==="all")?browse.tab:serverTab,people),queue=safe?.queue,blocked=!page?.state.can_control||busy;
+ const row=activeRow(selectionPage),track=row?.track??selectionPage?.playback_preview?.current.track;
+ const title=staleCatalogue&&!selectionPage?"Обновляем композицию…":source?.kind==="radio"?safe?.sources[source.source_id]?.name??(safe?.sources[source.source_id]?.mode==="recorded"?"Тестовая мелодия":"Радио"):source?.kind==="personal"?track?trackLabel(track.title,track.artist):"Локальная композиция":"Нет выбранной композиции";
  const owner=source?.kind==="personal"?people.find(p=>p.id===source.publisher_id)?.nickname??"Участник":"";
  const duration=source?.kind==="personal"?track?.duration_ms??null:source?.kind==="radio"?safe?.sources[source.source_id]?.duration_ms??null:null;
  const live=source?.kind==="radio"&&safe?.sources[source.source_id]?.mode==="live_radio";
- const rows=filterRows(queue,tab,query,people),selectedRow=rows.find(r=>r.id===selected)??rows[0];
- const radioChoice=tab.kind==="radio"?Object.values(safe?.sources??{}).find(s=>s.id===selected&&s.mode==="live_radio"&&s.available)??Object.values(safe?.sources??{}).find(s=>s.mode==="live_radio"&&s.available):undefined;
+ const rows=filterRows(queue,tab,query,people,favorites.tracks),selectedRow=rows.find(r=>r.id===selected)??rows[0];
+ const radioChoice=tab.kind==="radio"?Object.values(safe?.sources??{}).find(s=>s.id===selected&&s.mode==="live_radio"&&s.available)??sortFavoriteRadios(Object.values(safe?.sources??{}),favorites.radios).find(s=>s.mode==="live_radio"&&s.available):undefined;
  const different=tabKey(tab)!==serverKey||source?.kind==="none"||source?.kind==="radio"&&!live&&tab.kind!=="radio"&&!!selectedRow;
  const canStart=tab.kind==="radio"?!!radioChoice:!!selectedRow;
  function choose(next:MusicTab){setBrowse({base:serverKey,tab:next});setSelected("");setQuery("");}
@@ -27,9 +32,9 @@ export function WinampMusicPanel({target,page,displayPage,staleCatalogue,open,pe
  function play(){if(blocked)return;if(!different&&display?.desired==="playing"){command("pause");return;}if(different||!source){if(tab.kind==="radio"&&radioChoice)playRadio(radioChoice.id);else if(selectedRow)playRow(selectedRow);return;}command("play");}
  const hardware=settings?.skin&&settings.skin!=="universal"?settings.skin:null;
  const shownState=display?{...display,can_control:!blocked}:undefined;
- return <div className={styles.panel} data-winamp="true">
-  {hardware?<div className={styles.hardware}><MusicSkinSurface context={skin} current={shownState} title={title} artist={owner} duration={duration} busy={blocked} open={open} onAction={action=>action==="play"?play():command(action)} onSeek={ms=>command("seek",{position_ms:ms})} onShuffle={enabled=>command("shuffle",{enabled})} onRepeat={mode=>command("repeat",{mode})} live={live} legacyExtras={null} seekFallback={null} selectedSkin={hardware} hideAppearance>{(["previous","play","pause","stop","next"] as const).map(action=><button key={action} type="button" disabled={blocked} title={action} onClick={()=>action==="play"?play():command(action)}><MusicGlyph name={action}/></button>)}</MusicSkinSurface><button type="button" className={styles.icon} aria-label="Настройки музыки" onClick={()=>settings?.open()}><MusicGlyph name="settings"/></button></div>:<WinampPlayer current={page?.state} display={display} title={title} artist={owner} duration={duration} live={live} received={skin.received} open={open} blocked={blocked} volume={skin.volume} muted={skin.muted} setVolume={skin.setVolume} setMuted={skin.setMuted} signal={skin.signal} command={command} onPlay={play} canStart={canStart} playSelection={different} unlocked={unlocked} unlock={unlock}/>}
-  <div className={styles.playerTabs}><PlaylistTabs people={people} tab={tab} setTab={choose} compact/><small role="status" title={notice}>{notice||(!page?"Обновляем состояние…":!page.state.can_control?"Управление ограничено":display?.readiness==="recovering"?"Восстанавливаем источник…":display?.readiness==="preparing"?"Подготовка композиции…":" ")}</small></div>
-  <WinampPlaylist queue={queue} layoutQueue={displayPage?.queue} page={safe} tab={tab} setTab={choose} people={people} self={target.publisherId} blocked={blocked} stale={staleCatalogue} query={query} setQuery={setQuery} selected={selected} setSelected={setSelected} playRow={playRow} playRadio={playRadio} command={command} local={local} importZone={importZone} open={open}/>
+ return <div className={styles.panel} data-winamp="true" data-refreshing={!!displayPage&&(busy||!page)}>
+  {hardware?<div className={styles.hardware}><MusicSkinSurface context={skin} current={shownState} title={title} artist={owner} duration={duration} busy={blocked} open={open} onAction={action=>action==="play"?play():command(action)} onSeek={ms=>command("seek",{position_ms:ms})} onShuffle={enabled=>command("shuffle",{enabled})} onRepeat={mode=>command("repeat",{mode})} live={live} legacyExtras={null} seekFallback={null} selectedSkin={hardware} hideAppearance>{(["previous","play","pause","stop","next"] as const).map(action=><button key={action} type="button" disabled={blocked} title={action} onClick={()=>action==="play"?play():command(action)}><MusicGlyph name={action}/></button>)}</MusicSkinSurface></div>:<WinampPlayer current={page?.state} display={display} title={title} artist={owner} duration={duration} live={live} received={skin.received} open={open} blocked={blocked} volume={skin.volume} muted={skin.muted} setVolume={skin.setVolume} setMuted={skin.setMuted} signal={skin.signal} command={command} onPlay={play} canStart={canStart} playSelection={different} unlocked={unlocked} unlock={unlock}/>}
+  <div className={styles.playerTabs}><small role="status" title={notice}>{notice||(!page?"Обновляем состояние…":!page.state.can_control?"Управление ограничено":display?.readiness==="recovering"?"Восстанавливаем источник…":display?.readiness==="preparing"?"Подготовка композиции…":" ")}</small></div>
+  <WinampPlaylist queue={queue} layoutQueue={displayPage?.queue} page={safe} tab={tab} setTab={choose} people={people} self={target.publisherId} blocked={blocked} stale={staleCatalogue} query={query} setQuery={setQuery} selected={selected} setSelected={setSelected} playRow={playRow} playRadio={playRadio} command={command} local={local} importZone={importZone} open={open} favorites={favorites} star={star}/>
  </div>;
 }
