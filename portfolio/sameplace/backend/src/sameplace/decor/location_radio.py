@@ -17,6 +17,34 @@ def check(condition, status, code):
         raise RadioError(status, code)
 
 
+def preferred_live_radio(registry):
+    available = [
+        key
+        for key, item in registry.items()
+        if item.get("available") and item.get("mode") == "live_radio"
+    ]
+    return "radio_roks" if "radio_roks" in available else next(iter(available), None)
+
+
+def initial_live_seed(seed, registry):
+    """Replace only the untouched durable default, never a running channel or explicit choice."""
+    state = deepcopy(seed)
+    if (
+        state.get("revision") != 0
+        or state.get("changed_by") is not None
+        or state.get("position_ms") != 0
+        or state.get("started_at_ms") != 0
+    ):
+        return state
+    chosen = preferred_live_radio(registry)
+    if chosen is not None:
+        state.update(source_id=chosen, playback="playing")
+    else:
+        # Keep the compatibility shape without starting any recorded fixture.
+        state.update(source_id="radio_roks", playback="stopped")
+    return state
+
+
 @dataclass(repr=False)
 class LocationRadio:
     channels: dict[str, dict] = field(default_factory=dict)

@@ -121,6 +121,18 @@ def dispatch(life, controller, scope, meeting, actor, owner_uid, moderator, comm
             if consent is not None
             else None,
         }
+        if command.include_stop_actor:
+            stopped_by = controller.state.stopped_by
+            current_people = {
+                meeting.people[uid].public_id
+                for uid, membership in meeting.local_chat.memberships.items()
+                if membership[0] == scope.location_id and uid in meeting.people
+            }
+            result["stopped_by"] = (
+                stopped_by
+                if controller.state.desired == "stopped" and stopped_by in current_people
+                else None
+            )
         if command.include_upcoming:
             result["playback_preview"] = controller.preview(scope)
         if command.include_queue:

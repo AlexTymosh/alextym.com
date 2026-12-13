@@ -16,7 +16,7 @@ export type SharedPlaybackProps={target:Target;revision:number;version:string;co
 export function SharedPlayback({target,revision,version,continuityHint,queueEnabled,localQueue,importZone,media,provider,fileAccess,registerInvalidate,preferences,speaking,updateAudio,open,people,skinProfile}:SharedPlaybackProps){
  const [loaded,setLoaded]=useState<{page:Page;received:number}|null>(null),[error,setError]=useState(""),[floor,setFloor]=useState(0),[reload,setReload]=useState(0),[unlocked,setUnlocked]=useState(false),[ownerCheck,setOwnerCheck]=useState(0),[status,setStatus]=useState("");
  const [display,setDisplay]=useState<{page:Page;received:number}|null>(null),[radioIssue,setRadioIssue]=useState(""),[commandProof,setCommandProof]=useState<unknown>(null);
- const previewSupported=useRef(true),extendedQueueSupported=useRef(true),viewRetryAt=useRef(0);
+ const previewSupported=useRef(true),extendedQueueSupported=useRef(true),stopActorSupported=useRef(true),viewRetryAt=useRef(0);
  const ctx=useRef<AudioContext|null>(null),alive=useRef(false),radioNode=useRef<HTMLAudioElement>(null),radio=useRef<RadioOutput|null>(null),engine=useRef<PersonalPlayback|null>(null);
  const {slug,proof:{meeting_id,connection_id,membership_id}}=target;
  const port=useCallback<Port>((read,body,signal)=>roomRequest(`rooms/${slug}/decor/${read?"local_music_v2_page":"local_music_v2"}`,body,signal),[slug]);
@@ -33,10 +33,14 @@ export function SharedPlayback({target,revision,version,continuityHint,queueEnab
  },[fileAccess,registerInvalidate,port,refresh]);
  useEffect(()=>{const abort=new AbortController();let retryTimer:ReturnType<typeof setTimeout>|undefined;let timer:ReturnType<typeof setTimeout>|undefined;const body={meeting_id,connection_id,membership_id,op:"view"};
   const unsupported=(cause:unknown)=>!abort.signal.aborted&&cause instanceof RoomRequestError&&cause.status===422&&cause.code==="INVALID_REQUEST";
+  const readView=async(fields:object)=>{
+   if(stopActorSupported.current){try{return await port(true,{...fields,include_stop_actor:true},abort.signal);}catch(cause){if(!unsupported(cause))throw cause;stopActorSupported.current=false;}}
+   return port(true,fields,abort.signal);
+  };
   const read=async()=>{
-   if(queueEnabled&&extendedQueueSupported.current){try{return await port(true,{...body,include_upcoming:true,include_queue:true,include_queue_scope:true},abort.signal);}catch(cause){if(!unsupported(cause))throw cause;extendedQueueSupported.current=false;}}
-   if(previewSupported.current){try{return await port(true,{...body,include_upcoming:true,...(queueEnabled?{include_queue:true}:{})},abort.signal);}catch(cause){if(!unsupported(cause))throw cause;previewSupported.current=false;}}
-   return port(true,body,abort.signal);
+   if(queueEnabled&&extendedQueueSupported.current){try{return await readView({...body,include_upcoming:true,include_queue:true,include_queue_scope:true});}catch(cause){if(!unsupported(cause))throw cause;extendedQueueSupported.current=false;}}
+   if(previewSupported.current){try{return await readView({...body,include_upcoming:true,...(queueEnabled?{include_queue:true}:{})});}catch(cause){if(!unsupported(cause))throw cause;previewSupported.current=false;}}
+   return readView(body);
   };
   let attempts=0;const request=()=>{timer=setTimeout(()=>abort.abort(),15000);void read().then(raw=>{if(abort.signal.aborted)return;const value=parsePage(raw,target,0);if(!value){setLoaded(null);setDisplay(null);setError("Состояние музыки обновляется.");return;}if(value.state.revision<minimum||value.catalogue_version!==version){if(attempts++<3){retryTimer=setTimeout(request,180);return;}setLoaded(null);setError("Состояние музыки обновляется.");return;}const next={page:value,received:performance.now()};setLoaded(old=>old&&old.page.state.revision>value.state.revision?old:next);setDisplay(old=>old&&old.page.state.revision>value.state.revision?old:next);setError("");viewRetryAt.current=0;}).catch(cause=>{if(!abort.signal.aborted){setLoaded(null);if(cause instanceof RoomRequestError&&[401,403,404,409,422].includes(cause.status))setDisplay(null);if(cause instanceof RoomRequestError&&cause.status===429){const wait=Math.max(60,Math.min(600,cause.retryAfterSeconds||60))*1000;viewRetryAt.current=performance.now()+wait;setError("Слишком много команд. Музыка обновится автоматически.");retryTimer=setTimeout(()=>refresh(),wait);}else setError("Не удалось получить состояние музыки.");}}).finally(()=>clearTimeout(timer));};
   const wait=Math.max(0,viewRetryAt.current-performance.now());if(wait>0)retryTimer=setTimeout(request,wait);else request();

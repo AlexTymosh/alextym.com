@@ -680,6 +680,47 @@ def test_read_write_routes_cannot_bypass_limits_or_publish_private_fields(w):
     assert w.view()["publishers"] == []
 
 
+def test_new_shared_location_prefers_roks_over_recorded_and_other_live_sources(w):
+    w.seed.update(playback="stopped", position_ms=0, started_at_ms=0)
+    registry = w.h.life.registry()
+    registry["radio_roks"] = {
+        "id": "radio_roks",
+        "mode": "live_radio",
+        "duration_ms": None,
+        "available": True,
+        "url": "https://example.invalid/test-only",
+    }
+    w.h.life.registry = lambda: registry
+    view = w.view()
+    assert view["state"]["source"] == {"kind": "radio", "source_id": "radio_roks"}
+    assert view["state"]["desired"] == "playing"
+    w.cmd("guest", w.h.guest, "stop")
+    assert w.view()["state"]["desired"] == "stopped"
+
+
+def test_stop_actor_is_opt_in_scoped_and_cleared_on_play(w):
+    assert "stopped_by" not in w.view()
+    assert w.post("owner", w.h.owner, "view", include_stop_actor=True)["stopped_by"] is None
+    w.cmd("guest", w.h.guest, "stop")
+    assert "stopped_by" not in w.view()
+    view = w.post("owner", w.h.owner, "view", include_stop_actor=True)
+    assert view["state"]["desired"] == "stopped"
+    assert view["stopped_by"] == public_id("guest")
+    w.cmd("owner", w.h.owner, "repeat", {"mode": "all"})
+    assert (
+        w.post("owner", w.h.owner, "view", include_stop_actor=True)["stopped_by"]
+        == view["stopped_by"]
+    )
+    w.cmd("owner", w.h.owner, "play")
+    assert w.post("owner", w.h.owner, "view", include_stop_actor=True)["stopped_by"] is None
+    w.cmd("guest", w.h.guest, "pause")
+    assert w.post("owner", w.h.owner, "view", include_stop_actor=True)["stopped_by"] is None
+    w.cmd("guest", w.h.guest, "stop")
+    moved = w.h.move(w.h.guest, "gossip")
+    assert w.post("owner", w.h.owner, "view", include_stop_actor=True)["stopped_by"] is None
+    assert w.post("guest", moved, "view", include_stop_actor=True)["stopped_by"] is None
+
+
 def test_preview_is_opt_in_and_keeps_legacy_view_shape(w):
     legacy = w.view()
     assert "playback_preview" not in legacy

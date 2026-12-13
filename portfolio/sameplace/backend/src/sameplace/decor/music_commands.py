@@ -15,6 +15,7 @@ class View(LocalChatAccess):
     include_upcoming: bool = False
     include_queue: bool = False
     include_queue_scope: bool = False
+    include_stop_actor: bool = False
 
 
 class CataloguePage(LocalChatAccess):

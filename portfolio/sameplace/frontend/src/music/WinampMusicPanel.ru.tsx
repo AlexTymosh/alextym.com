@@ -18,8 +18,9 @@ export function WinampMusicPanel({target,page,displayPage,staleCatalogue,continu
  function star(kind:keyof Favorites,id:string){const value=toggleFavorite(favorites,kind,id);setSaved({account,value});try{window.localStorage.setItem(favoriteStorageKey(account),JSON.stringify(value));}catch{/* Optional local preference. */}}
  const tab=validTab(browse&&(browse.base===serverKey||browse.tab.kind==="favorites"&&serverTab.kind==="all")?browse.tab:serverTab,people),queue=safe?.queue,blocked=!page?.state.can_control||busy;
  const row=activeRow(selectionPage),track=row?.track??selectionPage?.playback_preview?.current.track;
- const title=staleCatalogue&&!selectionPage?"Обновляем композицию…":source?.kind==="radio"?safe?.sources[source.source_id]?.name??(safe?.sources[source.source_id]?.mode==="recorded"?"Тестовая мелодия":"Радио"):source?.kind==="personal"?track?trackLabel(track.title,track.artist):"Локальная композиция":"Нет выбранной композиции";
- const owner=source?.kind==="personal"?people.find(p=>p.id===source.publisher_id)?.nickname??"Участник":"";
+ const stoppedBy=display?.desired==="stopped"&&safe?.stopped_by?people.find(p=>p.id===safe.stopped_by)?.nickname:undefined;
+ const title=stoppedBy?`${stoppedBy} остановил воспроизведение музыки`:staleCatalogue&&!selectionPage?"Обновляем композицию…":source?.kind==="radio"?safe?.sources[source.source_id]?.name??(safe?.sources[source.source_id]?.mode==="recorded"?"Тестовая мелодия":"Радио"):source?.kind==="personal"?track?trackLabel(track.title,track.artist):"Локальная композиция":"Нет выбранной композиции";
+ const owner=!stoppedBy&&source?.kind==="personal"?people.find(p=>p.id===source.publisher_id)?.nickname??"Участник":"";
  const duration=source?.kind==="personal"?track?.duration_ms??null:source?.kind==="radio"?safe?.sources[source.source_id]?.duration_ms??null:null;
  const live=source?.kind==="radio"&&safe?.sources[source.source_id]?.mode==="live_radio";
  const rows=filterRows(queue,tab,query,people,favorites.tracks),selectedRow=rows.find(r=>r.id===selected)??rows[0];

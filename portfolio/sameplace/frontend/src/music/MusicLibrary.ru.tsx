@@ -1,5 +1,5 @@
 "use client";
-import {useLayoutEffect,useRef,useState,type FormEvent,type ChangeEvent,type DragEvent,type ReactNode} from "react";
+import {useLayoutEffect,useRef,useState,type FormEvent,type ChangeEvent,type DragEvent,type KeyboardEvent,type ReactNode} from "react";
 import {LIBRARY_LIMITS,type LibraryCommand,type LibraryRecord,type LocalTrack,type MissingPolicy} from "./library-model";
 import {openPersonalLibrary,type PersonalLibrary} from "./library-store";
 import {AUDIO_ACCEPT,LibraryFiles,captureDrop,pickSources,supportsPicker,missingAction,removalUndo,newLibraryId,type FileState,type UndoReference} from "./library-files";
@@ -24,7 +24,14 @@ export function MusicLibraryPanel({account,publication,registerPlaybackAccess,in
  const [expanded,setExpanded]=useState(!!renderLayout),[activated,setActivated]=useState(!!renderLayout),[record,setRecord]=useState<LibraryRecord|null>(null),[busy,setBusy]=useState(false),[notice,setNotice]=useState(""),[error,setError]=useState(""),[statuses,setStatuses]=useState<Record<string,FileState>>({});
  const [query,setQuery]=useState(""),[page,setPage]=useState(0),[playlistId,setPlaylistId]=useState(""),[playlistName,setPlaylistName]=useState(""),[entryPage,setEntryPage]=useState(0),[preview,setPreview]=useState(false),[previewPage,setPreviewPage]=useState(0),[edit,setEdit]=useState<{id:string;title:string;artist:string;revision:number}|null>(null),[undo,setUndo]=useState<UndoReference|null>(null);
  const [publicationStatus,setPublicationStatus]=useState<PublicationStatus>("inactive");
- const target=useRef<PublicationTarget|null>(null),send=publication?.send,needsLibrary=activated||!!send;
+ const [libraryView,setLibraryView]=useState<"settings"|"rules"|"links">("settings");
+ const composed=!!renderLayout,view=composed?libraryView:"settings";
+ const subviewBack=useRef<HTMLButtonElement>(null),rulesButton=useRef<HTMLButtonElement>(null),linksButton=useRef<HTMLButtonElement>(null),subviewOrigin=useRef<"rules"|"links"|null>(null);
+ useLayoutEffect(()=>{if(!composed)return;if(view!=="settings")subviewBack.current?.focus();else{if(subviewOrigin.current==="rules")rulesButton.current?.focus();if(subviewOrigin.current==="links")linksButton.current?.focus();subviewOrigin.current=null;}},[composed,view]);
+ function showSubview(next:"rules"|"links"){subviewOrigin.current=next;setLibraryView(next);}
+ function leaveSubview(){setPreview(false);setLibraryView("settings");}
+ const subviewKey=(event:KeyboardEvent<HTMLElement>)=>{if(event.key==="Escape"){event.preventDefault();event.stopPropagation();leaveSubview();}};
+ const target=useRef<PublicationTarget|null>(null),send=publication?.send,needsLibrary=composed||activated||!!send;
  const importPlaylist=useRef<string|undefined>(undefined),importToQueue=useRef<{scope:string;ids:Set<string>}|null>(null);
  const shared=useRef<{scope:string;ids:Set<string>}>({scope:queueScope??"",ids:new Set()});
  const [localQueue,setLocalQueue]=useState<string[]>([]);
@@ -94,29 +101,37 @@ export function MusicLibraryPanel({account,publication,registerPlaybackAccess,in
   </section>;
  const settings=<section data-music-library="true" style={column} onDragOver={event=>{if(Array.from(event.dataTransfer.types).includes("Files")){event.preventDefault();event.stopPropagation();event.dataTransfer.dropEffect="copy";}}} onDrop={drop}>
   <input hidden ref={fileInput} type="file" multiple accept={AUDIO_ACCEPT} onChange={inputFiles}/><input hidden ref={node=>{folderInput.current=node;node?.setAttribute("webkitdirectory","");}} type="file" multiple onChange={inputFiles}/><input hidden ref={relinkInput} type="file" accept={AUDIO_ACCEPT} onChange={relinkFallback}/>
-  <button type="button" aria-expanded={expanded} onClick={()=>{setExpanded(v=>!v);setActivated(true);}}>Моя музыкальная библиотека</button>
-  {!expanded&&<small>Перетащи файлы или папки сюда, чтобы открыть и пополнить библиотеку.</small>}
-  {expanded&&<div style={column}>
-   <small>Файлы остаются на этом устройстве. После согласия доступные метаданные публикуются в текущей локации, если общий музыкальный модуль включён. Общее воспроизведение использует только текущую локацию.</small>
+  {!composed&&<button type="button" aria-expanded={expanded} onClick={()=>{setExpanded(v=>!v);setActivated(true);}}>Моя музыкальная библиотека</button>}
+  {!composed&&!expanded&&<small>Перетащи файлы или папки сюда, чтобы открыть и пополнить библиотеку.</small>}
+  {(composed||expanded)&&<div style={column}>
+   {!composed&&<small>Файлы остаются на этом устройстве. После согласия доступные метаданные публикуются в текущей локации, если общий музыкальный модуль включён. Общее воспроизведение использует только текущую локацию.</small>}
    {error&&<p role="alert">{error}</p>}{notice&&<p role="status">{notice}</p>}
    {!record&&<p role="status">{error?"Библиотека недоступна.":"Загрузка библиотеки…"}</p>}
    {record&&pageView&&<>
+    {view==="settings"&&<>
     <div data-library-toolbar="true"><button type="button" disabled={busy} onClick={()=>choose("file")}><LibraryIcon name="file"/>Добавить файлы</button><button type="button" disabled={busy} onClick={()=>choose("directory")}><LibraryIcon name="folder"/>Добавить папку</button><button type="button" disabled={busy} onClick={()=>refresh()} aria-label="Обновить библиотеку" title="Обновить библиотеку"><LibraryIcon name="refresh"/></button></div>
-    <small>Ссылки сохраняются на устройстве. Если браузер не выдал постоянный доступ, после перезагрузки потребуется восстановить ссылку.</small>
-    <details data-library-group="true" open={!renderLayout}><summary>Управление музыкой в комнатах</summary>
+    {!composed&&<small>Ссылки сохраняются на устройстве. Если браузер не выдал постоянный доступ, после перезагрузки потребуется восстановить ссылку.</small>}
+    <section data-library-group="true" style={column}><strong>Управление музыкой в комнатах</strong>
     <label>Политика отсутствующих файлов <select disabled={busy} value={record.missingPolicy} onChange={event=>change({kind:"missingPolicy",policy:event.currentTarget.value as MissingPolicy})}><option value="remove">Удалять подтверждённые ссылки</option><option value="keep">Сохранять ссылки</option><option value="ask">Спрашивать</option></select></label>
-    <div style={column}><strong>Публикация коллекции: {record.publicationConsent?"разрешена":"выключена"}</strong><small>Названия и исполнители могут содержать личные сведения. Согласие разрешает автоматический показ доступных метаданных друзьям только в текущей локации при включённом общем музыкальном модуле. Сами файлы не отправляются.</small>
+    <div style={column}><strong>Публикация коллекции: {record.publicationConsent?"разрешена":"выключена"}</strong>{!composed&&<small>Названия и исполнители могут содержать личные сведения. Согласие разрешает автоматический показ доступных метаданных друзьям только в текущей локации при включённом общем музыкальном модуле. Сами файлы не отправляются.</small>}
      {publication&&<small role="status">{publicationLabels[publicationStatus]}</small>}
-     <button type="button" disabled={busy} aria-expanded={preview} onClick={()=>{setPreview(v=>!v);setPreviewPage(0);}}>Просмотреть метаданные</button>
-     {previewValue&&<div style={column}><small>Композиции: {previewValue.tracks.length}; кассеты: {previewValue.playlists.length}. Предварительный просмотр всей локальной коллекции, не сетевой каталог.</small><ul style={{overflowWrap:"anywhere"}}>{[...previewValue.tracks.map(t=>`${t.title}${t.artist?` — ${t.artist}`:""}`),...previewValue.playlists.map(p=>`Кассета: ${p.title} (${p.count})`)].slice(previewIndex*25,(previewIndex+1)*25).map((value,i)=><li key={i}>{value}</li>)}</ul><div style={row}><button type="button" disabled={previewIndex===0} onClick={()=>setPreviewPage(previewIndex-1)}>Назад</button><span>{previewIndex+1} / {Math.max(1,Math.ceil(previewLength/25))}</span><button type="button" disabled={(previewIndex+1)*25>=previewLength} onClick={()=>setPreviewPage(previewIndex+1)}>Далее</button></div>{!record.publicationConsent&&<button type="button" disabled={busy} onClick={()=>{if(window.confirm("Разрешить автоматическую публикацию доступных метаданных в посещаемых локациях при включённом общем музыкальном модуле?"))change({kind:"consent",allowed:true});}}>Разрешить публикацию</button>}</div>}
      {(record.publicationConsent||localQueue.length>0)&&<button type="button" disabled={busy} onClick={()=>change({kind:"consent",allowed:false})}>Отозвать согласие</button>}
      </div>
-    </details>
-    <details data-library-group="true" open={!renderLayout}><summary>Кассеты</summary>
+    </section>
+    {composed&&<><button ref={linksButton} type="button" onClick={()=>showSubview("links")}>Управление ссылками</button><button ref={rulesButton} type="button" onClick={()=>showSubview("rules")}>Правила публикации</button></>}
+    </>}
+    {(!composed||view==="rules")&&<section style={column} {...(composed?{"data-library-subview":"rules",role:"dialog","aria-label":"Правила публикации"}:{})} onKeyDown={composed?subviewKey:undefined}>
+     {composed&&<><button ref={subviewBack} type="button" onClick={leaveSubview}>Вернуться в библиотеку</button><strong>Правила публикации</strong><small>Файлы остаются на этом устройстве. После согласия доступные метаданные публикуются в текущей локации, если общий музыкальный модуль включён. Общее воспроизведение использует только текущую локацию.</small><small>Названия и исполнители могут содержать личные сведения. При добавлении в общую очередь выбранные метаданные доступны участникам текущей локации. Сами файлы не отправляются на сервер. Согласие можно отозвать в любой момент.</small><small>Ссылки сохраняются на устройстве. Если браузер не выдал постоянный доступ, после перезагрузки потребуется восстановить ссылку.</small><small>Используй только файлы, которыми вправе делиться. Храни оригиналы и резервные копии самостоятельно: SamePlace не является файловым хранилищем и не гарантирует сохранность или доступность локальных файлов. Удаление ссылки не удаляет исходный файл.</small></>}
+     <button type="button" disabled={busy} aria-expanded={preview} onClick={()=>{setPreview(v=>!v);setPreviewPage(0);}}>Просмотреть метаданные</button>
+     {previewValue&&<div style={column}><small>Композиции: {previewValue.tracks.length}; кассеты: {previewValue.playlists.length}. Предварительный просмотр всей локальной коллекции, не сетевой каталог.</small><ul style={{overflowWrap:"anywhere"}}>{[...previewValue.tracks.map(t=>`${t.title}${t.artist?` — ${t.artist}`:""}`),...previewValue.playlists.map(p=>`Кассета: ${p.title} (${p.count})`)].slice(previewIndex*25,(previewIndex+1)*25).map((value,i)=><li key={i}>{value}</li>)}</ul><div style={row}><button type="button" disabled={previewIndex===0} onClick={()=>setPreviewPage(previewIndex-1)}>Назад</button><span>{previewIndex+1} / {Math.max(1,Math.ceil(previewLength/25))}</span><button type="button" disabled={(previewIndex+1)*25>=previewLength} onClick={()=>setPreviewPage(previewIndex+1)}>Далее</button></div>{!record.publicationConsent&&<button type="button" disabled={busy} onClick={()=>{if(window.confirm("Разрешить автоматическую публикацию доступных метаданных в посещаемых локациях при включённом общем музыкальном модуле?"))change({kind:"consent",allowed:true});}}>Разрешить публикацию</button>}</div>}
+    </section>}
+    {(!composed||view==="links")&&<section style={column} {...(composed?{"data-library-subview":"links",role:"dialog","aria-label":"Управление ссылками"}:{})} onKeyDown={composed?subviewKey:undefined}>
+    {composed&&<><button ref={subviewBack} type="button" onClick={leaveSubview}>Вернуться в библиотеку</button><strong>Управление ссылками</strong></>}
+    <section data-library-group="true" style={column}><strong>Кассеты</strong>
     <label>Кассета <select aria-label="Кассета" value={cassette?.id??""} onChange={event=>{setPlaylistId(event.currentTarget.value);setPage(0);setEntryPage(0);}}><option value="">Все композиции</option>{record.playlists.map(p=><option key={p.id} value={p.id}>{p.title}</option>)}</select></label>
     <form style={column} onSubmit={event=>{event.preventDefault();if(!playlistName.trim())return;change({kind:"putPlaylist",playlist:{id:newLibraryId(),title:playlistName.trim(),trackIds:[]}});setPlaylistName("");}}><label>Название новой кассеты <input required maxLength={LIBRARY_LIMITS.title} value={playlistName} onChange={event=>setPlaylistName(event.currentTarget.value)} style={{maxWidth:"100%"}}/></label><button type="submit" disabled={busy||record.playlists.length>=LIBRARY_LIMITS.playlists}>Создать кассету</button></form>
     {cassette&&<div style={column}><div style={row}><button type="button" disabled={busy} onClick={()=>{const title=window.prompt("Название кассеты",cassette.title)?.trim();if(title&&title.length<=LIBRARY_LIMITS.title)change({kind:"putPlaylist",playlist:{...cassette,title}});}}>Переименовать кассету</button><button type="button" disabled={busy} onClick={()=>{if(window.confirm("Удалить кассету? Композиции останутся в библиотеке.")){change({kind:"removePlaylist",id:cassette.id});setPlaylistId("");}}}>Удалить кассету</button></div><strong>Порядок воспроизведения ({entries.length})</strong>{entries.slice(entryIndex*25,(entryIndex+1)*25).map((id,i)=>{const n=entryIndex*25+i,t=record.tracks.find(x=>x.id===id);return <div key={n} style={column}><span style={{overflowWrap:"anywhere"}}>{n+1}. {t?.title}</span><div style={row}><button type="button" disabled={busy||n===0} aria-label={`Переместить позицию ${n+1} выше`} onClick={()=>change({kind:"putPlaylist",playlist:playlistChange(cassette,n,"up")})}>↑</button><button type="button" disabled={busy||n===entries.length-1} aria-label={`Переместить позицию ${n+1} ниже`} onClick={()=>change({kind:"putPlaylist",playlist:playlistChange(cassette,n,"down")})}>↓</button><button type="button" disabled={busy} aria-label={`Убрать позицию ${n+1} из кассеты`} onClick={()=>change({kind:"putPlaylist",playlist:playlistChange(cassette,n,"remove")})}>Убрать</button></div></div>;})}<div style={row}><button type="button" disabled={!entryIndex} onClick={()=>setEntryPage(entryIndex-1)}>Предыдущие позиции</button><button type="button" disabled={(entryIndex+1)*25>=entries.length} onClick={()=>setEntryPage(entryIndex+1)}>Следующие позиции</button></div></div>}
-    </details>
+    </section>
     <strong>Мои композиции</strong>
     <label>Поиск <input value={query} onChange={event=>{setQuery(event.currentTarget.value);setPage(0);}} style={{maxWidth:"100%"}}/></label>
     <small>Композиции: {record.tracks.length} / {LIBRARY_LIMITS.tracks}; найдено: {pageView.total}</small>
@@ -132,6 +147,7 @@ export function MusicLibraryPanel({account,publication,registerPlaybackAccess,in
     </div></details>}
     </article>)}</div>
     <div style={row}><button type="button" disabled={pageView.index===0} onClick={()=>setPage(pageView.index-1)}>Предыдущая страница</button><span>{pageView.index+1} / {pageView.pages}</span><button type="button" disabled={pageView.index+1>=pageView.pages} onClick={()=>setPage(pageView.index+1)}>Следующая страница</button></div>
+    </section>}
    </>}
   </div>}
  </section>;

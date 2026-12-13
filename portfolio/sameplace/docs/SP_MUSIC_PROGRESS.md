@@ -1,5 +1,10 @@
 # SP-MUSIC — progress and resume ledger
 
+## 2026-12-13 — M10A2A candidate
+
+- PR #413 at `96dfffd279f5a507f37fce5ae49056ab68792a71`; Owner M10A1-R01 all local checks passed. Exact CI 49164331889: four jobs green, frontend in progress at audit. Main `a43e50bb9fd9e80d68dc2a0ac9ae190137941fbc`.
+- Candidate: live default without synthetic auto-start, opt-in stop attribution and compact library settings. See [M10A2A](SP_MUSIC_M10A2A.md). Full local tests and CI pending. M10A2B radio metadata/artwork and M10B skin redesign remain open. No commit, push, deployment or radio activation by assistant.
+
 ## 2026-12-13 — M10A1 candidate
 
 - M09 merged via PR #411 at `a43e50b`; Owner reported all M09 local gates green. M10A1: opaque fixed-dark music drawer, persistent decorative note staff with native seek and epoch/revision fence, content-width first-name tabs, icon-only favorites and three disabled radio recommendations. See [M10A1](SP_MUSIC_M10A1.md). Full checkout, browser and real RTP tests pending. M10A2 (default ROKS, metadata, stop actor, library management) and M10B (front-facing artwork) remain open. No remote mutation.
