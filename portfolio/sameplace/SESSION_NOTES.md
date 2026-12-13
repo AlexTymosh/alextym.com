@@ -1,5 +1,9 @@
 # SamePlace — Session notes and implementation roadmap
 
+> SP-MUSIC M10A1 candidate (2026-12-13): [checkpoint](docs/SP_MUSIC_M10A1.md), [ledger](docs/SP_MUSIC_PROGRESS.md). M09 merged #411; local owner validation pending for M10A1; M10A2 and M10B remain. No production changes.
+
+> M10A1 R01: remove unsupported Unicode regex flag; resume validation on the exact staged candidate without changing the host target.
+
 ## M07 implementation candidate — shared queue and radio directory
 
 The shared queue, room-local import opt-in, Winamp-style list and platform-owner radio directory are implemented as a review candidate. Base #407. Require full CI, owner-approved UI and actual multi-publisher RTP acceptance before merging. See `docs/SP_MUSIC_M07_QUEUE_DRAFT.md`. Parallel M06 remains untouched.

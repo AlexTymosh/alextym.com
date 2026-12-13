@@ -1,5 +1,11 @@
 # SP-MUSIC — progress and resume ledger
 
+## 2026-12-13 — M10A1 candidate
+
+- M09 merged via PR #411 at `a43e50b`; Owner reported all M09 local gates green. M10A1: opaque fixed-dark music drawer, persistent decorative note staff with native seek and epoch/revision fence, content-width first-name tabs, icon-only favorites and three disabled radio recommendations. See [M10A1](SP_MUSIC_M10A1.md). Full checkout, browser and real RTP tests pending. M10A2 (default ROKS, metadata, stop actor, library management) and M10B (front-facing artwork) remain open. No remote mutation.
+
+- M10A1 R01: Owner typecheck failed with TS1501 (Unicode regex flag in `shortOwner`); remove flag, keep code-point count and add regression coverage. Exact staged repair; all remaining local gates required.
+
 ## 2026-12-11 — M06C2 R03: confirmed input overload
 
 - R02 local archive: 799 formatted Python files, 524 Node contract tests, 25 host tests, 8 mixed ASGI/WebRTC and 4 legacy AV scenarios passed. Six-client baseline and steady music/AV passed. Automatic reconnect failed after 396 ms; server log `reason=InputOverload code=4400 stage=handle_input online_ms=78` confirms the bounded 32-frame input queue closed the new connection. No commit/push; local merge HEAD `2fc6cb31108311abc043b87c93084e97423fc068`, audited main `35502b9994e595f92127f14b9b6e8885719ca4eb`.
