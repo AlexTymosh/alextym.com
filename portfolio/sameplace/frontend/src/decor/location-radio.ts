@@ -38,7 +38,7 @@ export class RadioOutput {
   private playing=false;
   private allowed=false;
   private offset=0;
-  constructor(private node:HTMLAudioElement,private recorded:(id:string)=>string,private release:(url:string)=>void,private blocked:()=>void,private now=()=>Date.now()){}
+  constructor(private node:HTMLAudioElement,private recorded:(id:string)=>string,private release:(url:string)=>void,private blocked:()=>void,private now=()=>Date.now(),private streamError?:(code:number)=>void){}
   set(scopeKey:string|null,page:RadioPage|null){
     const source=page?.sources[page.state.source_id];
     const key=scopeKey&&source?.available?JSON.stringify([scopeKey,source.id,source.mode,source.url]):"";
@@ -47,7 +47,7 @@ export class RadioOutput {
     this.page=page;
     this.sync(true);
   }
-  enable(){this.allowed=true;this.sync(true);}
+  enable(){this.allowed=true;if(this.key&&this.node.error)this.node.load();this.sync(true);}
   gain(value:number){this.node.volume=value;this.node.muted=value===0;}
   private pause(){this.epoch++;this.playing=false;this.node.pause();}
   private detach(){this.pause();this.node.removeAttribute("src");this.node.load();if(this.url?.startsWith("blob:"))this.release(this.url);this.url=undefined;this.key="";}
@@ -61,9 +61,9 @@ export class RadioOutput {
     if(source.mode==="recorded"&&this.node.readyState>0){const desired=targetPosition(p.state,source,this.now()+this.offset);if(force||Math.abs(desired-this.node.currentTime)>0.45)this.node.currentTime=desired;}
     if(this.node.paused&&!this.playing){
       const epoch=this.epoch;this.playing=true;
-      void this.node.play().then(()=>{if(epoch===this.epoch)this.playing=false;},()=>{if(epoch===this.epoch){this.playing=false;this.allowed=false;this.blocked();}});
+      void this.node.play().then(()=>{if(epoch===this.epoch)this.playing=false;},(error:unknown)=>{if(epoch===this.epoch){this.playing=false;this.allowed=false;const code=this.node.error?.code??(error instanceof DOMException&&error.name==="NotSupportedError"?4:0);if(code&&this.streamError)this.streamError(code);else this.blocked();}});
     }
   }
-  failed(){if(this.key&&this.node.error){this.pause();this.allowed=false;this.blocked();}}
+  failed(){if(this.key&&this.node.error){const code=this.node.error.code;this.pause();this.allowed=false;if(this.streamError)this.streamError(code);else this.blocked();}}
   dispose(){this.page=null;this.detach();}
 }

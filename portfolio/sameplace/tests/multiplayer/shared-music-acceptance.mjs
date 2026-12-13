@@ -82,7 +82,7 @@ async function client(number){const c=await BrowserClient.create(browser,origin,
    if(!next){h.controller.suspend();return;}
    const minimum=Math.max(s.local_radio_revision??0,floor),version=hintVersion(s.shared_music),fingerprint=JSON.stringify([next.key,minimum,version]);
    if(current&&(current.state.revision<minimum||current.catalogue_version!==version)){h.sharedPage=null;if(!visualContinuity){current=null;h.controller.suspend();}}
-   if(wanted!==fingerprint){wanted=fingerprint;request?.abort();const abort=new AbortController();request=abort;const timer=setTimeout(()=>abort.abort(),15000);void send(true,{...next.proof,op:"view",...(visualContinuity?{include_upcoming:true}:{}),...(queueAcceptance?{include_queue:true}:{})},abort.signal).then(raw=>{if(abort.signal.aborted||wanted!==fingerprint||target?.key!==next.key)return;const parsed=parsePage(raw,next,minimum);if(!parsed){trace("view:rejected",{minimum,version,received:stateSummary(raw),snapshot:snapshotSummary()});throw Error("Invalid shared view");}if(parsed.catalogue_version!==version){trace("view:version-mismatch",{minimum,version,received:stateSummary(parsed),snapshot:snapshotSummary()});return;}current=parsed;loadedAt=performance.now();h.sharedPage=parsed;h.sharedError="";observe();}).catch(error=>{if(!abort.signal.aborted){h.sharedError=String(error.message);current=null;h.sharedPage=null;h.controller.suspend();}}).finally(()=>clearTimeout(timer));}
+   if(wanted!==fingerprint){wanted=fingerprint;request?.abort();const abort=new AbortController();request=abort;const timer=setTimeout(()=>abort.abort(),15000);void send(true,{...next.proof,op:"view",...(visualContinuity?{include_upcoming:true}:{}),...(queueAcceptance?{include_queue:true,include_queue_scope:true}:{})},abort.signal).then(raw=>{if(abort.signal.aborted||wanted!==fingerprint||target?.key!==next.key)return;const parsed=parsePage(raw,next,minimum);if(!parsed){trace("view:rejected",{minimum,version,received:stateSummary(raw),snapshot:snapshotSummary()});throw Error("Invalid shared view");}if(parsed.catalogue_version!==version){trace("view:version-mismatch",{minimum,version,received:stateSummary(parsed),snapshot:snapshotSummary()});return;}current=parsed;loadedAt=performance.now();h.sharedPage=parsed;h.sharedError="";observe();}).catch(error=>{if(!abort.signal.aborted){h.sharedError=String(error.message);current=null;h.sharedPage=null;h.controller.suspend();}}).finally(()=>clearTimeout(timer));}
    observe();
   }
   h.mesh=new MeshProvider(v=>{h.meshView=v;schedule();});
@@ -134,11 +134,32 @@ try{
    if(status===200)await actor.page.evaluate(r=>window.harness.refreshShared(r),r.body.revision);
    return r.body;
   }
-  await scenario("M07 two real publishers and identical shared queue in three browsers",async()=>{
+  async function localEvidence(actor){
+   let evidence;
+   await until("solo real decoded signal and local output",async()=>{
+    evidence=await actor.page.evaluate(async()=>{const h=window.harness,g=h.graphs.at(-1);if(!g||g.track.readyState!=="live"||!g.monitor||g.monitor.paused||g.monitor.muted)return null;
+     const ctx=new AudioContext();await ctx.resume();const source=ctx.createMediaStreamSource(new MediaStream([g.track])),split=ctx.createChannelSplitter(2),sink=ctx.createGain();sink.gain.value=0;source.connect(split);sink.connect(ctx.destination);const analysers=[0,1].map(i=>{const a=ctx.createAnalyser();a.fftSize=4096;split.connect(a,i);a.connect(sink);return a;});
+     try{await new Promise(resolve=>setTimeout(resolve,300));const peak=(a,hz)=>{const values=new Float32Array(a.frequencyBinCount);a.getFloatFrequencyData(values);const n=Math.round(hz*a.fftSize/ctx.sampleRate);return Math.max(...values.slice(n-2,n+3));};return {tones:[peak(analysers[0],440),peak(analysers[0],880),peak(analysers[1],440),peak(analysers[1],880)],volume:g.monitor.volume,captures:h.captureCalls};}finally{source.disconnect();split.disconnect();analysers.forEach(x=>x.disconnect());sink.disconnect();await ctx.close();}});
+    const t=evidence?.tones;return !!t&&t[0]>-65&&t[3]>-65&&t[0]-t[1]>10&&t[3]-t[2]>10&&evidence.captures===0;
+   },15000);return evidence;
+  }
+  await scenario("M08 solo playback, late listener and continuation after departure",async()=>{
    [a,b,c]=await Promise.all([1,2,3].map(client));
-   await a.ok("/rooms",key({slug:"harness-room",name:"M07 queue acceptance",capacity:3}));
-   for(const g of [b,c]){const room=await a.ok("/rooms/harness-room"),invite=await a.ok("/rooms/harness-room/invite",key({version:room.version,target_kind:"uid",target:g.uid}));await g.ok("/redeem",key({token:invite.invitation_token}));}
-   for(const x of [a,b,c])await x.connect();owner=await id(a);guest=await id(b);
+   await a.ok("/rooms",key({slug:"harness-room",name:"M08 queue acceptance",capacity:3}));
+   await a.connect();owner=await id(a);
+   const solo=await view(a,p=>p.queue?.entries.length===2&&p.publishers.some(v=>v.publisher_id===owner));
+   const first=solo.queue.entries[0].id;
+   const started=await queueCommand(a,"queue_select",{id:first});
+   await view(a,p=>p.state.revision>started.revision&&p.state.readiness==="ready"&&p.queue?.current_id===first);
+   const before=await localEvidence(a);
+   const room=await a.ok("/rooms/harness-room"),invite=await a.ok("/rooms/harness-room/invite",key({version:room.version,target_kind:"uid",target:b.uid}));await b.ok("/redeem",key({token:invite.invitation_token}));await b.connect();
+   await view(b,p=>p.state.readiness==="ready"&&p.state.source.publisher_id===owner);const late=await stereo(b,owner);
+   await b.closeSocket();await view(a,p=>p.state.readiness==="ready"&&p.state.source.publisher_id===owner);const after=await localEvidence(a);
+   return {before,late,after,solo:true,lateListener:true,continuedAfterDeparture:true};
+  });
+  await scenario("M07 two real publishers and identical shared queue in three browsers",async()=>{
+   const room=await a.ok("/rooms/harness-room"),invite=await a.ok("/rooms/harness-room/invite",key({version:room.version,target_kind:"uid",target:c.uid}));await c.ok("/redeem",key({token:invite.invitation_token}));
+   for(const x of [b,c])await x.connect();guest=await id(b);
    const page=await snapshotQueue(0,q=>q.entries.length===4&&q.entries.filter(r=>r.publisher_id===owner).length===2&&q.entries.filter(r=>r.publisher_id===guest).length===2);
    const aTracks=await a.page.evaluate(()=>window.harness.trackIds),bTracks=await b.page.evaluate(()=>window.harness.trackIds);
    aRows=aTracks.map(t=>page.queue.entries.find(r=>r.publisher_id===owner&&r.track.id===t));bRows=bTracks.map(t=>page.queue.entries.find(r=>r.publisher_id===guest&&r.track.id===t));assert.ok([...aRows,...bRows].every(Boolean));
@@ -147,8 +168,10 @@ try{
   });
   await scenario("M07 ownership, interleaved ordering and queue removal",async()=>{
    const initial=await snapshotQueue(0,q=>q.entries.length===4);
-   await queueCommand(b,"queue_move",{id:aRows[0].id,before:null},403);await queueCommand(b,"queue_remove",{id:aRows[0].id},403);
-   await snapshotQueue(initial.state.revision,q=>JSON.stringify(q)===JSON.stringify(initial.queue));
+   const moved=await queueCommand(b,"queue_move",{id:aRows[0].id,before:null});
+   await snapshotQueue(moved.revision,q=>q.entries.at(-1).id===aRows[0].id);
+   await queueCommand(b,"queue_remove",{id:aRows[0].id},403);
+   assert.equal(initial.queue.entries.length,4);
    const desired=[aRows[0],bRows[0],aRows[1],bRows[1]];
    for(let i=desired.length-1;i>=0;i--){const row=desired[i],before=desired[i+1]?.id??null;
     const latest=await snapshotQueue(0,q=>q.entries.length===4);const ids=latest.queue.entries.map(r=>r.id);const at=ids.indexOf(row.id);
@@ -158,7 +181,7 @@ try{
    }
    const ordered=await snapshotQueue(0,q=>q.entries.map(r=>r.id).join()===desired.map(r=>r.id).join());
    assert.deepEqual(ordered.queue.entries.map(r=>r.id),desired.map(r=>r.id));
-   return {ownershipEnforced:true,interleaved:true,identicalQueue:true};
+   return {foreignMoveAllowed:true,foreignRemoveDenied:true,interleaved:true,identicalQueue:true};
   });
   await scenario("M07 real decoder end automatically switches publisher and stereo RTP",async()=>{
    const result=await queueCommand(c,"queue_select",{id:aRows[0].id});
@@ -180,6 +203,18 @@ try{
    const added=await queueCommand(b,"queue_add",{track_id:bRows[1].track.id});await snapshotQueue(added.revision,q=>q.entries.length===3&&q.entries.some(r=>r.publisher_id===guest&&r.track.id===bRows[1].track.id));
    return {rtp,activeRemovalAdvances:true,readded:true};
   });
+  await scenario("M08 owner list and explicit next override in real browsers",async()=>{
+   const current=await snapshotQueue(0,q=>q.entries.some(r=>r.publisher_id===guest));
+   const ownerRows=current.queue.entries.filter(r=>r.publisher_id===owner),guestRow=current.queue.entries.find(r=>r.publisher_id===guest);
+   assert.equal(ownerRows.length,2);assert.ok(guestRow);
+   const selected=await queueCommand(c,"queue_select_owner",{id:ownerRows[0].id});
+   await view(c,p=>p.state.revision>selected.revision&&p.state.readiness==="ready"&&p.queue?.owner_id===owner);
+   const end=await queueCommand(c,"seek",{position_ms:118000});await view(c,p=>p.state.revision>end.revision&&p.state.readiness==="ready"&&p.queue?.current_id===ownerRows[1].id,30000);await stereo(c,owner);
+   const repeated=await queueCommand(c,"repeat",{mode:"one"});await view(c,p=>p.state.revision>=repeated.revision&&p.state.repeat==="one");const shuffled=await queueCommand(c,"shuffle",{enabled:true});await view(c,p=>p.state.revision>=shuffled.revision&&p.state.shuffle);
+   const next=await queueCommand(c,"queue_play_next",{id:guestRow.id});await snapshotQueue(next.revision,q=>q.next_id===guestRow.id);
+   const seek=await queueCommand(c,"seek",{position_ms:118000});const switched=await view(c,p=>p.state.revision>seek.revision&&p.state.readiness==="ready"&&p.queue?.current_id===guestRow.id,30000);
+   assert.equal(switched.queue.owner_id,null);assert.equal(switched.queue.next_id,null);const rtp=await stereo(c,guest);return {ownerOnly:true,nextOverride:true,rtp};
+  });
   await scenario("M07 authenticated radio administration persists and updates current location",async()=>{
    const adminPath="/admin/radio_stations",initial=await a.ok(adminPath);
    assert.equal((await b.request(adminPath,undefined,{retryRateLimit:false})).status,403);
@@ -189,7 +224,7 @@ try{
    const saved=await a.ok(adminPath,document);assert.equal(saved.revision,initial.revision+1);assert.deepEqual(saved.stations,[station]);assert.deepEqual(await a.ok(adminPath),saved);
    assert.equal((await a.request(adminPath,document,{retryRateLimit:false})).status,409);
    const updated=await view(c,p=>p.sources[station.id]?.available===true,30000);assert.equal(updated.sources[station.id].name,station.name);
-   await queueCommand(c,"select",{source:{kind:"radio",source_id:station.id}});
+   await queueCommand(c,"radio_play",{source_id:station.id});
    await view(c,p=>p.state.source.kind==="radio"&&p.state.source.source_id===station.id,30000);await quiet(c);
    const changed=await a.ok(adminPath,{revision:saved.revision,stations:[{...station,name:"M07 renamed radio",enabled:false}]});assert.equal(changed.revision,saved.revision+1);
    await view(c,p=>p.sources[station.id]?.available===false&&p.sources[station.id].name==="M07 renamed radio"&&!(p.state.source.kind==="radio"&&p.state.source.source_id===station.id&&p.state.desired==="playing"),30000);
