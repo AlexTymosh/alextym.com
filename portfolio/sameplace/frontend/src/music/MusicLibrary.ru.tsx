@@ -85,6 +85,7 @@ export function MusicLibraryPanel({account,publication,registerPlaybackAccess,in
  const entries=cassette?.trackIds??[],entryIndex=Math.min(entryPage,Math.max(0,Math.ceil(entries.length/25)-1));
  const previewValue=record&&preview?consentPreview(record):null,previewLength=previewValue?previewValue.tracks.length+previewValue.playlists.length:0,previewIndex=Math.min(previewPage,Math.max(0,Math.ceil(previewLength/25)-1));
  const mainPlaylist=activePlaylist&&record?.playlists.some(p=>p.id===activePlaylist)?activePlaylist:undefined;
+ function dropToQueue(data:DataTransfer){if(!queueScope)return;if(busy||!record){setNotice("Дождись готовности библиотеки и повтори добавление.");return;}importSources(()=>captureDrop(data),mainPlaylist,true);}
  const importZone=<section data-music-drop-zone="true" aria-label="Добавление музыки" onDragOver={event=>{if(Array.from(event.dataTransfer.types).includes("Files")){event.preventDefault();event.stopPropagation();event.dataTransfer.dropEffect=busy||!record?"none":"copy";}}} onDrop={event=>{if(!Array.from(event.dataTransfer.types).includes("Files"))return;event.preventDefault();event.stopPropagation();if(busy||!record){setNotice("Дождись готовности библиотеки и повтори добавление.");return;}importSources(()=>captureDrop(event.dataTransfer),mainPlaylist,!!queueScope);}}>
    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M4 16v5h16v-5" strokeLinecap="round" strokeLinejoin="round"/></svg>
    <strong>Перетащи музыку сюда</strong><small>{queueScope?"В общий плейлист · файлы остаются на устройстве":mainPlaylist?"В мою библиотеку и активную кассету":"В мою музыкальную библиотеку"}</small>
@@ -135,5 +136,5 @@ export function MusicLibraryPanel({account,publication,registerPlaybackAccess,in
   </div>}
  </section>;
  const local:LocalQueueView|undefined=queueScope&&record?{tracks:[...record.tracks.filter(t=>localQueue.includes(t.id)),...record.tracks.filter(t=>!localQueue.includes(t.id))].slice(0,500).map(t=>({id:t.id,title:t.title,artist:t.artist,durationMs:t.durationMs,shared:localQueue.includes(t.id)||record.publicationConsent})),pending:publicationStatus!=="published"&&publicationStatus!=="limited",status:publicationLabels[publicationStatus]}:undefined;
- return renderLayout?<LocalQueueActionsContext.Provider value={{share,join:joinMedia}}>{renderLayout(settings,importZone,local)}</LocalQueueActionsContext.Provider>:settings;
+ return renderLayout?<LocalQueueActionsContext.Provider value={{share,join:joinMedia,drop:dropToQueue}}>{renderLayout(settings,importZone,local)}</LocalQueueActionsContext.Provider>:settings;
 }
