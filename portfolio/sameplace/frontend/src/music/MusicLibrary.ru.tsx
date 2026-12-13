@@ -6,7 +6,7 @@ import {AUDIO_ACCEPT,LibraryFiles,captureDrop,pickSources,supportsPicker,missing
 import {appendPlaylist,consentPreview,libraryPage,playlistChange} from "./library-view";
 import {AutomaticPublication,type PublicationStatus,type PublicationTarget,type PublicationTransport} from "./publication-runtime";
 import type {FileAccess} from "./shared-playback";
-import type {LocalQueueView} from "./queue-local";
+import {LocalQueueActionsContext,type LocalQueueView} from "./queue-local";
 
 const labels:Record<FileState,string>={ready:"Доступен",permission:"Нужно разрешение", "missing-unconfirmed":"Файл или диск недоступен",relink:"Нужно заново выбрать файл",unsupported:"Формат не поддерживается",unreadable:"Не удалось прочитать аудио"};
 const failure=(error:unknown)=>error instanceof Error&&error.message==="MUSIC_LIBRARY_CONFLICT"?"Библиотека изменена в другой вкладке. Данные обновлены; повтори действие.":"Операция не завершена. Обнови библиотеку и проверь доступ к файлам.";
@@ -134,6 +134,6 @@ export function MusicLibraryPanel({account,publication,registerPlaybackAccess,in
    </>}
   </div>}
  </section>;
- const local:LocalQueueView|undefined=queueScope&&record?{tracks:[...record.tracks.filter(t=>localQueue.includes(t.id)),...record.tracks.filter(t=>!localQueue.includes(t.id))].slice(0,500).map(t=>({id:t.id,title:t.title,artist:t.artist,durationMs:t.durationMs,shared:localQueue.includes(t.id)||record.publicationConsent})),pending:publicationStatus!=="published"&&publicationStatus!=="limited",status:publicationLabels[publicationStatus],share,join:joinMedia}:undefined;
- return renderLayout?renderLayout(settings,importZone,local):settings;
+ const local:LocalQueueView|undefined=queueScope&&record?{tracks:[...record.tracks.filter(t=>localQueue.includes(t.id)),...record.tracks.filter(t=>!localQueue.includes(t.id))].slice(0,500).map(t=>({id:t.id,title:t.title,artist:t.artist,durationMs:t.durationMs,shared:localQueue.includes(t.id)||record.publicationConsent})),pending:publicationStatus!=="published"&&publicationStatus!=="limited",status:publicationLabels[publicationStatus]}:undefined;
+ return renderLayout?<LocalQueueActionsContext.Provider value={{share,join:joinMedia}}>{renderLayout(settings,importZone,local)}</LocalQueueActionsContext.Provider>:settings;
 }
