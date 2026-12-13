@@ -30,6 +30,7 @@ import { Locations } from "./Locations";
 import {LocationNavigator,confirmGameDeparture} from "./LocationNavigator.ru";
 import { ActivityPanel } from "../activities/ActivityPanel";
 import {ActivityWorkspace,SpaceInvitation,SpacePicker,UnfinishedTargetEntry} from "../activities/ActivitySpaces";
+import {recoverableProjection} from "../activities/launch-defaults";
 import {parseUnfinishedHash,type UnfinishedTarget} from "../activities/unfinished-target";
 import PreferansLobby from "../activities/PreferansLobby.ru";
 import {preloadPreferansSurface} from "../activities/ActivitySurface";
@@ -186,6 +187,17 @@ export function MeetingPanel({uid,room,profiles,onProfiles,scale,onDenied,onRoom
   const joined=space?.state==="joined"?space:null;
   const activePacket=packetFor(livePacket,snapshot);
   const deniedActivity=!!space&&fatalActivityCode(activePacket?.code);
+  // One recovery attempt per activity visit after a persistent projection gap.
+  // Never reconnect on a permission failure and never replay a game command here.
+  const automaticRecovery=useRef<string|null>(null);
+  const liveActivity=joined?.activity_id??null;
+  const projectionGap=!!liveActivity&&!!snapshot?.activity_runtime?.live_views&&recoverableProjection(activePacket?.code)&&(!activePacket?.view||!!activePacket.code||activePacket.runtime_revision!==snapshot.activity_runtime.revision);
+  useEffect(()=>{
+    if(!liveActivity)return;
+    if(!projectionGap||deniedActivity||status!=="online"||automaticRecovery.current===liveActivity)return;
+    const timer=setTimeout(()=>{if(document.visibilityState!=="visible"||explicitDominoExit.current||latestRoomSnapshot.current?.activity_runtime?.space?.activity_id!==liveActivity)return;automaticRecovery.current=liveActivity;setGeneration(v=>v+1);},6000);
+    return()=>clearTimeout(timer);
+  },[liveActivity,projectionGap,deniedActivity,status]);
   const retained=!deniedActivity&&(!snapshot||joined||reconnectPending)?recoveryFor(recovery,waitingTable?.id??null,snapshot):null;
   const sceneRecovering=!!retained&&(!joined||!activePacket?.view||!!activePacket.code)&&!deniedActivity;
   const sceneSnapshot=sceneRecovering?(joined?snapshot:retained?.snapshot):snapshot;
@@ -229,7 +241,8 @@ export function MeetingPanel({uid,room,profiles,onProfiles,scale,onDenied,onRoom
   function toggle(value:string){if(value==="music"){setTool("");setChatOpen(false);setRadioOpen(old=>!old);return;}if(value==="chat"){setTool("");setRadioOpen(false);setChatOpen(old=>!old);return;}if(inLounge&&(value==="activity"||value==="preferans"))return;setTool(old=>old===value?"":value);}
   const moderateMic:ModerateMic|undefined=status==="online"&&room.can_moderate?(target,muted)=>media.provider.current?.moderate(target,muted):undefined;
   const soundControl=<AvatarSoundControl audio={media.audio} updateAudio={media.updateAudio}/>;
-  const panel=joined&&(!inLounge||tool==="activity"||tool==="preferans")?null:(tool==="activity"||tool==="preferans")&&snapshot?.activity_runtime?.spaces?<SpacePicker key={tool} room={room} snapshot={snapshot} initialChoice={tool==="preferans"?"preferans":""}/>:tool==="activity"||tool==="preferans"?<>{snapshot&&me&&<Locations room={room} snapshot={snapshot}/>}{snapshot?.activity_runtime&&me?<ActivityPanel key={`${snapshot.meeting_id}:${snapshot.activity_runtime.connection_id}`} room={room} snapshot={snapshot} onLounge={()=>setTool("")}/>:<section className={styles.panel}><h3>{t("activity.panel")}</h3><button type="button" disabled>{t("location.title")}</button><p role="status">{t(snapshot?"activity.runtime_missing":"activity.realtime_required")}</p></section>}</>:tool==="friends"?<><RoomAccess room={room} profiles={profiles} snapshot={snapshot} invite={invite} changed={onRoomChange}/>{room.can_invite&&<CallFriends room={room} online={status==="online"} people={snapshot?.people??[]}/>}</>:
+  const launchOverlay=!!snapshot?.activity_runtime?.spaces&&(tool==="activity"||tool==="preferans")&&!joined;
+  const panel=joined&&(!inLounge||tool==="activity"||tool==="preferans")?null:launchOverlay?null:tool==="activity"||tool==="preferans"?<>{snapshot&&me&&<Locations room={room} snapshot={snapshot}/>}{snapshot?.activity_runtime&&me?<ActivityPanel key={`${snapshot.meeting_id}:${snapshot.activity_runtime.connection_id}`} room={room} snapshot={snapshot} onLounge={()=>setTool("")}/>:<section className={styles.panel}><h3>{t("activity.panel")}</h3><button type="button" disabled>{t("location.title")}</button><p role="status">{t(snapshot?"activity.runtime_missing":"activity.realtime_required")}</p></section>}</>:tool==="friends"?<><RoomAccess room={room} profiles={profiles} snapshot={snapshot} invite={invite} changed={onRoomChange}/>{room.can_invite&&<CallFriends room={room} online={status==="online"} people={snapshot?.people??[]}/>}</>:
     null;
   return <div className={styles.meetingShell}>
     <MediaEntry provider={media.provider} view={media.view} audio={media.audio}/>
@@ -244,6 +257,7 @@ export function MeetingPanel({uid,room,profiles,onProfiles,scale,onDenied,onRoom
       {(dominoRecovery||exitRestoring&&!deniedActivity)&&<div className={styles.dominoRecovery} role="status"><strong>{exitRestoring?"\u0412\u043e\u0437\u0432\u0440\u0430\u0449\u0430\u0435\u043c\u0441\u044f \u0432 \u0433\u043e\u0441\u0442\u0438\u043d\u0443\u044e":""}{!exitRestoring&&`${t("connection.degraded")}…`}</strong><Link className={styles.recoveryExit} href={`${ROOM_ROOT}/rooms#places`} onClick={e=>{if(!confirmGameDeparture(confirmedActivityId.current??(dominoVisit?"pending":null),undefined,undefined))e.preventDefault();else clearLeaveIntent();}}><RoomIcon name="exit"/> EXIT</Link></div>}
       <QualityMonitor view={media.view} diagnostics={false} overlay={dominoVisit&&!dominoRecovery} onEco={setEco} onNetwork={value=>{networkBad.current=value;}}/>
       {snapshot&&invitedSpace?.state==="invited"&&snapshot.activity_runtime&&<SpaceInvitation key={invitedSpace.id} room={room} space={invitedSpace} snapshot={snapshot} connection={snapshot.activity_runtime.connection_id} organizerPending={invitedSpace.organizer_id===me?.id}/>}
+      {launchOverlay&&snapshot&&!dominoRecovery&&!exitRestoring&&!deniedActivity&&!invitedSpace&&<SpacePicker key={tool} room={room} snapshot={snapshot} initialChoice={tool==="preferans"?"preferans":""} onDismiss={()=>setTool("")} onInvited={()=>setTool("")}/>}
       <div className={spaceStyles.lounge} hidden={!deniedActivity&&!inLounge&&!recoveringLaunch&&(!!joined||!!waitingTable||gossip)}>
       <DecorPanel sharedRadio onOpenObject={toggle} selfAvatarControl={soundControl} moderateMic={moderateMic} onGossipDecor={setGossipDecor} showFps={showFps} onTableColor={setTableColor} uid={uid} eco={eco} objects={<div className={experienceStyles.objects}>
         <button type="button" className={experienceStyles.bookIcon} onClick={()=>toggle("activity")} aria-label={t("location.title")}><RoomIcon name="games"/> {t("location.title")}</button>
@@ -252,7 +266,7 @@ export function MeetingPanel({uid,room,profiles,onProfiles,scale,onDenied,onRoom
         <button type="button" className={experienceStyles.stereo} data-music-toggle="true" onClick={()=>toggle("music")} aria-label={t("retro.music")}><RoomIcon name="music"/> {t("experience.stereo")}</button>
       </div>}
       exit={<><strong className={styles.stageRoomName}>{room.name}</strong>{snapshot?.activity_runtime?.spaces&&<button type="button" onClick={()=>toggle("activity")} aria-label={t("space.directory")} title={t("space.directory")}><RoomIcon name="locations"/></button>}<button type="button" className={styles.whoHere} onClick={()=>toggle("friends")} aria-label={t("modern.room_access")}><RoomIcon name="friends"/> {snapshot?.people.length??0}</button><Link className={styles.exit} href={`${ROOM_ROOT}/rooms#places`} onClick={()=>clearLeaveIntent()} aria-label={t("ui.exit_room")} title={t("ui.exit_room")}><RoomIcon name="exit"/> EXIT</Link></>}
-      room={room} profiles={profiles} scale={scale} snapshot={snapshot} presentationSnapshot={loungeSnapshot} online={status==="online"} onDenied={onDenied} media={media.view} audio={media.audio} updateAudio={media.updateAudio} tool={["gossip","audio"].includes(tool)?"":tool} onCloseTool={()=>setTool("")}
+      room={room} profiles={profiles} scale={scale} snapshot={snapshot} presentationSnapshot={loungeSnapshot} online={status==="online"} onDenied={onDenied} media={media.view} audio={media.audio} updateAudio={media.updateAudio} tool={launchOverlay||["gossip","audio"].includes(tool)?"":tool} onCloseTool={()=>setTool("")}
       drawer={<><div hidden={tool!=="assistant"}><AssistantChat key={assistantMeeting} slug={room.slug} online={status==="online"&&!!snapshot} nameConsent={!!snapshot?.assistant_name_consent}/></div>{panel}</>}
       overlay={<>{chat.overlay}{activityInvitation&&tool!=="activity"&&<button type="button" onClick={()=>setTool("activity")}>{t("catalogue.invited")}</button>}</>} selfControls={<><MediaPanel provider={media.provider} view={media.view} audio={media.audio} blocked={soundBlocked} retrySound={()=>{setSoundBlocked(false);soundRetry.current?.();}}/><button type="button" className={styles.deviceGear} title={t("media.settings")} aria-label={t("media.settings")} onClick={()=>toggle("audio")}><RoomIcon name="manage"/></button>{!joined&&me?.location==="lounge"&&<button type="button" className={styles.deviceGear} title={"\u041f\u043e\u0441\u0435\u043a\u0440\u0435\u0442\u043d\u0438\u0447\u0430\u0442\u044c"} aria-label={"\u041f\u043e\u0441\u0435\u043a\u0440\u0435\u0442\u043d\u0438\u0447\u0430\u0442\u044c"} onClick={()=>toggle("gossip")}><RoomIcon name="friends"/></button>}</>}/>
       </div>

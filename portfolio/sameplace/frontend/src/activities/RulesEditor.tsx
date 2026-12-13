@@ -18,7 +18,7 @@ export function moduleReference(manifest:ActivityManifest):ModuleRef {
 }
 
 /** Generic, bounded rule editor. Real modules may replace the JSON field with reviewed form controls. */
-export function RulesEditor({slug,connection,modules,people,capacity,configuration,disabled,onConfigure,submitLabel,initialPlayerLimit,compact=false}:{slug:string;connection:string;modules:ActivityManifest[];people:Guest[];capacity:number;configuration:LobbyConfiguration|null;disabled:boolean;onConfigure:(configuration:LobbyConfiguration)=>void;submitLabel?:string;initialPlayerLimit?:number;compact?:boolean}) {
+export function RulesEditor({slug,connection,modules,people,capacity,configuration,disabled,onConfigure,submitLabel,initialPlayerLimit,compact=false,launchCompact=false}:{slug:string;connection:string;modules:ActivityManifest[];people:Guest[];capacity:number;configuration:LobbyConfiguration|null;disabled:boolean;onConfigure:(configuration:LobbyConfiguration)=>void;submitLabel?:string;initialPlayerLimit?:number;compact?:boolean;launchCompact?:boolean}) {
   const [moduleId,setModuleId]=useState(configuration?.module.module_id??modules[0]?.module_id??"");
   const selectedManifest=modules.find(item=>item.module_id===moduleId);
   const editor=selectedManifest?adapterFor(selectedManifest):undefined;
@@ -87,18 +87,18 @@ export function RulesEditor({slug,connection,modules,people,capacity,configurati
     {!compact&&<h4>{t("activity.rules")}</h4>}
     <fieldset disabled={disabled||busy}>
       <div className={compact?preparationStyles.editorFields:undefined}>
-      <label>{t("activity.game")} <select value={moduleId} onChange={e=>selectModule(e.target.value)}>{modules.map(item=><option key={item.module_id} value={item.module_id}>{t(item.display_name_key as MessageKey)}</option>)}</select></label>
+{!launchCompact&&<label>{t("activity.game")} <select value={moduleId} onChange={e=>selectModule(e.target.value)}>{modules.map(item=><option key={item.module_id} value={item.module_id}>{t(item.display_name_key as MessageKey)}</option>)}</select></label>}
       <label>{t("activity.player_count")} <select value={count} onChange={e=>{const n=Number(e.target.value);setCount(n);const resize=editor?.resizeRules;if(resize)setRaw(old=>resize(old,n));setConfirmed(null);}}>{counts.map(n=><option key={n} value={n}>{n}</option>)}</select></label>
       {selectedManifest&&selectedManifest.roles.game_master!=="none"&&<label>{t("activity.master")} <select value={master} onChange={e=>setMaster(e.target.value)}><option value="">{t("activity.no_master")}</option>{people.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>}
       {!!selectedManifest?.spectator_modes.length&&<label>{t("activity.spectators")} <select value={spectators??""} onChange={e=>setSpectators((e.target.value||null) as LobbyConfiguration["spectator_mode"])}><option value="">{t("activity.mode_social_only")}</option>{selectedManifest.spectator_modes.map(item=><option key={item} value={item}>{t(`activity.mode_${item}`)}</option>)}</select></label>}
       </div>
-      {RuleForm?<RuleForm raw={raw} onChange={setRaw} count={count}/>:<label>{t("activity.configuration_json")}<textarea rows={6} maxLength={8192} value={raw} onChange={e=>setRaw(e.target.value)}/></label>}
+      {RuleForm?<RuleForm raw={raw} onChange={setRaw} count={count} launchCompact={launchCompact}/>:<label>{t("activity.configuration_json")}<textarea rows={6} maxLength={8192} value={raw} onChange={e=>setRaw(e.target.value)}/></label>}
       {OLIGARCH_AUTHORING_ENABLED&&moduleId==="oligarch"&&<EditionWorkshop key={`${slug}:${connection}`} slug={slug}/>}
       <div className={compact?preparationStyles.editorConfirm:undefined}>
-      {editor?.confirmConfig&&<label><input type="checkbox" checked={confirmed===confirmationKey} onChange={e=>setConfirmed(e.target.checked?confirmationKey:null)}/>{"\u041f\u043e\u0434\u0442\u0432\u0435\u0440\u0436\u0434\u0430\u044e \u0441\u043f\u043e\u0441\u043e\u0431 \u0437\u0430\u0432\u0435\u0440\u0448\u0435\u043d\u0438\u044f \u0438 \u043f\u0440\u0430\u0432\u0438\u043b\u0430 \u0434\u043b\u044f \u044d\u0442\u043e\u0439 \u043f\u0430\u0440\u0442\u0438\u0438"}</label>}
-      <button type="button" disabled={!valid||editor?.confirmConfig&&confirmed!==confirmationKey} onClick={()=>{const config=value();if(config)onConfigure(config);}}>{submitLabel??t("activity.configure")}</button>
+      {!launchCompact&&editor?.confirmConfig&&<label><input type="checkbox" checked={confirmed===confirmationKey} onChange={e=>setConfirmed(e.target.checked?confirmationKey:null)}/>{"\u041f\u043e\u0434\u0442\u0432\u0435\u0440\u0436\u0434\u0430\u044e \u0441\u043f\u043e\u0441\u043e\u0431 \u0437\u0430\u0432\u0435\u0440\u0448\u0435\u043d\u0438\u044f \u0438 \u043f\u0440\u0430\u0432\u0438\u043b\u0430 \u0434\u043b\u044f \u044d\u0442\u043e\u0439 \u043f\u0430\u0440\u0442\u0438\u0438"}</label>}
+      <button type="button" disabled={!valid||!launchCompact&&editor?.confirmConfig&&confirmed!==confirmationKey} onClick={()=>{const config=value();if(config)onConfigure(config);}}>{submitLabel??t("activity.configure")}</button>
       </div>
-      <details open={!compact||undefined} className={compact?preparationStyles.editorTemplates:undefined}><summary>{"\u0428\u0430\u0431\u043b\u043e\u043d\u044b \u043f\u0440\u0430\u0432\u0438\u043b"}</summary><div>
+      <details open={!compact&&!launchCompact||undefined} className={compact?preparationStyles.editorTemplates:undefined}><summary>{"\u0428\u0430\u0431\u043b\u043e\u043d\u044b \u043f\u0440\u0430\u0432\u0438\u043b"}</summary><div>
       <button type="button" onClick={()=>void loadTemplates()}>{t("activity.load_templates")}</button>
       {!!templates.length&&<ul>{templates.map(item=><li key={item.template_id}><button type="button" onClick={()=>applyTemplate(item)}>{item.name} — {t("activity.revision",{count:item.revision})}</button></li>)}</ul>}
       <label>{t("activity.template_name")} <input value={name} maxLength={80} onChange={e=>setName(e.target.value)}/></label>

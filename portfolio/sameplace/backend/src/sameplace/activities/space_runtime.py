@@ -414,7 +414,8 @@ def space_action(runtime, host, actor, slug, proof, body):
             require(joined, 404, "LOBBY_NOT_FOUND")
         if action in {"seat_roster", "seat_swap_offer", "seat_swap_vote"}:
             require(
-                space.module.module_id == "preferans" and space.activity_id is None,
+                space.activity_id is None
+                and (space.module.module_id == "preferans" or space.lobby.invitation_flow),
                 409,
                 "INVALID_ACTIVITY_PHASE",
             )
@@ -845,9 +846,11 @@ def space_action(runtime, host, actor, slug, proof, body):
                 space.joined.clear()
                 space.invited.clear()
                 space.watchers.clear()
-            if space.module.module_id == "preferans" and space.activity_id is None:
+            if space.activity_id is None and (
+                space.module.module_id == "preferans" or space.lobby.invitation_flow
+            ):
                 space.sync_predeal()
-                if space.setup is not None:
+                if space.module.module_id == "preferans" and space.setup is not None:
                     space.setup["config"]["dealer"] = space.predeal.dealer
             sync_joined_locations(space, meeting.people.values())
             for person in meeting.people.values():
@@ -1168,10 +1171,12 @@ def lobby_action(runtime, host, actor, slug, proof, body):
                     participant, body.expected_revision, body.selected, organizer=organizer
                 )
             elif body.action == "promote":
+                if lobby.invitation_flow:
+                    space.sync_predeal()
                 require(not space.predeal.proposal, 409, "VOTE_PENDING")
                 require(not space.busy, 409, "LOBBY_PROMOTING")
                 space.busy = True
-            if lobby.invitation_flow and space.module.module_id == "preferans" and not bound:
+            if lobby.invitation_flow and not bound:
                 space.sync_predeal()
             snapshot = lobby.snapshot(participant)
             if body.action not in {"view", "promote"}:
@@ -1211,18 +1216,16 @@ def lobby_action(runtime, host, actor, slug, proof, body):
                     launch_links = {
                         uid: links[pid] for pid, uid in public_to_uid.items() if pid in links
                     }
+                    require(
+                        set(command.participants) == set(space.predeal.order)
+                        and not space.predeal.proposal,
+                        409,
+                        "INVALID_ROSTER",
+                    )
+                    updates = {"participants": list(space.predeal.order)}
                     if space.module.module_id == "preferans":
-                        require(
-                            set(command.participants) == set(space.predeal.order),
-                            409,
-                            "INVALID_ROSTER",
-                        )
-                        command = command.model_copy(
-                            update={
-                                "participants": list(space.predeal.order),
-                                "config": {**command.config, "dealer": space.predeal.dealer},
-                            }
-                        )
+                        updates["config"] = {**command.config, "dealer": space.predeal.dealer}
+                    command = command.model_copy(update=updates)
                 if space.module.module_id == "preferans" and space.predeal.order:
                     try:
                         space.predeal.guard_start(

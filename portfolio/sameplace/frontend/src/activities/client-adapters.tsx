@@ -7,7 +7,10 @@ import type {WorkspaceMedia} from "./PreferansSurface.ru";
 import PreferansLobby from "./PreferansLobby.ru";
 import {publicPreferansProjection} from "./live-projection";
 import {retainAuthorizedPresentation} from "./entry-policy";
-import {PreferansRules} from "./PreferansRules";
+import {PreferansRules,PreferansRulesReview} from "./PreferansRules";
+import {DominoQuickReview,PreferansQuickReview,OligarchQuickReview} from "./LaunchQuickReview.ru";
+import {defaultRules as defaultDominoRules} from "./domino-ui/rules-model";
+import {defaultConfig as defaultOligarchConfig} from "./oligarch-ui/rules-model";
 import {DominoRules,DominoRulesReview,forPlayerCount} from "./domino-ui/DominoRules.ru";
 import {DominoConsent} from "./domino-ui/DominoConsent.ru";
 import {readTemplate,validateRules} from "./domino-ui/rules-model";
@@ -17,7 +20,7 @@ import type {ActivityManifest,AuthorizedView,JsonValue,ModuleRef,PresentationDes
 
 type WaitingProps={slug:string;connection:string;session:SessionSummary;workspace:WorkspaceMedia;message:string};
 type SurfaceProps={view:AuthorizedView;session:SessionSummary;fresh:boolean;slug:string;connection:string;onRefresh:()=>void;workspace?:WorkspaceMedia;streamed:boolean;events?:PresentationEvent[]};
-type RuleProps={raw:string;onChange:(value:string)=>void;count:number};
+type RuleProps={raw:string;onChange:(value:string)=>void;count:number;launchCompact?:boolean};
 type Config=Record<string,JsonValue>;
 type RuleReviewProps={config:Config;expanded?:boolean};
 type ConsentProps={slug:string;connection:string;activityId:string};
@@ -25,6 +28,7 @@ export type ClientAdapter={
   moduleVersion:string;loaderKey:string;label:MessageKey;description:MessageKey;art:readonly string[];
   Surface:ComponentType<SurfaceProps>;Waiting?:ComponentType<WaitingProps>;requiresWorkspace?:boolean;
   Rules:ComponentType<RuleProps>;Review?:ComponentType<RuleReviewProps>;Consent?:ComponentType<ConsentProps>;
+  defaultConfig?:()=>Config;QuickReview?:ComponentType<{config:Config}>;preparationKind?:"domino";
   preferredCount?:number;confirmConfig?:boolean;organizerMustPlay?:boolean;ownsGameChrome?:boolean;
   activeSeats?:(view:AuthorizedView,session:SessionSummary)=>readonly string[]|undefined;
   resizeRules?:(raw:string,count:number)=>string;
@@ -57,7 +61,7 @@ function PreferansAdapter({view,session,fresh,slug,connection,onRefresh,workspac
   if(!workspace)return null;
   const retainAuthorized=retainAuthorizedPresentation(fresh,streamed,!!workspace.recovering);
   const render=retainAuthorized?{view,session}:publicPreferansProjection(view,session);
-  const renderWorkspace=retainAuthorized?workspace:{...workspace,recovering:true,hints:undefined,hintSend:undefined,menu:null,review:undefined,moderateMic:undefined,controls:null,leave:undefined};
+  const renderWorkspace=retainAuthorized?workspace:{...workspace,recovering:true,hints:undefined,hintSend:undefined,menu:null,nextWish:null,recover:undefined,review:undefined,moderateMic:undefined,controls:null,leave:undefined};
   return <Suspense fallback={<PreferansWaiting slug={slug} connection={connection} session={session} workspace={workspace} message={t("space.syncing")}/>}><Surface key={`${slug}:${session.activity_id}`} view={render.view} session={render.session} fresh={fresh} slug={slug} connection={connection} onRefresh={onRefresh} workspace={renderWorkspace} events={fresh?events:[]} retainScene={streamed}/></Suspense>;
 }
 function DominoAdapter({view,session,fresh,slug,connection,onRefresh,workspace,streamed}:SurfaceProps){
@@ -70,9 +74,9 @@ function OligarchAdapter({view,session,fresh,slug,connection,onRefresh,workspace
 
 // Static local code only. Never import a URL or execute a loader name supplied by the API.
 export const CLIENT_ADAPTERS:Readonly<Record<string,ClientAdapter>>=Object.freeze({
-  preferans:{moduleVersion:"0.2.0",loaderKey:"preferans_classic",label:"skill.game_preferans",description:"games.preferans_description",art:["\u2660","\u2665","\u2663"],Surface:PreferansAdapter,Waiting:PreferansWaiting,requiresWorkspace:true,Rules:PreferansRules},
-  domino:{moduleVersion:"0.1.0",loaderKey:"domino_classic",label:"skill.game_domino",description:"games.domino_description",art:["\u2683","\u2685"],Surface:DominoAdapter,Rules:DominoRules,Review:DominoRulesReview,Consent:DominoConsent,preferredCount:4,confirmConfig:true,organizerMustPlay:true,ownsGameChrome:true,resizeRules:forPlayerCount,validateRules,readTemplate},
-  oligarch:{moduleVersion:"0.1.0",loaderKey:"oligarch_classic",label:"activities.oligarch.name",description:"games.oligarch_description",art:["\u265c","\u25a3"],Surface:OligarchAdapter,Rules:OligarchRules,Review:OligarchRulesReview,preferredCount:4,confirmConfig:true,organizerMustPlay:true,requiresWorkspace:true,validateRules:validateOligarchRules,activeSeats:oligarchActiveSeats},
+  preferans:{moduleVersion:"0.2.0",loaderKey:"preferans_classic",label:"skill.game_preferans",description:"games.preferans_description",art:["\u2660","\u2665","\u2663"],Surface:PreferansAdapter,Waiting:PreferansWaiting,requiresWorkspace:true,Rules:PreferansRules,Review:PreferansRulesReview,QuickReview:PreferansQuickReview,defaultConfig:()=>({dealer:2,parameters:{pool_target:20}})},
+  domino:{moduleVersion:"0.1.0",loaderKey:"domino_classic",label:"skill.game_domino",description:"games.domino_description",art:["\u2683","\u2685"],Surface:DominoAdapter,Rules:DominoRules,Review:DominoRulesReview,QuickReview:DominoQuickReview,defaultConfig:defaultDominoRules,preparationKind:"domino",Consent:DominoConsent,preferredCount:4,confirmConfig:true,organizerMustPlay:true,ownsGameChrome:true,resizeRules:forPlayerCount,validateRules,readTemplate},
+  oligarch:{moduleVersion:"0.1.0",loaderKey:"oligarch_classic",label:"activities.oligarch.name",description:"games.oligarch_description",art:["\u265c","\u25a3"],Surface:OligarchAdapter,Rules:OligarchRules,Review:OligarchRulesReview,QuickReview:OligarchQuickReview,defaultConfig:()=>({...defaultOligarchConfig()}),preferredCount:4,confirmConfig:true,organizerMustPlay:true,requiresWorkspace:true,validateRules:validateOligarchRules,activeSeats:oligarchActiveSeats},
 });
 export function adapterForId(id:string):ClientAdapter|undefined{
   return Object.prototype.hasOwnProperty.call(CLIENT_ADAPTERS,id)?CLIENT_ADAPTERS[id]:undefined;
