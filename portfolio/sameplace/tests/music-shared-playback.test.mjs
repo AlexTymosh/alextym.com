@@ -10,12 +10,19 @@ const root=fileURLToPath(new URL("../../../",import.meta.url)),host=createRequir
 after(()=>rmSync(out,{recursive:true,force:true}));
 const source=resolve(root,"portfolio/sameplace/frontend/src/music");
 execFileSync(process.execPath,[process.env.SAMEPLACE_TEST_TSC||host.resolve("typescript/bin/tsc"),"--strict","--target","ES5","--lib","ES2020,DOM","--module","commonjs","--skipLibCheck","--outDir",out,join(source,"shared-playback.ts"),join(source,"local-audio.ts")],{stdio:"inherit"});
-const {parsePage,parseCatalogue,sharedTarget,position,radioProjection,PersonalPlayback,registerPlaybackCallback}=createRequire(join(out,"entry.cjs"))("./shared-playback.js");
+const {parsePage,parseCatalogue,parseRadioMetadata,radioMetadataSupported,sharedTarget,position,radioProjection,PersonalPlayback,registerPlaybackCallback}=createRequire(join(out,"entry.cjs"))("./shared-playback.js");
 const id=n=>n.toString(16).padStart(32,"0"),stamp="a".repeat(64),self=id(1),other=id(2),generation=id(3),epoch=id(4),track=id(5);
 const target=sharedTarget("friday",{meetingId:id(10),connectionId:id(11),membershipId:id(12),locationId:"lounge"},{protocol:1,catalogue_version:stamp},self);
 const pub={publisher_id:self,generation,track_count:1,playlist_count:1};
 function fixture(overrides={}){return {membership_id:target.proof.membership_id,state:{revision:7,playback_epoch:epoch,source:{kind:"personal",publisher_id:self,generation,playlist_id:null,track_id:track,entry_index:0},desired:"playing",readiness:"preparing",position_ms:100,server_now_ms:1000,deadline_ms:31000,recovering:false,shuffle:false,repeat:"off",can_control:true,...overrides},sources:{test_disco:{id:"test_disco",mode:"recorded",available:true,duration_ms:8000}},publishers:[pub],catalogue_version:stamp,can_moderate:true,can_publish:true,consent:{generation:id(20),allowed:true}};}
 const ready=(overrides={})=>fixture({readiness:"ready",deadline_ms:null,...overrides});
+test("radio metadata is scoped, bounded, and never accepts unknown artwork",()=>{
+ const raw={membership_id:target.proof.membership_id,playback_epoch:epoch,source_id:"radio_roks",supported:true,title:"Artist - Song",artwork_url:"https://static.radioroks.ua/art/cover.jpg"};
+ const parse=value=>parseRadioMetadata(value,target.proof.membership_id,epoch,"radio_roks");
+ assert.deepEqual(parse(raw),raw);assert.ok(parse({...raw,title:null,artwork_url:null}));
+ for(const bad of [{...raw,membership_id:id(99)},{...raw,playback_epoch:id(99)},{...raw,source_id:"retro_radio"},{...raw,title:"x".repeat(257)},{...raw,title:"https://evil.test"},{...raw,artwork_url:"https://evil.test/a.jpg"},{...raw,artwork_url:"https://static.radioroks.ua/a.svg"},{...raw,supported:false},{...raw,extra:true}])assert.equal(parse(bad),null);
+ assert.equal(radioMetadataSupported("https://online.radioroks.ua/RadioROKS"),true);assert.equal(radioMetadataSupported("https://online.radioroks.ua/RadioROKS?x=1"),false);
+});
 const tick=()=>new Promise(ok=>setImmediate(ok));
 const deferred=()=>{let resolve;const promise=new Promise(ok=>resolve=ok);return {promise,resolve};};
 function harness({access,prepare}={}){

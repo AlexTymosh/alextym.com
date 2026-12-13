@@ -18,6 +18,12 @@ class View(LocalChatAccess):
     include_stop_actor: bool = False
 
 
+class RadioMetadata(LocalChatAccess):
+    op: Literal["radio_metadata"]
+    playback_epoch: Opaque
+    source_id: Annotated[str, StringConstraints(min_length=1, max_length=48)]
+
+
 class CataloguePage(LocalChatAccess):
     op: Literal["catalogue_page"]
     publisher_id: Opaque
@@ -108,7 +114,7 @@ class Moderate(LocalChatAccess):
     revision: Revision
 
 
-ReadMusic = Annotated[View | CataloguePage, Field(discriminator="op")]
+ReadMusic = Annotated[View | CataloguePage | RadioMetadata, Field(discriminator="op")]
 WriteMusic = Annotated[
     Consent | Begin | Batch | Commit | PlaybackCommand | Event | Restore | Moderate,
     Field(discriminator="op"),

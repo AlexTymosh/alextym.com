@@ -843,6 +843,62 @@ def test_configurable_request_limiter_retains_per_user_global_and_window_bounds(
     assert not default.allow("one")
 
 
+def test_m10_radio_metadata_scope_no_playback_mutation(w, monkeypatch):
+    from sameplace.decor import music_service
+
+    url = "https://online.radioroks.ua/RadioROKS"
+    sources = w.h.life.registry()
+    sources["radio_roks"] = {
+        "id": "radio_roks",
+        "mode": "live_radio",
+        "available": True,
+        "duration_ms": None,
+        "url": url,
+    }
+    w.h.life.registry = lambda: sources
+    w.cmd("owner", w.h.owner, "radio_play", {"source_id": "radio_roks"})
+    before = w.view("guest", w.h.guest)["state"]
+    calls = []
+
+    def fetch(selected):
+        assert selected == url
+        # CPython RLock used by the fixture: the network must run outside Hub.lock.
+        assert not w.h.hub.lock._is_owned()
+        calls.append(selected)
+        return "Artist - Song", "https://static.radioroks.ua/art/cover.jpg"
+
+    monkeypatch.setattr(music_service.cache, "get", fetch)
+    fields = dict(playback_epoch=before["playback_epoch"], source_id="radio_roks")
+    decor_reads = w.decor_reads
+    value = w.post("guest", w.h.guest, "radio_metadata", route="local_music_v2_page", **fields)
+    assert value == {
+        "membership_id": w.h.guest.membership_id,
+        **fields,
+        "supported": True,
+        "title": "Artist - Song",
+        "artwork_url": "https://static.radioroks.ua/art/cover.jpg",
+    }
+    assert w.decor_reads == decor_reads
+    after = w.view("guest", w.h.guest)["state"]
+    assert (
+        after["revision"] == before["revision"]
+        and after["playback_epoch"] == before["playback_epoch"]
+    )
+    w.post(
+        "guest",
+        w.h.guest,
+        "radio_metadata",
+        route="local_music_v2_page",
+        status=409,
+        playback_epoch=token(),
+        source_id="radio_roks",
+    )
+    assert calls == [url]
+    w.cmd("owner", w.h.owner, "stop")
+    w.post("guest", w.h.guest, "radio_metadata", route="local_music_v2_page", status=409, **fields)
+    assert calls == [url]
+
+
 def test_m09_command_ack_proves_only_the_unchanged_ready_epoch(w):
     consent, generation = w.publication()
     w.select(generation)

@@ -30,6 +30,18 @@ export function registerPlaybackCallback<T>(slot:{current:T|null},callback:T):()
 }
 const radios=["test_disco","test_retro","melodia_disco","radio_roks","retro_radio"];
 const radioId=(v:unknown):v is string=>typeof v==="string"&&(radios.includes(v)||/^radio_[a-f0-9]{32}$/.test(v));
+export type RadioMetadata={membership_id:string;playback_epoch:string;source_id:string;supported:boolean;title:string|null;artwork_url:string|null};
+const metadataStreams=new Set(["https://online.radioroks.ua/RadioROKS","https://online.radioroks.ua/RadioROKS_HD","https://online.radioroks.ua/RadioROKS_ClassicRock","https://online.radioroks.ua/RadioROKS_ClassicRock_HD","https://online.hitfm.ua/HitFM_HD","https://online.kissfm.ua/KissFM_Ukr","https://online.melodiafm.ua/MelodiaFM_Disco_Live","https://stream.laut.fm/retro-radio","https://stream.laut.fm/italo-disco"]);
+const artworkHosts=new Set(["static.radioroks.ua","www.radioroks.ua","static.hitfm.ua","www.hitfm.ua","static.kissfm.ua","www.kissfm.ua","static.melodiafm.ua","www.melodiafm.ua"]);
+export function radioMetadataSupported(url:unknown):url is string{return typeof url==="string"&&metadataStreams.has(url);}
+function validRadioArtwork(v:unknown):v is string{
+ if(typeof v!=="string"||v.length>512)return false;
+ try{const u=new URL(v);return u.protocol==="https:"&&!u.username&&!u.password&&!u.port&&!u.search&&!u.hash&&artworkHosts.has(u.hostname)&&/^\/[a-zA-Z0-9_./-]+\.(jpg|jpeg|png|webp)$/i.test(u.pathname)&&!v.includes("/../")&&!v.includes("%")&&!v.includes("\\");}catch{return false;}
+}
+export function parseRadioMetadata(raw:unknown,membership:string,epoch:string,sourceId:string):RadioMetadata|null{
+ if(!opaque(membership)||!opaque(epoch)||!radioId(sourceId)||!object(raw)||!exact(raw,["membership_id","playback_epoch","source_id","supported","title","artwork_url"])||raw.membership_id!==membership||raw.playback_epoch!==epoch||raw.source_id!==sourceId||typeof raw.supported!=="boolean"||(raw.title!==null&&(typeof raw.title!=="string"||!label(raw.title,256)||Array.from(raw.title).length>256||/[\u202a-\u202e\u2066-\u2069]/.test(raw.title)))||(raw.artwork_url!==null&&!validRadioArtwork(raw.artwork_url))||(!raw.supported&&(raw.title!==null||raw.artwork_url!==null)))return null;
+ return raw as unknown as RadioMetadata;
+}
 export function sharedTarget(slug:string,scope:{meetingId:string;connectionId:string;membershipId:string;locationId:string}|null,hint:unknown,self:unknown):Target|null{
  if(!/^[a-z0-9][a-z0-9-]{1,46}[a-z0-9]$/.test(slug)||!scope||!opaque(self)||!opaque(scope.meetingId)||!opaque(scope.connectionId)||!opaque(scope.membershipId)||(!opaque(scope.locationId)&&!["lounge","table","gossip"].includes(scope.locationId))||!object(hint)||!exact(hint,["protocol","catalogue_version"])||hint.protocol!==1||!stamp(hint.catalogue_version))return null;
  return {key:JSON.stringify([slug,scope.meetingId,scope.connectionId,scope.membershipId,scope.locationId,self]),slug,proof:{meeting_id:scope.meetingId,connection_id:scope.connectionId,membership_id:scope.membershipId},publisherId:self,locationId:scope.locationId};

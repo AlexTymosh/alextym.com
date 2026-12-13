@@ -10,7 +10,16 @@ from ..rooms.store import FirestoreStore
 from .models import DeleteTemplate, LocalMusicCommand, MusicCommand, PublishScene, SaveTemplate
 from ..social.models import LocalChatAccess
 from .service import DecorService
-from .music_commands import MUSIC_BODY_BYTES, Consent, Event, ReadMusic, Restore, View, WriteMusic
+from .music_commands import (
+    MUSIC_BODY_BYTES,
+    Consent,
+    Event,
+    RadioMetadata,
+    ReadMusic,
+    Restore,
+    View,
+    WriteMusic,
+)
 from .music_service import shared_music
 from .radio_registry import RadioDirectory, RadioRegistry
 from .sources import sources
@@ -26,6 +35,7 @@ def make_decor_router(identify, database_provider, enabled, hub, circuit, limite
     # bounded lanes. Catalogue writes cannot starve a ready/ended event.
     playback_views = RequestLimiter(clock=limiter.clock, per_user=60, global_limit=360)
     playback_events = RequestLimiter(clock=limiter.clock, per_user=60, global_limit=360)
+    radio_metadata_reads = RequestLimiter(clock=limiter.clock, per_user=4, global_limit=180)
     # Privacy withdrawal must not compete with normal publication/control writes.
     # This lane is independently bounded and cannot grant consent or publish.
     withdrawals = RequestLimiter(clock=limiter.clock)
@@ -171,7 +181,14 @@ def make_decor_router(identify, database_provider, enabled, hub, circuit, limite
 
     @shared_reads.post("/rooms/{slug}/decor/local_music_v2_page")
     def shared_page(slug: SlugPath, command: ReadMusic, current=Depends(identified)):
-        pressure(current, playback_views if isinstance(command, View) else reads)
+        selected = (
+            playback_views
+            if isinstance(command, View)
+            else radio_metadata_reads
+            if isinstance(command, RadioMetadata)
+            else reads
+        )
+        pressure(current, selected)
         decor = service()
         return run(lambda: shared_music(decor, hub, current, slug, command))
 

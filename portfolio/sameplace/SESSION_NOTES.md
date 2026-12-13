@@ -1,5 +1,9 @@
 # SamePlace — Session notes and implementation roadmap
 
+> M10A2B candidate (2026-12-13): [radio metadata](docs/SP_MUSIC_M10A2B.md), M10A2A Owner local PASS and exact remote commit verified; full local/CI and external radio acceptance pending. M10B skin redesign separate.
+
+> M10A2B R01: artwork enabled by default, strict URL validation retained; original local PASS reported, revised gates pending.
+
 > M10A2A (2026-12-13): PR #413, M10A1 local acceptance confirmed; [candidate and gates](docs/SP_MUSIC_M10A2A.md). New shared live default, optional stop attribution, separate library rules and reference views. Full local/CI acceptance pending; M10A2B metadata and M10B skins remain. No remote writes.
 
 > SP-MUSIC M10A1 candidate (2026-12-13): [checkpoint](docs/SP_MUSIC_M10A1.md), [ledger](docs/SP_MUSIC_PROGRESS.md). M09 merged #411; local owner validation pending for M10A1; M10A2 and M10B remain. No production changes.

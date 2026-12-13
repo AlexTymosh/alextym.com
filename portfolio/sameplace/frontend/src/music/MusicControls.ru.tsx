@@ -1,7 +1,7 @@
 "use client";
 import {useEffect,useLayoutEffect,useRef,useState,type ReactNode} from "react";
 import {newLibraryId} from "./library-files";
-import {integer,parseCatalogue,type Page,type Port,type Target,type Track,type Cassette} from "./shared-playback";
+import {integer,parseCatalogue,parseRadioMetadata,radioMetadataSupported,type RadioMetadata,type Page,type Port,type Target,type Track,type Cassette} from "./shared-playback";
 import {name} from "../decor/labels";
 import {MusicSkinSurface,type SkinContext} from "./MusicSkinSurface.ru";
 import {MusicPopover} from "./MusicPopover.ru";
@@ -21,6 +21,37 @@ export function MusicControls({target,page,port,open,people,refresh,skin,localQu
  const [catalogue,setCatalogue]=useState<{key:string;tracks:Track[];cassettes:Cassette[];total:number}|null>(null);
  const active=useRef<AbortController|null>(null),alive=useRef(false);
  const current=page?.state,source=current?.source;
+ const station=source?.kind==="radio"?page?.sources[source.source_id]:undefined;
+ const metadataId=queueEnabled&&open&&current?.desired==="playing"&&station?.available&&station.mode==="live_radio"&&radioMetadataSupported(station.url)?station.id:"";
+ const metadataEpoch=metadataId?current?.playback_epoch??"":"",metadataUrl=metadataId?station?.url??"":"";
+ const {meeting_id,connection_id,membership_id}=target.proof;
+ const metadataKey=metadataId?JSON.stringify([target.key,metadataEpoch,metadataId,metadataUrl]):"";
+ const [radioInfo,setRadioInfo]=useState<{key:string;data:RadioMetadata}|null>(null);
+ const radioMetadata=metadataKey&&radioInfo?.key===metadataKey?radioInfo.data:null;
+ useEffect(()=>{
+  if(!metadataKey)return;
+  let disposed=false,scheduled:ReturnType<typeof setTimeout>|undefined,timeout:ReturnType<typeof setTimeout>|undefined,abort:AbortController|undefined;
+  const clear=()=>{if(!disposed)setRadioInfo(old=>old?.key===metadataKey?null:old);};
+  function poll(){
+   if(disposed)return;
+   const request=new AbortController();abort=request;
+   timeout=setTimeout(()=>request.abort(),9000);
+   void port(true,{meeting_id,connection_id,membership_id,op:"radio_metadata",playback_epoch:metadataEpoch,source_id:metadataId},request.signal).then(raw=>{
+    if(disposed)return;if(request.signal.aborted){clear();scheduled=setTimeout(poll,90000);return;}
+    const data=parseRadioMetadata(raw,membership_id,metadataEpoch,metadataId);
+    if(!data){clear();scheduled=setTimeout(poll,90000);return;}
+    setRadioInfo({key:metadataKey,data});
+    if(data.supported)scheduled=setTimeout(poll,data.title||data.artwork_url?60000:90000);
+   }).catch((cause:unknown)=>{
+    if(disposed)return;clear();
+    const status=cause&&typeof cause==="object"&&"status" in cause?cause.status:0;
+    if(status!==422&&status!==404&&status!==401&&status!==403)scheduled=setTimeout(poll,status===429?120000:90000);
+   }).finally(()=>clearTimeout(timeout));
+  }
+  // Remove information retained across a closed/reopened drawer before polling.
+  queueMicrotask(()=>{if(!disposed){clear();poll();}});
+  return()=>{disposed=true;abort?.abort();clearTimeout(timeout);clearTimeout(scheduled);};
+ },[metadataKey,metadataId,metadataEpoch,meeting_id,connection_id,membership_id,port]);
  const publisher=queueEnabled||page?.queue?undefined:page?.publishers.find(p=>p.publisher_id===publisherId)??page?.publishers.find(p=>source?.kind==="personal"&&p.publisher_id===source.publisher_id)??page?.publishers[0];
  const publisherKey=publisher?`${publisher.publisher_id}:${publisher.generation}`:"";
  const pageOffset=publisher?Math.min(offset,Math.max(0,Math.floor((publisher.track_count-1)/50)*50)):0;
@@ -62,7 +93,7 @@ export function MusicControls({target,page,port,open,people,refresh,skin,localQu
  const live=source?.kind==="radio"&&page?.sources[source.source_id]?.mode==="live_radio";
  const seekFallback=<div style={row}><label>Позиция (сек) <input aria-label="Позиция (сек)" type="number" min="0" max="3600" step="1" value={seek} disabled={blocked||!seekable} onChange={e=>setSeek(e.target.value)}/></label><button type="button" disabled={blocked||!seekable||!integer(seekMs,3600000)} onClick={()=>command("seek",{position_ms:seekMs})}>Перейти</button></div>;
  const legacyExtras=<>{seekFallback}<label><input type="checkbox" checked={current?.shuffle??false} disabled={blocked||!personal} onChange={e=>command("shuffle",{enabled:e.target.checked})}/>Случайный порядок</label><label>Повтор <select aria-label="Повтор" disabled={blocked||!personal} value={current?.repeat??"off"} onChange={e=>command("repeat",{mode:e.target.value})}><option value="off">Нет</option><option value="one">Одна композиция</option><option value="all">Вся кассета</option></select></label></>;
- if(queueEnabled&&skin)return <WinampMusicPanel target={target} page={page} displayPage={displayPage??page} staleCatalogue={staleCatalogue} continuityDisplay={continuityDisplay} open={open} people={people} skin={skin} local={localQueue} importZone={importZone} command={command} busy={busy} notice={error||notice} unlocked={unlocked} unlock={unlock}/>;
+ if(queueEnabled&&skin)return <WinampMusicPanel radioMetadata={radioMetadata} target={target} page={page} displayPage={displayPage??page} staleCatalogue={staleCatalogue} continuityDisplay={continuityDisplay} open={open} people={people} skin={skin} local={localQueue} importZone={importZone} command={command} busy={busy} notice={error||notice} unlocked={unlocked} unlock={unlock}/>;
  return <div style={column} data-shared-music-controls="true">
   {skin&&<MusicSkinSurface key={skinPreferenceKey(skin.account,skin.template)} context={skin} current={current} title={trackTitle} artist={page?.queue&&personal?`${nickname(source.publisher_id)}${activeTrack?.artist?` · ${activeTrack.artist}`:""}`:activeTrack?.artist??""} duration={duration} busy={busy} open={open} onAction={command} onSeek={ms=>{if(seekable&&integer(ms,3600000))command("seek",{position_ms:ms});}} onShuffle={enabled=>command("shuffle",{enabled})} onRepeat={mode=>command("repeat",{mode})} live={live} legacyExtras={legacyExtras} seekFallback={seekFallback}>{transport}</MusicSkinSurface>}
   {current?<>{!skin&&<><strong>{trackTitle} — {desired[current.desired]}</strong><small>{readiness[current.readiness]} · {format(current.position_ms)}</small></>}{!current.can_control&&<small>Управление ограничено модератором. Локальный звук доступен.</small>}</>:!skin&&<p>Ожидаем подтверждение сервера.</p>}

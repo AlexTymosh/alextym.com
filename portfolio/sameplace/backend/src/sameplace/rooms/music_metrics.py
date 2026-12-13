@@ -10,6 +10,7 @@ OPERATIONS = frozenset(
     {
         "view",
         "catalogue_page",
+        "radio_metadata",
         "consent",
         "begin",
         "append",

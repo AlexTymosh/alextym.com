@@ -1,5 +1,11 @@
 # SP-MUSIC — progress and resume ledger
 
+## 2026-12-13 — M10A2B candidate
+
+- PR #413 head `15b3c5cea673756420abf7372a0956a8e1d431f0`; M10A2A Owner local PASS and 19-file commit verified on GitHub, CI 49176901068 pending at audit. M10A1 CI PASS.
+- Candidate: optional ICY metadata read, fixed destinations, cache and independent quota, no audio proxy or playback mutation. See [M10A2B](SP_MUSIC_M10A2B.md). Local full repository acceptance and external stream/artwork validation remain open. No remote writes.
+- R01: Owner reported M10A2B local PASS. Remove the artwork environment switch; default display of validated artwork. Repeat full gates before commit. Live metadata and artwork rights still unverified.
+
 ## 2026-12-13 — M10A2A candidate
 
 - PR #413 at `96dfffd279f5a507f37fce5ae49056ab68792a71`; Owner M10A1-R01 all local checks passed. Exact CI 49164331889: four jobs green, frontend in progress at audit. Main `a43e50bb9fd9e80d68dc2a0ac9ae190137941fbc`.
