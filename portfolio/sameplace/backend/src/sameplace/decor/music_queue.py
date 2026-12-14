@@ -44,6 +44,7 @@ class MusicQueue:
         self.entries = [row for row in self.entries if row.scope != scope or row.track_id in ids]
         seen = self.seen.setdefault(scope, set())
         seen.intersection_update(ids)
+        seen.update(row.track_id for row in self.entries if row.scope == scope)
         for track_id in track_ids if enqueue else ():
             if track_id not in seen and len(self.entries) < MAX_QUEUE:
                 self.entries.append(QueueEntry(uuid4().hex, scope, track_id))
