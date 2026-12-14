@@ -16,6 +16,7 @@ class View(LocalChatAccess):
     include_queue: bool = False
     include_queue_scope: bool = False
     include_stop_actor: bool = False
+    include_interactions: bool = False
 
 
 class RadioMetadata(LocalChatAccess):
@@ -86,6 +87,9 @@ class PlaybackCommand(LocalChatAccess):
         "queue_move",
         "queue_remove",
         "queue_add",
+        "queue_star",
+        "queue_unstar",
+        "queue_restore",
     ]
     payload: dict
     include_continuity: bool = False

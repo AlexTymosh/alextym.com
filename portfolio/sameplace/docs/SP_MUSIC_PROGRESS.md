@@ -1,5 +1,18 @@
 # SP-MUSIC — progress and resume ledger
 
+## 2026-12-14 — M11 interaction and import candidate
+
+- PR #414 draft at `14782b0225314352ee061f975e0c276c0d915061`; Owner reported M10B-R03 local gates PASS and CI green; visual acceptance remains open. M11 candidate keeps the same branch.
+- Content-fingerprint import, bounded file tags, browser-derived duration, shared favorite marks, actor-scoped ten-second queue undo, circular seek handle and current-track navigation. See [M11](SP_MUSIC_M11.md). Full local checkout, browser and hosted acceptance required before merge. No remote writes.
+
+## 2026-12-14 — M10B candidate
+
+- M10A merged via PR #413 at `e8f7c043626f34c597c6effb31004101c0005dc4`; final CI 49181155096 success. Owner reported all local gates green.
+- New frontal artwork and calibration, reusable fenced seek controls, no change to playback authority. See [M10B](SP_MUSIC_M10B.md). Generated Vesna reconstruction and perspective-corrected Vega reference; owner visual approval and asset reuse rights pending. Full local and CI gates pending. No remote writes. External radio/metadata/artwork and operational acceptance remain open.
+- R01: main advanced to `73c45bcd3208ed99820444a4cf71ee9d9b134a0a` via PR #412 (Unified Activity Launch & Reliability). All 9 existing M10B path blobs unchanged and all 3 new paths absent. Re-pin candidate; unchanged runtime/artwork/test payload. Run full gates against the updated activity launch contracts. No owner files were modified by the refused original install.
+- R02: Owner install reached staged-tree audit at the pinned base; git diff --cached --check failed. Remove the extra EOF newline introduced by the CSS append; print Git whitespace diagnostics directly. Resume only from the exact R01 or R02 staged tree and run all gates. No functional or artwork changes.
+- R03: Owner reported 2131 Python tests passed, 10 skipped and one deprecation warning; 8 language-guard unit tests passed. The raw Cyrillic guard rejected model names in the English M10B document. Transliterate the two names; exact R02 staged audit, documentation-only repair and full gates. No runtime, test or artwork changes.
+
 ## 2026-12-13 — M10A2B candidate
 
 - PR #413 head `15b3c5cea673756420abf7372a0956a8e1d431f0`; M10A2A Owner local PASS and 19-file commit verified on GitHub, CI 49176901068 pending at audit. M10A1 CI PASS.

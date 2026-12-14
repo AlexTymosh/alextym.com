@@ -1,13 +1,14 @@
 /** Local-only personal library. Never use this record as a network projection. */
 export const LIBRARY_LIMITS = Object.freeze({tracks:5000, playlists:50, entries:1000, batch:100, title:256, artist:128, durationMs:3600000});
 export type MissingPolicy = "remove" | "keep" | "ask";
-export type LocalTrack = {id:string;title:string;artist:string;durationMs:number|null;handle?:FileSystemFileHandle};
+export type LocalTrack = {id:string;title:string;artist:string;durationMs:number|null;handle?:FileSystemFileHandle;fingerprint?:string};
 export type LocalPlaylist = {id:string;title:string;trackIds:string[]};
 export type LibraryRecord = {schema:1;revision:number;publicationConsent:boolean;missingPolicy:MissingPolicy;tracks:LocalTrack[];playlists:LocalPlaylist[]};
 export type LibraryCommand =
   | {kind:"add";tracks:LocalTrack[];playlistId?:string}
   | {kind:"edit";id:string;title:string;artist:string;durationMs:number|null}
-  | {kind:"relink";id:string;handle?:FileSystemFileHandle}
+  | {kind:"relink";id:string;handle?:FileSystemFileHandle;fingerprint?:string;durationMs?:number|null}
+  | {kind:"identify";id:string;fingerprint:string;durationMs:number|null}
   | {kind:"remove";id:string}
   | {kind:"restore";track:LocalTrack;playlists:LocalPlaylist[]}
   | {kind:"putPlaylist";playlist:LocalPlaylist}
@@ -15,6 +16,7 @@ export type LibraryCommand =
   | {kind:"consent";allowed:boolean}
   | {kind:"missingPolicy";policy:MissingPolicy};
 const opaque = /^[a-f0-9]{32}$/;
+const fingerprint = (v:unknown):v is string => typeof v==="string"&&/^[a-f0-9]{64}$/.test(v);
 const control = /[\u0000-\u001f\u007f]/;
 const object = (value:unknown):value is Record<string,unknown> => !!value&&typeof value==="object"&&!Array.isArray(value);
 const keys = (v:Record<string,unknown>,required:string[],optional:string[]=[]) => required.every(k=>Object.prototype.hasOwnProperty.call(v,k))&&Object.keys(v).every(k=>required.includes(k)||optional.includes(k));
@@ -28,7 +30,7 @@ function handle(value:unknown):value is FileSystemFileHandle {
   return typeof FileSystemFileHandle!=="undefined"&&value instanceof FileSystemFileHandle&&value.kind==="file";
 }
 function track(value:unknown):value is LocalTrack {
-  return object(value)&&keys(value,["id","title","artist","durationMs"],["handle"])&&id(value.id)&&label(value.title,LIBRARY_LIMITS.title)&&label(value.artist,LIBRARY_LIMITS.artist,true)&&duration(value.durationMs)&&(value.handle===undefined||handle(value.handle));
+  return object(value)&&keys(value,["id","title","artist","durationMs"],["handle","fingerprint"])&&(value.fingerprint===undefined||fingerprint(value.fingerprint))&&id(value.id)&&label(value.title,LIBRARY_LIMITS.title)&&label(value.artist,LIBRARY_LIMITS.artist,true)&&duration(value.durationMs)&&(value.handle===undefined||handle(value.handle));
 }
 function playlist(value:unknown):value is LocalPlaylist {
   return object(value)&&keys(value,["id","title","trackIds"])&&id(value.id)&&label(value.title,LIBRARY_LIMITS.title)&&Array.isArray(value.trackIds)&&value.trackIds.length<=LIBRARY_LIMITS.entries&&dense(value.trackIds)&&value.trackIds.every(id);
@@ -60,11 +62,16 @@ export function changeLibrary(current:LibraryRecord,command:LibraryCommand):Libr
       const index=next.tracks.findIndex(t=>t.id===command.id);if(index<0)return rejected();
       next.tracks[index]={...next.tracks[index],title:command.title,artist:command.artist,durationMs:command.durationMs};break;
     }
+    case "identify": {
+      if(!keys(command,["kind","id","fingerprint","durationMs"])||!fingerprint(command.fingerprint)||!duration(command.durationMs))return rejected();
+      const index=next.tracks.findIndex(t=>t.id===command.id);if(index<0)return rejected();
+      const previous=next.tracks[index];next.tracks[index]={...previous,fingerprint:command.fingerprint,durationMs:previous.durationMs??command.durationMs};break;
+    }
     case "relink": {
-      if(!keys(command,["kind","id"],["handle"])||command.handle!==undefined&&!handle(command.handle))return rejected();
+      if(!keys(command,["kind","id"],["handle","fingerprint","durationMs"])||command.handle!==undefined&&!handle(command.handle)||command.fingerprint!==undefined&&!fingerprint(command.fingerprint)||command.durationMs!==undefined&&!duration(command.durationMs))return rejected();
       const index=next.tracks.findIndex(t=>t.id===command.id);if(index<0)return rejected();
       const previous=next.tracks[index];
-      next.tracks[index]={id:previous.id,title:previous.title,artist:previous.artist,durationMs:previous.durationMs,...(command.handle?{handle:command.handle}:{})};break;
+      next.tracks[index]={id:previous.id,title:previous.title,artist:previous.artist,durationMs:command.durationMs===undefined?previous.durationMs:command.durationMs,...(command.fingerprint?{fingerprint:command.fingerprint}:{}),...(command.handle?{handle:command.handle}:{})};break;
     }
     case "remove":
       if(!keys(command,["kind","id"])||!next.tracks.some(t=>t.id===command.id))return rejected();

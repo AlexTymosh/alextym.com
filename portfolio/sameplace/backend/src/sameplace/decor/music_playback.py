@@ -214,7 +214,7 @@ class LocationPlayback:
         ):
             self._commit(self.state)
 
-    def queue_view(self, scope, *, extended=False):
+    def queue_view(self, scope, *, extended=False, interactions=False):
         self._scope(scope)
         current = {}
         rows = []
@@ -246,6 +246,10 @@ class LocationPlayback:
                 self.state.queue_next
                 if any(row["id"] == self.state.queue_next for row in rows)
                 else None
+            )
+        if interactions:
+            result["interactions"] = self.queue.interactions(
+                scope, [row["id"] for row in rows], self.clock(), self.wall()
             )
         return result
 
@@ -343,7 +347,31 @@ class LocationPlayback:
                 409,
                 "SOURCE_UNAVAILABLE",
             )
+            require(
+                not any(
+                    row.scope == scope and row.track_id == payload["track_id"]
+                    for row in self.queue.entries
+                ),
+                409,
+                "MUSIC_QUEUE_DUPLICATE",
+            )
             require(self.queue.add(scope, payload["track_id"]), 409, "MUSIC_QUEUE_LIMIT")
+            return s
+        if action == "queue_restore":
+            item = self.queue.removed.get(payload["id"])
+            require(
+                item is not None and item.actor == scope and self.clock() < item.deadline,
+                409,
+                "MUSIC_UNDO_EXPIRED",
+            )
+            current = self._queue_catalogue(item.row.scope)
+            require(
+                current is not None and any(t["id"] == item.row.track_id for t in current[1]),
+                409,
+                "SOURCE_UNAVAILABLE",
+            )
+            require(item.row.scope == scope or self.moderator(scope), 403, "ACCESS_DENIED")
+            require(self.queue.restore(payload["id"], scope, self.clock()), 409, "MUSIC_CONFLICT")
             return s
         row = self.queue.find(payload["id"])
         require(
@@ -351,6 +379,15 @@ class LocationPlayback:
             409,
             "SOURCE_UNAVAILABLE",
         )
+        if action in ("queue_star", "queue_unstar"):
+            current = self._queue_catalogue(row.scope)
+            require(
+                current is not None and any(t["id"] == row.track_id for t in current[1]),
+                409,
+                "SOURCE_UNAVAILABLE",
+            )
+            require(self.queue.star(row, scope, action == "queue_star"), 409, "MUSIC_QUEUE_LIMIT")
+            return s
         if action in ("queue_select", "queue_select_owner"):
             owner = row.scope.publisher_id if action == "queue_select_owner" else None
             candidate = self._queue_candidate(replace(s, queue_owner=owner), row, "playing")
@@ -371,7 +408,7 @@ class LocationPlayback:
             return s
         require(row.scope == scope or self.moderator(scope), 403, "ACCESS_DENIED")
         value = self._queue_advance(s, 1, failure=True) if s.queue_entry == row.id else s
-        self.queue.remove(row)
+        self.queue.remember_removal(row, scope, self.clock())
         if value.queue_next == row.id:
             value = replace(value, queue_next=None)
         return value
@@ -446,6 +483,7 @@ class LocationPlayback:
             self._commit(self._fallback(s), fallback_reason=reason)
         preserve = self.state.queue_entry if self.state.readiness == "recovering" else None
         changed = self.queue.prune(self.catalogue.queue_scope_current, preserve)
+        changed = self.queue.prune_interactions(self.authorize, self.clock()) or changed
         if changed and not (expired or invalid or unavailable_radio):
             self._commit(self.state)
         return expired or invalid or unavailable_radio or changed
@@ -578,8 +616,12 @@ class LocationPlayback:
 
     def command(self, scope, request_id, revision, action, payload):
         self._scope(scope)
-        require(scope.publisher_id not in self.denied, 403, "ACCESS_DENIED")
         require(type(payload) is dict and isinstance(action, str))
+        require(
+            action in ("queue_star", "queue_unstar") or scope.publisher_id not in self.denied,
+            403,
+            "ACCESS_DENIED",
+        )
         expected = {
             "select": {"source"},
             "queue_select": {"id"},
@@ -589,6 +631,9 @@ class LocationPlayback:
             "queue_remove": {"id"},
             "queue_move": {"id", "before"},
             "queue_add": {"track_id"},
+            "queue_star": {"id"},
+            "queue_unstar": {"id"},
+            "queue_restore": {"id"},
             "seek": {"position_ms"},
             "shuffle": {"enabled"},
             "repeat": {"mode"},

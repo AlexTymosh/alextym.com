@@ -51,7 +51,7 @@ export class AutomaticPublication<T extends CandidateTrack>{
  private mayEnable=false;private pendingWithdrawal=false;private lastConsent:Consent|null=null;
  private retry:ReturnType<typeof setTimeout>|undefined;
  private retryUsed=false;private notBefore=0;
- constructor(private read:()=>Promise<PublicationLibrary<T>>,private access:(track:T)=>Promise<boolean>,private send:PublicationTransport,private id:()=>string,private status:(value:PublicationStatus)=>void,private now=()=>Date.now()){}
+ constructor(private read:()=>Promise<PublicationLibrary<T>>,private access:(track:T)=>Promise<boolean|{durationMs:number|null}>,private send:PublicationTransport,private id:()=>string,private status:(value:PublicationStatus)=>void,private now=()=>Date.now()){}
  observe(target:PublicationTarget|null){
   if(!this.active)return;if(this.target?.key===target?.key){this.target=target;return;}
   this.target=target;this.known=null;this.stage=null;this.lastConsent=null;this.mayEnable=false;this.pendingWithdrawal=false;this.retryUsed=false;
@@ -92,13 +92,14 @@ export class AutomaticPublication<T extends CandidateTrack>{
     if(this.now()<this.notBefore){this.status("waiting");this.later(this.notBefore-this.now());continue;}
     // Access probes never prompt or decode audio; bounded scan of the local
     // descriptor list completes before begin, with four concurrent probes.
-    const available=new Set<string>();
+    const available=new Set<string>(),durations=new Map<string,number|null>();
     const probeDeadline=setTimeout(()=>abort.abort(),30000);
     try{for(let i=0;i<Math.min(library.tracks.length,5000)&&available.size<500;i+=4){
      check();const batch=library.tracks.slice(i,i+4);const results=await io(Promise.all(batch.map(t=>this.access(t))));
-     batch.forEach((t,j)=>{if(results[j]&&available.size<500)available.add(t.id);});
+     batch.forEach((t,j)=>{const value=results[j];if(value&&available.size<500){available.add(t.id);if(typeof value==="object")durations.set(t.id,value.durationMs);}});
     }}finally{clearTimeout(probeDeadline);}
-    const projection=plan(true,library.tracks,library.playlists,available);if(!projection)throw invalid();
+    const tracks=library.tracks.map(t=>durations.has(t.id)?{...t,durationMs:durations.get(t.id)??null}:t);
+    const projection=plan(true,tracks,library.playlists,available);if(!projection)throw invalid();
     const latest=await io(this.read());if(latest.revision!==library.revision||latest.publicationConsent!==true){this.queued=true;continue;}
     const fingerprint=JSON.stringify({tracks:projection.tracks,playlists:projection.playlists});
     let state=await requestView();if(!state.eligible){this.status("inactive");continue;}
@@ -113,7 +114,7 @@ export class AutomaticPublication<T extends CandidateTrack>{
     const generation=state.consent?.allowed?state.consent.generation:await consent(true,state.consent?.generation??null);
     this.status("publishing");const deadline=setTimeout(()=>abort.abort(),25000);
     try{
-     const result=await publishCatalogue({proof:target.proof,consentGeneration:generation,expected:state.generation,preserveEpoch:state.preserveEpoch,enqueue:target.queue===true,requestId:this.id(),allowed:true,tracks:library.tracks,playlists:library.playlists,available},async(body)=>{
+     const result=await publishCatalogue({proof:target.proof,consentGeneration:generation,expected:state.generation,preserveEpoch:state.preserveEpoch,enqueue:target.queue===true,requestId:this.id(),allowed:true,tracks,playlists:library.playlists,available},async(body)=>{
       const latest=await io(this.read());if(latest.revision!==library.revision||!latest.publicationConsent){this.queued=true;throw stale();}
       const raw=await call(false,body);if(object(body)&&body.op==="begin")this.stage={key:target.key,consent:generation,generation:receipt(raw),fingerprint};return raw;
      },abort.signal,current);

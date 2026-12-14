@@ -30,8 +30,12 @@ try{
  const open=async(p=page)=>{await button("Моя музыкальная библиотека",p).click();await expect(p.getByText("Публикация коллекции: выключена",{exact:true})).toBeVisible();};
  await open();
  const wav=Buffer.alloc(16044);wav.write("RIFF",0);wav.writeUInt32LE(wav.length-8,4);wav.write("WAVEfmt ",8);wav.writeUInt32LE(16,16);wav.writeUInt16LE(1,20);wav.writeUInt16LE(1,22);wav.writeUInt32LE(8000,24);wav.writeUInt32LE(16000,28);wav.writeUInt16LE(2,32);wav.writeUInt16LE(16,34);wav.write("data",36);wav.writeUInt32LE(16000,40);
- await page.locator('input[type=file][multiple]').first().setInputFiles([{name:"fixture-a.wav",mimeType:"audio/wav",buffer:wav},{name:"fixture-b.wav",mimeType:"audio/wav",buffer:wav}]);
+ const wavB=Buffer.from(wav);wavB[44]=1;const wavDrop=Buffer.from(wav);wavDrop[44]=2;const wavPortal=Buffer.from(wav);wavPortal[44]=3;
+ await page.locator('input[type=file][multiple]').first().setInputFiles([{name:"fixture-a.wav",mimeType:"audio/wav",buffer:wav},{name:"fixture-b.wav",mimeType:"audio/wav",buffer:wavB}]);
  await expect(page.getByText(/Добавлено: 2\. Пропущено: 0\./)).toBeVisible();
+ await page.locator('input[type=file][multiple]').first().setInputFiles([{name:"renamed.wav",mimeType:"audio/wav",buffer:wav}]);
+ await expect(page.getByText(/Композиция уже есть в списке/).first()).toBeVisible();
+ await expect(page.getByRole("article")).toHaveCount(2);
  await page.getByLabel("Поиск",{exact:true}).fill("fixture-a");await expect(page.getByRole("article")).toHaveCount(1);
  await page.getByRole("article").first().locator("summary").click();await button("Проверить доступ").click();await expect(page.getByText(/1 с · Доступен/)).toBeVisible();
  await page.getByLabel("Поиск",{exact:true}).fill("");await expect(page.getByRole("article")).toHaveCount(2);
@@ -72,7 +76,7 @@ try{
  assert.deepEqual(beforeDrop.tracks.map(t=>t.title).sort(),["Native fixture","Unavailable fixture"]);
  assert.equal(new Set(beforeDrop.tracks.map(t=>t.id)).size,2);
  const priorIds=new Set(beforeDrop.tracks.map(t=>t.id));
- await page.locator('[data-music-library="true"]').evaluate((element,bytes)=>{const dataTransfer=new DataTransfer();dataTransfer.items.add(new File([new Uint8Array(bytes)],"drop-fixture.wav",{type:"audio/wav"}));element.dispatchEvent(new DragEvent("drop",{bubbles:true,cancelable:true,dataTransfer}));},Array.from(wav));
+ await page.locator('[data-music-library="true"]').evaluate((element,bytes)=>{const dataTransfer=new DataTransfer();dataTransfer.items.add(new File([new Uint8Array(bytes)],"drop-fixture.wav",{type:"audio/wav"}));element.dispatchEvent(new DragEvent("drop",{bubbles:true,cancelable:true,dataTransfer}));},Array.from(wavDrop));
  await expect(button("Моя музыкальная библиотека")).toHaveAttribute("aria-expanded","true");await expect(page.getByText(/Добавлено: 1\. Пропущено: 0\./)).toBeVisible();
  await expect.poll(async()=> (await localSnapshot()).tracks.length).toBe(beforeDrop.tracks.length+1);
  const afterDrop=await localSnapshot();
@@ -87,7 +91,7 @@ try{
  await page.evaluate(()=>window.mountPublication("fixture-C",105,true));
  const portal=page.locator('#import-host [data-music-drop-zone="true"]');await expect(portal).toBeVisible();
  const beforePortal=await localSnapshot();
- await portal.evaluate((element,bytes)=>{const dataTransfer=new DataTransfer();dataTransfer.items.add(new File([new Uint8Array(bytes)],"portal-fixture.wav",{type:"audio/wav"}));element.dispatchEvent(new DragEvent("drop",{bubbles:true,cancelable:true,dataTransfer}));},Array.from(wav));
+ await portal.evaluate((element,bytes)=>{const dataTransfer=new DataTransfer();dataTransfer.items.add(new File([new Uint8Array(bytes)],"portal-fixture.wav",{type:"audio/wav"}));element.dispatchEvent(new DragEvent("drop",{bubbles:true,cancelable:true,dataTransfer}));},Array.from(wavPortal));
  await expect(portal.getByText(/В активную кассету: 1/)).toBeVisible();await expect(button("Моя музыкальная библиотека")).toHaveCount(0);await expect(button("Добавить файлы")).toBeVisible();await expect(page.locator("[data-library-track-list]")).toHaveCount(0);
  await button("Правила публикации").click();const rules=page.getByRole("dialog",{name:"Правила публикации",exact:true});await expect(rules).toBeVisible();await expect(rules.getByText(/Файлы остаются на этом устройстве/)).toBeVisible();await expect(rules.getByText(/Ссылки сохраняются на устройстве/)).toBeVisible();await expect(rules.getByRole("button",{name:"Вернуться в библиотеку"})).toBeFocused();await rules.getByRole("button",{name:"Вернуться в библиотеку"}).click();await expect(button("Правила публикации")).toBeFocused();
  await button("Управление ссылками").click();const links=page.getByRole("dialog",{name:"Управление ссылками",exact:true});await expect(links.locator("[data-library-track-list]")).toBeVisible();await expect(links.getByRole("button",{name:"Создать кассету"})).toBeVisible();await page.keyboard.press("Escape");await expect(links).toHaveCount(0);await expect(button("Управление ссылками")).toBeFocused();await expect(page.locator("[data-library-track-list]")).toHaveCount(0);console.log("PASS: compact settings, publication rules, link management and focus return");

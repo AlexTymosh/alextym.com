@@ -84,7 +84,7 @@ test("undo restores original playlist positions including duplicates and refuses
 function fakeStore(){let current=emptyLibrary(),active=true;return {async read(){return current;},async apply(cmd,revision){if(!active)throw Error("MUSIC_LIBRARY_CLOSED");if(revision!==current.revision)throw Error("MUSIC_LIBRARY_CONFLICT");current=changeLibrary(current,cmd);return current;},close(){active=false;}};}
 test("fallback files stay in account session only; reload requires relink",async()=>{
  const store=fakeStore(),files=new LibraryFiles(store,()=>true),file=new File(["synthetic"],"song.mp3");
- const result=await files.importSources([file,new File(["x"],"bad.exe")],await store.read());assert.equal(result.added,1);assert.equal(result.skipped,1);const t=result.record.tracks[0];assert.deepEqual(Object.keys(t).sort(),["artist","durationMs","id","title"]);assert.equal((await files.access(t)).file,file);
+ const result=await files.importSources([file,new File(["x"],"bad.exe")],await store.read());assert.equal(result.added,1);assert.equal(result.skipped,1);const t=result.record.tracks[0];assert.deepEqual(Object.keys(t).sort(),["artist","durationMs","fingerprint","id","title"]);assert.match(t.fingerprint,/^[a-f0-9]{64}$/);assert.equal((await files.access(t)).file,file);
  const restarted=new LibraryFiles(store,()=>true);assert.deepEqual(await restarted.access(t),{state:"relink"});
  await restarted.relink(t,file,result.record.revision);assert.equal((await restarted.access(t)).file,file);files.close();await assert.rejects(files.access(t),/MUSIC_LIBRARY_CLOSED/);
 });
@@ -92,7 +92,7 @@ test("drop acquires native handle synchronously and falls back when denied",asyn
  let called=false;const file=new File(["x"],"a.mp3");const promise=captureDrop({items:[{kind:"file",getAsFile:()=>file,getAsFileSystemHandle(){called=true;return Promise.reject(new Error("Denied"));}}],files:[]});assert.ok(called);assert.deepEqual(await promise,[file]);
 });
 test("import is bounded and uses current revisions across batches",async()=>{
- const store=fakeStore(),files=new LibraryFiles(store,()=>true),sources=Array.from({length:101},(_,i)=>new File(["x"],`${i}.mp3`));const result=await files.importSources(sources,await store.read());assert.equal(result.record.revision,2);assert.equal(result.added,101);assert.equal(result.record.tracks.length,101);files.close();
+ const store=fakeStore(),files=new LibraryFiles(store,()=>true),sources=Array.from({length:101},(_,i)=>new File([String(i)],`${i}.mp3`));const result=await files.importSources(sources,await store.read());assert.equal(result.record.revision,2);assert.equal(result.added,101);assert.equal(result.record.tracks.length,101);files.close();
 });
 
 const {libraryPage,playlistChange,appendPlaylist,consentPreview}=req("./library-view.js");
