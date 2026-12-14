@@ -3,7 +3,8 @@ import type {ReactNode} from "react";
 import type {Person} from "../social/types";
 import type {RoomPerson} from "../rooms/client";
 import type {MediaView} from "../media/types";
-import {AvatarMicControl,VideoTile,type ModerateMic} from "../media/MediaPanel";
+import {AvatarMicControl,type ModerateMic} from "../media/MediaPanel";
+import {PlayerAvatarMedia} from "./ui/PlayerAvatarMedia";
 import styles from "./launch-overlay.module.css";
 
 /** Public preparation shell: no fake session, deck, private projection or commands. */
@@ -19,7 +20,7 @@ export function LaunchPreparationScene({kind,people,profiles,media,order,control
     const profile=profiles.find(x=>x.public_id===p.id),stream=p.self?media.local:media.remote[p.id];
     const camera=p.self?media.camera:media.state?.peers.find(peer=>peer.id===p.id)?.camera;
     return <div className={styles.avatar} key={p.id} data-self={p.self||undefined}>
-      <div className={styles.avatarPicture}>{camera&&stream?<VideoTile stream={stream} diagnostics={p.self&&showFps?media:undefined}/>:profile?.photo_url?<img src={profile.photo_url} alt="" referrerPolicy="no-referrer" draggable={false}/>:<span>{p.nickname.slice(0,2).toUpperCase()}</span>}</div>
+      <div className={styles.avatarPicture}><PlayerAvatarMedia stream={stream} camera={camera} photo={profile?.photo_url} name={profile?.display_name??p.nickname} diagnostics={p.self&&showFps?media:undefined}/></div>
       <span className={styles.avatarName}>{profile?.display_name??p.nickname}{p.self?" · Ты":""}</span>
       <div className={styles.avatarControl}>{p.self?controls:<AvatarMicControl person={p} view={media} onModerate={moderateMic}/>}</div>
     </div>;

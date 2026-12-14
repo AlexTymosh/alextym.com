@@ -59,3 +59,9 @@
 .dominoTheme .drawer button,.dominoTheme .drawer summary{border-radius:12px;background:#6240218f;color:#fff0d1}
 .dominoTheme .exit{color:#ff9994!important;border-color:#b9554f99;background:#59241d44}
 @media(max-width:800px){.dominoTheme .menu{gap:5px}.dominoTheme .menu .button,.dominoTheme .menu button,.dominoTheme .exit{padding:6px 8px;font-size:.75rem}.dominoTheme .menuItem:first-child .drawer,.dominoTheme .menuItem:last-child .drawer,.dominoTheme .drawer{position:fixed;top:clamp(60px,15dvh,120px);left:50%;right:auto;width:min(350px,88vw);transform:translateX(-50%)}}
+
+/* Domino-only menu: leave Preferans and generic chrome unchanged. */
+.dominoTheme .menu .button,.dominoTheme .menu .exit{max-width:100%;min-width:0}
+.dominoTheme .menuItem:first-child .drawer{left:0;right:auto;transform:none}
+.dominoTheme .menuItem:last-child .drawer{left:auto;right:0;transform:none}
+@media(max-width:1050px){.dominoTheme .menuItem:first-child .drawer,.dominoTheme .menuItem:last-child .drawer,.dominoTheme .drawer{position:fixed;top:clamp(48px,12dvh,100px);left:50%;right:auto;transform:translateX(-50%);width:min(350px,calc(100vw - 24px));max-height:calc(100dvh - clamp(48px,12dvh,100px) - 16px)}}

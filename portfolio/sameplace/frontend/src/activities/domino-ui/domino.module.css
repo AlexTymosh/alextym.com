@@ -499,3 +499,32 @@
 .scene dialog.finishCard{position:fixed;inset:0;margin:auto;max-width:calc(100vw - 32px);max-height:85dvh;z-index:70}
 .scene dialog.finishCard::backdrop{background:#190f0a78;backdrop-filter:blur(5px)}
 .scene dialog.finishCard:not([open]){display:none}
+
+/* DOMINO EXPERIENCE: local game geometry only. No room or protected Preferans changes. */
+.scene[data-seating]{padding-top:0;max-width:100%;min-width:0}
+.scene[data-theme=spain2023_glass_amber]::before{inset:0;clip-path:inset(0 round 8px)}
+.scene .toolbar{align-self:center;width:fit-content;max-width:100%;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px 12px;padding:6px 12px;border-top:0;border-radius:0 0 14px 14px}
+.scene .toolbar>strong{flex:0 1 auto;text-align:center;min-width:0;font-size:clamp(.83rem,1.15cqw,1.13rem)}
+.scene .toolbar nav{flex:0 1 auto;max-width:100%;min-width:0;justify-content:center;align-items:center;gap:5px;flex-wrap:wrap}
+.scene .toolbar nav>div,.scene .toolbar nav>button,.scene .toolbar nav>a{min-width:0;max-width:100%}
+.scene .toolbar nav>div>button,.scene .toolbar nav>button,.scene .toolbar nav>a{white-space:normal;overflow-wrap:anywhere;max-width:100%;font-size:clamp(.72rem,.95cqw,.9rem)}
+/* Keep action controls ABOVE the hand; cap the scrollable region instead of covering the tiles. */
+.scene .handArea .handActions{min-height:clamp(56px,9dvh,88px);height:clamp(56px,9dvh,88px);max-height:clamp(56px,9dvh,88px);flex:0 0 auto;justify-content:safe flex-end;overscroll-behavior:contain;scrollbar-gutter:stable}
+.scene .handArea .handActions:empty{display:flex}
+.scene .handArea .handActions .marketHint{font-size:clamp(.85rem,1.2cqw,1.1rem);line-height:1.2}
+/* Same landscape paper proportions whether the journal has zero or thousands of rows. */
+.scene .paperMini{container-type:inline-size;aspect-ratio:1.414/1;width:100%;height:auto;min-height:0!important;max-height:none;display:grid;grid-template-rows:auto minmax(0,1fr) auto;align-items:stretch;gap:2px;padding:5px 6px!important;overflow:hidden;transform:rotate(-3deg)}
+.scene .paperMini:not(:disabled):hover{transform:rotate(-3deg)}
+.scene .paperMini .paperTitle,.scene .paperMini .paperFoot{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1.1;font-size:clamp(8px,7cqw,13px);padding:0;margin:0}
+.scene .paperMini .miniTable{display:grid;grid-template-rows:repeat(5,minmax(0,1fr));gap:0;min-height:0;overflow:hidden;align-content:stretch}
+.scene .paperMini .miniRow{min-height:0;overflow:hidden;padding:0;align-items:center;line-height:1;font-size:clamp(7px,6.2cqw,12px)}
+.scene .paperMini .miniRow>*{padding:0 1px;line-height:1}
+.scene .paperMini .miniTotal{grid-row:5;margin:0}
+.scene .notebook{width:min(840px,calc(100vw - 32px),calc((100dvh - 32px)*1.414));aspect-ratio:1.414/1;height:min(594px,calc((100vw - 32px)/1.414),calc(100dvh - 32px));max-height:calc(100dvh - 32px);min-height:0;display:flex;flex-direction:column;gap:8px;overflow:auto;padding:clamp(10px,2vw,22px);overscroll-behavior:contain}
+.scene .notebook>.sheetScroll{flex:1 1 auto;min-height:60px;max-height:none;margin:0;overflow:auto;overscroll-behavior:contain}
+.scene .notebook>header,.scene .notebook>details,.scene .notebook>label,.scene .notebook>div:not(.sheetScroll){flex:none;min-width:0}
+.scene .scoreTable{table-layout:fixed}
+.scene .scoreTable th:first-child{width:32%}
+.scene .scoreTable th,.scene .scoreTable td{overflow-wrap:anywhere;vertical-align:top}
+@media(max-width:800px){.scene .toolbar{padding:4px 6px;gap:4px}.scene .toolbar nav{gap:4px}}
+@media(max-width:560px){.scene .notebook{width:min(100%,calc(100vw - 24px),calc((100dvh - 24px)*.707));aspect-ratio:.707/1;height:min(calc((100vw - 24px)/.707),calc(100dvh - 24px));max-height:calc(100dvh - 24px);padding:10px}.scene .scoreTable th,.scene .scoreTable td{padding:3px;font-size:.72rem}.scene .handArea .handActions{max-height:120px}}
