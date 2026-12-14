@@ -155,6 +155,8 @@ export class LibraryFiles {
   const fingerprint=await audioFingerprint(file,this.aborter.signal),durationMs=await inspectAudio(file,this.aborter.signal).catch(()=>null);this.check();const current=await this.store.read();if(current.tracks.some(t=>t.id!==track.id&&t.fingerprint===fingerprint))throw Error("MUSIC_LIBRARY_DUPLICATE");
   const next=await this.store.apply({kind:"relink",id:track.id,fingerprint,durationMs,...(handle?{handle}:{})},revision);this.check();this.session.delete(track.id);if(!handle)this.session.set(track.id,file);return next;
  }
+ discardForgotten(id:string){if(this.removedSession?.id===id)this.removedSession=null;}
+ forgetAll(){this.session.clear();this.durationCache.clear();this.removedSession=null;}
  forget(id:string){const file=this.session.get(id);this.removedSession=file?{id,file}:null;this.session.delete(id);}
  restoreForgotten(id:string){if(this.active&&this.removedSession?.id===id)this.session.set(id,this.removedSession.file);this.removedSession=null;}
 }
@@ -166,5 +168,6 @@ export function missingAction(policy:LibraryRecord["missingPolicy"],state:FileSt
 }
 export function removalUndo(before:LibraryRecord,id:string,after:LibraryRecord):UndoReference {
  const track=before.tracks.find(t=>t.id===id);if(!track||after.revision!==before.revision+1||after.tracks.some(t=>t.id===id))throw new Error("MUSIC_LIBRARY_INVALID");
- return {revision:after.revision,command:{kind:"restore",track,playlists:before.playlists.filter(p=>p.trackIds.includes(id))}};
+ const queueIndex=before.queueIds?.indexOf(id)??-1;
+ return {revision:after.revision,command:{kind:"restore",track,playlists:before.playlists.filter(p=>p.trackIds.includes(id)),...(queueIndex>=0?{queueIndex}:{})}};
 }

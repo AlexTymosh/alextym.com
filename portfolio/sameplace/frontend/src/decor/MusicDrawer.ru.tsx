@@ -27,7 +27,7 @@ export function MusicDrawer({open,onClose,title,scopeKey,settings,children,winam
  const resizeLabel=wide?"Сузить музыкальную панель":"Расширить музыкальную панель";
  return <section ref={root} hidden={!open} className={styles.drawer} data-music-drawer="true" data-winamp={winamp} data-wide={wide} role="dialog" aria-label={winamp?"Музыка":"Радио локации"}>
   <header className={styles.drawerHeader}>
-   <RoomIcon name="music"/><strong>{winamp?"Музыка":title}</strong>
+   {winamp?<span aria-hidden="true">🎶</span>:<RoomIcon name="music"/>}<strong>{winamp?"Музыка":title}</strong>
    {!winamp&&settings&&<MusicPopover enabled={open} scopeKey={scopeKey} label="Настройки музыки" trigger={<RoomIcon name="manage"/>} className={styles.settingsAnchor} panelClassName={styles.settingsPanel} buttonClassName={styles.iconButton}><strong>Настройки музыки</strong>{settings}</MusicPopover>}
    {winamp&&<button type="button" className={styles.iconButton} aria-label="Настройки музыки" title="Настройки музыки" aria-expanded={shown} onClick={()=>shown?closeSettings():showSettings()}><RoomIcon name="manage"/></button>}
    <button type="button" className={styles.iconButton} aria-label={resizeLabel} title={resizeLabel} aria-pressed={wide} onClick={()=>setWide(v=>!v)}><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden="true"><path d="M3 5h18v14H3zM15 5v14"/><path d={wide?"m7 9 3 3-3 3":"m10 9-3 3 3 3"}/></svg></button>

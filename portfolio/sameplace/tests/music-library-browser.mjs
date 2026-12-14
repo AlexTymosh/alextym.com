@@ -104,6 +104,14 @@ try{
  },fileEvidence);
  assert.deepEqual(reloadEvidence,{before:"relink",persistent:{state:"ready",durationMs:1000},after:{state:"ready",durationMs:1000}});
  console.log("PASS: native references persist; session fallback requires explicit relink after reload");
+ const remembered=await a.evaluate(async()=>{const r=await window.library.read(),next=await window.library.apply({kind:"rememberQueue",ids:r.tracks.slice(0,2).map(t=>t.id)},r.revision);return next.queueIds;});
+ await a.evaluate(()=>window.library.close());await a.reload();await bind(a,"account-A");
+ assert.deepEqual(await a.evaluate(async()=> (await window.library.read()).queueIds),remembered);
+ assert.deepEqual(await b.evaluate(async()=> (await window.library.read()).queueIds),remembered);
+ const isolated=await page("m12-isolated-account");assert.equal(await isolated.evaluate(async()=> (await window.library.read()).queueIds),undefined);await isolated.evaluate(()=>window.library.close());
+ await a.evaluate(async()=>{const r=await window.library.read();await window.library.apply({kind:"consent",allowed:false},r.revision);});
+ assert.deepEqual(await b.evaluate(async()=> (await window.library.read()).queueIds),[]);
+ console.log("PASS: remembered queue persists across reload and tabs, account isolation and withdrawal");
  for(const p of [a,b,other])await p.evaluate(()=>window.library.close());
  console.log("SamePlace M03B local library acceptance: PASS (8 scenarios; Chromium, synthetic native handles and files)");
 }finally{if(browser)await browser.close();rmSync(temp,{recursive:true,force:true});}

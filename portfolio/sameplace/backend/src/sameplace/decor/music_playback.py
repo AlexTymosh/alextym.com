@@ -55,7 +55,7 @@ class Playback:
     deadline: float | None = None
     recovery: bool = False
     shuffle: bool = False
-    repeat: str = "off"
+    repeat: str = "all"
     last_radio: str | None = None
     queue_entry: str | None = None
     queue_order: tuple[str, ...] = ()
