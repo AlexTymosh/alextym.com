@@ -68,3 +68,36 @@ def test_seating_only_before_first_pick_of_first_round():
     following = game.advance_automatically(_load(review.state), "next")
     assert following["round"] == 2
     assert "shuffle_seats" not in game.actions(following, "a", True)
+
+
+def test_manual_stock_draw_after_simulated_idle_preserves_private_views():
+    state = controlled_board(
+        {"a": ["2:2", "3:4"], "b": ["1:2"], "c": ["4:5"]},
+        [{"tile": "1:1", "parent": None, "closed": False}],
+        {f"1:1/{i}": 1 for i in range(4)},
+        config={"draw_choice": "manual"},
+    )
+    state["excluded"].remove("1:3")
+    state["excluded"].remove("0:4")
+    state["stock"] = {"0": "1:3", "1": "0:4"}
+    module = DominoActivity()
+    before = _pack(game.validate_state(state))
+    original = deepcopy(before)
+    player = Viewer("player", "a")
+    other = Viewer("player", "b")
+    spectator = Viewer("spectator", spectator_mode="public_board")
+    assert "draw" in module.legal_actions(before, player)
+    assert module.project(before, player)["stock_slots"] == ["0", "1"]
+    old_hand = module.project(before, other)["hand"]
+    # A logical clock jump, not a wall-clock sleep or a production realtime test.
+    after = module.apply_command(
+        before, "draw", {"slot": "0"}, CommandContext(player, 1_801_000, "idle-draw")
+    ).state
+    assert before == original
+    view = module.project(after, player)
+    assert "1:3" in view["hand"] and view["stock_count"] == 1
+    assert "draw" not in module.legal_actions(after, player)
+    assert "place" in module.legal_actions(after, player)
+    assert module.project(after, other)["hand"] == old_hand
+    assert "hand" not in module.project(after, spectator)
+    assert "stock_slots" not in module.project(after, spectator)
