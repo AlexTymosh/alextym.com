@@ -14,10 +14,9 @@ const rooms:Destination[]=[
  {page:"places",filter:"own",label:"hub.own",icon:"room"},{page:"places",filter:"accessible",label:"hub.accessible",icon:"door"},
  {page:"places",filter:"places",label:"hub.common_places",icon:"locations"},
 ];
-const social:Destination[]=[{page:"friends",label:"retro.friends",icon:"friends"},{page:"notifications",label:"retro.notifications",icon:"bell"}];
-const leisure:Destination[]=[{page:"games",label:"retro.games",icon:"games"},{page:"calendar",label:"retro.calendar",icon:"calendar"},{page:"statistics",label:"retro.statistics",icon:"diagnostics"}];
+const social:Destination[]=[{page:"notifications",label:"retro.notifications",icon:"bell"}];
+const leisure:Destination[]=[{page:"statistics",label:"retro.statistics",icon:"diagnostics"}];
 const management:Destination[]=[{page:"workshop",label:"retro.workshop",icon:"interior"}];
-const mobile:Destination[]=[{page:"places",filter:"all",label:"retro.places",icon:"locations"},social[0],leisure[0],leisure[1]];
 const collapseKey="sameplace:hub-rail:v1";
 export function useHubRail(){
  const [collapsed,setCollapsed]=useState(false);
@@ -31,8 +30,8 @@ export function HubSearch({query,onQuery,onSubmit}:{query:string;onQuery:(value:
 export function SocialHubShell({page,filter,collapsed,onToggle,onNavigate,children,groups,selectedGroup,onGroup,activity,platformOwner=false,canOrganize=false}:{platformOwner?:boolean;canOrganize?:boolean;activity?:ReactNode;groups?:GroupControlsProps;selectedGroup?:string|null;onGroup?:(id:string)=>void;page:HubPage;filter:CatalogueFilter;collapsed:boolean;onToggle:()=>void;onNavigate:(page:HubPage,filter?:CatalogueFilter)=>void;children:ReactNode}){
  const [mobileOpen,setMobileOpen]=useState(false);
  function move(item:Destination){onNavigate(item.page,item.filter);setMobileOpen(false);}
- function itemButton(item:Destination,compact=false){const active=page===item.page&&(item.page!=="places"||compact||item.filter===filter);return <button type="button" key={`${item.page}:${item.filter??""}`} aria-current={active?"page":undefined} aria-label={t(item.label)} title={t(item.label)} onClick={()=>move(item)}><HubIcon name={item.icon}/><span>{t(item.label)}</span></button>;}
- return <div className={styles.workspace} data-collapsed={collapsed} data-mobile-open={mobileOpen} data-activity={!!activity}>
+ function itemButton(item:Destination){const active=page===item.page&&(item.page!=="places"||item.filter===filter);return <button type="button" key={`${item.page}:${item.filter??""}`} aria-current={active?"page":undefined} aria-label={t(item.label)} title={t(item.label)} onClick={()=>move(item)}><HubIcon name={item.icon}/><span>{t(item.label)}</span></button>;}
+ return <div className={styles.workspace} data-unified-navigation="true" data-collapsed={collapsed} data-mobile-open={mobileOpen} data-activity={!!activity}>
    <aside className={styles.sidebar} aria-label={t("retro.tools")}>
      <button type="button" className={styles.collapse} onClick={onToggle} aria-expanded={!collapsed} aria-label={t(collapsed?"ui.expand":"ui.collapse")} title={t(collapsed?"ui.expand":"ui.collapse")}><HubIcon name="collapse"/><span>{t("hub.navigation")}</span></button>
      <button type="button" className={styles.mobileToggle} onClick={()=>setMobileOpen(v=>!v)} aria-expanded={mobileOpen}><HubIcon name="menu"/>{t("hub.navigation")}</button>
@@ -45,6 +44,5 @@ export function SocialHubShell({page,filter,collapsed,onToggle,onNavigate,childr
      </nav>
    </aside>
    <div className={styles.main}>{children}</div>{activity}
-   <nav className={styles.mobileNav} aria-label={t("retro.navigation")}>{mobile.map(item=>itemButton(item,true))}</nav>
  </div>;
 }

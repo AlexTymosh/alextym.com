@@ -528,3 +528,6 @@
 .scene .scoreTable th,.scene .scoreTable td{overflow-wrap:anywhere;vertical-align:top}
 @media(max-width:800px){.scene .toolbar{padding:4px 6px;gap:4px}.scene .toolbar nav{gap:4px}}
 @media(max-width:560px){.scene .notebook{width:min(100%,calc(100vw - 24px),calc((100dvh - 24px)*.707));aspect-ratio:.707/1;height:min(calc((100vw - 24px)/.707),calc(100dvh - 24px));max-height:calc(100dvh - 24px);padding:10px}.scene .scoreTable th,.scene .scoreTable td{padding:3px;font-size:.72rem}.scene .handArea .handActions{max-height:120px}}
+
+/* NAV01: the shared header occupies the original toolbar row. */
+.scene[data-unified-room-chrome=true]>[data-navigation-header=room]{grid-column:1/-1;grid-row:1;width:100%;margin:0;align-self:start}

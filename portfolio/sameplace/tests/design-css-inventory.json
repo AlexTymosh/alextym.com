@@ -20,6 +20,7 @@
   "design-system/design.module.css": "shared-legacy",
   "design-system/hub.module.css": "platform",
   "design-system/platform.module.css": "platform",
+  "design-system/navigation-chrome.module.css": "room",
   "design-system/room-dialog.module.css": "shared-legacy",
   "experience/experience.module.css": "shared-legacy",
   "foundation.module.css": "shared-legacy",

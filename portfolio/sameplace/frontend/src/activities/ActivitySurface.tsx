@@ -48,13 +48,13 @@ export function ActivitySurface({slug,connection,session,revisionKey,authorized,
   const adapter=adapterFor(session.module);
   const Waiting=adapter?.Waiting;
   if((!view||!descriptors)&&workspace&&Waiting)return <Waiting slug={slug} connection={connection} session={session} workspace={workspace} message={error||t("activity.loading_view")}/>;
-  if(!view||!descriptors)return <p role="status">{error||t("activity.loading_view")}</p>;
-  if(view.module.module_id!==session.module.module_id||view.module.module_version!==session.module.module_version||view.module.contract_version!==session.module.contract_version||view.module.state_schema_version!==session.module.state_schema_version||view.module.rules_schema_version!==session.module.rules_schema_version)return <p role="alert">{t("activity.renderer_unavailable")}</p>;
+  if(!view||!descriptors)return <>{workspace?.headerFallback}<p role="status">{error||t("activity.loading_view")}</p></>;
+  if(view.module.module_id!==session.module.module_id||view.module.module_version!==session.module.module_version||view.module.contract_version!==session.module.contract_version||view.module.state_schema_version!==session.module.state_schema_version||view.module.rules_schema_version!==session.module.rules_schema_version)return <>{workspace?.headerFallback}<p role="alert">{t("activity.renderer_unavailable")}</p></>;
   const Surface=adapter?.Surface;
   if(Surface&&adapterFor(view.module)===adapter&&supportsPresentation(view.module,descriptors)&&(!adapter?.requiresWorkspace||workspace))return <Surface key={`${slug}:${id}`} view={view} session={session} fresh={fresh} slug={slug} connection={connection} onRefresh={onRefresh} workspace={workspace} streamed={streamed} events={events}/>;
   // A known, unsupported version must not fall back to rendering raw JSON.
-  if(!supportsPresentation(view.module,descriptors)&&!descriptors.some(d=>d.loader_key==="generic_2d"))return <p role="alert">{t("activity.renderer_unavailable")}</p>;
-  return <div style={{zoom:(workspace?.scale??100)/100}}><RendererFrame key={identity} view={view} fresh={fresh} descriptors={descriptors} slug={slug} connection={connection} onRefresh={onRefresh} onNavigate={onNavigate}/></div>;
+  if(!supportsPresentation(view.module,descriptors)&&!descriptors.some(d=>d.loader_key==="generic_2d"))return <>{workspace?.headerFallback}<p role="alert">{t("activity.renderer_unavailable")}</p></>;
+  return <>{workspace?.headerFallback}<div style={{zoom:(workspace?.scale??100)/100}}><RendererFrame key={identity} view={view} fresh={fresh} descriptors={descriptors} slug={slug} connection={connection} onRefresh={onRefresh} onNavigate={onNavigate}/></div></>;
 }
 
 function RendererFrame({view,fresh,descriptors,slug,connection,onRefresh,onNavigate}:{view:AuthorizedView;fresh:boolean;descriptors:PresentationDescriptor[];slug:string;connection:string;onRefresh:()=>void;onNavigate:(action:HostNavigation)=>void}) {

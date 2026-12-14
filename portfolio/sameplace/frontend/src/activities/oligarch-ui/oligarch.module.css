@@ -87,3 +87,7 @@
 .owner{display:flex;align-items:center;justify-content:center;gap:2px;flex-wrap:wrap;}
 .buildingLevel{width:34px;max-width:100%;height:11px;flex:none;pointer-events:none;background:#f4ead3;border-radius:2px;}
 .boardStage[data-camera-mode="isometric"] .cellTitle{font-weight:750;}
+
+.surface[data-unified-room-chrome=true]{padding-top:0}
+.surface[data-unified-room-chrome=true]>[data-navigation-header=room]{grid-column:1/-1}
+.surface [data-game-status=true]{font-size:12px;opacity:.85}
