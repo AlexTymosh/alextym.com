@@ -106,3 +106,10 @@ export function resolveMatchingMove<T extends {end:string|null;bend:number;reflo
   const snap=[...permitted].sort((a,b)=>Number(a.reflow)-Number(b.reflow)||Number(a.bend!==0)-Number(b.bend!==0)||String(a.end).localeCompare(String(b.end))||a.bend-b.bend)[0]??null;
   return {kind:snap?"unique":"unavailable",snap};
 }
+
+/** An uncertain command may already have committed. Do not issue another command
+ * on its original (or older) revision. Only a newer authoritative view or a
+ * newly mounted controller can release this local gate. */
+export function requiresCommandReconciliation(blockedRevision:number|null,viewRevision:number):boolean{
+  return blockedRevision!==null&&viewRevision<=blockedRevision;
+}
