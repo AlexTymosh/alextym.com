@@ -1,4 +1,5 @@
 "use client";
+import {RoomSidePanel} from "../design-system/RoomSidePanel.ru";
 import {useEffect,useRef,useState} from "react";
 import {roomRequest,RoomRequestError,type Room} from "../rooms/client";
 import {ChatPanel} from "./ChatPanel";
@@ -9,7 +10,7 @@ import type {Snapshot,ChatMessage} from "./types";
 import styles from "./room-chats.module.css";
 import socialStyles from "./social.module.css";
 
-function LocalChat({room,scope,me}:{room:Room;scope:LocalChatScope;me:string}){
+function LocalChat({room,scope,me,active}:{room:Room;scope:LocalChatScope;me:string;active:boolean}){
   const [page,setPage]=useState<LocalChatPage|null>(null),[text,setText]=useState(""),[error,setError]=useState(""),[busy,setBusy]=useState(false),[reload,setReload]=useState(0);
   const pending=useRef<AbortController|null>(null);
   const list=useRef<HTMLOListElement>(null),follow=useRef(true);
@@ -17,6 +18,7 @@ function LocalChat({room,scope,me}:{room:Room;scope:LocalChatScope;me:string}){
   const {meetingId,locationId,membershipId,connectionId,revision,key}=scope;
   useEffect(()=>()=>{pending.current?.abort();pending.current=null;},[]);
   useEffect(()=>{
+    if(!active)return;
     const abort=new AbortController();
     const current={meetingId,locationId,membershipId,connectionId,revision,key};
     void roomRequest<unknown>(`rooms/${room.slug}/chat/local_page`,localChatProof(current),abort.signal).then(raw=>{
@@ -26,10 +28,10 @@ function LocalChat({room,scope,me}:{room:Room;scope:LocalChatScope;me:string}){
       setPage(old=>old&&old.revision>value.revision?old:value);setError("");
     }).catch(cause=>{if(!abort.signal.aborted){setPage(null);setError(failure(cause));}});
     return()=>abort.abort();
-  },[room.slug,meetingId,locationId,membershipId,connectionId,revision,key,reload]);
+  },[room.slug,meetingId,locationId,membershipId,connectionId,revision,key,reload,active]);
   useEffect(()=>{if(list.current&&follow.current)list.current.scrollTop=list.current.scrollHeight;},[page]);
   async function action(path:string,body:object){
-    if(pending.current)return;
+    if(!active||pending.current)return;
     const fingerprint=JSON.stringify([path,body]);
     const old=retry.current;
     const requestId=old?.fingerprint===fingerprint?old.requestId:command().request_id;
@@ -72,11 +74,12 @@ export function RoomChats({room,snapshot,online,me,open,onClose,onLatest,onCommo
   const scopeKey=scope?.key??"unavailable";
   const [selection,setSelection]=useState<{key:string;tab:"common"|"local"}|null>(null);
   const tab=scope?(selection?.key===scopeKey?selection.tab:"local"):"common";
+  const [openedScope,setOpenedScope]=useState<string|null>(null);
+  if(open&&tab==="local"&&scope&&openedScope!==scope.key)setOpenedScope(scope.key);
   useEffect(()=>{onCommonVisible?.(open&&tab==="common");return()=>onCommonVisible?.(false);},[open,tab,onCommonVisible]);
-  return <section className={styles.drawer} hidden={!open} role="dialog" aria-label="Чат SamePlace">
-    <header className={styles.header}><strong>Чат</strong><button type="button" onClick={onClose} aria-label="Закрыть чат">×</button></header>
+  return <RoomSidePanel kind="chat" title="Чат SamePlace" open={open} onClose={onClose} conversation>
     <nav className={styles.tabs} aria-label="Область чата"><button type="button" aria-pressed={tab==="common"} onClick={()=>setSelection({key:scopeKey,tab:"common"})}>Общий чат</button><button type="button" aria-pressed={tab==="local"} disabled={!scope} onClick={()=>setSelection({key:scopeKey,tab:"local"})}>Чат локации</button></nav>
     <div hidden={tab!=="common"}><ChatPanel room={room} revision={snapshot?`${snapshot.meeting_id}:${snapshot.chat_revision}`:"manual"} online={online} me={me} onLatest={onLatest}/></div>
-    {open&&tab==="local"&&scope&&<LocalChat key={scope.key} room={room} scope={scope} me={me}/>}
-  </section>;
+    {scope&&openedScope===scope.key&&<div hidden={!open||tab!=="local"}><LocalChat key={scope.key} room={room} scope={scope} me={me} active={open&&tab==="local"}/></div>}
+  </RoomSidePanel>;
 }

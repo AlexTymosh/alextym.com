@@ -17,9 +17,14 @@ test("one top level platform header and four primary destinations; room branch r
   assert.match(hub, /platformOwner&&<section/);
   assert.match(core, /hubActive\?item=>hubNavigate\(item,item==="places"\?"all":undefined\)/);
 });
-test("site brand, account logout and palette preserve local and existing application actions", () => {
-  assert.match(chrome, /sameplace:navigation:site-collapsed:v1/);
-  assert.match(chrome, /localStorage\.setItem\(brandKey/);
+test("brand, notification, account and fullscreen actions have their approved owners", () => {
+  assert.doesNotMatch(chrome, /SiteBrand|site-collapsed/);
+  const platform=chrome.slice(chrome.indexOf("export function PlatformHeader"),chrome.indexOf("export type RoomHeaderAction"));
+  assert.ok(platform.indexOf("data-nav-notifications")<platform.indexOf("styles.account"));
+  assert.match(platform,/\u0412\u0435\u0440\u043d\u0443\u0442\u044c\u0441\u044f \u043d\u0430 ALEXTYM\.COM/);
+  assert.match(platform,/\u0412\u044b\u0439\u0442\u0438 \u0438\u0437 ALEXTYM\.COM/);
+  assert.match(platform,/<ScaleControls scale=/);
+  assert.match(chrome,/data-fullscreen-control="true"/);
   assert.match(chrome, /<form onSubmit=\{onLogout\}>/);
   assert.match(core, /onLogout=\{e=>void logout\(e\)\}/);
   assert.match(core, /notifications=\{hubActive\?<HubBell/);
@@ -64,10 +69,45 @@ test("dark navigation material for every supported theme and no global ownership
  });
  test("music and local chat retain their controllers; photo is inert",()=>{
    const music=read("../frontend/src/music/MusicToolbar.ru.tsx");
-   assert.ok(music.indexOf('<input type="range"')<music.indexOf('aria-label={preferences.musicMute'));
+   assert.ok(music.indexOf('aria-label={preferences.musicMute')<music.indexOf('<input type="range"'));
+   assert.match(music,/<RoomIcon name="music"\/>/);
+   assert.doesNotMatch(music,/musicNotesIcon|🎶/);
    assert.ok(music.indexOf('aria-label={preferences.musicMute')<music.indexOf('aria-label="\u041c\u0443\u0437\u044b\u043a\u0430"') || music.includes('data-music-playing'));
    assert.match(music,/data-music-playing/);
    assert.match(read("../frontend/src/decor/RoomRadio.ru.tsx"),/onPlayingState=\{onPlayingState\}/);
    assert.match(css,/data-compact-group=tools/);
    assert.match(chrome,/data-room-action="memories.open" type="button" disabled/);
  });
+
+const meeting=read("../frontend/src/social/MeetingPanel.tsx");
+const panel=read("../frontend/src/design-system/RoomSidePanel.ru.tsx");
+const navigator=read("../frontend/src/social/LocationNavigator.ru.tsx");
+const chats=read("../frontend/src/social/RoomChats.ru.tsx");
+const spaces=read("../frontend/src/activities/ActivitySpaces.tsx");
+const assistant=read("../frontend/src/assistant/AssistantChat.tsx");
+const messages=JSON.parse(read("../frontend/src/i18n/messages.ru.json"));
+test("explicit root exit and home logo share mandatory confirmation without bypassing game departure",()=>{
+  assert.match(chrome,/data-room-home="true"[^>]+onClick=\{exit\}/);
+  assert.match(chrome,/data-room-action="room.exit"[^>]+onClick=\{exit\}/);
+  assert.match(meeting,/if\(!confirmRoomDeparture\(id,packet\?\.session\?\.lifecycle,packet\?\.view\?\.role\)\)return;/);
+  assert.match(navigator,/departureNeedsConfirmation\(activityId,lifecycle,role\)\?confirmGameDeparture\(activityId,lifecycle,role\):window\.confirm\(t\("room.leave_confirm"\)\)/);
+  assert.match(spaces,/exit\?confirmRoomDeparture/);
+  assert.match(spaces,/departure\.send\("space",\{action:"leave"/);
+});
+test("NAV02 shared panel geometry, palette, width, and conversation continuity",()=>{
+  assert.match(css,/--panel-width:360px/);assert.match(css,/--panel-width:640px/);
+  assert.match(css,/--room-panel-top/);assert.match(css,/--room-panel-height/);
+  assert.match(css,/var\(--surface,#26332e\) 88%,transparent/);
+  assert.match(css,/var\(--nav-bg\) 78%,transparent/);
+  assert.match(css,/width:83px/);assert.match(css,/background:#ab5b49/);
+  assert.match(panel,/new ResizeObserver/);assert.match(panel,/getBoundingClientRect/);
+  assert.doesNotMatch(panel,/roomRequest\(|fetch\(|setInterval\(|new WebSocket/);
+  assert.match(meeting,/data-room-panel-host="true"/);
+  assert.match(meeting,/locationPanelKey===locationScope.key/);
+  assert.match(chats,/openedScope===scope.key/);assert.match(chats,/if\(!active\)return;/);
+  assert.match(assistant,/t\("experience.assistant_greeting"\)/);
+  assert.ok(messages["experience.assistant_greeting"].length>80);
+  assert.equal(messages["activity.panel"],"\u0410\u043a\u0442\u0438\u0432\u043d\u043e\u0441\u0442\u0438");
+  assert.match(chrome,/social\?tools:/);assert.match(chrome,/label="\u0410\u043a\u0442\u0438\u0432\u043d\u043e\u0441\u0442\u0438"/);
+  assert.doesNotMatch(chrome,/RoomPreferences|\u041e\u0444\u043e\u0440\u043c\u043b\u0435\u043d\u0438\u0435 \u0438 \u043c\u0430\u0441\u0448\u0442\u0430\u0431/);
+});

@@ -2,3 +2,11 @@
 
 /* Only the conversation history scrolls; keep the composer at the drawer bottom. */
 .chat{height:100%;min-height:0;flex:1 1 0}.chat form{margin-top:auto;flex:none}.chat textarea{width:100%;max-height:110px}.chat form>div{gap:6px;flex-wrap:wrap}.keyboardSubmit{position:absolute!important;clip-path:inset(50%);width:1px!important;height:1px!important;min-width:0!important;min-height:0!important;padding:0!important;overflow:hidden;white-space:nowrap}.keyboardSubmit:focus-visible{position:static!important;clip-path:none;width:auto!important;height:auto!important;padding:6px!important}
+
+/* NAV02: shared conversation shell has a bounded flex height. */
+.chat{height:100%;flex:1 1 0;min-height:0;overflow:hidden}
+.chat h3,.chat>small,.chat>.notice,.chat>.consent,.chat form{flex:none}
+.history{min-height:0;flex:1 1 0;overflow-y:auto;overflow-x:hidden}
+.history p{flex:0 0 auto}.notice,.consent{color:var(--muted,#475750)}
+.chat textarea{min-height:45px;max-height:110px;box-sizing:border-box}
+.assistant{color:var(--ink);background:color-mix(in srgb,var(--surface) 92%,var(--ink) 8%)}.user{color:var(--ink);background:color-mix(in srgb,var(--surface) 80%,var(--sp-primary) 20%)}

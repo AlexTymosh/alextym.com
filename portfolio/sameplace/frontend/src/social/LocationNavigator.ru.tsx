@@ -1,9 +1,10 @@
 "use client";
 import {useEffect,useRef,useState} from "react";
 import {roomRequest,RoomRequestError,type Room} from "../rooms/client";
-import {RoomDialog,DialogActions} from "../design-system/RoomDialog";
+import {DialogActions} from "../design-system/RoomDialog";
+import {RoomSidePanel} from "../design-system/RoomSidePanel.ru";
 import {RoomIcon} from "./RoomIcon";
-import {command,failure} from "./helpers";
+import {command,failure,t} from "./helpers";
 import {transitionProof} from "./transition-proof";
 import {localChatScope} from "./local-chat";
 import {activityName} from "../activities/client-adapters";
@@ -15,9 +16,13 @@ import styles from "./location-navigation.module.css";
 export function confirmGameDeparture(activityId:string|null|undefined,lifecycle:string|undefined,role:string|undefined):boolean{
   return !departureNeedsConfirmation(activityId,lifecycle,role)||window.confirm("Партия ещё не закончена. Твой выход может приостановить игру или повлиять на её результат. Перейти?");
 }
+/** Explicit root exit always confirms. In-game warning replaces the generic question, not a second prompt. */
+export function confirmRoomDeparture(activityId:string|null|undefined,lifecycle:string|undefined,role:string|undefined):boolean{
+  return departureNeedsConfirmation(activityId,lifecycle,role)?confirmGameDeparture(activityId,lifecycle,role):window.confirm(t("room.leave_confirm"));
+}
 function title(row:NavigationRow){return row.kind==="activity"?activityName(row.moduleId??""):row.kind==="lounge"?"Гостиная":row.kind==="gossip"?"Уединение":"Игровой стол";}
-function Navigator({snapshot,model,room,packet,onCatalogue,onLeaveIntent,onGossipLeaveIntent,onLeaveRejected}:{snapshot:Snapshot;model:NavigationModel;room:Room;packet:ActivityUpdate|null;onCatalogue:()=>void;onLeaveIntent:()=>void;onGossipLeaveIntent:()=>void;onLeaveRejected:(id:string,connection:string)=>void}){
-  const [open,setOpen]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState("");
+function Navigator({snapshot,model,room,packet,onCatalogue,onLeaveIntent,onGossipLeaveIntent,onLeaveRejected,open,onClose}:{open:boolean;onClose:()=>void;snapshot:Snapshot;model:NavigationModel;room:Room;packet:ActivityUpdate|null;onCatalogue:()=>void;onLeaveIntent:()=>void;onGossipLeaveIntent:()=>void;onLeaveRejected:(id:string,connection:string)=>void}){
+  const [busy,setBusy]=useState(false),[error,setError]=useState("");
   const active=useRef<AbortController|null>(null);
   const retry=useRef<{key:string;requestId:string}|null>(null);
   useEffect(()=>()=>{active.current?.abort();active.current=null;},[]);
@@ -62,9 +67,7 @@ function Navigator({snapshot,model,room,packet,onCatalogue,onLeaveIntent,onGossi
       setError(abort.signal.aborted?"Подтверждение перехода не получено. Проверь текущую локацию перед повторной попыткой.":failure(cause));
     }finally{clearTimeout(timeout);if(active.current===abort){active.current=null;setBusy(false);}}
   }
-  return <div className={styles.bar}>
-    <button type="button" className={styles.trigger} aria-label="Локации" title="Локации" onClick={()=>{setError("");setOpen(true);}} aria-haspopup="dialog"><RoomIcon name="locations"/><span>Локации</span><small>{title(model.current)}</small></button>
-    {open&&<RoomDialog title="Локации" icon={<RoomIcon name="locations"/>} onDismiss={()=>{if(!busy)setOpen(false);}} dismissOutside={!busy}>
+  return <RoomSidePanel kind="locations" title="Локации" open={open} onClose={onClose} blocked={busy}>
       <div className={styles.rows}>
         {model.rows.map(row=><div key={row.id} className={styles.row} aria-current={row.current?"location":undefined}>
           <RoomIcon name={row.kind==="lounge"?"interior":row.kind==="gossip"?"chat":"games"}/><div><strong>{title(row)}</strong><small>{row.current?"Ты здесь":row.action?.kind.startsWith("accept")?"Приглашение":"Доступная локация"}{row.count!==undefined?` · ${row.count} чел.`:""}</small></div>
@@ -73,12 +76,11 @@ function Navigator({snapshot,model,room,packet,onCatalogue,onLeaveIntent,onGossi
       </div>
       {!model.catalogue&&model.current.kind!=="lounge"&&<p className={styles.note}>Другую активность пока можно выбрать из гостиной. Одновременные игровые локации ещё не поддерживаются.</p>}
       {error&&<p role="status" className={styles.note}>{error}</p>}
-      <DialogActions>{model.catalogue&&<button type="button" disabled={busy} onClick={()=>{setOpen(false);onCatalogue();}}>Каталог развлечений</button>}<button type="button" disabled={busy} onClick={()=>setOpen(false)}>Закрыть</button></DialogActions>
-    </RoomDialog>}
-  </div>;
+      <DialogActions>{model.catalogue&&<button type="button" disabled={busy} onClick={()=>{onClose();onCatalogue();}}>Каталог развлечений</button>}<button type="button" disabled={busy} onClick={onClose}>Закрыть</button></DialogActions>
+  </RoomSidePanel>;
 }
-export function LocationNavigator({snapshot,room,packet,onCatalogue,onLeaveIntent,onGossipLeaveIntent,onLeaveRejected}:{snapshot:Snapshot;room:Room;packet:ActivityUpdate|null;onCatalogue:()=>void;onLeaveIntent:()=>void;onGossipLeaveIntent:()=>void;onLeaveRejected:(id:string,connection:string)=>void}){
+export function LocationNavigator({snapshot,room,packet,onCatalogue,onLeaveIntent,onGossipLeaveIntent,onLeaveRejected,open,onClose}:{open:boolean;onClose:()=>void;snapshot:Snapshot;room:Room;packet:ActivityUpdate|null;onCatalogue:()=>void;onLeaveIntent:()=>void;onGossipLeaveIntent:()=>void;onLeaveRejected:(id:string,connection:string)=>void}){
   const model=locationNavigation(snapshot);
   const scope=localChatScope(snapshot);
-  return model&&scope?<Navigator key={`${model.key}:${scope.membershipId}`} snapshot={snapshot} model={model} room={room} packet={packet} onCatalogue={onCatalogue} onLeaveIntent={onLeaveIntent} onGossipLeaveIntent={onGossipLeaveIntent} onLeaveRejected={onLeaveRejected}/>:<button type="button" className={styles.trigger} disabled aria-label="Локации" title="Локации — нет соединения"><RoomIcon name="locations"/></button>;
+  return model&&scope?<Navigator key={`${model.key}:${scope.membershipId}`} open={open} onClose={onClose} snapshot={snapshot} model={model} room={room} packet={packet} onCatalogue={onCatalogue} onLeaveIntent={onLeaveIntent} onGossipLeaveIntent={onGossipLeaveIntent} onLeaveRejected={onLeaveRejected}/>:null;
 }
