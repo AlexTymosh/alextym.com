@@ -192,7 +192,11 @@ def dispatch(life, controller, scope, meeting, actor, owner_uid, moderator, comm
         if command.include_upcoming:
             result["playback_preview"] = controller.preview(scope)
         if command.include_queue:
-            result["queue"] = controller.queue_view(scope, extended=command.include_queue_scope)
+            result["queue"] = controller.queue_view(
+                scope,
+                extended=command.include_queue_scope,
+                interactions=command.include_interactions,
+            )
         return result
     if op == "consent":
         return {"generation": life.set_consent(scope, command.allowed, command.expected)}
@@ -218,6 +222,9 @@ def dispatch(life, controller, scope, meeting, actor, owner_uid, moderator, comm
                     "queue_play_next",
                     "queue_add",
                     "queue_remove",
+                    "queue_restore",
+                    "queue_star",
+                    "queue_unstar",
                 )
                 and before.revision == command.revision
                 and revision == before.revision + 1 == state.revision

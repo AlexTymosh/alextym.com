@@ -1,5 +1,7 @@
 # SamePlace — Session notes and implementation roadmap
 
+> M11 candidate (2026-12-14): same PR #414 at `14782b0`. Owner authorized import deduplication/metadata, corrected seek, room favorites, current-track navigation and ten-second queue undo. [Implementation and acceptance](docs/SP_MUSIC_M11.md). Local full gates and visual/operational acceptance pending.
+
 > SP-MUSIC M10B candidate (2026-12-14): M10A merged #413 (`e8f7c04`), final CI PASS. [New frontal artwork, calibration and acceptance](docs/SP_MUSIC_M10B.md). No backend changes or remote writes. Local full tests, owner visual review, rights and production/operational acceptance pending.
 
 > M10B R01: re-pin to main `73c45bc` after PR #412; zero overlapping paths. Repeat full acceptance including the new launch02 contract.

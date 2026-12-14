@@ -89,7 +89,7 @@ async function client(number){const c=await BrowserClient.create(browser,origin,
   h.refreshShared=refresh;h.syncMusic=schedule;h.withdraw=async()=>{h.controller.invalidateOwner();const r=await h.store.read();await h.store.apply({kind:"consent",allowed:false},r.revision);h.publisher.refresh(true);};
   if(visualContinuity&&owner)h.appendFixture=async()=>{const before=await h.store.read(),source=before.tracks.find(t=>t.id===h.trackIds[0]);
    if(!source?.handle)throw Error("Missing native fixture handle");
-   const dir=await navigator.storage.getDirectory(),handle=await dir.getFileHandle("fixture-added.wav",{create:true}),writer=await handle.createWritable();await writer.write(await source.handle.getFile());await writer.close();
+   const dir=await navigator.storage.getDirectory(),handle=await dir.getFileHandle("fixture-added.wav",{create:true}),writer=await handle.createWritable();const bytes=new Uint8Array(await (await source.handle.getFile()).arrayBuffer()),samples=new DataView(bytes.buffer);for(let offset=44;offset+2<=bytes.length;offset+=2)samples.setInt16(offset,Math.round(samples.getInt16(offset,true)*0.9),true);await writer.write(bytes);await writer.close();
    const result=await h.files.importSources([handle],before,h.cassette);if(result.added!==1||result.addedToPlaylist!==1||result.requiresRelink!==0)throw Error("Native import did not append to cassette");
    const newId=result.record.tracks.at(-1).id;if(result.record.playlists.find(p=>p.id===h.cassette)?.trackIds.at(-1)!==newId)throw Error("Imported track is not final cassette entry");
    h.publisher.refresh();return newId;};

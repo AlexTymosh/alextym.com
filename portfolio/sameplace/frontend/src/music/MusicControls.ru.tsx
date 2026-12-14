@@ -69,14 +69,15 @@ export function MusicControls({target,page,port,open,people,refresh,skin,localQu
  // Exact catalogue generation and offset, not page object identity, invalidate the reads.
  // eslint-disable-next-line react-hooks/exhaustive-deps
  },[open,catalogueKey,port,reload]);
- async function write(fields:object,moderation=false){if(!current||!page||active.current||(!moderation&&!current.can_control)||(moderation&&!page.can_moderate))return;
+ async function write(fields:object,moderation=false){if(!current||!page||active.current||(!moderation&&!current.can_control&&!["queue_star","queue_unstar"].includes((fields as {action?:string}).action??""))||(moderation&&!page.can_moderate))return;
   const abort=new AbortController();active.current=abort;setBusy(true);setError("");const timer=setTimeout(()=>abort.abort(),15000);
-  try{const metadata=queueEnabled&&["repeat","shuffle","queue_move","queue_play_next","queue_add","queue_remove"].includes((fields as {action?:string}).action??"");const body={...target.proof,request_id:newLibraryId(),revision:current.revision,...fields};let raw:unknown;try{raw=await port(false,{...body,...(metadata?{include_continuity:true}:{})},abort.signal);}catch(cause){if(!metadata||abort.signal.aborted||!cause||typeof cause!=="object"||!("status" in cause)||cause.status!==422||!("code" in cause)||cause.code!=="INVALID_REQUEST")throw cause;raw=await port(false,body,abort.signal); }
+  try{const metadata=queueEnabled&&["repeat","shuffle","queue_move","queue_play_next","queue_add","queue_remove","queue_restore","queue_star","queue_unstar"].includes((fields as {action?:string}).action??"");const body={...target.proof,request_id:newLibraryId(),revision:current.revision,...fields};let raw:unknown;try{raw=await port(false,{...body,...(metadata?{include_continuity:true}:{})},abort.signal);}catch(cause){if(!metadata||abort.signal.aborted||!cause||typeof cause!=="object"||!("status" in cause)||cause.status!==422||!("code" in cause)||cause.code!=="INVALID_REQUEST")throw cause;raw=await port(false,body,abort.signal); }
    if(!alive.current||abort.signal.aborted)return;const revision=(raw as {revision?:unknown}|null)?.revision;if(!integer(revision)||revision<=current.revision)throw Error("MUSIC_COMMAND_INVALID");refresh(revision,metadata?(raw as {continuity?:unknown}).continuity:undefined);
-  }catch{if(alive.current){setError("Команда не подтверждена. Состояние обновляется; повтори действие при необходимости.");refresh();}}
+  }catch(cause){if(alive.current){setError(cause&&typeof cause==="object"&&"code" in cause&&cause.code==="MUSIC_QUEUE_DUPLICATE"?"Композиция уже есть в списке":cause&&typeof cause==="object"&&"code" in cause&&cause.code==="MUSIC_UNDO_EXPIRED"?"Время отмены удаления истекло.":"Команда не подтверждена. Состояние обновляется; повтори действие при необходимости.");refresh();}}
   finally{clearTimeout(timer);if(active.current===abort){active.current=null;if(alive.current)setBusy(false);}}
  }
  const command=(action:string,payload:object={})=>{if(["queue_select","queue_select_owner","radio_play","play","select"].includes(action))onUserPlay?.(action);void write({op:"command",action,payload});};
+ useEffect(()=>{if(error!=="Композиция уже есть в списке")return;const timer=setTimeout(()=>setError(old=>old===error?"":old),3000);return()=>clearTimeout(timer);},[error]);
  const blocked=!current?.can_control||busy;
  const personal=source?.kind==="personal";
  const samePublisher=personal&&source.publisher_id===publisher?.publisher_id&&source.generation===publisher?.generation;

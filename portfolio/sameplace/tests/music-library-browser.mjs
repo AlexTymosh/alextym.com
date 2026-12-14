@@ -65,14 +65,19 @@ try{
  // Real native directory and file handles with synthetic OPFS audio fixtures.
  const fileGate=await page("file-account");
  const fileEvidence=await fileGate.evaluate(async()=>{
-   const {LibraryFiles,removalUndo}=await import("/library-files.js");
+   const {LibraryFiles,removalUndo,readAudioTags,audioFingerprint}=await import("/library-files.js");
    const dir=await (await navigator.storage.getDirectory()).getDirectoryHandle("audio-fixture",{create:true});
    const h=await dir.getFileHandle("fixture.wav",{create:true});
    const bytes=new Uint8Array(44+16000),v=new DataView(bytes.buffer),ascii=(offset,text)=>Array.from(text).forEach((c,i)=>bytes[offset+i]=c.charCodeAt(0));
    ascii(0,"RIFF");v.setUint32(4,bytes.length-8,true);ascii(8,"WAVE");ascii(12,"fmt ");v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,8000,true);v.setUint32(28,16000,true);v.setUint16(32,2,true);v.setUint16(34,16,true);ascii(36,"data");v.setUint32(40,16000,true);
    const w=await h.createWritable();await w.write(bytes);await w.close();
    const files=new LibraryFiles(window.library);window.files=files;
-   const result=await files.importSources([dir,new File([bytes],"fallback.wav",{type:"audio/wav"}),new File(["x"],"invalid.exe")],await window.library.read());
+   const different=bytes.slice();different[44]=1;
+   const result=await files.importSources([dir,new File([different],"fallback.wav",{type:"audio/wav"}),new File([bytes],"renamed.wav",{type:"audio/wav"}),new File(["x"],"invalid.exe")],await window.library.read());
+   if(result.duplicates!==1||result.record.tracks.filter(t=>t.fingerprint).length!==2||result.record.tracks.filter(t=>t.fingerprint).some(t=>t.durationMs!==1000))throw Error("Duplicate import or duration regression");
+   const tag=new Uint8Array(128);tag.set(new TextEncoder().encode("TAG"));tag.set(new TextEncoder().encode("Song title"),3);tag.set(new TextEncoder().encode("Artist name"),33);
+   const parsed=await readAudioTags(new Blob([tag]));if(parsed.title!=="Song title"||parsed.artist!=="Artist name")throw Error("ID3v1 metadata regression");
+   if(await audioFingerprint(new Blob([bytes]),new AbortController().signal)===await audioFingerprint(new Blob([different]),new AbortController().signal))throw Error("Distinct audio fingerprint collision");
    const native=result.record.tracks.find(t=>t.handle),fallback=result.record.tracks.find(t=>!t.handle);
    const probe=await files.inspect(native),session=await files.access(fallback);
    const playlist={id:"f".repeat(32),title:"Fixture cassette",trackIds:[native.id,fallback.id,native.id]};
@@ -87,7 +92,15 @@ try{
  const reloadEvidence=await fileGate.evaluate(async({nativeId,fallbackId})=>{
    const {LibraryFiles}=await import("/library-files.js");const files=new LibraryFiles(window.library);const record=await window.library.read(),native=record.tracks.find(t=>t.id===nativeId),fallback=record.tracks.find(t=>t.id===fallbackId);
    const before=await files.access(fallback),persistent=await files.inspect(native);
-   await files.relink(fallback,native.handle,record.revision);const next=await window.library.read(),after=await files.inspect(next.tracks.find(t=>t.id===fallbackId));files.close();return {before:before.state,persistent,after};
+   // A relink to an already registered file must fail without changing the library.
+   let rejected=false;try{await files.relink(fallback,native.handle,record.revision);}catch(error){if(error.message!=="MUSIC_LIBRARY_DUPLICATE")throw error;rejected=true;}
+   const unchanged=await window.library.read();if(!rejected||unchanged.revision!==record.revision||unchanged.tracks.find(t=>t.id===fallbackId).fingerprint!==fallback.fingerprint||(await files.access(fallback)).state!=="relink")throw Error("Duplicate relink must leave the original reference intact");
+   // Recreate the exact distinct fallback bytes from the earlier import fixture.
+   const different=new Uint8Array(await (await native.handle.getFile()).arrayBuffer());different[44]=1;
+   const handle=await (await navigator.storage.getDirectory()).getFileHandle("restored-fallback.wav",{create:true});const writer=await handle.createWritable();await writer.write(different);await writer.close();
+   await files.relink(fallback,handle,record.revision);const next=await window.library.read(),restored=next.tracks.find(t=>t.id===fallbackId),after=await files.inspect(restored);
+   if(restored.fingerprint!==fallback.fingerprint||restored.id!==fallback.id||restored.fingerprint===native.fingerprint||next.revision!==record.revision+1||next.tracks.length!==record.tracks.length||JSON.stringify(next.playlists)!==JSON.stringify(record.playlists))throw Error("Relink must preserve the distinct reference and cassette membership");
+   files.close();return {before:before.state,persistent,after};
  },fileEvidence);
  assert.deepEqual(reloadEvidence,{before:"relink",persistent:{state:"ready",durationMs:1000},after:{state:"ready",durationMs:1000}});
  console.log("PASS: native references persist; session fallback requires explicit relink after reload");

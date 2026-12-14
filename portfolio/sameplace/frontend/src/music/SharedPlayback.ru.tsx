@@ -16,7 +16,7 @@ export type SharedPlaybackProps={target:Target;revision:number;version:string;co
 export function SharedPlayback({target,revision,version,continuityHint,queueEnabled,localQueue,importZone,media,provider,fileAccess,registerInvalidate,preferences,speaking,updateAudio,open,people,skinProfile}:SharedPlaybackProps){
  const [loaded,setLoaded]=useState<{page:Page;received:number}|null>(null),[error,setError]=useState(""),[floor,setFloor]=useState(0),[reload,setReload]=useState(0),[unlocked,setUnlocked]=useState(false),[ownerCheck,setOwnerCheck]=useState(0),[status,setStatus]=useState("");
  const [display,setDisplay]=useState<{page:Page;received:number}|null>(null),[radioIssue,setRadioIssue]=useState(""),[commandProof,setCommandProof]=useState<unknown>(null);
- const previewSupported=useRef(true),extendedQueueSupported=useRef(true),stopActorSupported=useRef(true),viewRetryAt=useRef(0);
+ const previewSupported=useRef(true),extendedQueueSupported=useRef(true),stopActorSupported=useRef(true),interactionsSupported=useRef(true),viewRetryAt=useRef(0);
  const ctx=useRef<AudioContext|null>(null),alive=useRef(false),radioNode=useRef<HTMLAudioElement>(null),radio=useRef<RadioOutput|null>(null),engine=useRef<PersonalPlayback|null>(null);
  const {slug,proof:{meeting_id,connection_id,membership_id}}=target;
  const port=useCallback<Port>((read,body,signal)=>roomRequest(`rooms/${slug}/decor/${read?"local_music_v2_page":"local_music_v2"}`,body,signal),[slug]);
@@ -38,6 +38,7 @@ export function SharedPlayback({target,revision,version,continuityHint,queueEnab
    return port(true,fields,abort.signal);
   };
   const read=async()=>{
+   if(queueEnabled&&interactionsSupported.current){try{return await port(true,{...body,include_upcoming:true,include_queue:true,include_queue_scope:true,include_interactions:true,...(stopActorSupported.current?{include_stop_actor:true}:{})},abort.signal);}catch(cause){if(!unsupported(cause))throw cause;interactionsSupported.current=false;}}
    if(queueEnabled&&extendedQueueSupported.current){try{return await readView({...body,include_upcoming:true,include_queue:true,include_queue_scope:true});}catch(cause){if(!unsupported(cause))throw cause;extendedQueueSupported.current=false;}}
    if(previewSupported.current){try{return await readView({...body,include_upcoming:true,...(queueEnabled?{include_queue:true}:{})});}catch(cause){if(!unsupported(cause))throw cause;previewSupported.current=false;}}
    return readView(body);

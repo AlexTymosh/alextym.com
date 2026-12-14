@@ -744,6 +744,55 @@ def test_m08_owner_filter_next_override_and_moderator_removal():
     assert all(row["id"] != rows[0]["id"] for row in h.player.queue_view(h.guest)["entries"])
 
 
+def test_m11_room_favorites_are_personal_marks_and_shared_projection():
+    h = Harness()
+    h.player.sync_queue(h.owner)
+    row = h.player.queue_view(h.guest)["entries"][0]
+    before = h.view()["playback_epoch"]
+    h.cmd("queue_star", {"id": row["id"]}, actor=h.owner)
+    h.cmd("queue_star", {"id": row["id"]}, actor=h.guest)
+    h.cmd("queue_star", {"id": row["id"]}, actor=h.guest)
+    projection = h.player.queue_view(h.admin, interactions=True)["interactions"]
+    assert projection["counts"] == {row["id"]: 2}
+    assert projection["mine"] == []
+    assert h.player.queue_view(h.owner, interactions=True)["interactions"]["mine"] == [row["id"]]
+    h.cmd("queue_unstar", {"id": row["id"]}, actor=h.guest)
+    assert h.player.queue_view(h.guest, interactions=True)["interactions"]["counts"] == {
+        row["id"]: 1
+    }
+    assert h.view()["playback_epoch"] == before
+    error("REALTIME_REVOKED", h.cmd, "queue_star", {"id": row["id"]}, actor=h.outsider)
+    h.active.remove(h.owner)
+    h.player.maintain()
+    assert h.player.queue_view(h.guest, interactions=True)["interactions"]["counts"] == {}
+
+
+def test_m11_undo_is_actor_scoped_bounded_and_does_not_restart_playback():
+    h = Harness()
+    h.player.sync_queue(h.owner)
+    rows = h.player.queue_view(h.guest)["entries"]
+    row = rows[1]
+    h.cmd("queue_remove", {"id": row["id"]}, actor=h.owner)
+    assert h.player.queue_view(h.guest, interactions=True)["interactions"]["undo"] == []
+    receipt = h.player.queue_view(h.owner, interactions=True)["interactions"]["undo"][0]
+    assert receipt["id"] == row["id"]
+    assert receipt["expires_ms"] - h.player.wall() == 10000
+    error("MUSIC_UNDO_EXPIRED", h.cmd, "queue_restore", {"id": row["id"]}, actor=h.guest)
+    before = h.view()["playback_epoch"]
+    h.now += 9
+    h.cmd("queue_restore", {"id": row["id"]}, actor=h.owner)
+    assert h.player.queue_view(h.guest)["entries"] == rows
+    assert h.view()["playback_epoch"] == before
+    h.cmd("queue_remove", {"id": row["id"]}, actor=h.owner)
+    h.now += 10
+    error("MUSIC_UNDO_EXPIRED", h.cmd, "queue_restore", {"id": row["id"]}, actor=h.owner)
+    assert h.player.queue_view(h.owner, interactions=True)["interactions"]["undo"] == []
+    h.cmd("queue_add", {"track_id": row["track"]["id"]}, actor=h.owner)
+    error(
+        "MUSIC_QUEUE_DUPLICATE", h.cmd, "queue_add", {"track_id": row["track"]["id"]}, actor=h.owner
+    )
+
+
 def test_m08_queue_projection_remains_compatible_and_moderation_is_enforced():
     h = Harness()
     h.player.sync_queue(h.owner)

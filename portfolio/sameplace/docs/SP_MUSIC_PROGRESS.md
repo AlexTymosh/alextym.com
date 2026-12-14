@@ -1,5 +1,10 @@
 # SP-MUSIC — progress and resume ledger
 
+## 2026-12-14 — M11 interaction and import candidate
+
+- PR #414 draft at `14782b0225314352ee061f975e0c276c0d915061`; Owner reported M10B-R03 local gates PASS and CI green; visual acceptance remains open. M11 candidate keeps the same branch.
+- Content-fingerprint import, bounded file tags, browser-derived duration, shared favorite marks, actor-scoped ten-second queue undo, circular seek handle and current-track navigation. See [M11](SP_MUSIC_M11.md). Full local checkout, browser and hosted acceptance required before merge. No remote writes.
+
 ## 2026-12-14 — M10B candidate
 
 - M10A merged via PR #413 at `e8f7c043626f34c597c6effb31004101c0005dc4`; final CI 49181155096 success. Owner reported all local gates green.
