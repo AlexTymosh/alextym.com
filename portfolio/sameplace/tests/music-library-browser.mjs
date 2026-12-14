@@ -29,6 +29,9 @@ try{
  async function page(account){const p=await context.newPage();await p.goto(origin+"/");await bind(p,account);return p;}
  async function bind(p,account){await p.evaluate(async account=>{const {openPersonalLibrary}=await import("/library-store.js");window.library=await openPersonalLibrary(account);},account);}
  async function summary(p){return p.evaluate(async()=>{const r=await window.library.read();return {revision:r.revision,consent:r.publicationConsent,policy:r.missingPolicy,ids:r.tracks.map(t=>t.id).sort(),playlists:r.playlists};});}
+ const legacyPage=await context.newPage();await legacyPage.goto(origin+"/");
+ await legacyPage.evaluate(async()=>{const db=await new Promise((ok,fail)=>{const req=indexedDB.open("sameplace.personal-music",1);req.onupgradeneeded=()=>req.result.createObjectStore("libraries");req.onsuccess=()=>ok(req.result);req.onerror=()=>fail(req.error);});await new Promise((ok,fail)=>{const tx=db.transaction("libraries","readwrite");tx.objectStore("libraries").put({schema:1,revision:7,publicationConsent:false,missingPolicy:"keep",tracks:[],playlists:[]},"legacy-account");tx.oncomplete=ok;tx.onerror=fail;});db.close();});
+ await bind(legacyPage,"legacy-account");assert.equal((await summary(legacyPage)).revision,7);await legacyPage.evaluate(()=>window.library.close());await legacyPage.close();
  const a=await page("account-A"),b=await page("account-A"),other=await page("account-B");
  assert.deepEqual(await summary(a),{revision:0,consent:false,policy:"remove",ids:[],playlists:[]});
  const concurrent=await Promise.all([a.evaluate(t=>window.library.apply({kind:"add",tracks:[t]}),track(1)),b.evaluate(t=>window.library.apply({kind:"add",tracks:[t]}),track(2))]);
@@ -41,8 +44,8 @@ try{
  assert.equal(await b.evaluate(async revision=>{try{await window.library.apply({kind:"consent",allowed:false},revision);return "accepted";}catch(e){return e.message;}},before.revision-1),"MUSIC_LIBRARY_CONFLICT");
  assert.deepEqual(await summary(a),before);
  console.log("PASS: consent, playlist and stale-revision conflict");
- // OPFS is only a source of a native handle for this isolated test. Production
- // never creates or copies a music file into OPFS or IndexedDB.
+ // OPFS is only a source of a native handle for this isolated legacy-mode test.
+ // The M13 production-mode case below checks the separate IndexedDB copy store.
  const native=await a.evaluate(async t=>{const dir=await navigator.storage.getDirectory();const h=await dir.getFileHandle("fixture.bin",{create:true});const w=await h.createWritable();await w.write("synthetic fixture");await w.close();await window.library.apply({kind:"add",tracks:[{...t,handle:h}]});return h.kind;},track(3));assert.equal(native,"file");
  await a.evaluate(()=>window.library.close());await a.reload();await bind(a,"account-A");
  const reloaded=await a.evaluate(async id=>{const r=await window.library.read();const t=r.tracks.find(t=>t.id===id);return {native:t.handle instanceof FileSystemFileHandle,text:await (await t.handle.getFile()).text(),keys:Object.keys(t).sort()};},id(3));
@@ -56,7 +59,7 @@ try{
  const cancelled=await b.evaluate(async t=>{const pending=window.library.apply({kind:"add",tracks:[t]});window.library.close();try{await pending;return "accepted";}catch(e){return e.message;}},track(4));assert.equal(cancelled,"MUSIC_LIBRARY_CLOSED");await bind(b,"account-A");assert.deepEqual(await summary(b),saved);
  console.log("PASS: account close aborts pending transactions");
  const corruption=await other.evaluate(async()=>{
-   const bad={schema:99,marker:"never overwrite"};const db=await new Promise((ok,fail)=>{const req=indexedDB.open("sameplace.personal-music",1);req.onsuccess=()=>ok(req.result);req.onerror=fail;});
+   const bad={schema:99,marker:"never overwrite"};const db=await new Promise((ok,fail)=>{const req=indexedDB.open("sameplace.personal-music");req.onsuccess=()=>ok(req.result);req.onerror=fail;});
    await new Promise((ok,fail)=>{const tx=db.transaction("libraries","readwrite");tx.objectStore("libraries").put(bad,"account-B");tx.oncomplete=ok;tx.onabort=fail;});
    let result;try{await window.library.apply({kind:"add",tracks:[{id:"f".repeat(32),title:"Fixture",artist:"",durationMs:null}]});result="accepted";}catch(e){result=e.message;}
    const record=await new Promise((ok,fail)=>{const tx=db.transaction("libraries","readonly");const r=tx.objectStore("libraries").get("account-B");r.onsuccess=()=>ok(r.result);r.onerror=fail;});db.close();return {result,record};
@@ -112,6 +115,20 @@ try{
  await a.evaluate(async()=>{const r=await window.library.read();await window.library.apply({kind:"consent",allowed:false},r.revision);});
  assert.deepEqual(await b.evaluate(async()=> (await window.library.read()).queueIds),[]);
  console.log("PASS: remembered queue persists across reload and tabs, account isolation and withdrawal");
+ // Production durable mode: actual File bytes, atomic metadata, account fences.
+ const durable=await page("m13-durable"),isolatedAudio=await page("m13-other");
+ const durableSaved=await durable.evaluate(async()=>{const {LibraryFiles}=await import("/library-files.js");const files=new LibraryFiles(window.library,()=>true,true);const blob=new File(["durable-test"],"song.mp3",{type:"audio/mpeg"});const result=await files.importSources([blob],await window.library.read(),undefined,true);const track=result.record.tracks[0];if(result.record.queueIds[0]!==track.id)throw Error("Selection not atomic");return {id:track.id,revision:result.record.revision};});
+ await durable.evaluate(()=>window.library.close());await durable.reload();await bind(durable,"m13-durable");
+ assert.equal(await durable.evaluate(async id=>(await window.library.readAudio(id)).text(),durableSaved.id),"durable-test");
+ assert.equal(await isolatedAudio.evaluate(id=>window.library.readAudio(id),durableSaved.id),null);
+ const result=await durable.evaluate(async id=>{const {LibraryFiles,removalUndo}=await import("/library-files.js");const files=new LibraryFiles(window.library,()=>true,true);const before=await window.library.read(),repeat=await files.importSources([new File(["durable-test"],"renamed.mp3")],before);if(repeat.added!==0||repeat.duplicates!==1||repeat.record.tracks.length!==1)throw Error("Duplicate persisted copy");const file=await window.library.readAudio(id),removed=await window.library.apply({kind:"remove",id},repeat.record.revision);if(await window.library.readAudio(id))throw Error("Copy not deleted");const undo=removalUndo(repeat.record,id,removed);await window.library.apply(undo.command,undo.revision,[{id,file}]);return {text:await (await window.library.readAudio(id)).text(),ids:(await window.library.read()).queueIds};},durableSaved.id);
+ assert.deepEqual(result,{text:"durable-test",ids:[durableSaved.id]});
+ const raceA=await page("m13-concurrent"),raceB=await page("m13-concurrent");
+ const writes=await Promise.all([raceA.evaluate(async()=>{try{await window.library.apply({kind:"add",tracks:[{id:"1".repeat(32),title:"A",artist:"",durationMs:null,fingerprint:"a".repeat(64)}]});return "ok";}catch(e){return e.message;}}),raceB.evaluate(async()=>{try{await window.library.apply({kind:"add",tracks:[{id:"2".repeat(32),title:"B",artist:"",durationMs:null,fingerprint:"a".repeat(64)}]});return "ok";}catch(e){return e.message;}})]);
+ assert.deepEqual(writes.sort(),["MUSIC_LIBRARY_DUPLICATE","ok"]);assert.equal(await raceA.evaluate(async()=> (await window.library.read()).tracks.length),1);
+ await raceA.evaluate(()=>window.library.close());await raceB.evaluate(()=>window.library.close());
+ await durable.evaluate(async()=>{const r=await window.library.read();await window.library.apply({kind:"removeAll"},r.revision);});assert.equal(await durable.evaluate(id=>window.library.readAudio(id),durableSaved.id),null);
+ await durable.evaluate(()=>window.library.close());await isolatedAudio.evaluate(()=>window.library.close());console.log("PASS: M13 durable import, reload, duplicate, account isolation, undo and bulk removal");
  for(const p of [a,b,other])await p.evaluate(()=>window.library.close());
  console.log("SamePlace M03B local library acceptance: PASS (8 scenarios; Chromium, synthetic native handles and files)");
 }finally{if(browser)await browser.close();rmSync(temp,{recursive:true,force:true});}

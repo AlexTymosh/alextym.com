@@ -1,5 +1,7 @@
 # SamePlace — Session notes and implementation roadmap
 
+> M13 candidate: owner reported M12 re-entry loss and duplicate imports. [Durable library and reconciliation](docs/SP_MUSIC_M13.md). Main `3d523ef` includes #421. Full local and hosted acceptance pending.
+
 > M12 candidate (2026-12-14): PR #414 merged; classic player, remembered account queue and library undo/clear-all. See [M12](docs/SP_MUSIC_M12.md). Full checkout/browser/hosted and visual acceptance pending. No remote writes.
 
 > M11 candidate (2026-12-14): same PR #414 at `14782b0`. Owner authorized import deduplication/metadata, corrected seek, room favorites, current-track navigation and ten-second queue undo. [Implementation and acceptance](docs/SP_MUSIC_M11.md). Local full gates and visual/operational acceptance pending.

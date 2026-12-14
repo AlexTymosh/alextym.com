@@ -53,8 +53,8 @@ try{
  await button("Отозвать согласие",tab).click();await expect(page.getByText("Публикация коллекции: выключена",{exact:true})).toBeVisible();
  console.log("PASS: explicit consent preview and cross-tab revocation");
  await page.evaluate(()=>window.switchAccount("fixture-B"));await open();await expect(page.getByText("Нет композиций.",{exact:true})).toBeVisible();await page.evaluate(()=>window.switchAccount("fixture-A"));await open();await expect(page.getByRole("article")).toHaveCount(2);
- await page.reload();await open();await expect(page.getByRole("article")).toHaveCount(2);await page.getByRole("article").first().locator("summary").click();await page.getByRole("article").first().getByRole("button",{name:"Проверить доступ",exact:true}).click();await expect(page.getByText(/Нужно заново выбрать файл/)).toBeVisible();
- assert.deepEqual(errors,[]);console.log("PASS: authenticated-key lifecycle fixture, reload and session-only relink");
+ await page.reload();await open();await expect(page.getByRole("article")).toHaveCount(2);await page.getByRole("article").first().locator("summary").click();await page.getByRole("article").first().getByRole("button",{name:"Проверить доступ",exact:true}).click();await expect(page.getByText(/1 с · Доступен/)).toBeVisible();
+ assert.deepEqual(errors,[]);console.log("PASS: authenticated-key lifecycle fixture, reload and durable local audio");
  await page.evaluate(bytes=>window.seedPublication(bytes),Array.from(wav));
  await page.evaluate(()=>window.mountPublication("fixture-C",103));
  await expect(button("Моя музыкальная библиотека")).toHaveAttribute("aria-expanded","false");
@@ -93,7 +93,7 @@ try{
  const beforePortal=await localSnapshot();
  await portal.evaluate((element,bytes)=>{const dataTransfer=new DataTransfer();dataTransfer.items.add(new File([new Uint8Array(bytes)],"portal-fixture.wav",{type:"audio/wav"}));element.dispatchEvent(new DragEvent("drop",{bubbles:true,cancelable:true,dataTransfer}));},Array.from(wavPortal));
  await expect(portal.getByText(/В активную кассету: 1/)).toBeVisible();await expect(button("Моя музыкальная библиотека")).toHaveCount(0);await expect(button("Добавить файлы")).toBeVisible();await expect(page.locator("[data-library-track-list]")).toHaveCount(0);
- await button("Правила публикации").click();const rules=page.getByRole("dialog",{name:"Правила публикации",exact:true});await expect(rules).toBeVisible();await expect(rules.getByText(/Файлы остаются на этом устройстве/)).toBeVisible();await expect(rules.getByText(/Ссылки сохраняются на устройстве/)).toBeVisible();await expect(rules.getByRole("button",{name:"Вернуться в библиотеку"})).toBeFocused();await rules.getByRole("button",{name:"Вернуться в библиотеку"}).click();await expect(button("Правила публикации")).toBeFocused();
+ await button("Правила публикации").click();const rules=page.getByRole("dialog",{name:"Правила публикации",exact:true});await expect(rules).toBeVisible();await expect(rules.getByText(/Файлы остаются на этом устройстве/)).toBeVisible();await expect(rules.getByText(/Новые файлы сохраняются локальной копией/)).toBeVisible();await expect(rules.getByRole("button",{name:"Вернуться в библиотеку"})).toBeFocused();await rules.getByRole("button",{name:"Вернуться в библиотеку"}).click();await expect(button("Правила публикации")).toBeFocused();
  await button("Управление ссылками").click();const links=page.getByRole("dialog",{name:"Управление ссылками",exact:true});await expect(links.locator("[data-library-track-list]")).toBeVisible();await expect(links.getByRole("button",{name:"Создать кассету"})).toBeVisible();await page.keyboard.press("Escape");await expect(links).toHaveCount(0);await expect(button("Управление ссылками")).toBeFocused();await expect(page.locator("[data-library-track-list]")).toHaveCount(0);console.log("PASS: compact settings, publication rules, link management and focus return");
  const afterPortal=await localSnapshot();const portalTrack=afterPortal.tracks.find(t=>t.title==="portal-fixture");assert.ok(portalTrack);assert.deepEqual(afterPortal.playlists[0].trackIds,[...beforePortal.playlists[0].trackIds,portalTrack.id]);
  await expect.poll(async()=>await page.evaluate(id=>window.publicationStates()[1]?.playlists[0]?.track_ids.includes(id)??false,portalTrack.id)).toBe(true);
@@ -121,4 +121,19 @@ try{
  await expect.poll(async()=> (await page.evaluate(()=>window.readLibrary("fixture-C"))).tracks.length).toBe(0);
  assert.ok(await page.evaluate(async()=> (await (await (await navigator.storage.getDirectory()).getFileHandle("native-fixture.wav")).getFile()).size>0));
  assert.deepEqual(errors,[]);console.log("PASS: local undo expires, clear-all confirmation and source-file preservation");
+ // Actual React drop of a File (no native handle), full component teardown and
+ // a new publication proof. No second import or relink before the assertion.
+ await page.evaluate(()=>window.mountPublication("m13-reentry",110,true,"lounge"));
+ const zone=page.locator('#import-host [data-music-drop-zone="true"]');await expect(zone).toBeVisible();await expect(zone.getByRole("button",{name:"Выбрать файлы"})).toBeEnabled();
+ await zone.evaluate((element,bytes)=>{const data=new DataTransfer();data.items.add(new File([new Uint8Array(bytes)],"m13-song.wav",{type:"audio/wav"}));element.dispatchEvent(new DragEvent("drop",{bubbles:true,cancelable:true,dataTransfer:data}));},Array.from(wav));
+ await expect.poll(async()=> (await page.evaluate(()=>window.readLibrary("m13-reentry"))).queueIds?.length).toBe(1);
+ const original=(await page.evaluate(()=>window.readLibrary("m13-reentry"))).queueIds[0];
+ await expect.poll(async()=>await page.evaluate(()=>window.publicationStates().at(-1)?.tracks[0]?.id)).toBe(original);
+ const prior=await page.evaluate(()=>window.publicationStates().length);await page.evaluate(()=>window.switchAccount("m13-away"));await page.evaluate(()=>window.mountPublication("m13-reentry",111,true,"gossip"));
+ await expect.poll(async()=>await page.evaluate(()=>window.publicationStates().length)).toBe(prior+1);
+ await expect.poll(async()=>await page.evaluate(()=>window.publicationStates().at(-1)?.tracks[0]?.id)).toBe(original);
+ await page.reload();await page.evaluate(()=>window.mountPublication("m13-reentry",112,true,"lounge"));
+ await expect.poll(async()=>await page.evaluate(()=>window.publicationStates().at(-1)?.tracks[0]?.id)).toBe(original);
+ await zone.evaluate((element,bytes)=>{const data=new DataTransfer();data.items.add(new File([new Uint8Array(bytes)],"renamed-m13-song.wav",{type:"audio/wav"}));element.dispatchEvent(new DragEvent("drop",{bubbles:true,cancelable:true,dataTransfer:data}));},Array.from(wav));
+ await expect(page.getByText(/Композиция уже есть в списке/).first()).toBeVisible();const again=await page.evaluate(()=>window.readLibrary("m13-reentry"));assert.deepEqual(again.queueIds,[original]);assert.equal(again.tracks.length,1);assert.deepEqual(errors,[]);console.log("PASS: M13 real drop, component remount, new location, reload and duplicate reuse");
 }finally{await browser.close();}

@@ -1,5 +1,9 @@
 # SP-MUSIC — progress and resume ledger
 
+## M13 - Durable music library
+
+- M12 merged via #420; re-entry issue reported by owner. M13 candidate on `3d523ef` adds atomic local audio copies, fingerprint reconciliation and saved owner rows. See [M13](SP_MUSIC_M13.md). Full regression and hosted verification pending.
+
 ## 2026-12-14 — M12 candidate
 
 - M11-R04 owner local gates PASS; PR #414 merged. New candidate on main `c5b3697`: classic player, default repeat-all, account-local remembered queue, timed reference undo and clear-all. [M12](SP_MUSIC_M12.md). Full regression and visual acceptance pending.

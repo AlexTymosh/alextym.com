@@ -5,11 +5,12 @@ export type LocalTrack = {id:string;title:string;artist:string;durationMs:number
 export type LocalPlaylist = {id:string;title:string;trackIds:string[]};
 export type LibraryRecord = {schema:1;revision:number;publicationConsent:boolean;missingPolicy:MissingPolicy;tracks:LocalTrack[];playlists:LocalPlaylist[];queueIds?:string[]};
 export type LibraryCommand =
-  | {kind:"add";tracks:LocalTrack[];playlistId?:string}
+  | {kind:"add";tracks:LocalTrack[];playlistId?:string;rememberQueue?:boolean}
   | {kind:"edit";id:string;title:string;artist:string;durationMs:number|null}
   | {kind:"relink";id:string;handle?:FileSystemFileHandle;fingerprint?:string;durationMs?:number|null}
   | {kind:"identify";id:string;fingerprint:string;durationMs:number|null}
   | {kind:"rememberQueue";ids:string[]}
+  | {kind:"deduplicate"}
   | {kind:"removeAll"}
   | {kind:"remove";id:string}
   | {kind:"restore";track:LocalTrack;playlists:LocalPlaylist[];queueIndex?:number}
@@ -44,6 +45,12 @@ export function validLibrary(value:unknown):value is LibraryRecord {
   const ids=new Set(value.tracks.map(t=>t.id));
   return (value.queueIds===undefined||Array.isArray(value.queueIds)&&value.queueIds.length<=500&&dense(value.queueIds)&&value.queueIds.every(t=>id(t)&&ids.has(t))&&new Set(value.queueIds).size===value.queueIds.length)&&ids.size===value.tracks.length&&new Set(value.playlists.map(p=>p.id)).size===value.playlists.length&&value.playlists.every(p=>p.trackIds.every(t=>ids.has(t)));
 }
+/** Only equal, already verified content fingerprints establish identity. */
+export function duplicateAliases(value:LibraryRecord):Map<string,string>{
+ const known=new Map<string,string>(),aliases=new Map<string,string>();
+ for(const track of value.tracks){if(!track.fingerprint)continue;const keep=known.get(track.fingerprint);if(keep)aliases.set(track.id,keep);else known.set(track.fingerprint,track.id);}
+ return aliases;
+}
 function rejected():never {throw new Error("MUSIC_LIBRARY_INVALID");}
 /** Pure atomic command: no file IO, permission request, network or source deletion. */
 export function changeLibrary(current:LibraryRecord,command:LibraryCommand):LibraryRecord {
@@ -51,14 +58,19 @@ export function changeLibrary(current:LibraryRecord,command:LibraryCommand):Libr
   const next:LibraryRecord={...current,revision:current.revision+1,tracks:current.tracks.slice(),playlists:current.playlists.slice()};
   switch(command.kind){
     case "add":
-      if(!keys(command,["kind","tracks"],["playlistId"])||!Array.isArray(command.tracks)||command.tracks.length===0||command.tracks.length>LIBRARY_LIMITS.batch||!dense(command.tracks)||!command.tracks.every(track))return rejected();
+      if(!keys(command,["kind","tracks"],["playlistId","rememberQueue"])||!Array.isArray(command.tracks)||command.tracks.length===0||command.tracks.length>LIBRARY_LIMITS.batch||!dense(command.tracks)||!command.tracks.every(track))return rejected();
+      const fingerprints=new Set(next.tracks.flatMap(t=>t.fingerprint?[t.fingerprint]:[]));
+      for(const track of command.tracks){if(track.fingerprint&&fingerprints.has(track.fingerprint))throw Error("MUSIC_LIBRARY_DUPLICATE");if(track.fingerprint)fingerprints.add(track.fingerprint);}
       if(command.playlistId!==undefined){
        if(!id(command.playlistId))return rejected();
        const index=next.playlists.findIndex(p=>p.id===command.playlistId);if(index<0)return rejected();
        const p=next.playlists[index],remaining=LIBRARY_LIMITS.entries-p.trackIds.length;
        next.playlists[index]={...p,trackIds:[...p.trackIds,...command.tracks.slice(0,remaining).map(t=>t.id)]};
       }
-      next.tracks.push(...command.tracks.map(t=>({...t})));break;
+      if(command.rememberQueue!==undefined&&typeof command.rememberQueue!=="boolean")return rejected();
+      next.tracks.push(...command.tracks.map(t=>({...t})));
+      if(command.rememberQueue)next.queueIds=Array.from(new Set([...(current.queueIds??[]),...command.tracks.map(t=>t.id)])).slice(0,500);
+      break;
     case "edit": {
       if(!keys(command,["kind","id","title","artist","durationMs"]))return rejected();
       const index=next.tracks.findIndex(t=>t.id===command.id);if(index<0)return rejected();
@@ -67,13 +79,25 @@ export function changeLibrary(current:LibraryRecord,command:LibraryCommand):Libr
     case "identify": {
       if(!keys(command,["kind","id","fingerprint","durationMs"])||!fingerprint(command.fingerprint)||!duration(command.durationMs))return rejected();
       const index=next.tracks.findIndex(t=>t.id===command.id);if(index<0)return rejected();
+      if(next.tracks.some(t=>t.id!==command.id&&t.fingerprint===command.fingerprint))throw Error("MUSIC_LIBRARY_DUPLICATE");
       const previous=next.tracks[index];next.tracks[index]={...previous,fingerprint:command.fingerprint,durationMs:previous.durationMs??command.durationMs};break;
     }
     case "relink": {
       if(!keys(command,["kind","id"],["handle","fingerprint","durationMs"])||command.handle!==undefined&&!handle(command.handle)||command.fingerprint!==undefined&&!fingerprint(command.fingerprint)||command.durationMs!==undefined&&!duration(command.durationMs))return rejected();
       const index=next.tracks.findIndex(t=>t.id===command.id);if(index<0)return rejected();
+      if(command.fingerprint&&next.tracks.some(t=>t.id!==command.id&&t.fingerprint===command.fingerprint))throw Error("MUSIC_LIBRARY_DUPLICATE");
       const previous=next.tracks[index];
       next.tracks[index]={id:previous.id,title:previous.title,artist:previous.artist,durationMs:command.durationMs===undefined?previous.durationMs:command.durationMs,...(command.fingerprint?{fingerprint:command.fingerprint}:{}),...(command.handle?{handle:command.handle}:{})};break;
+    }
+    case "deduplicate": {
+      if(!keys(command,["kind"]))return rejected();
+      const aliases=duplicateAliases(current),canonical=(id:string)=>aliases.get(id)??id;
+      const kept=next.tracks.filter(t=>!aliases.has(t.id)).map(t=>({...t})),byId=new Map(kept.map(t=>[t.id,t]));
+      for(const track of next.tracks){const keep=aliases.get(track.id),target=keep?byId.get(keep):undefined;if(target){if(!target.handle&&track.handle)target.handle=track.handle;if(target.durationMs===null)target.durationMs=track.durationMs;}}
+      next.tracks=kept;
+      next.playlists=next.playlists.map(p=>({...p,trackIds:p.trackIds.map(canonical)}));
+      if(current.queueIds)next.queueIds=Array.from(new Set(current.queueIds.map(canonical)));
+      break;
     }
     case "rememberQueue": {
       if(!keys(command,["kind","ids"])||!Array.isArray(command.ids)||command.ids.length>500||!dense(command.ids)||!command.ids.every(id))return rejected();
@@ -93,6 +117,7 @@ export function changeLibrary(current:LibraryRecord,command:LibraryCommand):Libr
       next.playlists=next.playlists.map(p=>({...p,trackIds:p.trackIds.filter(t=>t!==command.id)}));break;
     case "restore": {
       if(!keys(command,["kind","track","playlists"],["queueIndex"])||!track(command.track)||!Array.isArray(command.playlists)||command.playlists.length>LIBRARY_LIMITS.playlists||!dense(command.playlists)||!command.playlists.every(playlist)||new Set(command.playlists.map(p=>p.id)).size!==command.playlists.length||next.tracks.some(t=>t.id===command.track.id))return rejected();
+      if(command.track.fingerprint&&next.tracks.some(t=>t.fingerprint===command.track.fingerprint))throw Error("MUSIC_LIBRARY_DUPLICATE");
       const restored=command.track.id;
       for(const previous of command.playlists){
         const index=next.playlists.findIndex(p=>p.id===previous.id),existing=next.playlists[index];

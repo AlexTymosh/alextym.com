@@ -42,6 +42,15 @@ def test_exact_membership_revocation_and_recovery():
     assert [r.track_id for r in q.entries] == ["3"]
 
 
+def test_repeat_publication_does_not_duplicate_existing_row():
+    q = MusicQueue()
+    q.sync("owner", ["1", "1", "2"])
+    first = list(q.entries)
+    q.seen.clear()
+    assert not q.sync("owner", ["1", "2", "2"])
+    assert q.entries == first
+
+
 def test_capacity():
     q = MusicQueue()
     q.sync("a", [str(i) for i in range(MAX_QUEUE + 1)])

@@ -34,6 +34,14 @@ test("M12 persistent queue selection is explicit, bounded, and survives reload",
  s=changeLibrary(s,{kind:"consent",allowed:false});assert.deepEqual(s.queueIds,[]);assert.equal(s.tracks.length,3);
  s=changeLibrary(s,put(11,[id(1),id(2)]));s=changeLibrary(s,{kind:"removeAll"});assert.deepEqual(s.tracks,[]);assert.deepEqual(s.queueIds,[]);assert.deepEqual(s.playlists[0].trackIds,[]);
 });
+test("M13 exact fingerprints reject duplicate writes and reconcile legacy IDs",()=>{
+ const hash="a".repeat(64),a=track(1,{fingerprint:hash}),b=track(2,{fingerprint:hash}),c=track(3,{fingerprint:"b".repeat(64)});
+ const initial=changeLibrary(emptyLibrary(),add(a,c));
+ assert.throws(()=>changeLibrary(initial,add(b)),/MUSIC_LIBRARY_DUPLICATE/);
+ const old={...initial,tracks:[a,b,c],queueIds:[id(2),id(1),id(3)],playlists:[{id:id(10),title:"Cassette",trackIds:[id(2),id(3),id(1)]}]};
+ const next=changeLibrary(old,{kind:"deduplicate"});
+ assert.deepEqual(next.tracks.map(t=>t.id),[id(1),id(3)]);assert.deepEqual(next.queueIds,[id(1),id(3)]);assert.deepEqual(next.playlists[0].trackIds,[id(1),id(3),id(1)]);assert.equal(old.tracks.length,3);
+});
 test("account keys are opaque and case-sensitive, not normalized",()=>{
  for(const value of [null,undefined,""," a","a ","a\n", "a".repeat(257),2])assert.equal(validAccountKey(value),false);assert.equal(validAccountKey("account-A"),true);
 });

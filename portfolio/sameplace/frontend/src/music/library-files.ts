@@ -81,20 +81,21 @@ function oggComments(a:Uint8Array,p:number):AudioTags{const result:AudioTags={},
 export async function readAudioTags(file:Blob):Promise<AudioTags>{const limit=1024*1024,head=new Uint8Array(await file.slice(0,limit).arrayBuffer()),tail=file.size>limit?new Uint8Array(await file.slice(Math.max(limit,file.size-limit)).arrayBuffer()):head;const mp4=ascii(head,4,4)==="ftyp",first=tagsFromBytes(head,mp4),last:AudioTags=tail===head?{}:tagsFromBytes(tail,mp4);const result={title:first.title??last.title,artist:first.artist??last.artist};if(tail.length>=128&&ascii(tail,tail.length-128,3)==="TAG"){const p=tail.length-125;result.title??=tagText(decode(tail.subarray(p,p+30),"windows-1252"),LIBRARY_LIMITS.title);result.artist??=tagText(decode(tail.subarray(p+30,p+60),"windows-1252"),LIBRARY_LIMITS.artist);}return result;}
 /** SHA-256 over a versioned fixed-size chunk digest sequence; memory stays bounded. */
 export async function audioFingerprint(file:Blob,signal:AbortSignal):Promise<string>{const chunk=4*1024*1024,parts:string[]=["sameplace-audio-v1",String(file.size)];for(let p=0;p<file.size;p+=chunk){if(signal.aborted)throw Error("MUSIC_LIBRARY_CLOSED");const hash=await crypto.subtle.digest("SHA-256",await file.slice(p,p+chunk).arrayBuffer());parts.push(Array.from(new Uint8Array(hash),v=>v.toString(16).padStart(2,"0")).join(""));}if(signal.aborted)throw Error("MUSIC_LIBRARY_CLOSED");const hash=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(parts.join(":")));return Array.from(new Uint8Array(hash),v=>v.toString(16).padStart(2,"0")).join("");}
-/** Session files are intentionally not persistent. Each owner closes this instance
- * on account change, clearing all borrowed file references and pending work. */
+/** Production imports retain an atomic device-only copy. Legacy session-only mode is
+ * retained for isolated callers; closing the instance never deletes durable copies. */
 export class LibraryFiles {
  private readonly session=new Map<string,File>();
  private readonly durationCache=new Map<string,{key:string;durationMs:number|null}>();
  private removedSession:{id:string;file:File}|null=null;
  private active=true;
  private readonly aborter=new AbortController();
- constructor(private readonly store:PersonalLibrary,private readonly canPlay=browserCanPlay){}
+ constructor(private readonly store:PersonalLibrary,private readonly canPlay=browserCanPlay,private readonly durable=false){}
  close(){if(!this.active)return;this.active=false;this.aborter.abort();this.session.clear();this.durationCache.clear();this.removedSession=null;this.store.close();}
  private check(){if(!this.active)throw new Error("MUSIC_LIBRARY_CLOSED");}
  async access(track:LocalTrack,request=false):Promise<FileResult>{
   this.check();try{
    let file:File|undefined;
+   if(this.durable){const copy=await this.store.readAudio(track.id);this.check();if(copy)return supportedAudio(copy,this.canPlay)?{state:"ready",file:copy}:{state:"unsupported"};}
    if(track.handle){const handle=track.handle as PermissionHandle;
     // Request directly in the user gesture, before awaiting any other operation.
     const permission=request&&handle.requestPermission?await handle.requestPermission({mode:"read"}):handle.queryPermission?await handle.queryPermission({mode:"read"}):"granted";
@@ -107,12 +108,12 @@ export class LibraryFiles {
   const result=await this.access(track,request);if(result.state!=="ready")return {state:result.state};
   try{const durationMs=await inspectAudio(result.file,this.aborter.signal);this.check();return {state:"ready",durationMs};}catch{this.check();return {state:"unreadable"};}
  }
- async publicationAccess(track:LocalTrack):Promise<boolean|{durationMs:number|null}>{
-  const result=await this.access(track,false);if(result.state!=="ready")return false;if(track.durationMs!==null)return true;
+ async publicationAccess(track:LocalTrack,report?:(state:FileState)=>void):Promise<boolean|{durationMs:number|null}>{
+  const result=await this.access(track,false);report?.(result.state);if(result.state!=="ready")return false;if(track.durationMs!==null)return true;
   const key=`${result.file.size}:${result.file.lastModified}:${result.file.name}`,cached=this.durationCache.get(track.id);if(cached?.key===key)return {durationMs:cached.durationMs};
   const durationMs=await inspectAudio(result.file,this.aborter.signal).catch(()=>null);this.check();this.durationCache.set(track.id,{key,durationMs});return {durationMs};
  }
- async importSources(sources:readonly (FileSystemHandle|File)[],base:LibraryRecord,playlistId?:string):Promise<ImportResult>{
+ async importSources(sources:readonly (FileSystemHandle|File)[],base:LibraryRecord,playlistId?:string,rememberSelection=false):Promise<ImportResult>{
   this.check();let record=base,added=0,skipped=0,visited=0,requiresRelink=0,duplicates=0,limited=sources.length>MAX_IMPORT;const batch:PreparedCandidate[]=[],duplicateIds=new Set<string>(),queueIds=new Set<string>();
   const known=new Map(base.tracks.filter(t=>t.fingerprint).map(t=>[t.fingerprint!,t] as const)),legacy=new Map<string,File|null>();
   // Legacy records have no fingerprint. Only read already accessible files, never prompt.
@@ -127,18 +128,18 @@ export class LibraryFiles {
     }else skipped++;
    }catch{skipped++;}
   }
-  const flush=async()=>{if(!batch.length)return;this.check();const entries=batch.splice(0).map(item=>item.track);
-   record=await this.store.apply({kind:"add",tracks:entries,...(playlistId?{playlistId}:{})},record.revision);this.check();added+=entries.length;requiresRelink+=entries.filter(t=>!t.handle).length;};
+  const flush=async()=>{if(!batch.length)return;this.check();const items=batch.splice(0),entries=items.map(item=>item.track);
+   record=await this.store.apply({kind:"add",tracks:entries,...(playlistId?{playlistId}:{}),...(rememberSelection?{rememberQueue:true}:{})},record.revision,this.durable?items.map(item=>({id:item.track.id,file:item.file})):[]);this.check();added+=entries.length;requiresRelink+=this.durable?0:entries.filter(t=>!t.handle).length;};
   // Keep session Files only after the associated persistent descriptor commits.
-  const commitBatch=async()=>{const retained=batch.slice();const first=record.tracks.length;await flush();retained.forEach((item,i)=>{if(!item.handle)this.session.set(record.tracks[first+i].id,item.file);});};
+  const commitBatch=async()=>{const retained=batch.slice();const first=record.tracks.length;await flush();retained.forEach((item,i)=>{if(!this.durable&&!item.handle)this.session.set(record.tracks[first+i].id,item.file);});};
   for(const source of sources.slice(0,MAX_IMPORT)){for await(const candidate of walk(source,0)){
    this.check();if(!supportedAudio(candidate.file,this.canPlay)){skipped++;continue;}
     const fingerprint=await audioFingerprint(candidate.file,this.aborter.signal);this.check();let existing=known.get(fingerprint);
     if(!existing){for(const track of record.tracks){const file=legacy.get(track.id);if(!file||file.size!==candidate.file.size)continue;const hash=await audioFingerprint(file,this.aborter.signal);known.set(hash,track);legacy.delete(track.id);if(hash===fingerprint){existing=track;break;}}}
     if(existing){duplicates++;duplicateIds.add(existing.id);queueIds.add(existing.id);
      if(record.tracks.some(t=>t.id===existing!.id)){await commitBatch();const currentFile=await this.access(existing,false),durationMs=existing.durationMs??await inspectAudio(candidate.file,this.aborter.signal).catch(()=>null);this.check();
-      if(currentFile.state!=="ready"){record=await this.store.apply({kind:"relink",id:existing.id,fingerprint,durationMs,...(candidate.handle?{handle:candidate.handle}:{})},record.revision);if(!candidate.handle)this.session.set(existing.id,candidate.file);else this.session.delete(existing.id);}
-      else if(!existing.fingerprint||existing.durationMs===null&&durationMs!==null)record=await this.store.apply({kind:"identify",id:existing.id,fingerprint,durationMs},record.revision);
+      if(currentFile.state!=="ready"){record=await this.store.apply({kind:"relink",id:existing.id,fingerprint,durationMs,...(candidate.handle?{handle:candidate.handle}:{})},record.revision,this.durable?[{id:existing.id,file:candidate.file}]:[]);if(!this.durable&&!candidate.handle)this.session.set(existing.id,candidate.file);else this.session.delete(existing.id);}
+      else if(!existing.fingerprint||existing.durationMs===null&&durationMs!==null||this.durable&&!await this.store.readAudio(existing.id))record=await this.store.apply({kind:"identify",id:existing.id,fingerprint,durationMs},record.revision,this.durable?[{id:existing.id,file:candidate.file}]:[]);
       known.set(fingerprint,record.tracks.find(t=>t.id===existing!.id)!);
      }continue;}
     if(record.tracks.length+batch.length>=LIBRARY_LIMITS.tracks){limited=true;break;}
@@ -153,7 +154,7 @@ export class LibraryFiles {
   this.check();const handle=nativeFile(source)?source:undefined,file=handle?await handle.getFile():source instanceof File?source:null;
   this.check();if(!file||!supportedAudio(file,this.canPlay))throw new Error("MUSIC_FILE_UNSUPPORTED");
   const fingerprint=await audioFingerprint(file,this.aborter.signal),durationMs=await inspectAudio(file,this.aborter.signal).catch(()=>null);this.check();const current=await this.store.read();if(current.tracks.some(t=>t.id!==track.id&&t.fingerprint===fingerprint))throw Error("MUSIC_LIBRARY_DUPLICATE");
-  const next=await this.store.apply({kind:"relink",id:track.id,fingerprint,durationMs,...(handle?{handle}:{})},revision);this.check();this.session.delete(track.id);if(!handle)this.session.set(track.id,file);return next;
+  const next=await this.store.apply({kind:"relink",id:track.id,fingerprint,durationMs,...(handle?{handle}:{})},revision,this.durable?[{id:track.id,file}]:[]);this.check();this.session.delete(track.id);if(!this.durable&&!handle)this.session.set(track.id,file);return next;
  }
  discardForgotten(id:string){if(this.removedSession?.id===id)this.removedSession=null;}
  forgetAll(){this.session.clear();this.durationCache.clear();this.removedSession=null;}
