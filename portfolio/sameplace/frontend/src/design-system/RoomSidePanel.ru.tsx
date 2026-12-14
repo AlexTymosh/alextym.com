@@ -36,8 +36,7 @@ export function RoomSidePanel({kind,title,open,onClose,children,conversation=fal
 }
 /** Anchor to the actual currently visible header, including activity and recovery variants.
  * No polling, no React state updates on geometry changes, no network effects. */
-export function useRoomPanelGeometry(){
-  const shell=useRef<HTMLDivElement>(null),main=useRef<HTMLDivElement>(null);
+export function useRoomPanelGeometry(shell:RefObject<HTMLDivElement|null>,main:RefObject<HTMLDivElement|null>){
   useLayoutEffect(()=>{const root=shell.current,stage=main.current;if(!root||!stage)return;let frame=0;let header:HTMLElement|null=null;
     function schedule(){if(!frame)frame=requestAnimationFrame(measure);}
     const resize=new ResizeObserver(schedule);
@@ -51,5 +50,5 @@ export function useRoomPanelGeometry(){
     resize.observe(root);resize.observe(stage);const mutation=new MutationObserver(schedule);mutation.observe(root,{childList:true,subtree:true,attributes:true,attributeFilter:["hidden"]});
     window.addEventListener("resize",schedule);window.addEventListener("scroll",schedule,true);document.addEventListener("fullscreenchange",schedule);window.visualViewport?.addEventListener("resize",schedule);measure();
     return()=>{if(frame)cancelAnimationFrame(frame);resize.disconnect();mutation.disconnect();window.removeEventListener("resize",schedule);window.removeEventListener("scroll",schedule,true);document.removeEventListener("fullscreenchange",schedule);window.visualViewport?.removeEventListener("resize",schedule);};
-  },[]);return {shell,main};
+  },[shell,main]);
 }

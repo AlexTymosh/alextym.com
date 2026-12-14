@@ -111,3 +111,19 @@ test("NAV02 shared panel geometry, palette, width, and conversation continuity",
   assert.match(chrome,/social\?tools:/);assert.match(chrome,/label="\u0410\u043a\u0442\u0438\u0432\u043d\u043e\u0441\u0442\u0438"/);
   assert.doesNotMatch(chrome,/RoomPreferences|\u041e\u0444\u043e\u0440\u043c\u043b\u0435\u043d\u0438\u0435 \u0438 \u043c\u0430\u0441\u0448\u0442\u0430\u0431/);
 });
+
+test("NAV02 geometry refs are owned by the rendering component",()=>{
+  assert.match(meeting,/const roomShellRef=useRef<HTMLDivElement>\(null\),roomMainRef=useRef<HTMLDivElement>\(null\);/);
+  assert.match(meeting,/useRoomPanelGeometry\(roomShellRef,roomMainRef\);/);
+  assert.match(meeting,/ref=\{roomShellRef\}/);
+  assert.match(meeting,/ref=\{roomMainRef\}/);
+  assert.doesNotMatch(meeting,/geometry\.(?:shell|main)/);
+  const geometry=panel.slice(panel.indexOf("export function useRoomPanelGeometry("));
+  assert.match(geometry,/useRoomPanelGeometry\(shell:RefObject<HTMLDivElement\|null>,main:RefObject<HTMLDivElement\|null>\)/);
+  assert.match(geometry,/useLayoutEffect\(\(\)=>\{const root=shell.current,stage=main.current/);
+  assert.match(geometry,/\},\[shell,main\]\);/);
+  assert.doesNotMatch(geometry,/return\s+\{shell,main\}/);
+  const fixture=read("./navigation-chrome-browser-check.ru.mjs");
+  assert.match(fixture,/useRoomPanelGeometry\(shell,main\)/);
+  assert.doesNotMatch(fixture,/ref:g\.(?:shell|main)/);
+});
