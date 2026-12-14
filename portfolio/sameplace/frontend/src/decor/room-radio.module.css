@@ -78,3 +78,10 @@
 .drawer[data-winamp=true] [data-library-toolbar] button{font-size:12px;padding:5px 8px;min-height:32px}
 @media(max-width:600px){.drawer[data-winamp=true]{right:6px;bottom:6px;width:calc(100vw - 12px);height:calc(100dvh - 96px)}}
 @media(max-height:500px){.drawer[data-winamp=true]{top:6px;bottom:6px;height:calc(100dvh - 12px)}.drawer[data-winamp=true] .drawerBody{overflow:auto}}
+/* Keep the existing accessible drawer actions and focus return; visually integrate them into the classic player. */
+.drawer[data-winamp=true]:has([data-winamp-player]){grid-template-rows:minmax(0,1fr)}
+.drawer[data-winamp=true]:has([data-winamp-player])>.drawerHeader{position:absolute;z-index:4;top:10px;left:10px;right:10px;height:29px;padding:2px 8px;gap:5px;background:transparent;border:0}
+.drawer[data-winamp=true]:has([data-winamp-player])>.drawerHeader .iconButton{width:27px;height:27px;min-height:27px;border-radius:6px;border-color:transparent;background:transparent}
+.drawer[data-winamp=true]:has([data-winamp-player]) [data-winamp-player]{padding-top:36px}
+.drawer[data-winamp=true]:has([data-winamp-player])> .drawerHeader:has(+ [inert]){pointer-events:none}
+.drawer[data-winamp=true]:has([data-winamp-player])>section[aria-label]{inset:0;border-radius:16px}

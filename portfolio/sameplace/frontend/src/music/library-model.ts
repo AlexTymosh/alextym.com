@@ -3,14 +3,16 @@ export const LIBRARY_LIMITS = Object.freeze({tracks:5000, playlists:50, entries:
 export type MissingPolicy = "remove" | "keep" | "ask";
 export type LocalTrack = {id:string;title:string;artist:string;durationMs:number|null;handle?:FileSystemFileHandle;fingerprint?:string};
 export type LocalPlaylist = {id:string;title:string;trackIds:string[]};
-export type LibraryRecord = {schema:1;revision:number;publicationConsent:boolean;missingPolicy:MissingPolicy;tracks:LocalTrack[];playlists:LocalPlaylist[]};
+export type LibraryRecord = {schema:1;revision:number;publicationConsent:boolean;missingPolicy:MissingPolicy;tracks:LocalTrack[];playlists:LocalPlaylist[];queueIds?:string[]};
 export type LibraryCommand =
   | {kind:"add";tracks:LocalTrack[];playlistId?:string}
   | {kind:"edit";id:string;title:string;artist:string;durationMs:number|null}
   | {kind:"relink";id:string;handle?:FileSystemFileHandle;fingerprint?:string;durationMs?:number|null}
   | {kind:"identify";id:string;fingerprint:string;durationMs:number|null}
+  | {kind:"rememberQueue";ids:string[]}
+  | {kind:"removeAll"}
   | {kind:"remove";id:string}
-  | {kind:"restore";track:LocalTrack;playlists:LocalPlaylist[]}
+  | {kind:"restore";track:LocalTrack;playlists:LocalPlaylist[];queueIndex?:number}
   | {kind:"putPlaylist";playlist:LocalPlaylist}
   | {kind:"removePlaylist";id:string}
   | {kind:"consent";allowed:boolean}
@@ -38,9 +40,9 @@ function playlist(value:unknown):value is LocalPlaylist {
 export function emptyLibrary():LibraryRecord {return {schema:1,revision:0,publicationConsent:false,missingPolicy:"remove",tracks:[],playlists:[]};}
 /** Unknown/corrupt records fail closed. Never replace them with an empty record. */
 export function validLibrary(value:unknown):value is LibraryRecord {
-  if(!object(value)||!keys(value,["schema","revision","publicationConsent","missingPolicy","tracks","playlists"])||value.schema!==1||typeof value.revision!=="number"||!Number.isSafeInteger(value.revision)||value.revision<0||typeof value.publicationConsent!=="boolean"||!policy(value.missingPolicy)||!Array.isArray(value.tracks)||value.tracks.length>LIBRARY_LIMITS.tracks||!dense(value.tracks)||!value.tracks.every(track)||!Array.isArray(value.playlists)||value.playlists.length>LIBRARY_LIMITS.playlists||!dense(value.playlists)||!value.playlists.every(playlist))return false;
+  if(!object(value)||!keys(value,["schema","revision","publicationConsent","missingPolicy","tracks","playlists"],["queueIds"])||value.schema!==1||typeof value.revision!=="number"||!Number.isSafeInteger(value.revision)||value.revision<0||typeof value.publicationConsent!=="boolean"||!policy(value.missingPolicy)||!Array.isArray(value.tracks)||value.tracks.length>LIBRARY_LIMITS.tracks||!dense(value.tracks)||!value.tracks.every(track)||!Array.isArray(value.playlists)||value.playlists.length>LIBRARY_LIMITS.playlists||!dense(value.playlists)||!value.playlists.every(playlist))return false;
   const ids=new Set(value.tracks.map(t=>t.id));
-  return ids.size===value.tracks.length&&new Set(value.playlists.map(p=>p.id)).size===value.playlists.length&&value.playlists.every(p=>p.trackIds.every(t=>ids.has(t)));
+  return (value.queueIds===undefined||Array.isArray(value.queueIds)&&value.queueIds.length<=500&&dense(value.queueIds)&&value.queueIds.every(t=>id(t)&&ids.has(t))&&new Set(value.queueIds).size===value.queueIds.length)&&ids.size===value.tracks.length&&new Set(value.playlists.map(p=>p.id)).size===value.playlists.length&&value.playlists.every(p=>p.trackIds.every(t=>ids.has(t)));
 }
 function rejected():never {throw new Error("MUSIC_LIBRARY_INVALID");}
 /** Pure atomic command: no file IO, permission request, network or source deletion. */
@@ -73,19 +75,37 @@ export function changeLibrary(current:LibraryRecord,command:LibraryCommand):Libr
       const previous=next.tracks[index];
       next.tracks[index]={id:previous.id,title:previous.title,artist:previous.artist,durationMs:command.durationMs===undefined?previous.durationMs:command.durationMs,...(command.fingerprint?{fingerprint:command.fingerprint}:{}),...(command.handle?{handle:command.handle}:{})};break;
     }
+    case "rememberQueue": {
+      if(!keys(command,["kind","ids"])||!Array.isArray(command.ids)||command.ids.length>500||!dense(command.ids)||!command.ids.every(id))return rejected();
+      const known=new Set(next.tracks.map(t=>t.id));
+      if(!command.ids.every(t=>known.has(t)))return rejected();
+      const selected=Array.from(new Set([...(current.queueIds??[]),...command.ids]));
+      if(selected.length>500)return rejected();
+      next.queueIds=selected;break;
+    }
+    case "removeAll":
+      if(!keys(command,["kind"]))return rejected();
+      next.tracks=[];next.playlists=next.playlists.map(p=>({...p,trackIds:[]}));next.queueIds=[];break;
     case "remove":
       if(!keys(command,["kind","id"])||!next.tracks.some(t=>t.id===command.id))return rejected();
       next.tracks=next.tracks.filter(t=>t.id!==command.id);
+      if(current.queueIds)next.queueIds=current.queueIds.filter(t=>t!==command.id);
       next.playlists=next.playlists.map(p=>({...p,trackIds:p.trackIds.filter(t=>t!==command.id)}));break;
     case "restore": {
-      if(!keys(command,["kind","track","playlists"])||!track(command.track)||!Array.isArray(command.playlists)||command.playlists.length>LIBRARY_LIMITS.playlists||!dense(command.playlists)||!command.playlists.every(playlist)||new Set(command.playlists.map(p=>p.id)).size!==command.playlists.length||next.tracks.some(t=>t.id===command.track.id))return rejected();
+      if(!keys(command,["kind","track","playlists"],["queueIndex"])||!track(command.track)||!Array.isArray(command.playlists)||command.playlists.length>LIBRARY_LIMITS.playlists||!dense(command.playlists)||!command.playlists.every(playlist)||new Set(command.playlists.map(p=>p.id)).size!==command.playlists.length||next.tracks.some(t=>t.id===command.track.id))return rejected();
       const restored=command.track.id;
       for(const previous of command.playlists){
         const index=next.playlists.findIndex(p=>p.id===previous.id),existing=next.playlists[index];
         if(!existing||existing.title!==previous.title||!previous.trackIds.includes(restored)||JSON.stringify(existing.trackIds)!==JSON.stringify(previous.trackIds.filter(id=>id!==restored)))return rejected();
         next.playlists[index]={...previous,trackIds:previous.trackIds.slice()};
       }
-      next.tracks.push({...command.track});break;
+      next.tracks.push({...command.track});
+      if(command.queueIndex!==undefined){
+        const ids=(current.queueIds??[]).slice();
+        if(!Number.isSafeInteger(command.queueIndex)||command.queueIndex<0||command.queueIndex>ids.length||ids.length>=500)return rejected();
+        ids.splice(command.queueIndex,0,restored);next.queueIds=ids;
+      }
+      break;
     }
     case "putPlaylist": {
       if(!keys(command,["kind","playlist"])||!playlist(command.playlist))return rejected();
@@ -98,7 +118,7 @@ export function changeLibrary(current:LibraryRecord,command:LibraryCommand):Libr
       next.playlists=next.playlists.filter(p=>p.id!==command.id);break;
     case "consent":
       if(!keys(command,["kind","allowed"])||typeof command.allowed!=="boolean")return rejected();
-      next.publicationConsent=command.allowed;break;
+      next.publicationConsent=command.allowed;if(!command.allowed&&current.queueIds)next.queueIds=[];break;
     case "missingPolicy":
       if(!keys(command,["kind","policy"])||!policy(command.policy))return rejected();
       next.missingPolicy=command.policy;break;

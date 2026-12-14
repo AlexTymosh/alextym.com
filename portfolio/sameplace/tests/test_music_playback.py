@@ -221,6 +221,7 @@ def test_end_replay_advances_once_repeated_entries_and_manual_previous(h):
 
 def test_repeat_off_one_all(h):
     h.start()
+    assert h.view()["repeat"] == "all"
     h.cmd("repeat", {"mode": "one"})
     epoch = h.view()["playback_epoch"]
     h.event("ended")
@@ -565,6 +566,7 @@ def test_denial_limit_never_evicts_existing_restriction(h):
 
 def test_preview_matches_actual_shuffled_advancement(h):
     h.start()
+    h.cmd("repeat", {"mode": "off"})
     h.cmd("shuffle", {"enabled": True})
     before = h.view()
     preview = h.player.preview(h.guest)
@@ -579,6 +581,8 @@ def test_preview_matches_actual_shuffled_advancement(h):
 
 def test_preview_repeat_duplicates_and_end(h):
     h.start()
+    assert h.view()["repeat"] == "all"
+    h.cmd("repeat", {"mode": "off"})
     assert [row["index"] for row in h.player.preview(h.guest)["next"]] == [1, 2]
     h.cmd("repeat", {"mode": "one"})
     preview = h.player.preview(h.guest)

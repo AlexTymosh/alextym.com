@@ -23,6 +23,17 @@ const invalid=(state,cmd)=>assert.throws(()=>changeLibrary(state,cmd),/MUSIC_LIB
 test("defaults never grant publication, missing policy is remove",()=>{
  const s=emptyLibrary();assert.deepEqual(s,{schema:1,revision:0,publicationConsent:false,missingPolicy:"remove",tracks:[],playlists:[]});assert.ok(validLibrary(s));assert.notEqual(emptyLibrary().tracks,s.tracks);
 });
+test("M12 persistent queue selection is explicit, bounded, and survives reload",()=>{
+ let s=changeLibrary(emptyLibrary(),add(track(1),track(2),track(3)));
+ assert.equal(s.queueIds,undefined);s=changeLibrary(s,{kind:"rememberQueue",ids:[id(2),id(1),id(2)]});
+ assert.deepEqual(s.queueIds,[id(2),id(1)]);assert.equal(s.publicationConsent,false);assert.ok(validLibrary(JSON.parse(JSON.stringify(s))));
+ assert.equal(validLibrary({...s,queueIds:[id(99)]}),false);assert.equal(validLibrary({...s,queueIds:[id(1),id(1)]}),false);
+ invalid(s,{kind:"rememberQueue",ids:[id(99)]});
+ const previous=s;s=changeLibrary(s,{kind:"remove",id:id(2)});assert.deepEqual(s.queueIds,[id(1)]);
+ s=changeLibrary(s,{kind:"restore",track:previous.tracks[1],playlists:[],queueIndex:0});assert.deepEqual(s.queueIds,[id(2),id(1)]);
+ s=changeLibrary(s,{kind:"consent",allowed:false});assert.deepEqual(s.queueIds,[]);assert.equal(s.tracks.length,3);
+ s=changeLibrary(s,put(11,[id(1),id(2)]));s=changeLibrary(s,{kind:"removeAll"});assert.deepEqual(s.tracks,[]);assert.deepEqual(s.queueIds,[]);assert.deepEqual(s.playlists[0].trackIds,[]);
+});
 test("account keys are opaque and case-sensitive, not normalized",()=>{
  for(const value of [null,undefined,""," a","a ","a\n", "a".repeat(257),2])assert.equal(validAccountKey(value),false);assert.equal(validAccountKey("account-A"),true);
 });

@@ -1,5 +1,9 @@
 # SP-MUSIC — progress and resume ledger
 
+## 2026-12-14 — M12 candidate
+
+- M11-R04 owner local gates PASS; PR #414 merged. New candidate on main `c5b3697`: classic player, default repeat-all, account-local remembered queue, timed reference undo and clear-all. [M12](SP_MUSIC_M12.md). Full regression and visual acceptance pending.
+
 ## 2026-12-14 — M11 interaction and import candidate
 
 - PR #414 draft at `14782b0225314352ee061f975e0c276c0d915061`; Owner reported M10B-R03 local gates PASS and CI green; visual acceptance remains open. M11 candidate keeps the same branch.
