@@ -2,6 +2,7 @@
   "activities/activity-space.module.css": "shared-legacy",
   "activities/domino-ui/domino.module.css": "protected",
   "activities/game-chrome.module.css": "protected",
+  "activities/launch-overlay.module.css": "room",
   "activities/oligarch-ui/oligarch.module.css": "activity-owned",
   "activities/preferans-ui/preferans-game.module.css": "protected",
   "activities/preferans-ui/preferans-notebook.module.css": "protected",

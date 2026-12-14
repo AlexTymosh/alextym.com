@@ -230,6 +230,14 @@ class ActivitySpace:
         members = (
             set(self.lobby.selected) & self.joined if self.lobby.invitation_flow else self.joined
         )
+        if self.module.module_id != "preferans":
+            if self.lobby.invitation_flow:
+                config = self.lobby.proposal["roster"] if self.lobby.proposal else None
+                self.predeal.sync_selected(
+                    [uid for uid in self.lobby.selected if uid in members],
+                    config.player_count if config else 0,
+                )
+            return
         self.predeal.sync(members)
         if (
             self.lobby.invitation_flow
@@ -287,7 +295,9 @@ class ActivitySpace:
         self.watchers.intersection_update(self.joined)
         self.rematch.intersection_update(self.joined)
         self.reconcile_launch_members()
-        if self.module.module_id == "preferans" and self.activity_id is None:
+        if self.activity_id is None and (
+            self.module.module_id == "preferans" or self.lobby.invitation_flow
+        ):
             self.sync_predeal()
         if self.clock() >= self.deadline:
             self.expired.update(self.invited)
@@ -354,6 +364,13 @@ class ActivitySpace:
                     **(
                         {"predeal": self.predeal.project()}
                         if self.module.module_id == "preferans" and self.activity_id is None
+                        else {}
+                    ),
+                    **(
+                        {"launch_seating": self.predeal.project()}
+                        if self.module.module_id != "preferans"
+                        and self.lobby.invitation_flow
+                        and self.activity_id is None
                         else {}
                     ),
                 }

@@ -67,3 +67,5 @@ dialog.setupCard{max-height:calc(100dvh - 32px);width:min(420px,calc(100vw - 32p
 .loungePreparation{position:absolute;inset:12px 12px auto auto;z-index:35;width:min(420px,calc(100% - 24px));max-height:calc(100% - 24px);pointer-events:none;overflow:auto}
 .loungePreparation .setupCard{pointer-events:auto;width:100%;max-height:min(72dvh,calc(100dvh - 110px));margin:0;box-sizing:border-box}
 @media(max-width:700px){.loungePreparation{position:relative;inset:auto;align-self:center;width:calc(100% - 24px);max-height:none;margin:8px 0}.loungePreparation .setupCard{max-height:none}}
+
+.workspace[data-launch-preparation=true]{padding:0;gap:0}.workspace[data-launch-preparation=true]>.header{padding:6px 12px;border-radius:0;border-bottom:1px solid var(--border);background:color-mix(in srgb,var(--surface,#26332e) 88%,transparent);z-index:12}.recoverAction{position:absolute;top:46px;right:12px;z-index:44;max-width:calc(100% - 24px);background:var(--surface);color:var(--ink);border:1px solid var(--border);border-radius:10px;padding:8px 12px}
