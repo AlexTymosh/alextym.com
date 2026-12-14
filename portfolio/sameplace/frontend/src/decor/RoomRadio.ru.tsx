@@ -21,7 +21,7 @@ import {sharedTarget,hintVersion,readContinuityHint,registerPlaybackCallback,typ
 
 const sendPublication:PublicationTransport=(target,read,body,signal)=>roomRequest(`rooms/${target.slug}/decor/${read?"local_music_v2_page":"local_music_v2"}`,body,signal);
 
-export function RoomRadio({room,snapshot,online,open,onClose,preferences,speaking,updateAudio,libraryAccount,mediaState,mediaView,mediaProvider}:{room:Room;snapshot:Snapshot|null;online:boolean;open:boolean;onClose:()=>void;preferences:AudioPreferences;speaking:boolean;updateAudio:(change:Partial<AudioPreferences>)=>void;libraryAccount?:string;mediaState?:MediaState|null;mediaView?:MediaView;mediaProvider?:RefObject<MediaProvider|null>}){
+export function RoomRadio({room,snapshot,online,open,onClose,preferences,speaking,updateAudio,libraryAccount,mediaState,mediaView,mediaProvider,onPlayingState}:{onPlayingState?:(playing:boolean)=>void;room:Room;snapshot:Snapshot|null;online:boolean;open:boolean;onClose:()=>void;preferences:AudioPreferences;speaking:boolean;updateAudio:(change:Partial<AudioPreferences>)=>void;libraryAccount?:string;mediaState?:MediaState|null;mediaView?:MediaView;mediaProvider?:RefObject<MediaProvider|null>}){
   const scope=online&&snapshot?.room_id===room.id?radioScope(snapshot):null;
   const queueEnabled=snapshot?.shared_music_queue===1;
   const queueScope=queueEnabled&&scope?JSON.stringify([scope.meetingId,scope.locationId]):undefined;
@@ -39,6 +39,9 @@ export function RoomRadio({room,snapshot,online,open,onClose,preferences,speakin
   // Retain only the last valid state of this membership while a revision refreshes.
   // No old location can render or play during a new membership's pending request.
   const page=key&&loaded?.key===key&&loaded.page.state.revision>=revision?loaded.page:null;
+  const legacyPlaying=!!(online&&!sharedMode&&scope&&page?.state.playback==="playing");
+  const sharedAvailable=!!shared;
+  useEffect(()=>{if(!sharedMode||!sharedAvailable)onPlayingState?.(legacyPlaying);},[sharedMode,sharedAvailable,legacyPlaying,onPlayingState]);
   const fresh=!!page&&page.state.revision>=revision;
   const node=useRef<HTMLAudioElement>(null),output=useRef<RadioOutput|null>(null);
   const active=useRef<AbortController|null>(null),retry=useRef<{key:string;fingerprint:string;id:string}|null>(null);
@@ -82,7 +85,7 @@ export function RoomRadio({room,snapshot,online,open,onClose,preferences,speakin
   const waiting=busy===key||!fresh;
   const continuity=shared?readContinuityHint(snapshot?.shared_music_continuity,shared.proof.membership_id,revision,hintVersion(snapshot?.shared_music)):null;
   const drawer=(settings?:ReactNode,importZone?:ReactNode,local?:LocalQueueView)=><MusicDrawer open={open} onClose={onClose} title={sharedMode?"Музыка":"Радио локации"} scopeKey={JSON.stringify([libraryAccount,shared?.key??key])} settings={settings} winamp={queueEnabled&&!!shared&&!!libraryAccount} skinProfile={libraryAccount?{account:libraryAccount,template:room.interior}:undefined} soundSettings={<MusicAudioSettings preferences={preferences} update={updateAudio}/>}>
-    {sharedMode?(shared?<SharedPlayback key={shared.key} target={shared} revision={revision} version={hintVersion(snapshot?.shared_music)} continuityHint={snapshot?.shared_music_continuity} queueEnabled={queueEnabled} localQueue={local} importZone={queueEnabled?importZone:undefined} media={mediaView} provider={mediaProvider} fileAccess={fileAccess} registerInvalidate={registerInvalidate} preferences={preferences} speaking={speaking} open={open} people={sharedPeople} updateAudio={updateAudio} skinProfile={libraryAccount?{account:libraryAccount,template:room.interior}:undefined}/>:<p>Ожидаем подтверждения музыкального доступа.</p>):!scope?<p>Ожидаем подтверждения локации.</p>:<><p>{locationId==="lounge"?"Гостиная":locationId==="gossip"?"Уединение":"Игровая комната"} · {page?`${page.sources[page.state.source_id]?.name??name(page.state.source_id)} · ${name(page.state.playback)}`:"Загрузка…"}</p>
+    {sharedMode?(shared?<SharedPlayback key={shared.key} onPlayingState={onPlayingState} target={shared} revision={revision} version={hintVersion(snapshot?.shared_music)} continuityHint={snapshot?.shared_music_continuity} queueEnabled={queueEnabled} localQueue={local} importZone={queueEnabled?importZone:undefined} media={mediaView} provider={mediaProvider} fileAccess={fileAccess} registerInvalidate={registerInvalidate} preferences={preferences} speaking={speaking} open={open} people={sharedPeople} updateAudio={updateAudio} skinProfile={libraryAccount?{account:libraryAccount,template:room.interior}:undefined}/>:<p>Ожидаем подтверждения музыкального доступа.</p>):!scope?<p>Ожидаем подтверждения локации.</p>:<><p>{locationId==="lounge"?"Гостиная":locationId==="gossip"?"Уединение":"Игровая комната"} · {page?`${page.sources[page.state.source_id]?.name??name(page.state.source_id)} · ${name(page.state.playback)}`:"Загрузка…"}</p>
     {error?.key===key&&<p role="alert">{error.text}</p>}
     <button type="button" onClick={()=>setReload(v=>v+1)}>Обновить</button>
     {!enabled&&<button type="button" disabled={!page} onClick={()=>{setEnabled(true);output.current?.enable();}}>{t("decor.enable_audio")}</button>}

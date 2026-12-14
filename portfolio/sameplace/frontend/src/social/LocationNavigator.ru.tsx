@@ -63,7 +63,7 @@ function Navigator({snapshot,model,room,packet,onCatalogue,onLeaveIntent,onGossi
     }finally{clearTimeout(timeout);if(active.current===abort){active.current=null;setBusy(false);}}
   }
   return <div className={styles.bar}>
-    <button type="button" className={styles.trigger} onClick={()=>{setError("");setOpen(true);}} aria-haspopup="dialog"><RoomIcon name="locations"/><span>Локации</span><small>{title(model.current)}</small></button>
+    <button type="button" className={styles.trigger} aria-label="Локации" title="Локации" onClick={()=>{setError("");setOpen(true);}} aria-haspopup="dialog"><RoomIcon name="locations"/><span>Локации</span><small>{title(model.current)}</small></button>
     {open&&<RoomDialog title="Локации" icon={<RoomIcon name="locations"/>} onDismiss={()=>{if(!busy)setOpen(false);}} dismissOutside={!busy}>
       <div className={styles.rows}>
         {model.rows.map(row=><div key={row.id} className={styles.row} aria-current={row.current?"location":undefined}>
@@ -80,5 +80,5 @@ function Navigator({snapshot,model,room,packet,onCatalogue,onLeaveIntent,onGossi
 export function LocationNavigator({snapshot,room,packet,onCatalogue,onLeaveIntent,onGossipLeaveIntent,onLeaveRejected}:{snapshot:Snapshot;room:Room;packet:ActivityUpdate|null;onCatalogue:()=>void;onLeaveIntent:()=>void;onGossipLeaveIntent:()=>void;onLeaveRejected:(id:string,connection:string)=>void}){
   const model=locationNavigation(snapshot);
   const scope=localChatScope(snapshot);
-  return model&&scope?<Navigator key={`${model.key}:${scope.membershipId}`} snapshot={snapshot} model={model} room={room} packet={packet} onCatalogue={onCatalogue} onLeaveIntent={onLeaveIntent} onGossipLeaveIntent={onGossipLeaveIntent} onLeaveRejected={onLeaveRejected}/>:null;
+  return model&&scope?<Navigator key={`${model.key}:${scope.membershipId}`} snapshot={snapshot} model={model} room={room} packet={packet} onCatalogue={onCatalogue} onLeaveIntent={onLeaveIntent} onGossipLeaveIntent={onGossipLeaveIntent} onLeaveRejected={onLeaveRejected}/>:<button type="button" className={styles.trigger} disabled aria-label="Локации" title="Локации — нет соединения"><RoomIcon name="locations"/></button>;
 }

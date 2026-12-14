@@ -12,8 +12,8 @@ import type {MeterInput} from "./music-meter";
 import type {LocalQueueView} from "./queue-local";
 import {parsePage,radioProjection,readContinuityHint,readyPageForContinuity,PersonalPlayback,type FileAccess,type Page,type Target,type Port} from "./shared-playback";
 
-export type SharedPlaybackProps={target:Target;revision:number;version:string;continuityHint?:unknown;queueEnabled?:boolean;localQueue?:LocalQueueView;importZone?:ReactNode;media?:MediaView;provider?:RefObject<MediaProvider|null>;fileAccess:RefObject<FileAccess|null>;registerInvalidate:(callback:()=>void)=>()=>void;preferences:AudioPreferences;speaking:boolean;open:boolean;updateAudio:(change:Partial<AudioPreferences>)=>void;people:readonly {id:string;nickname:string;self:boolean}[];skinProfile?:{account:string;template:string}};
-export function SharedPlayback({target,revision,version,continuityHint,queueEnabled,localQueue,importZone,media,provider,fileAccess,registerInvalidate,preferences,speaking,updateAudio,open,people,skinProfile}:SharedPlaybackProps){
+export type SharedPlaybackProps={onPlayingState?:(playing:boolean)=>void;target:Target;revision:number;version:string;continuityHint?:unknown;queueEnabled?:boolean;localQueue?:LocalQueueView;importZone?:ReactNode;media?:MediaView;provider?:RefObject<MediaProvider|null>;fileAccess:RefObject<FileAccess|null>;registerInvalidate:(callback:()=>void)=>()=>void;preferences:AudioPreferences;speaking:boolean;open:boolean;updateAudio:(change:Partial<AudioPreferences>)=>void;people:readonly {id:string;nickname:string;self:boolean}[];skinProfile?:{account:string;template:string}};
+export function SharedPlayback({target,revision,version,continuityHint,queueEnabled,localQueue,importZone,media,provider,fileAccess,registerInvalidate,preferences,speaking,updateAudio,open,people,skinProfile,onPlayingState}:SharedPlaybackProps){
  const [loaded,setLoaded]=useState<{page:Page;received:number}|null>(null),[error,setError]=useState(""),[floor,setFloor]=useState(0),[reload,setReload]=useState(0),[unlocked,setUnlocked]=useState(false),[ownerCheck,setOwnerCheck]=useState(0),[status,setStatus]=useState("");
  const [display,setDisplay]=useState<{page:Page;received:number}|null>(null),[radioIssue,setRadioIssue]=useState(""),[commandProof,setCommandProof]=useState<unknown>(null);
  const previewSupported=useRef(true),extendedQueueSupported=useRef(true),stopActorSupported=useRef(true),interactionsSupported=useRef(true),viewRetryAt=useRef(0);
@@ -25,6 +25,8 @@ export function SharedPlayback({target,revision,version,continuityHint,queueEnab
  // No stale playback after a snapshot announces a newer revision. Catalogue
  // version independently fences the list and generation-specific commands.
  const page=loaded&&loaded.page.state.revision>=minimum&&loaded.page.catalogue_version===version?loaded.page:null;
+ const confirmedPlaying=page?.state.desired==="playing"&&page.state.readiness==="ready"&&!page.state.recovering;
+ useEffect(()=>{onPlayingState?.(confirmedPlaying);return()=>onPlayingState?.(false);},[confirmedPlaying,onPlayingState]);
  useLayoutEffect(()=>{alive.current=true;const audio=radioNode.current;if(!audio)return;
   const output=new RadioOutput(audio,id=>URL.createObjectURL(demoWave(id)),url=>URL.revokeObjectURL(url),()=>queueMicrotask(()=>{if(alive.current)setRadioIssue("unlock");}),undefined,code=>queueMicrotask(()=>{if(alive.current)setRadioIssue(`stream:${code}`);}));radio.current=output;
   const controller=new PersonalPlayback((id,signal)=>fileAccess.current?.(id,signal)??Promise.resolve(null),(ended,failed)=>{const context=ctx.current;if(!context||context.state!=="running")throw Error("MUSIC_AUDIO_LOCKED");return new LocalAudio(context,ended,failed);},port,newLibraryId,refresh,value=>queueMicrotask(()=>{if(alive.current)setStatus(value);}));engine.current=controller;

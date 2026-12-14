@@ -241,3 +241,8 @@
 .hub[data-social-hub][data-hub-mode] .card[data-room-entry]:has(.cardMenu[open]) { z-index: 3; }
 .hub[data-social-hub][data-hub-mode] .catalogueHeading[data-default-library] { justify-content: flex-end; }
 .hub[data-social-hub][data-hub-mode] .card[data-room-entry] { isolation: isolate; }
+
+/* NAV01: primary mobile navigation is now in PlatformHeader. */
+@media(max-width:767px){
+  .workspace[data-unified-navigation=true]{padding-bottom:env(safe-area-inset-bottom,0px);}
+}

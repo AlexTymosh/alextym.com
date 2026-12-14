@@ -170,3 +170,8 @@
 .avatarFrame[data-ordinary-portrait] .avatarPhoto { object-fit:contain;pointer-events:none; }
 .avatarFrame[data-ordinary-portrait] img[hidden] { display:none; }
 .avatarFrame[data-ordinary-portrait]:after { opacity:1;animation:none;background:linear-gradient(180deg,#00000008,transparent 30%,transparent 72%,#00000024); }
+
+/* NAV01: room chrome overlays the existing scene, not a second layout row. */
+.meetingShell[data-unified-room-chrome=true]{position:relative}
+.meetingShell[data-unified-room-chrome=true] .roomMain[data-domino-recovery=true]{min-height:0}
+.meetingShell[data-unified-room-chrome=true] .gossipRoom{border-radius:0}

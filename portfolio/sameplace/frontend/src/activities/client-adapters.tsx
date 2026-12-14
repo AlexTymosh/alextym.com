@@ -54,7 +54,7 @@ export function preloadActivitySurface(ref:ModuleRef):Promise<boolean>{
 }
 
 function PreferansWaiting({slug,connection,session,workspace,message}:WaitingProps){
-  return <PreferansLobby slug={slug} tableColor={workspace.tableColor} connected={!!connection&&!workspace.recovering} spaceId={session.activity_id} people={workspace.people} profiles={workspace.profiles} media={workspace.media} seats={session.seats.map(s=>s.participant_id).filter((id):id is string=>typeof id==="string")} controls={workspace.recovering?null:workspace.controls} showFps={workspace.showFps} moderateMic={workspace.recovering?undefined:workspace.moderateMic} scale={workspace.scale} waiting statusMessage={message}>{null}</PreferansLobby>;
+  return <>{workspace.headerFallback}<PreferansLobby slug={slug} tableColor={workspace.tableColor} connected={!!connection&&!workspace.recovering} spaceId={session.activity_id} people={workspace.people} profiles={workspace.profiles} media={workspace.media} seats={session.seats.map(s=>s.participant_id).filter((id):id is string=>typeof id==="string")} controls={workspace.recovering?null:workspace.controls} showFps={workspace.showFps} moderateMic={workspace.recovering?undefined:workspace.moderateMic} scale={workspace.scale} waiting statusMessage={message}>{null}</PreferansLobby></>;
 }
 function PreferansAdapter({view,session,fresh,slug,connection,onRefresh,workspace,streamed,events}:SurfaceProps){
   const [Surface]=useState(()=>loadedPreferans?.default??LazyPreferans);
@@ -65,11 +65,11 @@ function PreferansAdapter({view,session,fresh,slug,connection,onRefresh,workspac
   return <Suspense fallback={<PreferansWaiting slug={slug} connection={connection} session={session} workspace={workspace} message={t("space.syncing")}/>}><Surface key={`${slug}:${session.activity_id}`} view={render.view} session={render.session} fresh={fresh} slug={slug} connection={connection} onRefresh={onRefresh} workspace={renderWorkspace} events={fresh?events:[]} retainScene={streamed}/></Suspense>;
 }
 function DominoAdapter({view,session,fresh,slug,connection,onRefresh,workspace,streamed}:SurfaceProps){
-  return <Suspense fallback={<p role="status">{t("activity.loading_view")}</p>}><LazyDomino key={`${slug}:${connection}:${session.activity_id}:${view.role}:${view.viewer_seat_id??""}:${view.controller_generation??""}`} view={view} session={session} fresh={fresh} slug={slug} connection={connection} onRefresh={onRefresh} workspace={workspace} streamed={streamed}/></Suspense>;
+  return <Suspense fallback={<>{workspace?.headerFallback}<p role="status">{t("activity.loading_view")}</p></>}><LazyDomino key={`${slug}:${connection}:${session.activity_id}:${view.role}:${view.viewer_seat_id??""}:${view.controller_generation??""}`} view={view} session={session} fresh={fresh} slug={slug} connection={connection} onRefresh={onRefresh} workspace={workspace} streamed={streamed}/></Suspense>;
 }
 
 function OligarchAdapter({view,session,fresh,slug,connection,onRefresh,workspace,events}:SurfaceProps){
-  return <Suspense fallback={<p role="status">{t("activity.loading_view")}</p>}><LazyOligarch view={view} session={session} fresh={fresh} slug={slug} connection={connection} onRefresh={onRefresh} workspace={workspace} events={events}/></Suspense>;
+  return <Suspense fallback={<>{workspace?.headerFallback}<p role="status">{t("activity.loading_view")}</p></>}><LazyOligarch view={view} session={session} fresh={fresh} slug={slug} connection={connection} onRefresh={onRefresh} workspace={workspace} events={events}/></Suspense>;
 }
 
 // Static local code only. Never import a URL or execute a loader name supplied by the API.

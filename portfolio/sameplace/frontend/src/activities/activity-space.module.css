@@ -69,3 +69,8 @@ dialog.setupCard{max-height:calc(100dvh - 32px);width:min(420px,calc(100vw - 32p
 @media(max-width:700px){.loungePreparation{position:relative;inset:auto;align-self:center;width:calc(100% - 24px);max-height:none;margin:8px 0}.loungePreparation .setupCard{max-height:none}}
 
 .workspace[data-launch-preparation=true]{padding:0;gap:0}.workspace[data-launch-preparation=true]>.header{padding:6px 12px;border-radius:0;border-bottom:1px solid var(--border);background:color-mix(in srgb,var(--surface,#26332e) 88%,transparent);z-index:12}.recoverAction{position:absolute;top:46px;right:12px;z-index:44;max-width:calc(100% - 24px);background:var(--surface);color:var(--ink);border:1px solid var(--border);border-radius:10px;padding:8px 12px}
+
+/* NAV01: the common room header replaces the former workspace / game toolbar. */
+.workspace[data-unified-room-chrome=true]{padding:0;gap:0}
+.workspace[data-unified-room-chrome=true]>.preferansRoom{border-radius:0}
+.preferansRoom[data-unified-room-chrome=true]>[data-navigation-header=room]{margin-bottom:6px}

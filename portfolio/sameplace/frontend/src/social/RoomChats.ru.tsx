@@ -67,11 +67,12 @@ function LocalChat({room,scope,me}:{room:Room;scope:LocalChatScope;me:string}){
 
 /** Common chat keeps its original durable store and toast observer. Local chat
  * mounts only on demand and is destroyed synchronously on membership change. */
-export function RoomChats({room,snapshot,online,me,open,onClose,onLatest}:{room:Room;snapshot:Snapshot|null;online:boolean;me:string;open:boolean;onClose:()=>void;onLatest:(messages:ChatMessage[])=>void}){
+export function RoomChats({room,snapshot,online,me,open,onClose,onLatest,onCommonVisible}:{onCommonVisible?:(visible:boolean)=>void;room:Room;snapshot:Snapshot|null;online:boolean;me:string;open:boolean;onClose:()=>void;onLatest:(messages:ChatMessage[])=>void}){
   const scope=online?localChatScope(snapshot):null;
   const scopeKey=scope?.key??"unavailable";
   const [selection,setSelection]=useState<{key:string;tab:"common"|"local"}|null>(null);
   const tab=scope?(selection?.key===scopeKey?selection.tab:"local"):"common";
+  useEffect(()=>{onCommonVisible?.(open&&tab==="common");return()=>onCommonVisible?.(false);},[open,tab,onCommonVisible]);
   return <section className={styles.drawer} hidden={!open} role="dialog" aria-label="Чат SamePlace">
     <header className={styles.header}><strong>Чат</strong><button type="button" onClick={onClose} aria-label="Закрыть чат">×</button></header>
     <nav className={styles.tabs} aria-label="Область чата"><button type="button" aria-pressed={tab==="common"} onClick={()=>setSelection({key:scopeKey,tab:"common"})}>Общий чат</button><button type="button" aria-pressed={tab==="local"} disabled={!scope} onClick={()=>setSelection({key:scopeKey,tab:"local"})}>Чат локации</button></nav>
