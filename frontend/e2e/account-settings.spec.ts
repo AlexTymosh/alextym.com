@@ -119,6 +119,124 @@ test.describe("Site account settings", () => {
     expect(other.email).not.toBe(email);
   });
 
+  test("photo selection reveals the crop or a specific error even with unreliable file types", async ({ page }) => {
+    await register(page);
+    await page.goto("/settings/profile");
+    const input = page.getByLabel("Profile photo", { exact: true });
+    const editor = page.getByRole("heading", { name: "Adjust your photo" });
+    const alert = page.locator("form [role=alert]");
+    const use = page.getByRole("button", { name: "Use photo", exact: true });
+    const save = page.getByRole("button", { name: "Save profile", exact: true });
+    const photo = sharp({ create: { width: 1122, height: 1402, channels: 3, background: "#4499aa" } });
+    const buffer = await photo.clone().webp().toBuffer();
+    const file = { name: "\u0444\u043e\u0442\u043e.webp", mimeType: "application/octet-stream", buffer };
+    let writes = 0;
+    page.on("request", request => {
+      if (request.method() === "POST" && new URL(request.url()).pathname === "/auth/profile") writes++;
+    });
+    await expect(input).toBeEnabled();
+    await input.setInputFiles(file);
+    await expect(editor).toBeInViewport();
+    await expect(use).toBeEnabled();
+    await expect(page.locator(".nav-account")).toBeVisible();
+    await expect.poll(() => editor.evaluate(element => {
+      const rect = element.getBoundingClientRect();
+      return document.elementFromPoint(rect.x + 5, rect.y + 5) === element;
+    })).toBe(true);
+    await expect(page.getByRole("img", { name: "Avatar crop preview" })).toBeInViewport();
+    await expect(save).toBeDisabled();
+    await input.setInputFiles({ ...file, mimeType: "image/webp", buffer: Buffer.from("invalid") });
+    await expect(editor).toHaveCount(0);
+    await expect(alert).toContainText("PNG, JPEG or WebP");
+    await expect(alert).toBeInViewport();
+    await input.evaluate(element => {
+      const field = element as HTMLInputElement;
+      const selection = new DataTransfer();
+      selection.items.add(new File([new Uint8Array(20_000_001)], "oversize.jpg", { type: "image/jpeg" }));
+      field.files = selection.files;
+      field.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await expect(alert).toContainText("exceeds 20 MB");
+    await expect(alert).toBeInViewport();
+    await input.setInputFiles({ ...file, buffer: buffer.subarray(0, 12) });
+    await expect(alert).toContainText("could not be opened");
+    await expect(alert).toBeInViewport();
+    await expect(editor).toHaveCount(0);
+    await input.setInputFiles({ name: "photo.jpg", mimeType: "image/pjpeg", buffer: await photo.clone().jpeg().toBuffer() });
+    await expect(use).toBeEnabled();
+    await page.getByRole("button", { name: "Cancel crop" }).click();
+    await input.setInputFiles(file);
+    await expect(alert).toHaveCount(0);
+    await use.click();
+    await expect(save).toBeEnabled();
+    expect(writes).toBe(0);
+    await save.click();
+    await expect(page.locator("form").getByRole("status")).toHaveText("Profile saved.");
+    expect(writes).toBe(1);
+    await page.reload();
+    await expect(page.locator("form img")).toHaveAttribute("src", /^data:image\/webp;base64,/);
+  });
+
+  test("large photos open in either orientation and only the applied crop reaches the API", async ({ page }) => {
+    await register(page);
+    await page.goto("/settings/profile");
+    const input = page.getByLabel("Profile photo", { exact: true });
+    const use = page.getByRole("button", { name: "Use photo", exact: true });
+    await expect(input).toBeEnabled();
+    for (const [width, height] of [[800, 1200], [1200, 800]]) {
+      const png = await sharp({ create: { width, height, channels: 3, background: "#266166" } })
+        .png({ compressionLevel: 0 }).toBuffer();
+      expect(png.length).toBeGreaterThan(2_000_000);
+      await input.setInputFiles({ name: "large.png", mimeType: "image/png", buffer: png });
+      await expect(use).toBeEnabled();
+      await page.getByRole("button", { name: "Cancel crop" }).click();
+    }
+
+    // The JPEG is small on disk but has more than 16 million pixels.
+    const portrait = await sharp(Buffer.from('<svg width="4000" height="6000">' +
+      '<rect width="4000" height="6000" fill="green"/><rect width="4000" height="1500" fill="red"/>' +
+      '<rect y="4500" width="4000" height="1500" fill="blue"/></svg>')).jpeg().toBuffer();
+    await input.setInputFiles({ name: "portrait.jpg", mimeType: "image/jpeg", buffer: portrait });
+    const vertical = page.getByRole("slider", { name: "Vertical position" });
+    const pixel = (y: number) => page.locator("form canvas").evaluate((canvas, row) =>
+      Array.from((canvas as HTMLCanvasElement).getContext("2d")!.getImageData(160, row, 1, 1).data), y);
+    await vertical.press("Home");
+    await expect.poll(async () => (await pixel(40))[0]).toBeGreaterThan(220);
+    await vertical.press("End");
+    await expect.poll(async () => (await pixel(280))[2]).toBeGreaterThan(220);
+    await page.getByRole("button", { name: "Fit whole photo" }).click();
+    await use.click();
+    const request = page.waitForRequest(r => r.method() === "POST" && new URL(r.url()).pathname === "/auth/profile");
+    await page.getByRole("button", { name: "Save profile" }).click();
+    const body = (await request).postDataJSON();
+    const payload = Buffer.from(body.avatarData.split(",")[1], "base64");
+    expect(await sharp(payload).metadata()).toMatchObject({ format: "png", width: 320, height: 320 });
+    await expect(page.locator("form").getByRole("status")).toHaveText("Profile saved.");
+    const profile = await (await page.request.get("/auth/profile")).json();
+    const saved = Buffer.from(profile.avatarUrl.split(",")[1], "base64");
+    expect(await sharp(saved).metadata()).toMatchObject({ format: "webp", width: 256, height: 256 });
+    const { info } = await sharp(saved).trim({ background: "#00000000" }).toBuffer({ resolveWithObject: true });
+    expect(info.height / info.width).toBeCloseTo(1.5, 1);
+  });
+
+  test("portrait photo with a camera rotation is upright in the preview", async ({ page }) => {
+    await register(page);
+    await page.goto("/settings/profile");
+    const file = await sharp(Buffer.from('<svg width="1200" height="600">' +
+      '<rect width="600" height="600" fill="red"/><rect x="600" width="600" height="600" fill="blue"/></svg>'))
+      .withMetadata({ orientation: 6 }).jpeg().toBuffer();
+    const input = page.getByLabel("Profile photo", { exact: true });
+    await expect(input).toBeEnabled();
+    await input.setInputFiles({ name: "phone.jpg", mimeType: "image/jpeg", buffer: file });
+    await page.getByRole("button", { name: "Fit whole photo" }).click();
+    await expect.poll(() => page.locator("form canvas").evaluate(canvas => {
+      const context = (canvas as HTMLCanvasElement).getContext("2d")!;
+      return context.getImageData(160, 70, 1, 1).data[0] > 220 &&
+        context.getImageData(160, 250, 1, 1).data[2] > 220 &&
+        context.getImageData(50, 160, 1, 1).data[3] === 0;
+    })).toBe(true);
+  });
+
   test("avatar cropping preserves proportions, respects framing and can be cancelled", async ({ page }, info) => {
     await register(page);
     await page.getByRole("navigation", { name: "Settings sections" }).getByRole("link", { name: "Profile", exact: true }).click();

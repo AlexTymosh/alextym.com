@@ -159,8 +159,12 @@ The resulting image is limited to 100 KB. Each write rechecks admission and
 the profile revision in a Firestore transaction. Concurrent changes return 409.
 Profiles return `Cache-Control: no-store`.
 The profile's `displayName` uses the available name or falls back to email.
-The browser's avatar editor preserves image proportions, supports cropping and
-fitting the complete photo, and sends only the applied image as `avatarData`.
+The browser's avatar editor accepts local JPEG, PNG and WebP files up to
+20,000,000 bytes and 64 megapixels. It respects camera orientation and scales
+the working copy to at most 4 megapixels and 4096 pixels per edge. Cropping
+and fitting the complete photo preserve the source proportions. Saving the
+profile sends only the applied 320-by-320 PNG as `avatarData`. The original
+stays on the device. Server limits apply independently to the submitted image.
 
 Private password setup links use
 `/auth/action#uid=…&oobCode=…`. The same page handles Firebase email reset
