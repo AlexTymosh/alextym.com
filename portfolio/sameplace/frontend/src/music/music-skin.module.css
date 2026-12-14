@@ -66,3 +66,18 @@
 .trackText strong{font-size:13px;font-weight:600}.trackText small{font-size:11px;font-weight:400}
 .trackNumber,.trackTime{font-size:11px;font-variant-numeric:tabular-nums;display:flex;align-items:center;justify-content:center;white-space:nowrap}
 .trackTime{justify-content:flex-end}.upcoming{padding:10px;border:1px solid var(--music-panel-border,#708b80);border-radius:12px}.upcoming h3{margin:0;font-size:13px;font-weight:600}.upcomingRow{min-height:33px}.upcomingRow+.upcomingRow{border-top:1px solid var(--music-panel-border,#708b80)}
+/* M10B: front artwork is already calibrated. Keep photographic texture on the
+   moving parts; the overlays never own audio or fabricate a signal. */
+.skin[data-music-skin=vesna-212s4],.skin[data-music-skin=vega-122s]{padding:7px;gap:7px;background:#172427;color:#edf4f0;border-color:#43534f}
+.skin .hardware{border-radius:3px;background-color:#111;box-shadow:0 4px 14px #0008}
+.skin .knob{background:transparent;box-shadow:none;overflow:hidden;isolation:isolate}
+.skin .knobPointer{inset:0;border-radius:50%;background-repeat:no-repeat}
+.skin .knobPointer:after{content:none}
+.skin .reel{background-repeat:no-repeat;opacity:1;box-shadow:none}
+.skin[data-music-skin=vesna-212s4] .analog{background:transparent;box-shadow:none;border-radius:0}
+.skin[data-music-skin=vesna-212s4] .analog i{left:37%;bottom:0;height:72%;width:max(1px,.75%);background:#241c13;box-shadow:0 0 1px #0008}
+.skin[data-music-skin=vega-122s] .led{background:#171719;box-shadow:none;border-radius:1px}
+.skin[data-music-skin=vega-122s] .led i{background:repeating-linear-gradient(90deg,transparent 0 6%,#171719 6% 9%),linear-gradient(90deg,#b92e38,#ff777a);box-shadow:0 0 4px #f3344a99}
+.skin[data-music-skin=vega-122s] .counter{background:#251b1c;color:#fa7575;text-shadow:0 0 3px #ee3030}
+.skin .transport button svg{width:18px;height:18px;vertical-align:middle}
+.skin[data-music-skin=vesna-212s4] .transport>button,.skin[data-music-skin=vega-122s] .transport>button{min-width:0}

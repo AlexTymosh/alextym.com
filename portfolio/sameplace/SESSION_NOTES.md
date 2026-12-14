@@ -1,5 +1,13 @@
 # SamePlace — Session notes and implementation roadmap
 
+> SP-MUSIC M10B candidate (2026-12-14): M10A merged #413 (`e8f7c04`), final CI PASS. [New frontal artwork, calibration and acceptance](docs/SP_MUSIC_M10B.md). No backend changes or remote writes. Local full tests, owner visual review, rights and production/operational acceptance pending.
+
+> M10B R01: re-pin to main `73c45bc` after PR #412; zero overlapping paths. Repeat full acceptance including the new launch02 contract.
+
+> M10B R02: remove extra CSS EOF blank line; exact staged repair and visible Git whitespace diagnostics. Full local gates still pending.
+
+> M10B R03: Owner Python suite 2131 passed, 10 skipped; language guard rejected English checkpoint documentation. Transliterate the model names; exact R02 staged repair and repeat all gates.
+
 > M10A2B candidate (2026-12-13): [radio metadata](docs/SP_MUSIC_M10A2B.md), M10A2A Owner local PASS and exact remote commit verified; full local/CI and external radio acceptance pending. M10B skin redesign separate.
 
 > M10A2B R01: artwork enabled by default, strict URL validation retained; original local PASS reported, revised gates pending.
