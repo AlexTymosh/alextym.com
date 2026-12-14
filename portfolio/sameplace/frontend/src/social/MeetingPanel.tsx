@@ -25,7 +25,7 @@ import {MusicModeration} from "../music/MusicModeration.ru";
 import {useChatToasts} from "./ChatToast";
 import { CallFriends } from "./CallFriends";
 import { Locations } from "./Locations";
-import {LocationNavigator,confirmGameDeparture} from "./LocationNavigator.ru";
+import {LocationNavigator,confirmRoomDeparture} from "./LocationNavigator.ru";
 import { ActivityPanel } from "../activities/ActivityPanel";
 import {ActivityWorkspace,SpaceInvitation,SpacePicker,UnfinishedTargetEntry} from "../activities/ActivitySpaces";
 import {recoverableProjection} from "../activities/launch-defaults";
@@ -35,7 +35,7 @@ import {preloadPreferansSurface} from "../activities/ActivitySurface";
 import {fatalActivityCode,firstTableReady,launchTarget,loungeScene,previewSeats,savedSetupReady} from "../activities/entry-policy";
 import {RoomDialog} from "../design-system/RoomDialog";
 import {RoomHeader,type NavigationTheme,type RenderRoomHeader} from "../design-system/NavigationChrome.ru";
-import navigationStyles from "../design-system/navigation-chrome.module.css";
+import {RoomSidePanel,useRoomPanelGeometry} from "../design-system/RoomSidePanel.ru";
 import {activityName} from "../activities/client-adapters";
 import {acceptPacket,packetFor,recoveryScene,recoveryFor,type RecoveryScene,type ActivityUpdate} from "../activities/live-projection";
 import {Gossip} from "./Gossip.ru";
@@ -49,6 +49,9 @@ export function MeetingPanel({uid,room,profiles,onProfiles,scale,onDenied,onRoom
   const [snapshot,setSnapshot]=useState<Snapshot|null>(null),[status,setStatus]=useState<ConnectionStatus>("connecting"),[code,setCode]=useState(""),[generation,setGeneration]=useState(0),[tool,setTool]=useState("");
   const [chatOpen,setChatOpen]=useState(false),[radioOpen,setRadioOpen]=useState(false);
   const router=useRouter();
+  const roomShellRef=useRef<HTMLDivElement>(null),roomMainRef=useRef<HTMLDivElement>(null);
+  useRoomPanelGeometry(roomShellRef,roomMainRef);
+  const [locationPanelKey,setLocationPanelKey]=useState<string|null>(null);
   const [musicPlaying,setMusicPlaying]=useState(false);
   const [unfinishedTarget,setUnfinishedTarget]=useState<UnfinishedTarget|null>(null);
   useEffect(()=>{let active=true;const sync=()=>{const target=parseUnfinishedHash(window.location.hash);queueMicrotask(()=>{if(active)setUnfinishedTarget(target);});};sync();window.addEventListener("hashchange",sync);window.addEventListener("popstate",sync);return()=>{active=false;window.removeEventListener("hashchange",sync);window.removeEventListener("popstate",sync);};},[room.id,uid]);
@@ -241,7 +244,10 @@ export function MeetingPanel({uid,room,profiles,onProfiles,scale,onDenied,onRoom
   useEffect(()=>{if(inLounge)queueMicrotask(()=>setTool(old=>old==="activity"||old==="preferans"?"":old));},[inLounge]);
   const chat=useChatToasts(snapshot?.meeting_id,status==="online",me?.id);
   const detail=code==="AUTH_REQUIRED"?t("error.AUTH_REQUIRED"):code==="OTHER_MEETING"?t("connection.other_meeting"):code==="TAB_LIMIT"?t("connection.tab_limit"):code==="WAIT_CAPACITY"?t("connection.wait_capacity"):code==="TICKET_TIMEOUT"?t("connection.ticket_timeout"):code==="SNAPSHOT_TIMEOUT"?t("connection.snapshot_timeout"):code;
+  const locationScope=localChatScope(snapshot);
+  const locationsOpen=tool==="locations"&&!!locationScope&&locationPanelKey===locationScope.key;
   function toggle(value:string){
+    if(value==="locations"){setChatOpen(false);setRadioOpen(false);setLocationPanelKey(locationScope?.key??null);setTool(locationsOpen?"":"locations");return;}
     if(value==="music"){setTool("");setChatOpen(false);setRadioOpen(old=>!old);return;}
     if(value==="chat"){setTool("");setRadioOpen(false);setChatOpen(old=>!old);return;}
     if((value==="activity"||value==="preferans")&&(joined||gossip))return;
@@ -257,13 +263,13 @@ export function MeetingPanel({uid,room,profiles,onProfiles,scale,onDenied,onRoom
   function exitRoom(){
     const id=joined?.activity_id??confirmedActivityId.current??(dominoVisit?"pending":null);
     const packet=activePacket?.runtime_revision===snapshot?.activity_runtime?.revision&&!activePacket?.code?activePacket:null;
-    if(!confirmGameDeparture(id,packet?.session?.lifecycle,packet?.view?.role))return;
-    clearLeaveIntent();router.push(`${ROOM_ROOT}/rooms#places`);
+    if(!confirmRoomDeparture(id,packet?.session?.lifecycle,packet?.view?.role))return;
+    gossipReentry.current?.forget();clearLeaveIntent();router.push(`${ROOM_ROOT}/rooms#places`);
   }
-  const renderHeader:RenderRoomHeader=(title,context,exit,exitDisabled)=> <RoomHeader theme={navigationTheme} reduced={navigationReduced} title={title} context={context} preferences={navigationPreferences} overlay={!workspaceHeader&&available&&!waitingTable&&!recoveringLaunch} locations={available&&snapshot?<LocationNavigator snapshot={snapshot} room={room} packet={activePacket?.runtime_revision===snapshot.activity_runtime?.revision&&!activePacket?.code?activePacket:null} onCatalogue={()=>{setChatOpen(false);setRadioOpen(false);setTool("activity");}} onLeaveIntent={()=>clearLeaveIntent(joined?.id)} onGossipLeaveIntent={()=>gossipReentry.current?.forget()} onLeaveRejected={rejectLeaveIntent}/>:null} activities={{open:tool==="activity"||tool==="preferans",run:()=>toggle("activity"),disabled:!available||!!joined||gossip,count:activityInvitation?1:undefined,unavailable:joined||gossip?"\u0417\u0430\u043d\u044f\u0442\u0438\u044f \u0434\u043e\u0441\u0442\u0443\u043f\u043d\u044b \u0438\u0437 \u0433\u043e\u0441\u0442\u0438\u043d\u043e\u0439":undefined}} assistant={{open:tool==="assistant",run:()=>toggle("assistant"),disabled:!available}} chat={{open:chatOpen,run:()=>toggle("chat"),disabled:!available,count:chat.unread}} music={<MusicToolbar open={radioOpen} toggle={()=>toggle("music")} preferences={media.audio} update={media.updateAudio} disabled={!available} playing={available&&musicPlaying}/>} exit={exit??exitRoom} exitDisabled={exitDisabled}/>;
+  const renderHeader:RenderRoomHeader=(title,context,exit,exitDisabled)=> <RoomHeader theme={navigationTheme} reduced={navigationReduced} title={title} social={!workspaceHeader&&!waitingTable&&!dominoVisit&&!dominoRecovery&&!exitRestoring&&!recoveringLaunch} context={context} preferences={navigationPreferences} overlay={!workspaceHeader&&available&&!waitingTable&&!recoveringLaunch} locations={<button type="button" data-nav-context-button="true" aria-label={"\u041b\u043e\u043a\u0430\u0446\u0438\u0438"} title={"\u041b\u043e\u043a\u0430\u0446\u0438\u0438"} disabled={!available||!locationScope} aria-expanded={locationsOpen} onClick={()=>toggle("locations")}><RoomIcon name="locations"/><span data-room-action-label="true">{"\u041b\u043e\u043a\u0430\u0446\u0438\u0438"}</span></button>} activities={{open:tool==="activity"||tool==="preferans",run:()=>toggle("activity"),disabled:!available||!!joined||gossip,count:activityInvitation?1:undefined,unavailable:joined||gossip?"\u0410\u043a\u0442\u0438\u0432\u043d\u043e\u0441\u0442\u0438 \u0434\u043e\u0441\u0442\u0443\u043f\u043d\u044b \u0438\u0437 \u0433\u043e\u0441\u0442\u0438\u043d\u043e\u0439":undefined}} assistant={{open:tool==="assistant",run:()=>toggle("assistant"),disabled:!available}} chat={{open:chatOpen,run:()=>toggle("chat"),disabled:!available,count:chat.unread}} music={<MusicToolbar open={radioOpen} toggle={()=>toggle("music")} preferences={media.audio} update={media.updateAudio} disabled={!available} playing={available&&musicPlaying}/>} exit={exit??exitRoom} exitDisabled={exitDisabled}/>;
   const fallbackTitle=dominoRecovery||dominoVisit&&!sceneSpace?"\u0414\u041e\u041c\u0418\u041d\u041e":gossip?"\u0423\u0435\u0434\u0438\u043d\u0435\u043d\u0438\u0435":!inLounge&&sceneSpace?activityName(sceneSpace.module.module_id):waitingTable&&!inLounge?t("space.game_title"):room.name;
-  const loungeContext=available&&!gossip&&!joined?<button type="button" data-nav-context-button="true" onClick={()=>toggle("friends")} aria-expanded={tool==="friends"} aria-label={t("modern.room_access")} title={t("modern.room_access")}><RoomIcon name="friends"/></button>:null;
-  return <div className={styles.meetingShell} data-unified-room-chrome="true">
+  const loungeContext=available&&!gossip&&!joined?<button type="button" data-nav-context-button="true" onClick={()=>toggle("friends")} aria-expanded={tool==="friends"} aria-label={t("modern.room_access")} title={t("modern.room_access")}><RoomIcon name="friends"/><span data-room-action-label="true">{t("modern.room_access")}</span></button>:null;
+  return <div ref={roomShellRef} className={styles.meetingShell} data-unified-room-chrome="true" data-room-reduced={navigationReduced===true}>
     {!workspaceHeader&&renderHeader(fallbackTitle,loungeContext)}
     <MediaEntry provider={media.provider} view={media.view} audio={media.audio}/>
     {targetVisible&&unfinishedTarget&&snapshot&&<UnfinishedTargetEntry key={`${unfinishedTarget.spaceId}:${unfinishedTarget.binding}`} room={room} snapshot={snapshot} target={unfinishedTarget} onDismiss={dismissUnfinished}/>}
@@ -272,7 +278,7 @@ export function MeetingPanel({uid,room,profiles,onProfiles,scale,onDenied,onRoom
     {reentryFailed&&<div className={styles.reconnect} role="status"><span>{t("space.reentry_failed")}</span><button type="button" onClick={()=>setReentryFailed(false)}>{t("company.close")}</button></div>}
     {disconnect&&!dominoRecovery&&(status!=="online"||showFps)&&<details className={styles.reconnect}><summary>{t("connection.diagnostics")}</summary><span>{disconnect.traceId&&`trace ${disconnect.traceId} · `}{disconnect.code} · WS {disconnect.closeCode??"—"} · pong {disconnect.pongAgeMs??"—"} ms · timer {disconnect.timerLagMs} ms · max lag {disconnect.maxTimerLagMs??"—"} ms · ping {disconnect.lastPingAgeMs??"—"} ms · buffer {disconnect.bufferedBytes??"—"} B · online {disconnect.onlineMs} ms · {new Date(disconnect.atMs).toISOString()} · frame {disconnect.lastFrameAgeMs??"—"} ms · {disconnect.visibility} · browser {disconnect.browserOnline?"online":"offline"}</span></details>}
     {status==="auth_required"&&reauthenticate&&<RoomDialog title={t("auth.title")} icon={<RoomIcon name="manage"/>}>{reauthenticate(()=>setGeneration(v=>v+1))}</RoomDialog>}
-    <div className={styles.roomMain} data-domino-recovery={dominoRecovery||exitRestoring&&!deniedActivity}>
+    <div ref={roomMainRef} className={styles.roomMain} data-room-panel-host="true" data-domino-recovery={dominoRecovery||exitRestoring&&!deniedActivity}>
       {(dominoRecovery||exitRestoring&&!deniedActivity)&&<div className={styles.dominoRecovery} role="status"><strong>{exitRestoring?"\u0412\u043e\u0437\u0432\u0440\u0430\u0449\u0430\u0435\u043c\u0441\u044f \u0432 \u0433\u043e\u0441\u0442\u0438\u043d\u0443\u044e":""}{!exitRestoring&&`${t("connection.degraded")}…`}</strong></div>}
       <QualityMonitor view={media.view} diagnostics={false} overlay={dominoVisit&&!dominoRecovery} onEco={setEco} onNetwork={value=>{networkBad.current=value;}}/>
       {snapshot&&invitedSpace?.state==="invited"&&snapshot.activity_runtime&&<SpaceInvitation key={invitedSpace.id} room={room} space={invitedSpace} snapshot={snapshot} connection={snapshot.activity_runtime.connection_id} organizerPending={invitedSpace.organizer_id===me?.id}/>}
@@ -287,9 +293,10 @@ export function MeetingPanel({uid,room,profiles,onProfiles,scale,onDenied,onRoom
       {deniedActivity&&<p role="alert" className={styles.reconnect}>{t("error.ACCESS_DENIED")}</p>}
       {recoveringLaunch&&!dominoRecovery&&<p role="status" className={styles.reconnect}>{t("space.syncing")}</p>}
       {!dominoRecovery&&!exitRestoring&&!recoveringLaunch&&sceneSnapshot&&sceneSpace&&<ActivityWorkspace renderHeader={renderHeader} inLounge={inLounge} entryChunkError={preferansChunk==="error"} retryEntryChunk={retryPreferansChunk} retryLiveEntry={()=>setGeneration(v=>v+1)} moderateMic={sceneRecovering?undefined:moderateMic} recovering={sceneRecovering} showFps={showFps} key={sceneSpace.id} tableColor={tableColor} hintSend={frame=>hintTransport.current?.(frame)??false} scale={scale} room={room} snapshot={sceneSnapshot} space={sceneSpace} livePacket={scenePacket} profiles={profiles} media={media.view} onLounge={()=>setTool("activity")} onLeaveIntent={()=>clearLeaveIntent(sceneSpace.id)} onLeaveRejected={rejectLeaveIntent} controls={<>{soundControl}<MediaPanel provider={media.provider} view={media.view} audio={media.audio} blocked={soundBlocked} retrySound={()=>{setSoundBlocked(false);soundRetry.current?.();}}/><button type="button" className={styles.deviceGear} title={t("media.settings")} aria-label={t("media.settings")} onClick={()=>toggle("audio")}><RoomIcon name="manage"/></button></>}/>}
+      {available&&snapshot&&locationScope&&<LocationNavigator snapshot={snapshot} room={room} open={locationsOpen} onClose={()=>setTool(old=>old==="locations"?"":old)} packet={activePacket?.runtime_revision===snapshot.activity_runtime?.revision&&!activePacket?.code?activePacket:null} onCatalogue={()=>{setChatOpen(false);setRadioOpen(false);setTool("activity");}} onLeaveIntent={()=>clearLeaveIntent(joined?.id)} onGossipLeaveIntent={()=>gossipReentry.current?.forget()} onLeaveRejected={rejectLeaveIntent}/>}
       <RoomRadio onPlayingState={setMusicPlaying} room={room} snapshot={snapshot} mediaState={media.view.state} mediaView={media.view} mediaProvider={media.provider} online={status==="online"&&!deniedActivity&&!exitRestoring} open={radioOpen&&!dominoRecovery&&!exitRestoring&&!deniedActivity} onClose={()=>setRadioOpen(false)} preferences={media.audio} speaking={media.view.speaking} updateAudio={media.updateAudio} libraryAccount={status==="auth_required"||deniedActivity?undefined:uid}/>
       <RoomChats room={room} snapshot={snapshot} online={status==="online"} me={me?.id??""} open={chatOpen&&!dominoRecovery&&!exitRestoring&&!deniedActivity} onClose={()=>setChatOpen(false)} onLatest={chat.latest} onCommonVisible={chat.commonVisible}/>
-      <aside className={navigationStyles.roomPanel} aria-label={t("retro.tools")} hidden={!available||!(tool==="assistant"||!!panel)}><button className={navigationStyles.roomPanelClose} type="button" onClick={()=>setTool("")} aria-label={t("company.close")}>×</button><div hidden={tool!=="assistant"}><AssistantChat key={assistantMeeting} slug={room.slug} online={available} nameConsent={!!snapshot?.assistant_name_consent}/></div>{panel}</aside>
+      <RoomSidePanel kind={tool==="assistant"?"assistant":tool==="friends"?"friends":"activities"} title={t(tool==="assistant"?"experience.assistant":tool==="friends"?"modern.room_access":"activity.panel")} open={available&&(tool==="assistant"||!!panel)} onClose={()=>setTool("")} conversation={tool==="assistant"}><div hidden={tool!=="assistant"}><AssistantChat key={`${assistantMeeting}:${locationScope?.key??me?.location??"unavailable"}`} slug={room.slug} online={available} nameConsent={!!snapshot?.assistant_name_consent}/></div>{panel}</RoomSidePanel>
       {tool==="audio"&&<RoomDialog title={t("space.settings_title")} icon={<RoomIcon name="manage"/>} className={styles.mediaSettingsDialog} dismissOutside onDismiss={()=>setTool("")}><RoomVideoSettings room={room} onSaved={pref=>{media.provider.current?.configureRoomVideo({...pref,gazebo:room.interior==="gazebo_v19"},true);void onRoomChange();}}/><MediaSettings provider={media.provider} view={media.view} audio={media.audio} updateAudio={media.updateAudio} people={snapshot?.people??[]} canModerate={room.can_moderate} canChannel={false} diagnostics={showFps} showFps={showFps} onShowFps={changeFps}/>{room.can_moderate&&status==="online"&&<MusicModeration room={room} snapshot={snapshot}/>}</RoomDialog>}
     </div>
   </div>;

@@ -175,3 +175,10 @@
 .meetingShell[data-unified-room-chrome=true]{position:relative}
 .meetingShell[data-unified-room-chrome=true] .roomMain[data-domino-recovery=true]{min-height:0}
 .meetingShell[data-unified-room-chrome=true] .gossipRoom{border-radius:0}
+
+/* NAV02: preserve composer geometry in the shared conversation panel. */
+.chatPanel{background:transparent!important;color:var(--ink);height:100%;min-height:0;flex:1 1 0;overflow:hidden}
+.chatPanel>.chat{min-height:0;max-height:none;flex:1 1 0;overflow:auto}
+.chatPanel>form{flex:none;margin-top:auto}
+.chatPanel .chatOwn{color:var(--ink);background:color-mix(in srgb,var(--surface) 80%,var(--sp-primary) 20%)}.chatPanel .chatOther{color:var(--ink);background:color-mix(in srgb,var(--surface) 92%,var(--ink) 8%)}
+.chatPanel>p,.chatPanel form small{color:var(--muted,#67736e)}
