@@ -680,6 +680,47 @@ def test_read_write_routes_cannot_bypass_limits_or_publish_private_fields(w):
     assert w.view()["publishers"] == []
 
 
+def test_new_shared_location_prefers_roks_over_recorded_and_other_live_sources(w):
+    w.seed.update(playback="stopped", position_ms=0, started_at_ms=0)
+    registry = w.h.life.registry()
+    registry["radio_roks"] = {
+        "id": "radio_roks",
+        "mode": "live_radio",
+        "duration_ms": None,
+        "available": True,
+        "url": "https://example.invalid/test-only",
+    }
+    w.h.life.registry = lambda: registry
+    view = w.view()
+    assert view["state"]["source"] == {"kind": "radio", "source_id": "radio_roks"}
+    assert view["state"]["desired"] == "playing"
+    w.cmd("guest", w.h.guest, "stop")
+    assert w.view()["state"]["desired"] == "stopped"
+
+
+def test_stop_actor_is_opt_in_scoped_and_cleared_on_play(w):
+    assert "stopped_by" not in w.view()
+    assert w.post("owner", w.h.owner, "view", include_stop_actor=True)["stopped_by"] is None
+    w.cmd("guest", w.h.guest, "stop")
+    assert "stopped_by" not in w.view()
+    view = w.post("owner", w.h.owner, "view", include_stop_actor=True)
+    assert view["state"]["desired"] == "stopped"
+    assert view["stopped_by"] == public_id("guest")
+    w.cmd("owner", w.h.owner, "repeat", {"mode": "all"})
+    assert (
+        w.post("owner", w.h.owner, "view", include_stop_actor=True)["stopped_by"]
+        == view["stopped_by"]
+    )
+    w.cmd("owner", w.h.owner, "play")
+    assert w.post("owner", w.h.owner, "view", include_stop_actor=True)["stopped_by"] is None
+    w.cmd("guest", w.h.guest, "pause")
+    assert w.post("owner", w.h.owner, "view", include_stop_actor=True)["stopped_by"] is None
+    w.cmd("guest", w.h.guest, "stop")
+    moved = w.h.move(w.h.guest, "gossip")
+    assert w.post("owner", w.h.owner, "view", include_stop_actor=True)["stopped_by"] is None
+    assert w.post("guest", moved, "view", include_stop_actor=True)["stopped_by"] is None
+
+
 def test_preview_is_opt_in_and_keeps_legacy_view_shape(w):
     legacy = w.view()
     assert "playback_preview" not in legacy
@@ -800,6 +841,62 @@ def test_configurable_request_limiter_retains_per_user_global_and_window_bounds(
     default = RequestLimiter(clock=lambda: 0.0)
     assert all(default.allow("one") for _ in range(30))
     assert not default.allow("one")
+
+
+def test_m10_radio_metadata_scope_no_playback_mutation(w, monkeypatch):
+    from sameplace.decor import music_service
+
+    url = "https://online.radioroks.ua/RadioROKS"
+    sources = w.h.life.registry()
+    sources["radio_roks"] = {
+        "id": "radio_roks",
+        "mode": "live_radio",
+        "available": True,
+        "duration_ms": None,
+        "url": url,
+    }
+    w.h.life.registry = lambda: sources
+    w.cmd("owner", w.h.owner, "radio_play", {"source_id": "radio_roks"})
+    before = w.view("guest", w.h.guest)["state"]
+    calls = []
+
+    def fetch(selected):
+        assert selected == url
+        # CPython RLock used by the fixture: the network must run outside Hub.lock.
+        assert not w.h.hub.lock._is_owned()
+        calls.append(selected)
+        return "Artist - Song", "https://static.radioroks.ua/art/cover.jpg"
+
+    monkeypatch.setattr(music_service.cache, "get", fetch)
+    fields = dict(playback_epoch=before["playback_epoch"], source_id="radio_roks")
+    decor_reads = w.decor_reads
+    value = w.post("guest", w.h.guest, "radio_metadata", route="local_music_v2_page", **fields)
+    assert value == {
+        "membership_id": w.h.guest.membership_id,
+        **fields,
+        "supported": True,
+        "title": "Artist - Song",
+        "artwork_url": "https://static.radioroks.ua/art/cover.jpg",
+    }
+    assert w.decor_reads == decor_reads
+    after = w.view("guest", w.h.guest)["state"]
+    assert (
+        after["revision"] == before["revision"]
+        and after["playback_epoch"] == before["playback_epoch"]
+    )
+    w.post(
+        "guest",
+        w.h.guest,
+        "radio_metadata",
+        route="local_music_v2_page",
+        status=409,
+        playback_epoch=token(),
+        source_id="radio_roks",
+    )
+    assert calls == [url]
+    w.cmd("owner", w.h.owner, "stop")
+    w.post("guest", w.h.guest, "radio_metadata", route="local_music_v2_page", status=409, **fields)
+    assert calls == [url]
 
 
 def test_m09_command_ack_proves_only_the_unchanged_ready_epoch(w):

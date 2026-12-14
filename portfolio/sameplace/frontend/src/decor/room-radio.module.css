@@ -66,8 +66,8 @@
 
 .drawer [data-queue-radio=true]{border:0;padding:0;margin:0}.drawer [data-queue-radio=true] summary{cursor:pointer;font-weight:600;padding:5px 0}.drawer [data-queue-radio=true] label{margin-top:6px}
 
-/* M09: inherit the host palette; avoid a fixed dark color scheme. */
-.drawer[data-winamp=true]{top:90px;bottom:12px;height:calc(100dvh - 102px);max-height:none;width:min(470px,calc(100vw - 24px));--music-panel-surface:color-mix(in srgb,var(--surface,#26332e) 88%,transparent);--music-panel-ink:var(--ink,var(--foreground,#edf4f0));--music-panel-field:var(--sp-input,var(--surface,#293c36));--music-panel-border:var(--border,#708b80);background:var(--music-panel-surface);color:var(--music-panel-ink);color-scheme:inherit;border:1px solid var(--music-panel-border);backdrop-filter:blur(18px) saturate(125%);-webkit-backdrop-filter:blur(18px) saturate(125%);box-shadow:0 12px 40px #0007;border-radius:16px}
+/* M10A1: fixed dark instrument; do not recolor the room or its toolbar. */
+.drawer[data-winamp=true]{top:90px;bottom:12px;height:calc(100dvh - 102px);max-height:none;width:min(470px,calc(100vw - 24px));--music-panel-surface:#111c20;--music-panel-ink:#e9eeed;--music-panel-field:#172427;--music-panel-border:#344548;background:var(--music-panel-surface);color:var(--music-panel-ink);color-scheme:dark;border:1px solid var(--music-panel-border);backdrop-filter:none;-webkit-backdrop-filter:none;box-shadow:0 12px 40px #0007;border-radius:16px}
 .drawer[data-winamp=true][data-wide=true]{width:min(640px,calc(100vw - 24px))}
 .drawer[data-winamp=true] .drawerHeader{height:48px;padding:6px 10px;box-sizing:border-box}
 .drawer[data-winamp=true] .drawerHeader>strong{font-size:13px;letter-spacing:.02em}

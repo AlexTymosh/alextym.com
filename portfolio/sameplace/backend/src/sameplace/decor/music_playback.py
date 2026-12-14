@@ -14,6 +14,7 @@ from uuid import uuid4
 from ..rooms.music_metrics import music_metrics
 from .music_catalogue import CatalogueError, ResolvedCollection, Scope, encoded, opaque
 from .music_queue import MusicQueue
+from .location_radio import preferred_live_radio
 
 RECOVERY_SECONDS = 30.0
 PREPARING_SECONDS = 30.0
@@ -60,6 +61,7 @@ class Playback:
     queue_order: tuple[str, ...] = ()
     queue_owner: str | None = None
     queue_next: str | None = None
+    stopped_by: str | None = None
 
 
 class LocationPlayback:
@@ -168,6 +170,7 @@ class LocationPlayback:
             if personal
             else None,
             recovery=recovery and personal,
+            stopped_by=None,
         )
 
     def _fallback(self, state, lost_scope=None):
@@ -180,7 +183,9 @@ class LocationPlayback:
         available = [
             k for k, v in registry.items() if v.get("available") and v.get("mode") == "live_radio"
         ]
-        radio = state.last_radio if state.last_radio in available else next(iter(available), None)
+        radio = (
+            state.last_radio if state.last_radio in available else preferred_live_radio(registry)
+        )
         desired = state.desired if radio is not None else "stopped"
         candidate = replace(
             state,
@@ -675,6 +680,8 @@ class LocationPlayback:
             value = replace(s, shuffle=enabled, order=order, queue_order=queue_order)
         else:
             value = replace(s, repeat=payload["mode"])
+        if action == "stop":
+            value = replace(value, stopped_by=scope.publisher_id)
         return self._record(scope, receipt, value, fallback_reason=fallback_reason)
 
     def event(self, scope, request_id, revision, epoch, generation, action):

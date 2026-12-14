@@ -8,6 +8,8 @@ while shared music is active. No personal metadata is copied into it.
 from dataclasses import replace
 from uuid import uuid4
 
+from .location_radio import initial_live_seed
+
 
 def mirror(controller, meeting, now):
     radio = getattr(meeting, "local_radio", None)
@@ -36,12 +38,12 @@ def mirror(controller, meeting, now):
 
 def bind(life, scope, meeting, seed, now):
     controller = life.controller(scope)
-    legacy = meeting.local_radio.current(scope.location_id, seed)
+    registry = life.registry()
+    legacy = meeting.local_radio.current(scope.location_id, initial_live_seed(seed, registry))
     if getattr(controller, "legacy_channel", None) is legacy:
         return controller
     # A newly created transient channel must not inherit earlier playback.
     # Preserve bounded moderator policy, but discard old command receipts.
-    registry = life.registry()
     identifier = legacy["source_id"]
     source = registry.get(identifier, {})
     available = source.get("available") and source.get("mode") in ("recorded", "live_radio")
@@ -69,6 +71,7 @@ def bind(life, scope, meeting, seed, now):
         last_radio=identifier if available and source["mode"] == "live_radio" else None,
         queue_entry=None,
         queue_order=(),
+        stopped_by=None,
     )
     controller.legacy_channel = legacy
     controller.receipts.clear()
