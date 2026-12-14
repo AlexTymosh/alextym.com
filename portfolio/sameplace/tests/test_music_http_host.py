@@ -101,7 +101,19 @@ def test_actual_host_shared_music_authority_and_private_catalogue(monkeypatch):
             before = deepcopy(db.records)
             v = shared("b", guest, "view")
             assert v["can_publish"] and not v["can_moderate"] and v["state"]["can_control"]
-            assert v["state"]["source"] == {"kind": "radio", "source_id": "test_disco"}
+            assert v["state"]["source"] == {"kind": "none"}
+            assert v["state"]["desired"] == "stopped"
+            # This test deliberately uses a recorded fixture, never the live default.
+            shared(
+                "b",
+                guest,
+                "command",
+                request_id=uuid4().hex,
+                revision=v["state"]["revision"],
+                action="select",
+                payload={"source": {"kind": "radio", "source_id": "test_disco"}},
+            )
+            v = shared("b", guest, "view")
             shared(
                 "b",
                 guest,

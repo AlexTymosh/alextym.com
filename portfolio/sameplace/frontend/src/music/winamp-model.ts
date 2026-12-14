@@ -5,7 +5,8 @@ export type MusicTab={kind:"all"}|{kind:"radio"}|{kind:"favorites"}|{kind:"owner
 export const ALL:MusicTab={kind:"all"};
 export const tabKey=(tab:MusicTab)=>tab.kind==="owner"?`owner:${tab.id}`:tab.kind;
 export function initials(name:string){const parts=name.trim().split(/\s+/).filter(Boolean);return parts.length>1?(Array.from(parts[0])[0]+Array.from(parts[1])[0]).toLocaleUpperCase():Array.from(parts[0]??"?").slice(0,2).join("").toLocaleUpperCase();}
-export function shortOwner(name:string){const chars=Array.from(name);return chars.length>10?chars.slice(0,9).join("")+"…":name;}
+export function shortOwner(name:string){const first=name.trim().split(/\s+/)[0]??"";const chars=Array.from(first);return chars.length>12?chars.slice(0,11).join("")+"…":first;}
+export function seekKey(key:string,value:number,max:number){const increments:Record<string,number>={ArrowLeft:-5000,ArrowDown:-5000,ArrowRight:5000,ArrowUp:5000,PageDown:-30000,PageUp:30000};if(key==="Home")return 0;if(key==="End")return max;if(!Object.hasOwn(increments,key))return null;return Math.min(max,Math.max(0,value+increments[key]));}
 export function trackLabel(title:string,artist:string){return artist?`${artist} — ${title}`:title;}
 export function displayTime(ms:number|null){if(ms===null||!Number.isFinite(ms))return "—";const seconds=Math.max(0,Math.floor(ms/1000));return `${Math.floor(seconds/60).toString().padStart(2,"0")}:${String(seconds%60).padStart(2,"0")}`;}
 export function activeTab(page:Page|null|undefined):MusicTab{const source=page?.state.source;if(source?.kind==="radio"&&page?.sources[source.source_id]?.mode==="live_radio")return {kind:"radio"};const owner=page?.queue?.owner_id;if(owner)return {kind:"owner",id:owner};return ALL;}

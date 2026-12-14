@@ -9,6 +9,7 @@ from .music_catalogue import CatalogueError, Scope
 from .music_playback import PlaybackError
 from .music_lifecycle import catalogue_stamp
 from .music_radio_bridge import bind, mirror
+from .radio_metadata import STREAMS, artwork_url, cache
 
 
 def legacy_music(life, scope, meeting, command, seed, registry, dj, change, now):
@@ -45,9 +46,64 @@ def shared_music(decor, hub, actor, slug, command):
         return _shared_music(decor, hub, actor, slug, command)
 
 
+def _radio_metadata(decor, hub, actor, slug, command, life):
+    """Authorize an existing selection; do not create or maintain playback here."""
+    epoch = hub.version()
+    room_id = decor.store.run(lambda unit: decor.rooms.authorized_room(unit, slug, actor)["id"])
+
+    def selected(scope):
+        require(epoch == hub.version() and life._current(scope), 409, "RETRY_REALTIME")
+        controller = life.controllers.get(scope.location)
+        state = controller.state if controller is not None else None
+        require(
+            state is not None
+            and state.epoch == command.playback_epoch
+            and state.desired == "playing"
+            and state.personal is None
+            and state.radio == command.source_id,
+            409,
+            "MUSIC_CONFLICT",
+        )
+        source = life.registry().get(command.source_id, {})
+        require(
+            source.get("available") and source.get("mode") == "live_radio",
+            409,
+            "SOURCE_UNAVAILABLE",
+        )
+        return source.get("url")
+
+    with hub.lock:
+        require(epoch == hub.version(), 409, "RETRY_REALTIME")
+        require(hub.alive(slug, actor.uid, command.connection_id), 403, "REALTIME_REVOKED")
+        meeting = hub.meetings[slug]
+        require(
+            meeting.room_id == room_id and meeting.id == command.meeting_id, 409, "RETRY_REALTIME"
+        )
+        hub.sync_local_chat(meeting)
+        scope = life.scope_for(slug, actor.uid, command.connection_id)
+        require(scope.membership_id == command.membership_id, 409, "RETRY_REALTIME")
+        url = selected(scope)
+    # Public network metadata must never hold Hub.lock, touch durable storage,
+    # increment the music revision, or notify the audio controller.
+    supported = url in STREAMS
+    title, artwork = cache.get(url) if supported else (None, None)
+    with hub.lock:
+        require(selected(scope) == url, 409, "MUSIC_CONFLICT")
+    return {
+        "membership_id": scope.membership_id,
+        "playback_epoch": command.playback_epoch,
+        "source_id": command.source_id,
+        "supported": supported,
+        "title": title,
+        "artwork_url": artwork_url(artwork),
+    }
+
+
 def _shared_music(decor, hub, actor, slug, command):
     life = getattr(hub, "music_lifecycle", None)
     require(life is not None and life.active(), 404, "MUSIC_DISABLED")
+    if command.op == "radio_metadata":
+        return _radio_metadata(decor, hub, actor, slug, command, life)
     epoch = hub.version()
     registry = decor.registry()
     needs_controller = command.op in {"view", "command", "moderate", "event", "restore"} or (
@@ -121,6 +177,18 @@ def dispatch(life, controller, scope, meeting, actor, owner_uid, moderator, comm
             if consent is not None
             else None,
         }
+        if command.include_stop_actor:
+            stopped_by = controller.state.stopped_by
+            current_people = {
+                meeting.people[uid].public_id
+                for uid, membership in meeting.local_chat.memberships.items()
+                if membership[0] == scope.location_id and uid in meeting.people
+            }
+            result["stopped_by"] = (
+                stopped_by
+                if controller.state.desired == "stopped" and stopped_by in current_people
+                else None
+            )
         if command.include_upcoming:
             result["playback_preview"] = controller.preview(scope)
         if command.include_queue:

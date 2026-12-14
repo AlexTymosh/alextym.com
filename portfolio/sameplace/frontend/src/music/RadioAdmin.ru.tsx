@@ -12,6 +12,9 @@ const recommended:readonly Station[]=[
  {id:"melodia_disco",name:"Melodia FM Disco",url:"https://online.melodiafm.ua/MelodiaFM_Disco_Live",enabled:false},
  {id:"retro_radio",name:"Retro-Radio (80s / 90s)",url:"https://stream.laut.fm/retro-radio",enabled:false},
  {id:"radio_6974616c6f646973636f303030303031",name:"Italo-Disco (laut.fm)",url:"https://stream.laut.fm/italo-disco",enabled:false},
+ {id:"radio_9c0dc6b590147f867bfd1267dbeafd71",name:"Hit FM",url:"https://online.hitfm.ua/HitFM_HD",enabled:false},
+ {id:"radio_b95f30b30db4de25d0ba4db67825e59a",name:"Kiss FM Ukrainian",url:"https://online.kissfm.ua/KissFM_Ukr",enabled:false},
+ {id:"radio_2a006f5214066188898f0ff99721c639",name:"Radio ROKS Classic Rock",url:"https://online.radioroks.ua/RadioROKS_ClassicRock",enabled:false},
 ];
 export function RadioAdmin(){
  const [data,setData]=useState<Directory|null>(null),[busy,setBusy]=useState(false),[notice,setNotice]=useState(""),[error,setError]=useState(false),[reload,setReload]=useState(0);

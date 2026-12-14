@@ -17,7 +17,7 @@ export type PreviewEntry={index:number;track:Track};
 export type PlaybackPreview={current:PreviewEntry;next:PreviewEntry[]};
 export type QueueRow={id:string;publisher_id:string;generation:string;track:Track};
 export type MusicQueue={current_id:string|null;entries:QueueRow[];owner_id?:string|null;next_id?:string|null};
-export type Page={queue?:MusicQueue;membership_id:string;state:State;sources:Record<string,Radio>;publishers:Publisher[];catalogue_version:string;can_moderate:boolean;can_publish:boolean;playback_preview?:PlaybackPreview|null;consent:{generation:string;allowed:boolean}|null};
+export type Page={stopped_by?:string|null;queue?:MusicQueue;membership_id:string;state:State;sources:Record<string,Radio>;publishers:Publisher[];catalogue_version:string;can_moderate:boolean;can_publish:boolean;playback_preview?:PlaybackPreview|null;consent:{generation:string;allowed:boolean}|null};
 export type Track={id:string;title:string;artist:string;duration_ms:number|null};
 export type Cassette={id:string;title:string;track_ids:string[]};
 export type Port=(read:boolean,body:object,signal:AbortSignal)=>Promise<unknown>;
@@ -30,6 +30,18 @@ export function registerPlaybackCallback<T>(slot:{current:T|null},callback:T):()
 }
 const radios=["test_disco","test_retro","melodia_disco","radio_roks","retro_radio"];
 const radioId=(v:unknown):v is string=>typeof v==="string"&&(radios.includes(v)||/^radio_[a-f0-9]{32}$/.test(v));
+export type RadioMetadata={membership_id:string;playback_epoch:string;source_id:string;supported:boolean;title:string|null;artwork_url:string|null};
+const metadataStreams=new Set(["https://online.radioroks.ua/RadioROKS","https://online.radioroks.ua/RadioROKS_HD","https://online.radioroks.ua/RadioROKS_ClassicRock","https://online.radioroks.ua/RadioROKS_ClassicRock_HD","https://online.hitfm.ua/HitFM_HD","https://online.kissfm.ua/KissFM_Ukr","https://online.melodiafm.ua/MelodiaFM_Disco_Live","https://stream.laut.fm/retro-radio","https://stream.laut.fm/italo-disco"]);
+const artworkHosts=new Set(["static.radioroks.ua","www.radioroks.ua","static.hitfm.ua","www.hitfm.ua","static.kissfm.ua","www.kissfm.ua","static.melodiafm.ua","www.melodiafm.ua"]);
+export function radioMetadataSupported(url:unknown):url is string{return typeof url==="string"&&metadataStreams.has(url);}
+function validRadioArtwork(v:unknown):v is string{
+ if(typeof v!=="string"||v.length>512)return false;
+ try{const u=new URL(v);return u.protocol==="https:"&&!u.username&&!u.password&&!u.port&&!u.search&&!u.hash&&artworkHosts.has(u.hostname)&&/^\/[a-zA-Z0-9_./-]+\.(jpg|jpeg|png|webp)$/i.test(u.pathname)&&!v.includes("/../")&&!v.includes("%")&&!v.includes("\\");}catch{return false;}
+}
+export function parseRadioMetadata(raw:unknown,membership:string,epoch:string,sourceId:string):RadioMetadata|null{
+ if(!opaque(membership)||!opaque(epoch)||!radioId(sourceId)||!object(raw)||!exact(raw,["membership_id","playback_epoch","source_id","supported","title","artwork_url"])||raw.membership_id!==membership||raw.playback_epoch!==epoch||raw.source_id!==sourceId||typeof raw.supported!=="boolean"||(raw.title!==null&&(typeof raw.title!=="string"||!label(raw.title,256)||Array.from(raw.title).length>256||/[\u202a-\u202e\u2066-\u2069]/.test(raw.title)))||(raw.artwork_url!==null&&!validRadioArtwork(raw.artwork_url))||(!raw.supported&&(raw.title!==null||raw.artwork_url!==null)))return null;
+ return raw as unknown as RadioMetadata;
+}
 export function sharedTarget(slug:string,scope:{meetingId:string;connectionId:string;membershipId:string;locationId:string}|null,hint:unknown,self:unknown):Target|null{
  if(!/^[a-z0-9][a-z0-9-]{1,46}[a-z0-9]$/.test(slug)||!scope||!opaque(self)||!opaque(scope.meetingId)||!opaque(scope.connectionId)||!opaque(scope.membershipId)||(!opaque(scope.locationId)&&!["lounge","table","gossip"].includes(scope.locationId))||!object(hint)||!exact(hint,["protocol","catalogue_version"])||hint.protocol!==1||!stamp(hint.catalogue_version))return null;
  return {key:JSON.stringify([slug,scope.meetingId,scope.connectionId,scope.membershipId,scope.locationId,self]),slug,proof:{meeting_id:scope.meetingId,connection_id:scope.connectionId,membership_id:scope.membershipId},publisherId:self,locationId:scope.locationId};
@@ -78,9 +90,10 @@ export function validPlaybackPreview(raw:unknown,state:State):boolean{
  return new Set(next.map(row=>row.index)).size===next.length&&(state.repeat==="all"||next.every(row=>row.index!==source.entry_index));
 }
 export function parsePage(raw:unknown,target:Target,minimum:number):Page|null{
- if(!object(raw)||!exact(raw,["membership_id","state","sources","publishers","catalogue_version","can_moderate","can_publish","consent",...(Object.prototype.hasOwnProperty.call(raw,"playback_preview")?["playback_preview"]:[]),...(Object.prototype.hasOwnProperty.call(raw,"queue")?["queue"]:[])])||raw.membership_id!==target.proof.membership_id||!stamp(raw.catalogue_version)||typeof raw.can_moderate!=="boolean"||typeof raw.can_publish!=="boolean")return null;
+ if(!object(raw)||!exact(raw,["membership_id","state","sources","publishers","catalogue_version","can_moderate","can_publish","consent",...(Object.prototype.hasOwnProperty.call(raw,"playback_preview")?["playback_preview"]:[]),...(Object.prototype.hasOwnProperty.call(raw,"queue")?["queue"]:[]),...(Object.prototype.hasOwnProperty.call(raw,"stopped_by")?["stopped_by"]:[])])||raw.membership_id!==target.proof.membership_id||!stamp(raw.catalogue_version)||typeof raw.can_moderate!=="boolean"||typeof raw.can_publish!=="boolean")return null;
  const s=raw.state;if(!object(s)||!exact(s,["revision","playback_epoch","source","desired","readiness","position_ms","server_now_ms","deadline_ms","recovering","shuffle","repeat","can_control"])||!integer(s.revision)||s.revision<minimum||!opaque(s.playback_epoch)||!source(s.source)||!choice(s.desired,["playing","paused","stopped"])||!choice(s.readiness,["idle","preparing","ready","recovering","failed"])||!integer(s.position_ms,3600000)||!integer(s.server_now_ms,8640000000000000)||(s.deadline_ms!==null&&!integer(s.deadline_ms,8640000000000000))||typeof s.recovering!=="boolean"||typeof s.shuffle!=="boolean"||!choice(s.repeat,["off","one","all"])||typeof s.can_control!=="boolean")return null;
  if((s.readiness==="preparing"||s.readiness==="recovering")&&(s.source.kind!=="personal"||s.desired!=="playing"||s.deadline_ms===null)||s.readiness==="ready"&&s.desired!=="playing")return null;
+ if(Object.prototype.hasOwnProperty.call(raw,"stopped_by")&&raw.stopped_by!==null&&(!opaque(raw.stopped_by)||s.desired!=="stopped"))return null;
  if(!object(raw.sources)||Object.keys(raw.sources).length>15||!Object.entries(raw.sources).every(([id,v])=>radio(id,v))||s.source.kind==="radio"&&!Object.prototype.hasOwnProperty.call(raw.sources,s.source.source_id))return null;
  if(!Array.isArray(raw.publishers)||raw.publishers.length>10||!raw.publishers.every(p=>object(p)&&exact(p,["publisher_id","generation","track_count","playlist_count"])&&opaque(p.publisher_id)&&opaque(p.generation)&&integer(p.track_count,500)&&integer(p.playlist_count,20))||new Set(raw.publishers.map(p=>p.publisher_id)).size!==raw.publishers.length)return null;
  if(raw.consent!==null&&(!object(raw.consent)||!exact(raw.consent,["generation","allowed"])||!opaque(raw.consent.generation)||typeof raw.consent.allowed!=="boolean"))return null;
