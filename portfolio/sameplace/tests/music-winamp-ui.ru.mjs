@@ -39,3 +39,6 @@ const browser=await chromium.launch({headless:true,args:["--autoplay-policy=no-u
  await page.evaluate(()=>window.stopByFriend());await expect(player.getByText("Friend Longname остановил воспроизведение музыки",{exact:true})).toBeVisible();console.log("PASS: authoritative stop attribution in the player");
  await page.evaluate(()=>window.savedFixture());await button("Общий плейлист",nav).click();await expect(list.locator("[data-local-track]")).toHaveCount(1);await expect(list.locator("[data-local-track]")).toContainText("Private fixture");assert.equal(await list.locator("[data-local-track]").getAttribute("data-queue-id"),null);await expect(list.locator("[data-local-track]").getByRole("button",{name:/Добавить/})).toHaveCount(0);await expect(list.getByText("Сохранённые композиции вне очереди комнаты")).toHaveCount(0);await list.getByLabel("Поиск музыки").fill("not present");await expect(list.locator("[data-local-track]")).toHaveCount(0);await list.getByLabel("Поиск музыки").fill("");await expect(list.locator("[data-local-track]")).toHaveCount(1);console.log("PASS: saved owner row remains visible before room publication");
 }finally{await browser.close();}
+
+// Run the native React session lifecycle gate in existing browser CI.
+await import("./music-session-handoff.ru.mjs");
