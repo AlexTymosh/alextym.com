@@ -1,5 +1,33 @@
 # SP-UX — Room Experience & Domino Realism
 
+## 0A. Resume ledger (UX01-A-R01)
+
+- Updated 2026-12-15. Draft [PR #425](https://github.com/AlexTymosh/alextym.com/pull/425), branch `fix/sameplace-music-handoff`; last verified remote HEAD `1f8e5284fa07b12f4bc34d4ee1be4051ea197a82`, base main `180b6862d5747e9ce9fd750bb8e4e196a1bfb6d1`. PR open, draft, mergeable; only this document changed. UX00 installed/committed/pushed by Owner. PR CI [49453671577](https://github.com/AlexTymosh/alextym.com/actions/runs/49453671577) in progress at observation, not a pass.
+- UX01-A candidate adds `backend/src/sameplace/decor/music_handoff.py` and `tests/test_music_handoff_policy.py` (paths relative to `portfolio/sameplace/`). A pure decision matrix covers approved cases; no production caller, no runtime behavior change, no new DB/schema/API/transport/storage, no remote writes. Unresolved cases have no runtime decision. This checkpoint does not implement audible handoff yet.
+- Local isolated test: `PYTHONPATH=portfolio/sameplace/backend/src python -m pytest -q portfolio/sameplace/tests/test_music_handoff_policy.py` — 24 passed; `python -m compileall -q` on both new Python files passed. Ruff unavailable in build container; Owner must run locked Ruff and actual repository pytest. `backend/pyproject.toml` pytest testpaths already includes `../portfolio/sameplace/tests`; Taskfile backend pytest runs discovery, no CI change needed for this file. Candidate CI/real Hub/WebRTC/hosted gates pending.
+- Current issues: explicit owner loss currently advances the shared queue before reserve radio; destination initialization vs explicit stop must not be inferred from revision alone; player remounts on membership change; capture of a personal source must precede revocation but publishing must use fresh target authorization. No changes yet to any of these runtime paths.
+- Next checkpoint: UX01-B1, server radio inheritance on authorized same-meeting public transitions. Then UX01-B2 personal handoff, UX01-C client continuity, UX01-D integration. Re-read current main, Draft PR, CI and exact source paths before integration. Do not merge #425 while these gates are open. Pause and empty-location retention decisions remain Owner questions (see below).
+
+### UX01-A implementation audit
+
+At audited HEAD:
+
+| Path (relative to SamePlace) | Finding and integration constraint |
+|---|---|
+| `backend/src/sameplace/social/hub.py:107–130` | `sync_local_chat` computes current location from authorized roster, rotates membership, syncs radio, then invokes music lifecycle; `_touch` notifies and updates media observer. Capture pre-move facts before invalidation, use verified committed transitions; generic sync can also be called during cleanup/snapshot and is not by itself proof of a voluntary move. |
+| `backend/src/sameplace/social/transition.py` and `activities/space_runtime.py:864–868` | Transition proof/receipt guard prevents stale/replayed moves. Activity `_touch` precedes `commit_transition`; audit ordering before inserting hooks. Do not trust client-provided source or destination claims. |
+| `backend/src/sameplace/social/local_chat.py` | `gossip` and legacy `table` channels removed when empty; lounge and stable child channels retained subject to existing max-eight bound. `LocationRadio.sync` drops channels absent from local chat. Do not create an independent indefinite store. |
+| `backend/src/sameplace/decor/location_radio.py` | `initial_live_seed` can start preferred default; `current` forces new non-lounge/table channels to stopped. Mere `revision` is not proof of explicit user choice. |
+| `backend/src/sameplace/decor/music_radio_bridge.py` | `bind` lazily creates/binds a legacy channel, resets transient playback and receipts, increments revision. It cannot be bypassed by handoff. Preserve one playback authority and distinguish seed/explicit stop, including a bind before handoff. |
+| `backend/src/sameplace/decor/music_lifecycle.py:229–365` | Revokes exact old consent/catalogue and selected source; `sync` also sweeps stale endpoints. Existing controller cap: 32 per meeting, 256 total; retain limits, no DB under lock. |
+| `backend/src/sameplace/decor/music_playback.py:176–204,773–829` | `_fallback` may call `_queue_advance`; approved voluntary departure must use reserve radio specifically, not change unrelated failure/end/reconnect behavior. `restore` only handles recovering source under its original location controller, cannot be reused as cross-location grant. Existing prepare and recovery windows are both 30 s. |
+| `frontend/src/decor/RoomRadio.ru.tsx:25–99` | `SharedPlayback` keyed by `shared.key` (location/membership); old scope suppressed; M14 auto-joins music-only on new membership. Account-keyed library remains mounted. |
+| `frontend/src/music/publication-runtime.ts:18–121` | Target changes clear known publication state; reads fresh local consent and publishes new catalogue. Destination handoff must wait for new generation/validated track, never reuse predecessor scope or transfer old publication proof. |
+
+Integration approach: under existing authorized transition boundary capture only bounded source selection/position before revocation. Apply seed only once for a proven first entrant into a public, empty, unconfigured destination; existing destination choice wins, including Stop. Old publisher route is invalidated before fresh destination publication/attach. Personal preparation intent must be tied to target membership/revision and canceled by a newer command, revoke, leave or deadline. It is not a continuation authorization. No global broadcast; no cross-meeting or gossip inheritance. Actual legacy/shared controller binding, feature flags, concurrent entry and old-client behavior still require integrated tests. Avoid creating a new persistent or wire contract unless required and explicitly reviewed.
+
+Open Owner decisions (no runtime implementation here): (1) paused source: do not auto-start it in a new room, or carry paused selection? (2) empty configured destination: preserve only as long as existing bounded local channel remains, or add new retention policy? Proposed: no new retention layer; existing lifecycle wins. Existing 30 s prepare window can be reused for personal handoff only if no contrary requirement; exact timeout/fallback to validate in B2. Recorded test fixtures and ambiguous multi-move ordering excluded from this candidate; do not infer new behavior.
+
 ## 0. Resume ledger (UX00-R01)
 
 - Owner approval: 2026-12-15, SP-UX discussion and questionnaire. Only the scope in this document is authorized.
@@ -99,8 +127,9 @@ Actual browser checks (desktop/mobile/fullscreen), six-user targeted audio/game 
 
 | Checkpoint | Branch | Status |
 |---|---|---|
-| UX00 | fix/sameplace-music-handoff | Documentation candidate packaged; owner validation/push pending |
-| UX01-A/B/C | fix/sameplace-music-handoff | Not started; next UX01-A |
+| UX00 | fix/sameplace-music-handoff | Installed and pushed in #425; CI in progress at UX01-A observation |
+| UX01-A | fix/sameplace-music-handoff | Audit and pure policy candidate; 24 isolated tests passed; Owner checks/push pending |
+| UX01-B1/B2/C/D | fix/sameplace-music-handoff | Not started; next B1 server radio handoff |
 | UX02 | feat/sameplace-room-ux | Not started |
 | UX03 | feat/sameplace-room-ux | Not started |
 | UX04 | feat/sameplace-room-ux | Not started |
