@@ -111,3 +111,70 @@ def test_existing_durable_stop_prevents_personal_intent(h):
         target = bind_current(h, "owner", dict(DEFAULT, revision=1, started_at_ms=1))
         assert pending(target) is None
         assert target.state.desired == "stopped"
+
+
+def queued_departure_fixture(h):
+    player, generation = play_personal(h, queued=True)
+    guest_generation = h.publish(h.guest)
+    with h.hub.lock:
+        player.sync_queue(h.guest)
+        # Explicitly prove a different publisher could be selected next.
+        rows = player.queue_view(h.guest)["entries"]
+        assert len(rows) == 2
+        assert rows[0]["publisher_id"] == h.owner.publisher_id
+        assert rows[1]["publisher_id"] == h.guest.publisher_id
+        assert player.state.queue_entry == rows[0]["id"]
+        assert h.life.catalogue.is_current(h.guest, guest_generation)
+    return player, generation, guest_generation
+
+
+@pytest.mark.parametrize("desired", ["playing", "paused", "stopped"])
+@pytest.mark.parametrize("full_exit", [True, False])
+def test_explicit_departure_from_queue_uses_reserve_without_losing_other_rows(
+    h, desired, full_exit
+):
+    player, generation, guest_generation = queued_departure_fixture(h)
+    with h.hub.lock:
+        if desired != "playing":
+            player.command(
+                h.guest,
+                token(),
+                player.state.revision,
+                "pause" if desired == "paused" else "stop",
+                {},
+            )
+        old_epoch = player.state.epoch
+    # Closing a passive tab is not the active publisher's departure.
+    passive = h.add("owner", join=False)
+    h.hub.leave("room-one", "owner", passive.connection_id)
+    assert player.state.epoch == old_epoch
+    assert h.life.catalogue.is_current(h.owner, generation)
+    if full_exit:
+        h.disconnect(transient=False)
+    else:
+        h.media.disconnect("room-one", "owner", h.owner.connection_id, transient=False)
+    with h.hub.lock:
+        assert player.state.personal is None
+        assert player.state.radio == "other"
+        assert player.state.desired == desired
+        assert player.state.queue_entry is None
+        assert player.state.epoch != old_epoch
+        assert not h.life.catalogue.is_current(h.owner, generation)
+        assert h.life.catalogue.is_current(h.guest, guest_generation)
+        rows = player.queue_view(h.guest)["entries"]
+        assert any(row["publisher_id"] == h.guest.publisher_id for row in rows)
+        assert not any(row["publisher_id"] == h.owner.publisher_id for row in rows)
+
+
+def test_final_departure_before_republish_cancels_recovery_to_radio(h):
+    player, _, guest_generation = queued_departure_fixture(h)
+    h.disconnect(transient=True)
+    assert player.state.readiness == "recovering"
+    # The returning account has no active media endpoint or fresh consent yet.
+    returned = h.add("owner", join=False)
+    assert player.state.readiness == "recovering"
+    h.hub.leave("room-one", "owner", returned.connection_id, transient=False)
+    with h.hub.lock:
+        assert player.state.personal is None
+        assert player.state.radio == "other" and player.state.desired == "playing"
+        assert h.life.catalogue.is_current(h.guest, guest_generation)

@@ -273,15 +273,20 @@ class MusicLifecycle:
             self.controllers[scope.location] = current
         return current
 
-    def _revoke(self, scope, *, transient):
+    def _revoke(self, scope, *, transient, explicit_departure=False):
         controller = self.controllers.get(scope.location)
         changed = False
         selected = controller.state.personal if controller is not None else None
         if selected is not None and selected.scope == scope:
-            changed = controller.loss(scope, selected.generation, transient=transient)
+            changed = controller.loss(
+                scope,
+                selected.generation,
+                transient=transient,
+                explicit_departure=explicit_departure,
+            )
         return self.catalogue.revoke(scope) or changed
 
-    def _cancel_owner(self, meeting_id, publisher_id, *, location=None):
+    def _cancel_owner(self, meeting_id, publisher_id, *, location=None, explicit_departure=False):
         changed = False
         for key, controller in self.controllers.items():
             if key[0] != meeting_id or (location is not None and key != location):
@@ -289,7 +294,13 @@ class MusicLifecycle:
             selected = controller.state.personal
             if selected is not None and selected.scope.publisher_id == publisher_id:
                 changed = (
-                    controller.loss(selected.scope, selected.generation, transient=False) or changed
+                    controller.loss(
+                        selected.scope,
+                        selected.generation,
+                        transient=False,
+                        explicit_departure=explicit_departure,
+                    )
+                    or changed
                 )
         return changed
 
@@ -314,12 +325,19 @@ class MusicLifecycle:
                 and membership is not None
             ):
                 if self._cancel_owner(
-                    meeting.id, person.public_id, location=(meeting.id, membership[0])
+                    meeting.id,
+                    person.public_id,
+                    location=(meeting.id, membership[0]),
+                    explicit_departure=True,
                 ):
                     self._notify(meeting.id)
             return
         del self.consents[key]
-        changed = self._revoke(consent.scope, transient=transient and self.active())
+        changed = self._revoke(
+            consent.scope,
+            transient=transient and self.active(),
+            explicit_departure=not transient,
+        )
         if changed or consent.allowed:
             self._notify(meeting.id)
 
@@ -341,7 +359,7 @@ class MusicLifecycle:
             ):
                 self.connection_lost(meeting, uid, scope.connection_id, transient=True)
 
-    def invalidate(self, meeting, uid=None):
+    def invalidate(self, meeting, uid=None, *, explicit_departure=False):
         # Explicit core revocation also cancels recovery after the person left.
         person = meeting.people.get(uid)
         identities = None if uid is None else {self.public_id(uid)}
@@ -366,7 +384,13 @@ class MusicLifecycle:
         for key, consent in list(self.consents.items()):
             if key[0] == meeting.id and (identities is None or key[1] in identities):
                 del self.consents[key]
-                changed = self._revoke(consent.scope, transient=False) or changed or consent.allowed
+                changed = (
+                    self._revoke(
+                        consent.scope, transient=False, explicit_departure=explicit_departure
+                    )
+                    or changed
+                    or consent.allowed
+                )
         for key, controller in self.controllers.items():
             selected = controller.state.personal
             if (
@@ -375,7 +399,13 @@ class MusicLifecycle:
                 and (identities is None or selected.scope.publisher_id in identities)
             ):
                 changed = (
-                    controller.loss(selected.scope, selected.generation, transient=False) or changed
+                    controller.loss(
+                        selected.scope,
+                        selected.generation,
+                        transient=False,
+                        explicit_departure=explicit_departure,
+                    )
+                    or changed
                 )
         if changed:
             self._notify(meeting.id)

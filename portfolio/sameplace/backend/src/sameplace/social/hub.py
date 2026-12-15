@@ -340,7 +340,7 @@ class Hub:
                         meeting, uid, connection, transient=transient
                     )
                     if not transient and len(person.connections) == 1:
-                        self.music_lifecycle.invalidate(meeting, uid)
+                        self.music_lifecycle.invalidate(meeting, uid, explicit_departure=True)
                 previous_quality = person.network_bad
                 del person.connections[connection]
                 person.quality_reports.pop(connection, None)
