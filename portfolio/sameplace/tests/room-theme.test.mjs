@@ -47,15 +47,15 @@ test("visible presentation prioritizes recovery, game and lounge correctly",()=>
   assert.equal(visible({inLounge:true,locationId:"child-id"}),"lounge");assert.equal(visible({locationId:"gossip"}),"gossip");assert.equal(visible({locationId:"table"}),"table");assert.equal(visible({locationId:"child-id"}),"unknown");assert.equal(visible({locationId:undefined}),"unknown");
 });
 test("reduced effects and CSS token boundary are explicit",()=>{
-  const a=pick("activity",{moduleId:"domino",reduced:true}),b=pick("activity",{moduleId:"domino"});assert.equal(a.tokens.glass,"100%");assert.equal(a.tokens.blur,"0px");assert.equal(b.tokens.glass,"78%");assert.equal(b.tokens.blur,"18px");assert.equal(a.tokens.ink,b.tokens.ink);
+  const a=pick("activity",{moduleId:"domino",reduced:true}),b=pick("activity",{moduleId:"domino"});assert.equal(a.tokens.glass,"100%");assert.equal(a.tokens.blur,"0px");assert.equal(b.tokens.glass,"77%");assert.equal(b.tokens.blur,"22px");assert.equal(a.tokens.ink,b.tokens.ink);
   const style=roomThemeStyle(a);assert.equal(Object.keys(style).length,9);assert.equal(style["--room-theme-surface"],a.tokens.surface);assert.ok(Object.keys(style).every(k=>k.startsWith("--room-theme-")));
 });
 const rgb=s=>s.slice(1).match(/../g).map(x=>parseInt(x,16)/255);
 const luminance=colors=>colors.map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4).reduce((s,v,i)=>s+v*[.2126,.7152,.0722][i],0);
 const contrast=(a,b)=>{const x=luminance(a),y=luminance(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05);};
-test("themed text contrast remains at least 4.5:1 even over white behind 78% glass",()=>{
+test("themed text contrast remains at least 4.5:1 even over white behind configured glass",()=>{
   const themes=[...ROOM_THEME_SCENES.map(id=>pick("lounge",{decor:{id:"room-a",scenes:{lounge:scene(id)}}})),pick("activity",{moduleId:"domino"}),pick("activity",{moduleId:"preferans"})];
-  for(const {id,tokens:t} of themes){const bg=rgb(t.surface).map(x=>x*.78+.22);for(const key of ["ink","muted","accent"])assert.ok(contrast(rgb(t[key]),bg)>=4.5,`${id} ${key}: ${contrast(rgb(t[key]),bg)}`);}
+  for(const {id,tokens:t} of themes){const alpha=parseFloat(t.glass)/100;const bg=rgb(t.surface).map(x=>x*alpha+1-alpha);for(const key of ["ink","muted","accent"])assert.ok(contrast(rgb(t[key]),bg)>=4.5,`${id} ${key}: ${contrast(rgb(t[key]),bg)}`);}
 });
 test("one meeting shell owns room tokens; platform and physical skins are not styled",()=>{
   const panel=readFileSync(join(src,"social/MeetingPanel.tsx"),"utf8"),css=readFileSync(join(src,"design-system/navigation-chrome.module.css"),"utf8");

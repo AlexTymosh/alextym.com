@@ -202,6 +202,10 @@
 
 /* PR15: width follows the viewport; card height follows available height. */
 .tableRoot { max-width:none; width:100%; box-sizing:border-box; padding:clamp(4px,1vw,16px); min-height:0; }
+/* UX02-B: the game content retains its existing gutter, not the shared header. */
+.tableRoot[data-unified-room-chrome=true]{--room-header-gutter:clamp(4px,1vw,16px);padding-inline:var(--room-header-gutter);padding-top:0}
+.tableRoot[data-unified-room-chrome=true]>[data-navigation-header=room]{width:calc(100% + 2 * var(--room-header-gutter));max-width:none;margin-inline:calc(-1 * var(--room-header-gutter))}
+
 .tableRoot .header { margin:0 0 .4rem; }
 .tableRoot .handRow { display:flex; flex-wrap:nowrap; justify-content:center; gap:0; padding:.5rem .15rem; }
 .tableRoot .cardWithSort { flex:0 0 var(--card-w); width:var(--card-w); position:relative; }

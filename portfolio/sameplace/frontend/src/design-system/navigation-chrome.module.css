@@ -272,3 +272,80 @@
 [data-room-reduced=true] .sidePanel[data-room-side-panel]::before{backdrop-filter:none}
 @media(prefers-reduced-transparency:reduce){.sidePanel[data-room-side-panel]::before{backdrop-filter:none}}
 @media(min-width:900px){.header[data-navigation-header=platform]{grid-template-columns:minmax(0,1fr) auto minmax(max-content,1fr)}}
+/* UX02-B: the room header measures its own available width, not the window.
+   Equal side tracks make the central game group geometrically centered. */
+.header[data-navigation-header=room][data-nav-density]{
+  display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);
+  align-items:center;gap:4px;min-width:0;max-width:none;border-radius:0;
+  padding-inline:max(6px,env(safe-area-inset-left,0px),env(safe-area-inset-right,0px));
+  background:var(--nav-bg);backdrop-filter:none;
+}
+.header[data-navigation-header=room][data-nav-density]>.identity{grid-column:1;grid-row:1;min-width:0;overflow:hidden}
+.header[data-navigation-header=room][data-nav-density]>.context{grid-column:2;grid-row:1;justify-self:center;min-width:0}
+.header[data-navigation-header=room][data-nav-density]>.context:empty{display:none}
+.header[data-navigation-header=room][data-nav-density]>.common{grid-column:3;grid-row:1;justify-self:end;gap:3px;min-width:0}
+.header[data-navigation-header=room][data-nav-density] .roomActionLabel,
+.header[data-navigation-header=room][data-nav-density] [data-room-action-label=true]{display:none}
+/* Only the material layer is filtered; fixed descendants keep their usual containing block. */
+@supports ((backdrop-filter:blur(22px)) and (background:color-mix(in srgb,#000 77%,transparent))){
+  .header[data-navigation-header=room][data-nav-density][data-nav-reduced=false]{background:transparent;backdrop-filter:none}
+  .header[data-navigation-header=room][data-nav-density][data-nav-reduced=false]::before{
+    content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;
+    background:color-mix(in srgb,var(--nav-bg) var(--room-theme-glass,77%),transparent);
+    backdrop-filter:blur(var(--room-theme-blur,22px));
+  }
+}
+@media(prefers-reduced-transparency:reduce),(prefers-contrast:more),(forced-colors:active){
+  .header[data-navigation-header=room][data-nav-density][data-nav-reduced=false]{background:var(--nav-bg);backdrop-filter:none}
+  .header[data-navigation-header=room][data-nav-density][data-nav-reduced=false]::before{display:none;backdrop-filter:none}
+}
+/* Compact groups stay mounted once. The same callbacks and media owners survive resizing. */
+.header[data-navigation-header=room][data-nav-density]:not([data-nav-density=wide]) [data-compact-group=tools]>.compactTrigger,
+.header[data-navigation-header=room][data-nav-density]:is([data-nav-density=narrow],[data-nav-density=compact],[data-nav-density=standard]) [data-compact-group=context]>.compactTrigger{display:inline-flex}
+.header[data-navigation-header=room][data-nav-density]:not([data-nav-density=wide]) [data-compact-group=tools]>.compactContent,
+.header[data-navigation-header=room][data-nav-density]:is([data-nav-density=narrow],[data-nav-density=compact],[data-nav-density=standard]) [data-compact-group=context]>.compactContent{display:none}
+.header[data-navigation-header=room][data-nav-density]:not([data-nav-density=wide]) [data-compact-group=tools][data-open=true]>.compactContent{
+  display:flex;position:absolute;inset:100% 6px auto auto;transform:none;z-index:42;gap:4px;flex-wrap:wrap;
+  width:max-content;max-width:calc(100% - 12px);max-height:65dvh;overflow:auto;box-sizing:border-box;
+  padding:6px;background:var(--nav-bg);color:var(--nav-ink);border:1px solid var(--nav-border);border-radius:12px;box-shadow:0 8px 28px #0006;
+}
+.header[data-navigation-header=room][data-nav-density]:is([data-nav-density=narrow],[data-nav-density=compact],[data-nav-density=standard]) [data-compact-group=context][data-open=true]>.compactContent{
+  display:grid;align-items:start;position:absolute;inset:100% auto auto 50%;transform:translateX(-50%);z-index:42;
+  width:min(420px,calc(100% - 12px));max-height:65dvh;overflow:auto;box-sizing:border-box;overscroll-behavior:contain;
+  padding:10px;background:var(--nav-bg);color:var(--nav-ink);border:1px solid var(--nav-border);border-radius:12px;box-shadow:0 8px 28px #0006;
+}
+.header[data-navigation-header=room][data-nav-density]:is([data-nav-density=narrow],[data-nav-density=compact],[data-nav-density=standard]) [data-compact-group=context] [data-game-menu]{display:grid;align-items:start;justify-content:stretch}
+.header[data-navigation-header=room][data-nav-density]:is([data-nav-density=narrow],[data-nav-density=compact],[data-nav-density=standard]) [data-compact-group=context] [data-game-menu]>div>button,
+.header[data-navigation-header=room][data-nav-density]:is([data-nav-density=narrow],[data-nav-density=compact],[data-nav-density=standard]) [data-compact-group=context] [data-game-menu]>button{max-width:none;width:100%;justify-content:flex-start;white-space:normal}
+.header[data-navigation-header=room][data-nav-density]:is([data-nav-density=narrow],[data-nav-density=compact],[data-nav-density=standard]) [data-compact-group=context] [data-game-label]{display:inline!important}
+.header[data-navigation-header=room][data-nav-density]:is([data-nav-density=narrow],[data-nav-density=compact],[data-nav-density=standard]) [data-compact-group=context] :is([data-game-drawer],[data-nav-context-panel=true],.contextPopup){position:static;inset:auto;transform:none;width:100%;max-height:50dvh;box-sizing:border-box;box-shadow:none}
+.header[data-navigation-header=room][data-nav-density]:is([data-nav-density=medium],[data-nav-density=wide]) [data-compact-group=context]>.compactTrigger,
+.header[data-navigation-header=room][data-nav-density=wide] [data-compact-group=tools]>.compactTrigger{display:none}
+.header[data-navigation-header=room][data-nav-density]:is([data-nav-density=medium],[data-nav-density=wide]) [data-compact-group=context]>.compactContent,
+.header[data-navigation-header=room][data-nav-density=wide] [data-compact-group=tools]>.compactContent{display:flex;position:static;inset:auto;transform:none;width:auto;max-height:none;overflow:visible;gap:3px;padding:0;background:transparent;border:0;box-shadow:none}
+.header[data-navigation-header=room][data-nav-density]:is([data-nav-density=medium],[data-nav-density=wide]) [data-game-menu]{display:flex;flex-wrap:nowrap}
+.header[data-navigation-header=room][data-nav-density]:is([data-nav-density=medium],[data-nav-density=wide]) [data-game-menu]>div>button{max-width:44px}
+.header[data-navigation-header=room][data-nav-density]:is([data-nav-density=medium],[data-nav-density=wide]) [data-game-menu]>div>button>[data-game-label]{display:none!important}
+.header[data-navigation-header=room][data-nav-density] :is([data-game-drawer],[data-nav-context-panel=true],.contextPopup){max-width:calc(100% - 12px);box-sizing:border-box}
+.header[data-navigation-header=room][data-nav-density]:not([data-nav-density=wide]) .scaleControls .zoomDesktop{display:none}
+.header[data-navigation-header=room][data-nav-density]:not([data-nav-density=wide]) .scaleControls .zoomCompact{display:block}
+.header[data-navigation-header=room][data-nav-density=wide] .scaleControls .zoomDesktop{display:flex}
+.header[data-navigation-header=room][data-nav-density=wide] .scaleControls .zoomCompact{display:none}
+.header[data-navigation-header=room][data-nav-density]:is([data-nav-density=narrow],[data-nav-density=compact]) [data-room-music-toolbar]>input,
+.header[data-navigation-header=room][data-nav-density]:is([data-nav-density=narrow],[data-nav-density=compact]) [data-room-music-toolbar]>button[aria-pressed],
+.header[data-navigation-header=room][data-nav-density]:is([data-nav-density=narrow],[data-nav-density=compact]) .separator{display:none}
+.header[data-navigation-header=room][data-nav-density]:is([data-nav-density=narrow],[data-nav-density=compact]) .roomTitle{display:none}
+/* On narrow hosts, retain all essential common controls and center the game group
+   on its own row. A lounge without game controls stays on one row. */
+.header[data-navigation-header=room][data-nav-density=narrow]{grid-template-columns:minmax(0,1fr) auto;row-gap:2px;padding-inline:max(4px,env(safe-area-inset-left,0px),env(safe-area-inset-right,0px))}
+.header[data-navigation-header=room][data-nav-density=narrow]>.common{grid-column:2;grid-row:1;gap:2px}
+.header[data-navigation-header=room][data-nav-density=narrow]>.context{grid-column:1/-1;grid-row:2}
+.header[data-navigation-header=room][data-nav-density=narrow] .control,
+.header[data-navigation-header=room][data-nav-density=narrow] [data-room-music-toolbar]>button{min-width:40px;width:auto;min-height:40px;height:auto;padding:3px 5px}
+.header[data-navigation-header=room][data-nav-density=narrow] .navLabel{display:none}
+/* EXIT stays accessible; only the visual plaque is shorter, with the door last. */
+.header[data-navigation-header=room][data-nav-density] .control[data-room-action="room.exit"]{min-height:40px;min-width:44px;background:transparent;border:0;box-shadow:none;padding:4px 6px;color:var(--nav-danger);gap:4px}
+.header[data-navigation-header=room][data-nav-density] .control[data-room-action="room.exit"]::before{content:"";position:absolute;inset:5px 0;border-radius:7px;background:#ab5b49;border:1px solid #f2c4b8;z-index:-1}
+.header[data-navigation-header=room][data-nav-density] .control[data-room-action="room.exit"]{isolation:isolate;color:#fff}
+.header[data-navigation-header=room][data-nav-density] .control[data-room-action="room.exit"]:hover:not(:disabled)::before{background:#934638}
+.header[data-navigation-header=room][data-nav-density] .control[data-room-action="room.exit"]:hover:not(:disabled){background:transparent;color:#fff}

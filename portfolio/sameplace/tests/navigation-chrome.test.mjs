@@ -108,7 +108,7 @@ test("NAV02 shared panel geometry, palette, width, and conversation continuity",
   assert.match(assistant,/t\("experience.assistant_greeting"\)/);
   assert.ok(messages["experience.assistant_greeting"].length>80);
   assert.equal(messages["activity.panel"],"\u0410\u043a\u0442\u0438\u0432\u043d\u043e\u0441\u0442\u0438");
-  assert.match(chrome,/social\?tools:/);assert.match(chrome,/label="\u0410\u043a\u0442\u0438\u0432\u043d\u043e\u0441\u0442\u0438"/);
+  assert.match(chrome,/context=\{!social&&context\?/);assert.match(chrome,/label="\u0410\u043a\u0442\u0438\u0432\u043d\u043e\u0441\u0442\u0438"/);
   assert.doesNotMatch(chrome,/RoomPreferences|\u041e\u0444\u043e\u0440\u043c\u043b\u0435\u043d\u0438\u0435 \u0438 \u043c\u0430\u0441\u0448\u0442\u0430\u0431/);
 });
 
@@ -126,4 +126,19 @@ test("NAV02 geometry refs are owned by the rendering component",()=>{
   const fixture=read("./navigation-chrome-browser-check.ru.mjs");
   assert.match(fixture,/useRoomPanelGeometry\(shell,main\)/);
   assert.doesNotMatch(fixture,/ref:g\.(?:shell|main)/);
+});
+
+test("UX02-B measures room header width and centers only game commands",()=>{
+  assert.match(chrome,/new ResizeObserver\(\(\)=>/);
+  assert.match(chrome,/const width=node.clientWidth/);
+  assert.match(chrome,/data-nav-density=\{mode==="room"\?density:undefined\}/);
+  assert.match(chrome,/common=\{<>{tools}/);
+  assert.match(chrome,/<span className=\{styles.navLabel\}>EXIT<\/span><RoomIcon name="exit"\/>/);
+  assert.match(css,/\.header\[data-navigation-header=room\]\[data-nav-density\]\{\s*display:grid;grid-template-columns:minmax\(0,1fr\) auto minmax\(0,1fr\)/);
+  assert.match(css,/\[data-nav-density=narrow\]>\.context\{grid-column:1\/-1;grid-row:2\}/);
+  for(const path of ["domino-ui/domino.module.css","preferans-ui/preferans-game.module.css","oligarch-ui/oligarch.module.css"]){
+    const style=read("../frontend/src/activities/"+path);
+    assert.match(style,/data-unified-room-chrome=true[^\n]*--room-header-gutter/);
+    assert.match(style,/width:calc\(100% \+ 2 \* var\(--room-header-gutter/);
+  }
 });

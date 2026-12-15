@@ -35,7 +35,7 @@ function own<T extends object>(record:T,key:unknown):T[keyof T]|undefined {
 }
 function object(value:unknown):Record<string,unknown>|null {return value!==null&&typeof value==="object"&&!Array.isArray(value)?value as Record<string,unknown>:null;}
 function theme(id:string,source:RoomTheme["source"],m:Material,reduced:boolean):RoomTheme {
-  return Object.freeze({id,source,reduced,tokens:Object.freeze({...m,glass:reduced?"100%":"78%",danger:"#ffc4c4",blur:reduced?"0px":"18px"})});
+  return Object.freeze({id,source,reduced,tokens:Object.freeze({...m,glass:reduced?"100%":"77%",danger:"#ffc4c4",blur:reduced?"0px":"22px"})});
 }
 export type RoomThemeInput = {site:unknown; roomId:string; decor?:unknown; presentation:RoomPresentation; moduleId?:unknown; reduced?:boolean};
 export function resolveRoomTheme(input:RoomThemeInput):RoomTheme {

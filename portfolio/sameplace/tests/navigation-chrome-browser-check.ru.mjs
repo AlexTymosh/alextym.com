@@ -41,12 +41,30 @@ try{
  }
  await page.setViewportSize({width:390,height:844});await header.locator(".zoomCompact summary").click();await header.locator(".zoomCompact").getByRole("button",{name:"Увеличить",exact:true}).click();await expect(header.locator(".zoomCompact").getByRole("button",{name:"Сбросить",exact:true})).toHaveText("120%");
  await page.evaluate(()=>window.setRoom(true));const room=page.locator('[data-navigation-header="room"]');await expect(room).toBeVisible();await expect(header).toHaveCount(0);
+ const sizes=[[320,"narrow"],[360,"narrow"],[390,"narrow"],[640,"compact"],[768,"compact"],[900,"standard"],[1024,"standard"],[1280,"medium"],[1440,"medium"],[1760,"wide"],[1920,"wide"]];
+ for(const [width,density] of sizes){
+   await page.setViewportSize({width,height:800});await expect(room).toHaveAttribute("data-nav-density",density);
+   const geometry=await room.evaluate(el=>{
+     const h=el.getBoundingClientRect(),host=el.parentElement.getBoundingClientRect(),zones=[...el.children].map(x=>x.getBoundingClientRect());
+     const center=zones[1],common=zones[2],identity=zones[0];
+     const controls=[...el.querySelectorAll("button,summary")].filter(x=>x.getClientRects().length&&x.checkVisibility());
+     const inside=controls.every(x=>{const b=x.getBoundingClientRect();return b.left>=h.left-1&&b.right<=h.right+1&&b.top>=h.top-1&&b.bottom<=h.bottom+1;});
+     return {width:h.width,host:host.width,centerError:Math.abs((center.left+center.right-h.left-h.right)/2),inside,overlap:identity.right>common.left+1||center.top<common.bottom-1&&(center.right>common.left+1||center.left<identity.right-1),scroll:document.documentElement.scrollWidth-innerWidth};
+   });
+   assert.ok(Math.abs(geometry.width-geometry.host)<=1&&geometry.centerError<=1.5&&geometry.inside&&!geometry.overlap&&geometry.scroll<=1,JSON.stringify({width,density,geometry}));
+ }
+ // A wide viewport with a narrow host must choose compact controls from host width.
+ await page.locator("#root").evaluate(el=>{el.style.width="768px";});await expect(room).toHaveAttribute("data-nav-density","compact");
+ await page.locator("#root").evaluate(el=>{el.style.width="";});await expect(room).toHaveAttribute("data-nav-density","wide");
+ await page.setViewportSize({width:390,height:844});await expect(room).toHaveAttribute("data-nav-density","narrow");
+ console.log("PASS UX02-B: 11 actual React header widths and constrained host, centered context and no collisions");
+
  const expected=["locations.open","activities.open","assistant.open","chat.open","memories.open","music.controls","room.exit"];assert.deepEqual(await room.locator("[data-room-action]").evaluateAll(els=>els.map(e=>e.dataset.roomAction)),expected);
  await room.locator('[data-compact-group="tools"] > button').click();await room.locator('[data-room-action="chat.open"]').click();
  const side=page.locator('[data-room-side-panel=chat]');await expect(side).toBeVisible();
  await page.setViewportSize({width:1440,height:800});await expect.poll(async()=>{const a=await room.boundingBox(),b=await side.boundingBox();return !!a&&!!b&&b.y>=a.y+a.height&&Math.abs(b.width-360)<2;}).toBe(true);
  await side.getByRole("textbox",{name:"Draft"}).fill("retained draft");const before=await page.locator("#scene").boundingBox();await side.getByRole("button",{name:"Расширить панель"}).click();await expect.poll(async()=>Math.round((await side.boundingBox()).width)).toBe(640);assert.deepEqual(await page.locator("#scene").boundingBox(),before);await expect(side.getByRole("textbox",{name:"Draft"})).toHaveValue("retained draft");
- await side.getByRole("button",{name:"Закрыть панель"}).click();await expect(side).toBeHidden();await room.locator('[data-room-action="chat.open"]').click();await expect(side.getByRole("textbox",{name:"Draft"})).toHaveValue("retained draft");await page.keyboard.press("Escape");await expect(side).toBeHidden();
+ await side.getByRole("button",{name:"Закрыть панель"}).click();await expect(side).toBeHidden();await room.locator('[data-compact-group="tools"] > button').click();await room.locator('[data-room-action="chat.open"]').click();await expect(side.getByRole("textbox",{name:"Draft"})).toHaveValue("retained draft");await page.keyboard.press("Escape");await expect(side).toBeHidden();
  await room.locator('[data-room-home=true]').click();await room.locator('[data-room-action="room.exit"]').click();assert.deepEqual((await page.evaluate(()=>window.actions)).slice(-2),["exit","exit"]);await expect(room.locator('[data-room-action="memories.open"]')).toHaveAttribute("aria-disabled","true");
  assert.deepEqual(errors,[]);console.log(`NAV02 navigation component and panel: ${count} responsive platform combinations; room presentation action order and callbacks passed (synthetic host).`);
 }finally{await browser.close();}
