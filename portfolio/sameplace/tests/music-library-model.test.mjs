@@ -12,7 +12,7 @@ const out=mkdtempSync(join(tmpdir(),"sameplace-music-model-"));
 after(()=>rmSync(out,{recursive:true,force:true}));
 execFileSync(process.execPath,[process.env.SAMEPLACE_TEST_TSC||host.resolve("typescript/bin/tsc"),"--strict","--target","ES5","--module","commonjs","--lib","ES2020,DOM,DOM.Iterable","--skipLibCheck","--outDir",out,resolve(root,"portfolio/sameplace/frontend/src/music/library-files.ts"),resolve(root,"portfolio/sameplace/frontend/src/music/library-view.ts")],{stdio:"inherit"});
 const req=createRequire(join(out,"entry.cjs"));
-const {emptyLibrary,validLibrary,validAccountKey,changeLibrary,LIBRARY_LIMITS}=req("./library-model.js");
+const {emptyLibrary,validLibrary,validAccountKey,changeLibrary,LIBRARY_LIMITS,selectedQueueIds,roomQueueProjection}=req("./library-model.js");
 const {openPersonalLibrary}=req("./library-store.js");
 const id=n=>n.toString(16).padStart(32,"0");
 const track=(n,extra={})=>({id:id(n),title:`Track ${n}`,artist:"",durationMs:null,...extra});
@@ -22,6 +22,18 @@ const invalid=(state,cmd)=>assert.throws(()=>changeLibrary(state,cmd),/MUSIC_LIB
 
 test("defaults never grant publication, missing policy is remove",()=>{
  const s=emptyLibrary();assert.deepEqual(s,{schema:1,revision:0,publicationConsent:false,missingPolicy:"remove",tracks:[],playlists:[]});assert.ok(validLibrary(s));assert.notEqual(emptyLibrary().tracks,s.tracks);
+});
+test("M14 selected playlist removal and undo preserve the library and consent boundaries",()=>{
+ let s=changeLibrary(emptyLibrary(),{kind:"add",tracks:[track(1),track(2),track(3)],rememberQueue:true});
+ s=changeLibrary(s,{kind:"putPlaylist",playlist:{id:id(10),title:"Cassette",trackIds:[id(1),id(2)]}});
+ s=changeLibrary(s,{kind:"consent",allowed:true});
+ const removed=changeLibrary(s,{kind:"forgetQueue",id:id(2)});assert.deepEqual(selectedQueueIds(removed),[id(1),id(3)]);assert.deepEqual(removed.tracks,s.tracks);assert.deepEqual(removed.playlists,s.playlists);
+ assert.deepEqual(roomQueueProjection(removed).tracks.map(t=>t.id),[id(1),id(3)]);
+ const restored=changeLibrary(removed,{kind:"restoreQueue",id:id(2),index:1});assert.deepEqual(restored.queueIds,s.queueIds);
+ assert.throws(()=>changeLibrary(restored,{kind:"restoreQueue",id:id(2),index:1}),/MUSIC_LIBRARY_INVALID/);
+ const legacy={...s,queueIds:undefined};assert.deepEqual(selectedQueueIds(legacy),s.queueIds);
+ const withdrawn=changeLibrary(legacy,{kind:"consent",allowed:false});assert.deepEqual(selectedQueueIds(withdrawn),[]);assert.equal(roomQueueProjection(withdrawn).publicationConsent,false);
+ const privateOnly=changeLibrary(emptyLibrary(),{kind:"add",tracks:[track(4)]});assert.deepEqual(roomQueueProjection(privateOnly).tracks,[]);assert.equal(roomQueueProjection(privateOnly).publicationConsent,false);
 });
 test("M12 persistent queue selection is explicit, bounded, and survives reload",()=>{
  let s=changeLibrary(emptyLibrary(),add(track(1),track(2),track(3)));

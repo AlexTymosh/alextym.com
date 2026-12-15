@@ -74,7 +74,11 @@ async function client(number){const c=await BrowserClient.create(browser,origin,
    const controllerSummary=()=>({page:stateSummary(c.frame?.page),internalGeneration:c.generation,graph:c.graph?.track.id??null,live:c.graph?.track.readyState??null,grant:!!c.grant,waiting:c.waiting,ready:c.ready,playing:c.playing,tokenCurrent:!!c.frame&&c.frame.token===h.mesh?.musicScopeToken,pair:c.frame?.pair??null,terminal:c.terminalPending});
    for(const name of ["cut","suspend","hold","observe","invalidateOwner","terminal"]){const fn=c[name];if(typeof fn!=="function")throw Error("Continuity diagnostic method missing: "+name);c[name]=function(...argv){const before=controllerSummary();const next=name==="observe"?stateSummary(argv[0]?.page):name==="hold"?argv[3]:undefined;const result=fn.apply(this,argv);const after=controllerSummary();if(JSON.stringify(before)!==JSON.stringify(after)||name==="invalidateOwner"||name==="terminal")trace("controller:"+name,{before,after,next,snapshot:snapshotSummary(),floor,loaded:stateSummary(current),error:!!h.sharedError});return result;};}
   }
-  h.publisher=owner?new AutomaticPublication(()=>h.store.read(),async t=>(await h.files.access(t)).state==="ready",(_target,read,body,signal)=>send(read,body,signal),newLibraryId,value=>{h.publicationStatus=value;}):null;
+  const {roomQueueProjection,selectedQueueIds}=await mod("music/library-model");
+  let projectSelection=false;
+  h.removeSelection=async id=>{let record=await h.store.read();if(!projectSelection){record=await h.store.apply({kind:"rememberQueue",ids:selectedQueueIds(record)},record.revision);projectSelection=true;}const index=selectedQueueIds(record).indexOf(id);if(index<0)throw Error("Selection missing");await h.store.apply({kind:"forgetQueue",id},record.revision);h.publisher.refresh();return index;};
+  h.restoreSelection=async(id,index)=>{const record=await h.store.read();await h.store.apply({kind:"restoreQueue",id,index},record.revision);h.publisher.refresh();};
+  h.publisher=owner?new AutomaticPublication(async()=>{const record=await h.store.read();return projectSelection?roomQueueProjection(record):record;},async t=>(await h.files.access(t)).state==="ready",(_target,read,body,signal)=>send(read,body,signal),newLibraryId,value=>{h.publicationStatus=value;}):null;
   function schedule(){if(closed||queued)return;queued=true;queueMicrotask(()=>{queued=false;if(!closed)sync();});}
   function sync(){const s=h.snapshot,scope=localChatScope(s),me=s?.people.find(p=>p.self)?.id,next=h.socket?.readyState===WebSocket.OPEN&&h.meshView?.state?sharedTarget("harness-room",scope,s?.shared_music,me):null;
    const pubTarget=next?publicationTarget({slug:"harness-room",scope,hint:s.shared_music,self:me,media:h.meshView.state,preserveReady:visualContinuity&&s.shared_music_continuity!==undefined,queue:queueAcceptance}):null;h.publisher?.observe(pubTarget);
@@ -229,6 +233,22 @@ try{
    const changed=await a.ok(adminPath,{revision:saved.revision,stations:[{...station,name:"M07 renamed radio",enabled:false}]});assert.equal(changed.revision,saved.revision+1);
    await view(c,p=>p.sources[station.id]?.available===false&&p.sources[station.id].name==="M07 renamed radio"&&!(p.state.source.kind==="radio"&&p.state.source.source_id===station.id&&p.state.desired==="playing"),30000);
    return {guestDenied:true,staleRevisionRejected:true,saveReadBack:true,liveRegistryRefresh:true,externalAudioNotTested:true};
+  });
+  await scenario("M14 selected playlist removes across reconnect and restores once without import",async()=>{
+   const before=await snapshotQueue(0,q=>q.entries.filter(r=>r.publisher_id===owner).length===2);
+   const old=before.queue.entries.find(r=>r.publisher_id===owner),track=old.track.id;
+   const index=await a.page.evaluate(id=>window.harness.removeSelection(id),track);
+   await snapshotQueue(0,q=>!q.entries.some(r=>r.publisher_id===owner&&r.track.id===track)&&q.entries.filter(r=>r.publisher_id===owner).length===1);
+   const previous=(await a.state()).snapshot.local_chat.membership_id;
+   await a.closeSocket();await a.connect();
+   const rejoined=(await a.state()).snapshot;assert.notEqual(rejoined.local_chat.membership_id,previous);
+   const currentOwner=await id(a);
+   await snapshotQueue(0,q=>!q.entries.some(r=>r.publisher_id===currentOwner&&r.track.id===track)&&q.entries.filter(r=>r.publisher_id===currentOwner).length===1);
+   await a.page.evaluate(async({track,index})=>window.harness.restoreSelection(track,index),{track,index});
+   await snapshotQueue(0,q=>q.entries.filter(r=>r.publisher_id===currentOwner&&r.track.id===track).length===1&&q.entries.filter(r=>r.publisher_id===currentOwner).length===2);
+   const local=await a.page.evaluate(async()=>{const r=await window.harness.store.read();return {ids:r.queueIds,tracks:r.tracks.map(t=>t.id),captures:window.harness.captureCalls};});
+   assert.equal(local.ids.filter(id=>id===track).length,1);assert.ok(local.tracks.includes(track));assert.equal(local.captures,0);
+   return {automaticPublication:true,deletedSelectionStayedDeleted:true,restoredOnce:true,sourceRetained:true};
   });
  }else{
  let a,b,c,owner,guest,trackIds,cassette,baseWrites;

@@ -15,7 +15,7 @@ import {MusicAudioSettings} from "../music/MusicAudioSettings.ru";
 import type {LocalQueueView} from "../music/queue-local";
 import {publicationTarget,type PublicationTransport} from "../music/publication-runtime";
 import type {MediaState,MediaView,MediaProvider} from "../media/types";
-import {readScopeFence} from "../media/scope-fence";
+import {acceptsMediaState,readScopeFence} from "../media/scope-fence";
 import {SharedPlayback} from "../music/SharedPlayback.ru";
 import {sharedTarget,hintVersion,readContinuityHint,registerPlaybackCallback,type FileAccess} from "../music/shared-playback";
 
@@ -33,6 +33,7 @@ export function RoomRadio({room,snapshot,online,open,onClose,preferences,speakin
   const registerInvalidate=useCallback((invalidate:()=>void)=>registerPlaybackCallback(playbackInvalidate,invalidate),[]);
   const invalidatePlayback=useCallback(()=>playbackInvalidate.current?.(),[]);
   const fence=readScopeFence(snapshot?.media_scope,snapshot?.meeting_id??"",snapshot?.sequence??-1);
+  const autoJoinKey=queueScope&&scope&&mediaProvider&&mediaState&&mediaState.track_layout_max===2&&!mediaState.occupied&&acceptsMediaState(fence,mediaState)?JSON.stringify([scope.meetingId,scope.connectionId,scope.membershipId,scope.locationId]):undefined;
   const sharedPeople=snapshot?.people.filter(p=>p.self||fence?.peers.has(p.id))??[];
   const key=sharedMode?"":scope?.key??"",meetingId=scope?.meetingId??"",locationId=scope?.locationId??"",membershipId=scope?.membershipId??"",connectionId=scope?.connectionId??"",revision=scope?.radioRevision??0;
   const [loaded,setLoaded]=useState<{key:string;page:RadioPage}|null>(null),[error,setError]=useState<{key:string;text:string}|null>(null),[reload,setReload]=useState(0),[busy,setBusy]=useState(""),[enabled,setEnabled]=useState(false);
@@ -95,5 +96,5 @@ export function RoomRadio({room,snapshot,online,open,onClose,preferences,speakin
     <small>Источник общий только для участников этой локации. Громкость и отключение звука — личные.</small></>}
     {!queueEnabled||!shared?importZone:null}
   </MusicDrawer>;
-  return <><audio ref={node} preload="none" onLoadedMetadata={()=>output.current?.sync(true)} onError={()=>output.current?.failed()}/>{libraryAccount?<MusicLibraryPanel key={libraryAccount} account={libraryAccount} queueScope={queueScope} joinMedia={()=>{if(!mediaState?.joined&&!mediaState?.occupied)mediaProvider?.current?.join();}} activePlaylist={continuity?.own_playlist_id} publication={{target,send:sendPublication}} registerPlaybackAccess={registerFileAccess} invalidatePlayback={invalidatePlayback} renderLayout={drawer}/>:drawer()}</>;
+  return <><audio ref={node} preload="none" onLoadedMetadata={()=>output.current?.sync(true)} onError={()=>output.current?.failed()}/>{libraryAccount?<MusicLibraryPanel key={libraryAccount} account={libraryAccount} queueScope={queueScope} autoJoinKey={autoJoinKey} joinMedia={()=>{if(!mediaState?.joined&&!mediaState?.occupied)mediaProvider?.current?.join();}} activePlaylist={continuity?.own_playlist_id} publication={{target,send:sendPublication}} registerPlaybackAccess={registerFileAccess} invalidatePlayback={invalidatePlayback} renderLayout={drawer}/>:drawer()}</>;
 }

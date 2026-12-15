@@ -1,5 +1,9 @@
 # SP-MUSIC — progress and resume ledger
 
+## M14 — playlist semantics and automatic restoration
+
+Candidate: selected personal IDs are the room catalogue projection, removal persists without deleting the file, undo restores the local position, and valid new media memberships trigger music-only join once. Browser, real room queue and hosted re-entry gates remain open.
+
 ## M13 - Durable music library
 
 - M12 merged via #420; re-entry issue reported by owner. M13 candidate on `3d523ef` adds atomic local audio copies, fingerprint reconciliation and saved owner rows. See [M13](SP_MUSIC_M13.md). Full regression and hosted verification pending.
