@@ -10,6 +10,8 @@ export type LibraryCommand =
   | {kind:"relink";id:string;handle?:FileSystemFileHandle;fingerprint?:string;durationMs?:number|null}
   | {kind:"identify";id:string;fingerprint:string;durationMs:number|null}
   | {kind:"rememberQueue";ids:string[]}
+  | {kind:"forgetQueue";id:string}
+  | {kind:"restoreQueue";id:string;index:number}
   | {kind:"deduplicate"}
   | {kind:"removeAll"}
   | {kind:"remove";id:string}
@@ -45,6 +47,13 @@ export function validLibrary(value:unknown):value is LibraryRecord {
   const ids=new Set(value.tracks.map(t=>t.id));
   return (value.queueIds===undefined||Array.isArray(value.queueIds)&&value.queueIds.length<=500&&dense(value.queueIds)&&value.queueIds.every(t=>id(t)&&ids.has(t))&&new Set(value.queueIds).size===value.queueIds.length)&&ids.size===value.tracks.length&&new Set(value.playlists.map(p=>p.id)).size===value.playlists.length&&value.playlists.every(p=>p.trackIds.every(t=>ids.has(t)));
 }
+/** Explicit queue selection wins; only an old full-collection consent can seed it. */
+export function selectedQueueIds(record:LibraryRecord):string[]{return record.queueIds??(record.publicationConsent?record.tracks.slice(0,500).map(t=>t.id):[]);}
+/** Queue mode exposes only the selected tracks, never the private library. */
+export function roomQueueProjection(record:LibraryRecord):LibraryRecord {
+ const ids=selectedQueueIds(record),byId=new Map(record.tracks.map(t=>[t.id,t]));
+ return {...record,publicationConsent:ids.length>0,tracks:ids.flatMap(id=>{const t=byId.get(id);return t?[t]:[];}),playlists:[],queueIds:ids};
+}
 /** Only equal, already verified content fingerprints establish identity. */
 export function duplicateAliases(value:LibraryRecord):Map<string,string>{
  const known=new Map<string,string>(),aliases=new Map<string,string>();
@@ -69,7 +78,7 @@ export function changeLibrary(current:LibraryRecord,command:LibraryCommand):Libr
       }
       if(command.rememberQueue!==undefined&&typeof command.rememberQueue!=="boolean")return rejected();
       next.tracks.push(...command.tracks.map(t=>({...t})));
-      if(command.rememberQueue)next.queueIds=Array.from(new Set([...(current.queueIds??[]),...command.tracks.map(t=>t.id)])).slice(0,500);
+      if(command.rememberQueue)next.queueIds=Array.from(new Set([...selectedQueueIds(current),...command.tracks.map(t=>t.id)])).slice(0,500);
       break;
     case "edit": {
       if(!keys(command,["kind","id","title","artist","durationMs"]))return rejected();
@@ -103,9 +112,19 @@ export function changeLibrary(current:LibraryRecord,command:LibraryCommand):Libr
       if(!keys(command,["kind","ids"])||!Array.isArray(command.ids)||command.ids.length>500||!dense(command.ids)||!command.ids.every(id))return rejected();
       const known=new Set(next.tracks.map(t=>t.id));
       if(!command.ids.every(t=>known.has(t)))return rejected();
-      const selected=Array.from(new Set([...(current.queueIds??[]),...command.ids]));
+      const selected=Array.from(new Set([...selectedQueueIds(current),...command.ids]));
       if(selected.length>500)return rejected();
       next.queueIds=selected;break;
+    }
+    case "forgetQueue": {
+      if(!keys(command,["kind","id"])||!id(command.id)||!selectedQueueIds(current).includes(command.id))return rejected();
+      next.queueIds=selectedQueueIds(current).filter(t=>t!==command.id);break;
+    }
+    case "restoreQueue": {
+      if(!keys(command,["kind","id","index"])||!id(command.id)||!current.tracks.some(t=>t.id===command.id))return rejected();
+      const selected=selectedQueueIds(current).slice();
+      if(selected.includes(command.id)||selected.length>=500||!Number.isSafeInteger(command.index)||command.index<0||command.index>selected.length)return rejected();
+      selected.splice(command.index,0,command.id);next.queueIds=selected;break;
     }
     case "removeAll":
       if(!keys(command,["kind"]))return rejected();
@@ -143,7 +162,7 @@ export function changeLibrary(current:LibraryRecord,command:LibraryCommand):Libr
       next.playlists=next.playlists.filter(p=>p.id!==command.id);break;
     case "consent":
       if(!keys(command,["kind","allowed"])||typeof command.allowed!=="boolean")return rejected();
-      next.publicationConsent=command.allowed;if(!command.allowed&&current.queueIds)next.queueIds=[];break;
+      next.publicationConsent=command.allowed;if(!command.allowed&&(current.queueIds!==undefined||current.publicationConsent))next.queueIds=[];break;
     case "missingPolicy":
       if(!keys(command,["kind","policy"])||!policy(command.policy))return rejected();
       next.missingPolicy=command.policy;break;

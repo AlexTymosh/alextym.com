@@ -1,6 +1,6 @@
 "use client";
 import {useEffect,useLayoutEffect,useRef,useState,type FormEvent,type ChangeEvent,type DragEvent,type KeyboardEvent,type ReactNode} from "react";
-import {LIBRARY_LIMITS,duplicateAliases,type LibraryCommand,type LibraryRecord,type LocalTrack,type MissingPolicy} from "./library-model";
+import {LIBRARY_LIMITS,selectedQueueIds,roomQueueProjection,duplicateAliases,type LibraryCommand,type LibraryRecord,type LocalTrack,type MissingPolicy} from "./library-model";
 import {openPersonalLibrary,type PersonalLibrary} from "./library-store";
 import {AUDIO_ACCEPT,LibraryFiles,captureDrop,pickSources,supportsPicker,missingAction,removalUndo,newLibraryId,type FileState,type UndoReference} from "./library-files";
 import {appendPlaylist,consentPreview,libraryPage,playlistChange} from "./library-view";
@@ -20,10 +20,12 @@ function LibraryIcon({name}:{name:LibraryIconName}){
  return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={paths[name]}/></svg>;
 }
 /** Account-bound editor and publication share one file-access lifetime. */
-export function MusicLibraryPanel({account,publication,registerPlaybackAccess,invalidatePlayback,renderLayout,activePlaylist,queueScope,joinMedia}:{account:string;queueScope?:string;joinMedia?:()=>void;renderLayout?:(settings:ReactNode,importZone:ReactNode,local?:LocalQueueView)=>ReactNode;activePlaylist?:string|null;publication?:{target:PublicationTarget|null;send:PublicationTransport};registerPlaybackAccess?:(access:FileAccess)=>()=>void;invalidatePlayback?:()=>void}){
+export function MusicLibraryPanel({account,publication,registerPlaybackAccess,invalidatePlayback,renderLayout,activePlaylist,queueScope,joinMedia,autoJoinKey}:{account:string;queueScope?:string;joinMedia?:()=>void;autoJoinKey?:string;renderLayout?:(settings:ReactNode,importZone:ReactNode,local?:LocalQueueView)=>ReactNode;activePlaylist?:string|null;publication?:{target:PublicationTarget|null;send:PublicationTransport};registerPlaybackAccess?:(access:FileAccess)=>()=>void;invalidatePlayback?:()=>void}){
  const [expanded,setExpanded]=useState(!!renderLayout),[activated,setActivated]=useState(!!renderLayout),[record,setRecord]=useState<LibraryRecord|null>(null),[busy,setBusy]=useState(false),[notice,setNotice]=useState(""),[error,setError]=useState(""),[statuses,setStatuses]=useState<Record<string,FileState>>({});
  const [query,setQuery]=useState(""),[page,setPage]=useState(0),[playlistId,setPlaylistId]=useState(""),[playlistName,setPlaylistName]=useState(""),[entryPage,setEntryPage]=useState(0),[preview,setPreview]=useState(false),[previewPage,setPreviewPage]=useState(0),[edit,setEdit]=useState<{id:string;title:string;artist:string;revision:number}|null>(null),[undo,setUndo]=useState<(UndoReference&{expiresAt:number;file?:File})|null>(null);
  const [undoClock,setUndoClock]=useState(0);
+ const [queueUndo,setQueueUndo]=useState<{id:string;index:number;revision:number;expiresAt:number}|null>(null),[queueUndoClock,setQueueUndoClock]=useState(0);
+ useEffect(()=>{if(!queueUndo)return;const timer=setInterval(()=>{const now=performance.now();setQueueUndoClock(now);if(now>=queueUndo.expiresAt)setQueueUndo(old=>old===queueUndo?null:old);},200);return()=>clearInterval(timer);},[queueUndo]);
  const [publicationStatus,setPublicationStatus]=useState<PublicationStatus>("inactive");
  const [libraryView,setLibraryView]=useState<"settings"|"rules"|"links">("settings");
  const composed=!!renderLayout,view=composed?libraryView:"settings";
@@ -35,7 +37,10 @@ export function MusicLibraryPanel({account,publication,registerPlaybackAccess,in
  const target=useRef<PublicationTarget|null>(null),send=publication?.send,needsLibrary=composed||activated||!!send;
  const importPlaylist=useRef<string|undefined>(undefined),importToQueue=useRef<{scope:string}|null>(null);
  const shared=useRef<{scope:string}>({scope:queueScope??""});
- const localQueue=record?.queueIds??[];
+ const localQueue=record?selectedQueueIds(record):[];
+ const hasSelection=localQueue.length>0,publicationReady=!!publication?.target;
+ const autoJoined=useRef("");
+ useEffect(()=>{if(!autoJoinKey||!queueScope)return;if(publicationReady){autoJoined.current=autoJoinKey;return;}if(hasSelection&&joinMedia&&autoJoined.current!==autoJoinKey){autoJoined.current=autoJoinKey;joinMedia();}},[autoJoinKey,queueScope,publicationReady,hasSelection,joinMedia]);
  const [duplicate,setDuplicate]=useState<{scope:string;ids:string[];count:number}|null>(null),[readd,setReadd]=useState<{scope:string;ids:string[]}|null>(null);
  useEffect(()=>{if(!duplicate)return;const timer=setTimeout(()=>setDuplicate(old=>old===duplicate?null:old),3000);return()=>clearTimeout(timer);},[duplicate]);
  const queueAvailable=useRef(false);
@@ -53,10 +58,10 @@ export function MusicLibraryPanel({account,publication,registerPlaybackAccess,in
    if(disposed){channel?.close();store.close();return;}
    const current:Session={store,files:new LibraryFiles(store,undefined,true),channel,active:true,busy:false,importing:false};owned=current;session.current=current;
    if(registerPlaybackAccess)releaseAccess=registerPlaybackAccess(async(id,signal)=>{
-    if(!current.active||signal.aborted)return null;const before=await current.store.read();const track=before.tracks.find(t=>t.id===id);if(!current.active||signal.aborted||(!before.publicationConsent&&(!queueAvailable.current||!before.queueIds?.includes(id)))||!track)return null;
-    const result=await current.files.access(track,false);if(!current.active||signal.aborted||result.state!=="ready")return null;const latest=await current.store.read();return current.active&&!signal.aborted&&(latest.publicationConsent||queueAvailable.current&&latest.queueIds?.includes(id))&&latest.revision===before.revision?result.file:null;
+    if(!current.active||signal.aborted)return null;const before=await current.store.read();const track=before.tracks.find(t=>t.id===id);if(!current.active||signal.aborted||!(queueAvailable.current?selectedQueueIds(before).includes(id):before.publicationConsent)||!track)return null;
+    const result=await current.files.access(track,false);if(!current.active||signal.aborted||result.state!=="ready")return null;const latest=await current.store.read();return current.active&&!signal.aborted&&(queueAvailable.current?selectedQueueIds(latest).includes(id):latest.publicationConsent)&&latest.revision===before.revision?result.file:null;
    });
-   if(send){current.publisher=new AutomaticPublication(async()=>{const value=await current.store.read();if(value.publicationConsent||!queueAvailable.current||!value.queueIds?.length)return value;const byId=new Map(value.tracks.map(t=>[t.id,t]));return {...value,publicationConsent:true,tracks:value.queueIds.flatMap(id=>{const track=byId.get(id);return track?[track]:[];}),playlists:[]};},track=>current.files.publicationAccess(track,state=>{if(current.active)setStatuses(old=>old[track.id]===state?old:{...old,[track.id]:state});}),send,newLibraryId,value=>{queueMicrotask(()=>{if(current.active)setPublicationStatus(value);});});current.publisher.observe(target.current);}
+   if(send){current.publisher=new AutomaticPublication(async()=>{const value=await current.store.read();return queueAvailable.current?roomQueueProjection(value):value;},track=>current.files.publicationAccess(track,state=>{if(current.active)setStatuses(old=>old[track.id]===state?old:{...old,[track.id]:state});}),send,newLibraryId,value=>{queueMicrotask(()=>{if(current.active)setPublicationStatus(value);});});current.publisher.observe(target.current);}
    if(channel)channel.onmessage=refresh;window.addEventListener("focus",focus);
    const value=await store.read();if(current.active)setRecord(old=>!old||value.revision>=old.revision?value:old);
   }).catch(()=>{if(!disposed)setError("Локальное хранилище недоступно. Данные не удалены.");});
@@ -73,13 +78,15 @@ export function MusicLibraryPanel({account,publication,registerPlaybackAccess,in
  function change(command:LibraryCommand){void run(async(current,base)=>{const next=await current.store.apply(command,base.revision);if(current.active&&command.kind==="consent"&&!command.allowed){invalidatePlayback?.();current.publisher?.refresh(true);}accept(current,next);if(current.active)setUndo(null);});}
  async function remember(current:Session,base:LibraryRecord,ids:string[],token:{scope:string},explicitReadd:readonly string[]=ids){
   if(!current.active||!ids.length)return base;
-  const selected=base.queueIds??[],known=new Set(base.tracks.map(t=>t.id));
+  const selected=selectedQueueIds(base),known=new Set(base.tracks.map(t=>t.id));
   const wanted=Array.from(new Set(ids)).filter(id=>known.has(id)&&!selected.includes(id)).slice(0,500-selected.length);
   const next=wanted.length?await current.store.apply({kind:"rememberQueue",ids:wanted},base.revision):base;
   accept(current,next);
-  if(current.active&&shared.current===token){const already=explicitReadd.filter(id=>known.has(id)&&(selected.includes(id)||base.publicationConsent));if(already.length)setReadd(old=>({scope:token.scope,ids:Array.from(new Set([...(old?.scope===token.scope?old.ids:[]),...already]))}));joinMedia?.();}
+  if(current.active&&shared.current===token){const already=explicitReadd.filter(id=>known.has(id)&&selected.includes(id));if(already.length)setReadd(old=>({scope:token.scope,ids:Array.from(new Set([...(old?.scope===token.scope?old.ids:[]),...already]))}));joinMedia?.();}
   return next;
  }
+ function removeQueue(id:string){void run(async(current,base)=>{const index=selectedQueueIds(base).indexOf(id);if(index<0)return;const next=await current.store.apply({kind:"forgetQueue",id},base.revision);if(!current.active)return;const now=performance.now();setQueueUndoClock(now);setQueueUndo({id,index,revision:next.revision,expiresAt:now+10000});setReadd(old=>old?{...old,ids:old.ids.filter(t=>t!==id)}:old);accept(current,next);},true,true);}
+ function restoreQueue(){if(!queueUndo||queueUndoClock>=queueUndo.expiresAt)return;void run(async(current,base)=>{if(performance.now()>=queueUndo.expiresAt||base.revision!==queueUndo.revision)throw Error("MUSIC_LIBRARY_CONFLICT");const next=await current.store.apply({kind:"restoreQueue",id:queueUndo.id,index:queueUndo.index},base.revision);if(!current.active)return;accept(current,next);setQueueUndo(null);},true,true);}
  function share(ids:string[]){const token=shared.current;if(!queueScope||token.scope!==queueScope)return;void run(async(current,base)=>{await remember(current,base,ids,token);},true,true);}
  function importSources(sources:()=>Promise<(FileSystemHandle|File)[]>,playlistId?:string,toQueue=false){const queueToken=shared.current;void run(async(current,base)=>{const selected=await sources();if(typeof navigator.storage?.persist==="function")void navigator.storage.persist().catch(()=>false);const result=await current.files.importSources(selected,base,playlistId,toQueue);accept(current,result.record);if(current.active){if(toQueue){await remember(current,result.record,result.queueIds,queueToken,result.duplicateIds);if(result.duplicates&&shared.current===queueToken)setDuplicate({scope:queueToken.scope,ids:result.duplicateIds,count:result.duplicates});}setUndo(null);setNotice(`Добавлено: ${result.added}. Пропущено: ${result.skipped}.${result.duplicates?` ${result.duplicates===1?"Композиция уже есть в списке.":`Дубликатов: ${result.duplicates}.`}`:""}${playlistId?` В активную кассету: ${result.addedToPlaylist}.`:""}${result.limited?" Достигнут лимит; импорт остановлен.":""}${result.requiresRelink?` Для ${result.requiresRelink} файлов браузер не сохранил постоянный доступ. После перезагрузки потребуется восстановить ссылку.`:""}`);}},true,publication?.target?.preserveReady===true);}
  function choose(kind:"file"|"directory",playlistId?:string,toQueue=false){
@@ -167,6 +174,6 @@ export function MusicLibraryPanel({account,publication,registerPlaybackAccess,in
    </>}
   </div>}
  </section>;
- const local:LocalQueueView|undefined=record?{tracks:[...record.tracks.filter(t=>localQueue.includes(t.id)),...record.tracks.filter(t=>!localQueue.includes(t.id))].slice(0,500).map(t=>({id:t.id,title:t.title,artist:t.artist,durationMs:t.durationMs,availability:statuses[t.id]?labels[statuses[t.id]]:undefined,queued:localQueue.includes(t.id),shared:localQueue.includes(t.id)||record.publicationConsent})),pending:!publication?.target||publicationStatus!=="published"&&publicationStatus!=="limited",status:publicationLabels[publicationStatus],duplicate:duplicate!==null&&duplicate.scope===queueScope?duplicate:undefined,readd:readd!==null&&readd.scope===queueScope?readd.ids:undefined}:undefined;
- return renderLayout?<LocalQueueActionsContext.Provider value={{share,join:joinMedia,drop:dropToQueue,relink:id=>{const track=record?.tracks.find(t=>t.id===id);if(track)relink(track);},ackReadd:id=>setReadd(old=>old!==null&&old.scope===queueScope?{...old,ids:old.ids.filter(value=>value!==id)}:old)}}>{renderLayout(settings,importZone,local)}</LocalQueueActionsContext.Provider>:settings;
+ const local:LocalQueueView|undefined=record?{tracks:[...record.tracks.filter(t=>localQueue.includes(t.id)),...record.tracks.filter(t=>!localQueue.includes(t.id))].slice(0,500).map(t=>({id:t.id,title:t.title,artist:t.artist,durationMs:t.durationMs,availability:statuses[t.id]?labels[statuses[t.id]]:undefined,queued:localQueue.includes(t.id),shared:localQueue.includes(t.id)})),pending:!publication?.target||publicationStatus!=="published"&&publicationStatus!=="limited",status:publicationLabels[publicationStatus],undo:queueUndo&&queueUndo.revision===record.revision&&queueUndoClock<queueUndo.expiresAt?{id:queueUndo.id,seconds:Math.max(1,Math.ceil((queueUndo.expiresAt-queueUndoClock)/1000))}:undefined,duplicate:duplicate!==null&&duplicate.scope===queueScope?duplicate:undefined,readd:readd!==null&&readd.scope===queueScope?readd.ids:undefined}:undefined;
+ return renderLayout?<LocalQueueActionsContext.Provider value={{share,join:joinMedia,drop:dropToQueue,remove:removeQueue,undoRemove:restoreQueue,relink:id=>{const track=record?.tracks.find(t=>t.id===id);if(track)relink(track);},ackReadd:id=>setReadd(old=>old!==null&&old.scope===queueScope?{...old,ids:old.ids.filter(value=>value!==id)}:old)}}>{renderLayout(settings,importZone,local)}</LocalQueueActionsContext.Provider>:settings;
 }

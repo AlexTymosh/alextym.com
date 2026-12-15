@@ -1,5 +1,9 @@
 # SamePlace — Session notes and implementation roadmap
 
+## M14 — personal playlist synchronization
+
+Candidate after PR 423: automatic scoped music-only media join; durable queue selection removal and ten-second undo; private library retained. Pending rows are not add buttons. Full local and hosted re-entry validation remain required.
+
 > M13 candidate: owner reported M12 re-entry loss and duplicate imports. [Durable library and reconciliation](docs/SP_MUSIC_M13.md). Main `3d523ef` includes #421. Full local and hosted acceptance pending.
 
 > M12 candidate (2026-12-14): PR #414 merged; classic player, remembered account queue and library undo/clear-all. See [M12](docs/SP_MUSIC_M12.md). Full checkout/browser/hosted and visual acceptance pending. No remote writes.
