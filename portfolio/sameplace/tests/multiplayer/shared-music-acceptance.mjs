@@ -15,18 +15,19 @@ import {BrowserClient,until} from "./browser-client.mjs";
 import {receivedGrowth,stereoTones,waitForEvidence} from "./music-spike-sampling.mjs";
 import {runSix} from "./music-six-client.mjs";
 import {runLocationHandoff} from "./music-handoff-acceptance.mjs";
+import {runActivityHandoff} from "./music-activity-handoff.mjs";
 import {parseMusicArgs,backendRss} from "./music-soak.mjs";
 const root=fileURLToPath(new URL("../../../../",import.meta.url)),here=fileURLToPath(new URL(".",import.meta.url));
-const rawArgs=process.argv.slice(2),locationHandoff=rawArgs.includes("--location-handoff"),queueAcceptance=rawArgs.includes("--shared-queue"),visualContinuity=rawArgs.includes("--visual-continuity")||queueAcceptance||locationHandoff;
-assert.ok(!locationHandoff||!rawArgs.some(x=>["--shared-queue","--visual-continuity","--six","--games"].includes(x)||x.startsWith("--soak-seconds=")),"Location handoff is a separate bounded scenario");
+const rawArgs=process.argv.slice(2),activityHandoff=rawArgs.includes("--activity-handoff"),locationHandoff=rawArgs.includes("--location-handoff"),queueAcceptance=rawArgs.includes("--shared-queue"),visualContinuity=rawArgs.includes("--visual-continuity")||queueAcceptance||locationHandoff||activityHandoff;
+assert.ok(!(locationHandoff&&activityHandoff)&&(!(locationHandoff||activityHandoff)||!rawArgs.some(x=>["--shared-queue","--visual-continuity","--six","--games"].includes(x)||x.startsWith("--soak-seconds="))),"Handoff modes are separate bounded scenarios");
 assert.equal(rawArgs.length,new Set(rawArgs).size,"Duplicate argument");
-const args=rawArgs.filter(x=>x!=="--visual-continuity"&&x!=="--shared-queue"&&x!=="--location-handoff"),{six,seconds:soakSeconds,games=false}=parseMusicArgs(args);
+const args=rawArgs.filter(x=>x!=="--visual-continuity"&&x!=="--shared-queue"&&x!=="--location-handoff"&&x!=="--activity-handoff"),{six,seconds:soakSeconds,games=false}=parseMusicArgs(args);
 assert.ok(!visualContinuity||!six,"Visual continuity is a bounded non-soak scenario");
 const temp=mkdtempSync(join(tmpdir(),"sameplace-multiplayer-")),compiled=join(temp,"compiled"),nonce=randomUUID().replaceAll("-","");mkdirSync(compiled);
 const reportDir=resolve(root,".tmp/sameplace-shared-music");mkdirSync(reportDir,{recursive:true});
 const reportPath=join(reportDir,`report-${new Date().toISOString().replace(/[:.]/g,"-")}.json`);
 const samplePath=reportPath.replace(/\.json$/,".jsonl"),stopPath=reportPath.replace(/\.json$/,".stop");
-const report={version:1,mode:locationHandoff?"real-asgi-location-handoff":queueAcceptance?"real-asgi-shared-queue":visualContinuity?"real-asgi-visual-continuity":soakSeconds?"real-asgi-six-client-media-soak":six?"real-asgi-six-client-resources":"real-asgi-local-file-shared-controller",status:"running",started:new Date().toISOString(),scenarios:[],limitations:["Synthetic accounts and store; real loopback ASGI HTTP/WebSocket, IndexedDB/OPFS, local audio decoder and WebRTC.","Browser adapter drives the production controller and uses a test FFT output, not the React UI or deployed BFF/auth.","Fallback station is an intentionally non-resolving approved fixture; verify authoritative fallback selection, not external radio decoding.","No WAN, TURN, production traffic or hosted acceptance claim. Duration is certified only by an explicit successful soak scenario; --games verifies a subsequent short real Preferans/rematch cycle, not continuous gameplay."]};
+const report={version:1,mode:activityHandoff?"real-asgi-activity-handoff":locationHandoff?"real-asgi-location-handoff":queueAcceptance?"real-asgi-shared-queue":visualContinuity?"real-asgi-visual-continuity":soakSeconds?"real-asgi-six-client-media-soak":six?"real-asgi-six-client-resources":"real-asgi-local-file-shared-controller",status:"running",started:new Date().toISOString(),scenarios:[],limitations:["Synthetic accounts and store; real loopback ASGI HTTP/WebSocket, IndexedDB/OPFS, local audio decoder and WebRTC.","Browser adapter drives the production controller and uses a test FFT output, not the React UI or deployed BFF/auth.","Fallback station is an intentionally non-resolving approved fixture; verify authoritative fallback selection, not external radio decoding.","No WAN, TURN, production traffic or hosted acceptance claim. Duration is certified only by an explicit successful soak scenario; --games verifies a subsequent short real Preferans/rematch cycle, not continuous gameplay."]};
 let browser,server,exited,origin;const clients=[];
 const key=fields=>({request_id:randomUUID().replaceAll("-",""),...fields});
 const path="/rooms/harness-room/decor/";
@@ -109,7 +110,7 @@ async function client(number){const c=await BrowserClient.create(browser,origin,
    const result={context:ctx.state,music:{streams:[],tones:[strength(l,440),strength(l,880),strength(r,440),strength(r,880)]},voice:{streams:[]},camera:{streams:[]},output:{paused:output.node.paused,trackEnabled:selected.stream.getAudioTracks()[0]?.enabled??false}};const link=h.mesh.links.get(peer);if(link&&!link.closed)for(const [t,role] of link.roles){(await t.receiver.getStats()).forEach(v=>{if(v.type==="inbound-rtp"&&Number.isFinite(v.bytesReceived))result[role].streams.push({id:v.id,ssrc:v.ssrc,bytes:v.bytesReceived});});}return result;
   };
   h.disposeShared=()=>{closed=true;clearInterval(h.sharedTimer);request?.abort();h.controller.close();h.publisher?.close();h.files.close();detach();void ctx.close();};
- },{base:`${origin}/__shared_modules/`,owner:number===1||queueAcceptance&&number===2,legacy:!six&&!queueAcceptance&&!locationHandoff&&number===3,soakMode:soakSeconds>0,visualContinuity,queueAcceptance});return c;}
+ },{base:`${origin}/__shared_modules/`,owner:number===1||queueAcceptance&&number===2,legacy:!six&&!queueAcceptance&&!locationHandoff&&!activityHandoff&&number===3,soakMode:soakSeconds>0,visualContinuity,queueAcceptance});return c;}
 async function view(c,predicate=()=>true,timeout=25000){let p;await until("fresh authoritative music page",async()=>{p=await c.page.evaluate(()=>window.harness.sharedPage);return !!p&&predicate(p);},timeout);return p;}
 async function command(c,action,payload={}){const p=await view(c),s=(await c.state()).snapshot;const result=await c.ok(path+"local_music_v2",{...proof(s),...key({op:"command",revision:p.state.revision,action,payload})});await c.page.evaluate(r=>window.harness.refreshShared(r),result.revision);return result.revision;}
 async function moderate(c,other,denied){const p=await view(c),s=(await c.state()).snapshot;return c.ok(path+"local_music_v2",{...proof(s),...key({op:"moderate",revision:p.state.revision,target:other,denied})});}
@@ -126,6 +127,8 @@ try{
  if(six){
   async function musicMetrics(){const r=await fetch(`${origin}/__harness/game-metrics`,{headers:{"x-harness-nonce":nonce},signal:AbortSignal.timeout(5000)});assert.ok(r.ok);return r.text();}
   await runSix({client,scenario,key,id,view,command,stereo,quiet,stats,metrics:musicMetrics,until,games,soak:soakSeconds?{seconds:soakSeconds,cancelled:()=>existsSync(stopPath),checkpoint:value=>appendFileSync(samplePath,JSON.stringify(value)+"\n"),backendRss:()=>backendRss(server.pid)}:null});
+ }else if(activityHandoff){
+  await runActivityHandoff({client,scenario,key,id,view,command,stereo,quiet,move,until});
  }else if(locationHandoff){
   await runLocationHandoff({client,scenario,key,id,view,command,stereo,quiet,move,until});
  }else if(queueAcceptance){

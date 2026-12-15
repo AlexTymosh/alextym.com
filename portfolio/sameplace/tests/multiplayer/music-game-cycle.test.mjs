@@ -2,7 +2,17 @@ import assert from "node:assert/strict";
 import {test} from "node:test";
 import {commonPackets,exactMediaGroup} from "./music-game-cycle.mjs";
 import {freshLocation,personalSelection,radioSelection} from "./music-handoff-acceptance.mjs";
+import {activityTransition,publicationCounts} from "./music-activity-handoff.mjs";
 const packet=(revision=2,activity_id="a",lifecycle="running")=>({activity_id,view:{revision,lifecycle}});
+test("activity handoff proof is the exact current child scope",()=>{
+ const s={meeting_id:"m",local_chat:{connection_id:"c",membership_id:"n",location_id:"child"},media_scope:{location_id:"child"}};
+ assert.deepEqual(activityTransition(s,"r"),{request_id:"r",meeting_id:"m",connection_id:"c",membership_id:"n",location_id:"child"});
+ assert.throws(()=>activityTransition({...s,media_scope:{location_id:"lounge"}},"r"));assert.throws(()=>activityTransition({...s,local_chat:null},"r"));
+});
+test("activity cutover request counts exclude earlier operations",()=>{
+ const reqs=[{op:"consent"},{op:"commit"},{op:"consent"},{op:"begin"},{op:"append"},{op:"commit"},{op:"view"},{op:"event"}];
+ assert.deepEqual(publicationCounts(2,reqs),{consent:1,begin:1,append:1,commit:1,view:1,event:1,restore:0});assert.throws(()=>publicationCounts(9,reqs));
+});
 test("handoff evidence requires fresh membership, same meeting/connection and media location",()=>{
  const old={meeting_id:"m",local_chat:{connection_id:"c",membership_id:"old",location_id:"lounge"},media_scope:{location_id:"lounge"}};
  const next={...old,local_chat:{...old.local_chat,membership_id:"new",location_id:"table"},media_scope:{location_id:"table"}};
