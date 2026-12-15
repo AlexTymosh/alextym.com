@@ -567,14 +567,45 @@ def test_publication_batch_over_legacy_limit_and_exact_consent(w):
     assert w.view()["publishers"][0]["track_count"] == 40
 
 
-def test_write_limit_shared_with_existing_commands_and_read_separate(w):
+def test_publication_survives_normal_write_saturation(w):
     for _ in range(30):
         assert w.limiter.allow("owner")
+    assert w.cmd("owner", w.h.owner, "pause", status=429)["detail"] == "RATE_LIMIT"
+    _, generation = w.publication()
+    page = w.view()
+    assert page["can_publish"]
+    assert page["publishers"][0]["generation"] == generation
+    assert not w.limiter.allow("owner")
+
+
+def test_publication_budget_is_independent_bounded_and_renewed(w):
+    consent, generation = w.publication()
+    # Four successful publication requests plus 56 idempotent enables.
+    for _ in range(56):
+        assert w.post("owner", w.h.owner, "consent", allowed=True, expected=consent) == {
+            "generation": consent
+        }
+    reads = w.reads
     assert (
-        w.post("owner", w.h.owner, "consent", allowed=True, expected=None, status=429)["detail"]
+        w.post("owner", w.h.owner, "consent", allowed=True, expected=consent, status=429)["detail"]
         == "RATE_LIMIT"
     )
-    assert w.view()["can_publish"]
+    assert w.reads == reads
+    # Exhaustion of publication must not starve control, view, another user,
+    # or privacy withdrawal. The old publication remains usable until revoked.
+    w.cmd("owner", w.h.owner, "pause")
+    assert w.view()["publishers"][0]["generation"] == generation
+    w.post("guest", w.h.guest, "consent", allowed=True, expected=None)
+    revoked = w.post("owner", w.h.owner, "consent", allowed=False, expected=consent)["generation"]
+    assert all(p["publisher_id"] != w.h.owner.publisher_id for p in w.view()["publishers"])
+    w.post("owner", w.h.owner, "consent", allowed=True, expected=revoked, status=429)
+    boundary = (w.h.hub.now // 60 + 1) * 60
+    w.h.hub.now = boundary - 0.001
+    w.post("owner", w.h.owner, "consent", allowed=True, expected=revoked, status=429)
+    w.h.hub.now = boundary
+    fresh = w.post("owner", w.h.owner, "consent", allowed=True, expected=revoked)["generation"]
+    assert fresh != revoked
+    assert w.view()["consent"] == {"generation": fresh, "allowed": True}
 
 
 def test_withdrawal_has_bounded_lane_when_normal_writes_are_exhausted(w):
@@ -583,6 +614,8 @@ def test_withdrawal_has_bounded_lane_when_normal_writes_are_exhausted(w):
     for _ in range(30):
         w.limiter.allow("owner")
     assert not w.limiter.allow("owner")
+    for _ in range(56):
+        w.post("owner", w.h.owner, "consent", allowed=True, expected=consent)
     w.post("owner", w.h.owner, "consent", allowed=True, expected=consent, status=429)
     revoked = w.post("owner", w.h.owner, "consent", allowed=False, expected=consent)["generation"]
     assert w.view()["publishers"] == []
@@ -821,7 +854,10 @@ def test_decoder_event_survives_normal_write_saturation(w):
     )
     assert result["revision"] > state["revision"]
     assert w.view()["state"]["readiness"] == "ready"
-    w.post("owner", w.h.owner, "consent", allowed=True, expected=consent, status=429)
+    w.cmd("owner", w.h.owner, "pause", status=429)
+    assert w.post("owner", w.h.owner, "consent", allowed=True, expected=consent) == {
+        "generation": consent
+    }
     revoked = w.post("owner", w.h.owner, "consent", allowed=False, expected=consent)
     assert w.view()["consent"]["generation"] == revoked["generation"]
     assert not w.view()["publishers"]

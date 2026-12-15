@@ -5,11 +5,18 @@ invoking this bridge. Consent is live and connection-bound.
 """
 
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from hashlib import sha256
 from uuid import uuid4
 
 from .music_catalogue import CatalogueError, MusicCatalogues, Scope, opaque
+from .music_handoff_radio import (
+    RadioHandoff,
+    capture_radio_handoff,
+    prune_radio_handoffs,
+    remember_radio_handoff,
+)
+from .music_handoff_personal import activate_personal, cancel_personal, maintain_personal, pending
 from .music_playback import LocationPlayback
 from .music_radio_bridge import mirror
 from .sources import sources
@@ -64,9 +71,43 @@ class MusicLifecycle:
         self.catalogue = MusicCatalogues(self.authorize, hub.clock)
         self.consents: dict[tuple[str, str], Consent] = {}
         self.controllers: dict[tuple[str, str], LocationPlayback] = {}
+        self.radio_handoffs: dict[tuple[str, str], RadioHandoff] = {}
 
     def active(self):
         return self.enabled() and self.media.enabled() and self.media.music_layout()
+
+    def capture_radio_handoff(self, meeting, locations, uid):
+        return capture_radio_handoff(self, meeting, locations, uid)
+
+    def remember_radio_handoff(self, meeting, uid, candidate):
+        remember_radio_handoff(self, meeting, uid, candidate)
+
+    def complete_handoff_move(self, meeting, uid, previous):
+        """An explicit committed move, not generic loss or recovery."""
+        current = meeting.local_chat.memberships.get(uid)
+        person = meeting.people.get(uid)
+        if (
+            not self.active()
+            or previous is None
+            or current is None
+            or current[0] == previous[0]
+            or person is None
+        ):
+            return
+        player = self.controllers.get((meeting.id, previous[0]))
+        selected = player.state.personal if player is not None else None
+        if (
+            selected is not None
+            and selected.scope.publisher_id == person.public_id
+            and selected.scope.membership_id == previous[1]
+        ):
+            # Do not advance the shared queue on a voluntary location move.
+            # Normal transient-loss, decoder failure and end rules are unchanged.
+            player._commit(player._radio_fallback(player.state), fallback_reason="explicit_loss")
+            self._notify(meeting.id)
+
+    def activate_handoff(self, meeting, controller, scope):
+        return activate_personal(self, meeting, controller, scope)
 
     def _meeting(self, meeting_id):
         return next((m for m in self.hub.meetings.values() if m.id == meeting_id), None)
@@ -198,6 +239,12 @@ class MusicLifecycle:
         if not allowed:
             self._revoke(scope, transient=False)
             self._cancel_owner(scope.meeting_id, scope.publisher_id, location=scope.location)
+            meeting = self._meeting(scope.meeting_id)
+            if meeting is not None:
+                prune_radio_handoffs(self, {m.id: m for m in self.hub.meetings.values()})
+                controller = self.controllers.get(scope.location)
+                if controller is not None:
+                    maintain_personal(self, meeting, controller)
         self._notify(scope.meeting_id)
         return consent.generation
 
@@ -226,15 +273,20 @@ class MusicLifecycle:
             self.controllers[scope.location] = current
         return current
 
-    def _revoke(self, scope, *, transient):
+    def _revoke(self, scope, *, transient, explicit_departure=False):
         controller = self.controllers.get(scope.location)
         changed = False
         selected = controller.state.personal if controller is not None else None
         if selected is not None and selected.scope == scope:
-            changed = controller.loss(scope, selected.generation, transient=transient)
+            changed = controller.loss(
+                scope,
+                selected.generation,
+                transient=transient,
+                explicit_departure=explicit_departure,
+            )
         return self.catalogue.revoke(scope) or changed
 
-    def _cancel_owner(self, meeting_id, publisher_id, *, location=None):
+    def _cancel_owner(self, meeting_id, publisher_id, *, location=None, explicit_departure=False):
         changed = False
         for key, controller in self.controllers.items():
             if key[0] != meeting_id or (location is not None and key != location):
@@ -242,7 +294,13 @@ class MusicLifecycle:
             selected = controller.state.personal
             if selected is not None and selected.scope.publisher_id == publisher_id:
                 changed = (
-                    controller.loss(selected.scope, selected.generation, transient=False) or changed
+                    controller.loss(
+                        selected.scope,
+                        selected.generation,
+                        transient=False,
+                        explicit_departure=explicit_departure,
+                    )
+                    or changed
                 )
         return changed
 
@@ -267,12 +325,19 @@ class MusicLifecycle:
                 and membership is not None
             ):
                 if self._cancel_owner(
-                    meeting.id, person.public_id, location=(meeting.id, membership[0])
+                    meeting.id,
+                    person.public_id,
+                    location=(meeting.id, membership[0]),
+                    explicit_departure=True,
                 ):
                     self._notify(meeting.id)
             return
         del self.consents[key]
-        changed = self._revoke(consent.scope, transient=transient and self.active())
+        changed = self._revoke(
+            consent.scope,
+            transient=transient and self.active(),
+            explicit_departure=not transient,
+        )
         if changed or consent.allowed:
             self._notify(meeting.id)
 
@@ -294,17 +359,38 @@ class MusicLifecycle:
             ):
                 self.connection_lost(meeting, uid, scope.connection_id, transient=True)
 
-    def invalidate(self, meeting, uid=None):
+    def invalidate(self, meeting, uid=None, *, explicit_departure=False):
         # Explicit core revocation also cancels recovery after the person left.
         person = meeting.people.get(uid)
         identities = None if uid is None else {self.public_id(uid)}
         if identities is not None and person is not None:
             identities.add(person.public_id)
         changed = False
+        for key, seed in list(self.radio_handoffs.items()):
+            if (
+                key[0] == meeting.id
+                and seed.personal is not None
+                and (identities is None or seed.personal.publisher_id in identities)
+            ):
+                self.radio_handoffs[key] = replace(seed, personal=None)
+        for key, controller in self.controllers.items():
+            reservation = pending(controller)
+            if (
+                key[0] == meeting.id
+                and reservation is not None
+                and (identities is None or reservation[0].publisher_id in identities)
+            ):
+                changed = cancel_personal(controller, fallback=True) or changed
         for key, consent in list(self.consents.items()):
             if key[0] == meeting.id and (identities is None or key[1] in identities):
                 del self.consents[key]
-                changed = self._revoke(consent.scope, transient=False) or changed or consent.allowed
+                changed = (
+                    self._revoke(
+                        consent.scope, transient=False, explicit_departure=explicit_departure
+                    )
+                    or changed
+                    or consent.allowed
+                )
         for key, controller in self.controllers.items():
             selected = controller.state.personal
             if (
@@ -313,24 +399,32 @@ class MusicLifecycle:
                 and (identities is None or selected.scope.publisher_id in identities)
             ):
                 changed = (
-                    controller.loss(selected.scope, selected.generation, transient=False) or changed
+                    controller.loss(
+                        selected.scope,
+                        selected.generation,
+                        transient=False,
+                        explicit_departure=explicit_departure,
+                    )
+                    or changed
                 )
         if changed:
             self._notify(meeting.id)
 
     def sync(self):
         """Existing lifecycle and maintenance only; no storage calls or timer."""
-        if not self.consents and not self.controllers:
+        if not self.consents and not self.controllers and not self.radio_handoffs:
             return
         if not self.active():
             affected = {key[0] for key in self.consents} | {key[0] for key in self.controllers}
             self.consents.clear()
             self.controllers.clear()
+            self.radio_handoffs.clear()
             self.catalogue.sync()
             for meeting_id in affected:
                 self._notify(meeting_id)
             return
         meetings = {m.id: m for m in self.hub.meetings.values()}
+        prune_radio_handoffs(self, meetings)
         changed = set()
         for key, consent in list(self.consents.items()):
             if not self._current(consent.scope, endpoint=True):
@@ -359,6 +453,8 @@ class MusicLifecycle:
                     if controller.loss(selected.scope, selected.generation, transient=False):
                         changed.add(key[0])
             if controller.maintain():
+                changed.add(key[0])
+            if maintain_personal(self, meeting, controller):
                 changed.add(key[0])
         for meeting_id in changed:
             self._notify(meeting_id)
