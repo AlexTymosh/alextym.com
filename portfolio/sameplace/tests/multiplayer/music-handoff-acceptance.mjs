@@ -14,7 +14,8 @@ export function personalSelection(page, owner, track, desired, generation) {
 export function radioSelection(page, station, desired) {
  return page?.state.source.kind==="radio"&&page.state.source.source_id===station&&page.state.desired===desired;
 }
-export async function runLocationHandoff({client,scenario,key,id,view:readView,command,stereo,quiet,move,until}) {
+export async function runLocationHandoff({client,scenario,key,id,view:readView,command,stereo,quiet,move,until,rapid=false}) {
+ const rapidStart=performance.now();
  const station="melodia_disco",path="/rooms/harness-room/decor/local_music_v2_page";
  let a,b,c,owner,track;
  let checkpoint="initialization";
@@ -68,8 +69,7 @@ export async function runLocationHandoff({client,scenario,key,id,view:readView,c
  // 60-second write budget. Cool down BEFORE resetting membership, never
  // during a measured handoff or while waiting for a pending personal intent.
  const goLounge=async()=>{
-  mark("scenario reset: fresh rate-limit window (61 seconds)");
-  await sleep(61000);
+  if(!rapid){mark("scenario reset: fresh rate-limit window (61 seconds)");await sleep(61000);}
   for(const x of [b,a])if((await snapshot(x)).local_chat.location_id!=="lounge")await place(x,"lounge");
  };
  await scenario("UX01-D1 three modern browsers, automatic publication and radio handoff",async()=>{
@@ -119,8 +119,22 @@ export async function runLocationHandoff({client,scenario,key,id,view:readView,c
   mark("pause: owner fresh publication and paused selection");const target=await selected(a,"paused",before.state.source.generation);
   assert.equal(target.state.position_ms,before.state.position_ms);mark("pause: guest joins and sees same paused selection");await place(b,"table");await selected(b,"paused",before.state.source.generation);await quiet(b);await quiet(c);
   assert.equal(await a.page.evaluate(()=>window.harness.graphs.every(g=>g.track.readyState==="ended")),true);
-  await goLounge();return {position:target.state.position_ms,paused:true,newGeneration:true,noLiveGraph:true};
+  if(!rapid)await goLounge();return {position:target.state.position_ms,paused:true,newGeneration:true,noLiveGraph:true};
  });
+ if(rapid){
+  await scenario("UX01-D3B rapid handoffs without quota cooldown",async()=>{
+   const elapsedMs=Math.round(performance.now()-rapidStart);
+   const clients=await Promise.all([a,b,c].map(actor=>actor.page.evaluate(()=>{
+    const h=window.harness,ops=h.requests.map(r=>r.op);
+    return {rateLimitHits:h.musicRateLimitHits,requests:h.requestCount,consent:ops.filter(x=>x==="consent").length,begin:ops.filter(x=>x==="begin").length,append:ops.filter(x=>x==="append").length,commit:ops.filter(x=>x==="commit").length,views:ops.filter(x=>x==="view").length};
+   })));
+   assert.ok(elapsedMs<60000,"Rapid run exceeded one minute (possible implicit rate-limit retry)");
+   assert.ok(clients.every(c=>c.rateLimitHits===0),"429 during rapid publication or playback");
+   assert.ok(clients[0].commit>=4,"Expected repeated fresh catalogue publications");
+   return {elapsedMs,cooldown:false,clients};
+  });
+  return;
+ }
  await scenario("UX01-D1 guest-first reserve and destination Stop beat later publisher",async()=>{
   mark("guest-first");
   await selectTrack();await stereo(b,owner);await stereo(c,owner);const old=await place(b,"table");await reserve(b);await quiet(b);await selected(c,"playing");

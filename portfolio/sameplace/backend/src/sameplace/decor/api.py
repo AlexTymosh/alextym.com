@@ -12,6 +12,9 @@ from ..social.models import LocalChatAccess
 from .service import DecorService
 from .music_commands import (
     MUSIC_BODY_BYTES,
+    Batch,
+    Begin,
+    Commit,
     Consent,
     Event,
     RadioMetadata,
@@ -35,6 +38,9 @@ def make_decor_router(identify, database_provider, enabled, hub, circuit, limite
     # bounded lanes. Catalogue writes cannot starve a ready/ended event.
     playback_views = RequestLimiter(clock=limiter.clock, per_user=60, global_limit=360)
     playback_events = RequestLimiter(clock=limiter.clock, per_user=60, global_limit=360)
+    # Automatic publication on fresh membership must not compete with game,
+    # room or playback commands. Keep an independent bounded identity budget.
+    publications = RequestLimiter(clock=limiter.clock, per_user=60, global_limit=360)
     radio_metadata_reads = RequestLimiter(clock=limiter.clock, per_user=4, global_limit=180)
     # Privacy withdrawal must not compete with normal publication/control writes.
     # This lane is independently bounded and cannot grant consent or publish.
@@ -198,6 +204,8 @@ def make_decor_router(identify, database_provider, enabled, hub, circuit, limite
             selected = withdrawals
         elif isinstance(command, (Event, Restore)):
             selected = playback_events
+        elif isinstance(command, (Consent, Begin, Batch, Commit)):
+            selected = publications
         else:
             selected = limiter
         pressure(current, selected)
