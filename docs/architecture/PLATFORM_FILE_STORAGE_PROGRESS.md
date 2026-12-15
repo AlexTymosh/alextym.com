@@ -21,9 +21,11 @@ handoff, not a build gate. Read the ADR and specification before changing code.
 | --- | --- | --- |
 | PFS00 | Published; CI passed | ADR, specification, this ledger |
 | PFS01A | Published; CI passed | Offline ports, models, memory and injected R2 adapters |
-| PFS01B | Published; CI in progress | SDK lock, guarded client construction, complete metadata contract |
-| PFS02A | Package ready; not pushed | Strict policy, atomic offline reservation model |
-| PFS02B | Next | Durable Firestore quota ledger, bounded credits, fenced dispatch |
+| PFS01B | Published; CI passed | SDK lock, guarded client construction, complete metadata contract |
+| PFS02A | Published; CI passed | Strict policy, atomic offline reservation model |
+| PFS02B1 | Published; CI passed | Transactional quota ledger and emulator adapter |
+| PFS02B2 | Package ready; not pushed | Independent local admission and bounded read credits |
+| PFS02B3 | Next | Real emulator acceptance, production authority decision and wire binding |
 | PFS03 | Pending | Authenticated lifecycle and secure image processing |
 | PFS04 | Pending | Reconciliation, metrics, Owner controls |
 | PFS05 | Pending | Account integration and legacy compatibility |
@@ -498,3 +500,107 @@ PFS03+ remain as specified. No new PR and no merge before PFS06.
 References: https://docs.cloud.google.com/python/docs/reference/firestore/latest/google.cloud.firestore_v1.transaction.Transaction
 and https://docs.cloud.google.com/firestore/native/docs/emulator (SDK
 transaction/emulator contracts; real environment behavior still unverified).
+
+## PFS02B2 - 2026-12-15
+
+### Branch and control commit
+
+`feat/platform-file-storage`, Draft PR #426, observed head
+`4ca50d9818a91ff50a969d66e7783ccfd795ddeb` (PFS02B1). Main remains
+`1fad5d0f0ee053ef072c62164e136fa7c87567bb` (#425 merged), 6 commits ahead
+and 0 behind at recovery. PR is mergeable and there were no unresolved
+review threads. PFS02B2 is a local package, not a published commit. Resolve
+its actual commit SHA and CI at the next checkpoint. Keep the same Draft PR.
+
+### Implemented changes
+
+- `quota_admission.py`: explicitly provisioned, finite SQLite independent
+  transaction allowance for offline/local-emulator use. Shared local file,
+  `BEGIN IMMEDIATE`, confirmed commit before return, mode=rw (no silent
+  creation), policy fingerprint and exact verified daily interval. Internal
+  allowance hard stop is floor(90%); emergency capacity is reserved inside
+  it. Rejected and ambiguous downstream transactions are not refunded.
+  Missing/corrupt state, changed policy, expiration and backwards clock
+  deny admission. Expiration or invalid time latches closed. No auto-refill,
+  period reset, startup provisioning or live host wiring.
+- `quota_store.py`: distinguish STOP_COST from ordinary close transactions
+  by an explicit `emergency` marker. The local gate latches stopped before
+  returning the emergency transaction allowance. Exhausted normal allowance
+  cannot prevent local stop, and even a failed Firestore stop commit leaves
+  the local gate closed. Emergency attempts are themselves finite. Ordinary
+  close/recovery transactions are denied after this local stop until a safe
+  recovery procedure is designed; no silent bypass.
+- `quota_credits.py`: GET/HEAD-only precharged blocks, max 16 attempts, one
+  existing six-read/five-write transaction for all four quota scopes and
+  durable block ID. Charge every attempt plus allocation overhead before
+  return. Deny replay even after ambiguous successful commit. Scope,
+  operation, object size, each per-call cost and request ID are checked on
+  local consumption. Process-local, non-copyable/non-serializable credits,
+  PID fence, locked single consumption, no recovery/refunds. Expiry is at
+  most five seconds and measured conservatively from before allocation;
+  also require the independent gate's active matching daily interval.
+  Expose epoch for later wire binding. No PUT/DELETE/LIST block path.
+- Two new tests in existing backend/tests discovery, including multi-process
+  SQLite contention/restart, finite emergency stop, failed commit, exact
+  hard stop, block replay, costs, TTL, scope/operation, concurrent consumption,
+  and one explicit opt-in two-client local Firestore emulator test.
+
+### Architecture decisions and limitations
+
+SQLite is a real durable cross-process reference on one trusted persistent
+local filesystem, not a distributed production authority. Render ephemeral
+storage, independent replica copies, restoring an old DB or re-provisioning
+can violate the shared bound. Never wire this adapter to real R2 or production
+Firestore. Choose and verify a single non-resettable production authority and
+budget its own operations before enabling anything. Do not assume paid Redis,
+a paid disk, or a new service is approved. The independent allowance must be a
+partition of the actual total Firestore budget, not a second additive free
+budget. Distinct auth/metadata/maintenance/RPC costs and rejected allocations
+must be measured and capped, including retry/rollback transport behavior.
+The illustrative multipliers and per-call estimates are not verified billing
+measurements. For example 9 synthetic read attempts at 1 logical read/write
+per attempt plus one allocation cost are charged 15 reads and 14 writes, not
+9 individual reserve/claim/close cycles. This does not establish production
+throughput. The SDK remains offline-only; no network fence is removed.
+
+Credit blocks capture the Firestore control epoch at allocation and require
+an active local gate and bounded TTL. They do not independently refresh
+Firestore generation before each consume; arbitrary remote epoch changes may
+be seen only on lease expiry. The local shared stop latches across processes.
+A consumed local credit is not a wire permit or a domain authorization. Final
+wire-time binding must cover exact SDK operation/target, generation, deadline,
+one actual dispatch, redirects/retries and in-flight behavior. Stop races
+between a local check and a future socket send remain a production gate.
+No automatic provisioning, reset/rollover, counter reclaim or physical release.
+
+### Verification
+
+- PFS02A Actions run 49648325395: all five jobs succeeded; PFS02B1 run
+  49650366389: backend, frontend, project, RAG and Docker succeeded (GitHub).
+- New tests: 38 passed, 1 skipped on a reconstructed contract fixture in
+  Python 3.13, with real SQLite and separate Python subprocesses. The fixture
+  reproduced the fetched quota types/planner, control/scope codecs and
+  transaction test double; it is NOT a full checkout and not a test against
+  every line of the published implementation. The real emulator was absent;
+  its new opt-in test has NOT been run. Compile and package checks are recorded
+  in the external VERIFICATION.md. No real provider requests or credentials.
+- Ruff unavailable in this environment. Owner must run targeted Ruff and
+  pytest against the actual checkout, including PFS02A/B1 regression tests.
+  Existing backend:test, backend:check, task ci and GitHub workflow cover the
+  two new modules. No dependency, lock, workflow or Taskfile changes. Full
+  GitHub CI for PFS02B2 awaits push. Do not interpret the skipped emulator as
+  passing a real integration gate.
+
+### Problems, unfinished tasks and next checkpoint
+
+PFS02B3 (remaining PFS02B work): verify PFS02B2 local and remote CI; run both
+opt-in emulator suites on the actual locked Firestore SDK, extend acceptance
+for separate processes, competing and failed commits and durable stop. Decide
+and test independently bounded production admission and explicit budget
+partition, including deployment/restart/replica constraints and RPC retry
+costs; keep production disabled if this cannot be established. Implement and
+verify single-attempt wire binding/epoch/expiry with a fake transport and
+prove the offline SDK fence cannot be bypassed by ordinary service wiring.
+Verified rollover/reset and physical release require explicit safe recovery
+and lifecycle evidence. Then PFS03 per original specification. No provider
+activation, user-facing routes, profile migration or new PR in this package.

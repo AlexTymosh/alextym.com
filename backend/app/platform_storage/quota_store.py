@@ -43,6 +43,7 @@ RESERVATIONS = "platform_storage_quota_reservations"
 class TransactionCost:
     reads: int
     writes: int
+    emergency: bool = False
 
 
 # Logical document bounds for ONE transaction attempt. The upstream admission
@@ -50,7 +51,7 @@ class TransactionCost:
 RESERVE_COST = TransactionCost(6, 5)
 CLAIM_COST = TransactionCost(2, 1)
 CLOSE_COST = TransactionCost(1, 1)
-STOP_COST = TransactionCost(1, 1)
+STOP_COST = TransactionCost(1, 1, emergency=True)
 
 
 class TransactionAdmission(Protocol):
