@@ -1,7 +1,27 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
 import {commonPackets,exactMediaGroup} from "./music-game-cycle.mjs";
+import {freshLocation,personalSelection,radioSelection} from "./music-handoff-acceptance.mjs";
 const packet=(revision=2,activity_id="a",lifecycle="running")=>({activity_id,view:{revision,lifecycle}});
+test("handoff evidence requires fresh membership, same meeting/connection and media location",()=>{
+ const old={meeting_id:"m",local_chat:{connection_id:"c",membership_id:"old",location_id:"lounge"},media_scope:{location_id:"lounge"}};
+ const next={...old,local_chat:{...old.local_chat,membership_id:"new",location_id:"table"},media_scope:{location_id:"table"}};
+ assert.equal(freshLocation(next,old,"table"),true);
+ for(const bad of [old,{...next,meeting_id:"other"},{...next,media_scope:old.media_scope},{...next,local_chat:{...next.local_chat,connection_id:"other"}},{...next,local_chat:{...next.local_chat,membership_id:"old"}}])assert.equal(freshLocation(bad,old,"table"),false);
+});
+test("handoff evidence requires fresh publication, exact track and desired readiness",()=>{
+ const p={state:{source:{kind:"personal",publisher_id:"owner",track_id:"track",generation:"new"},desired:"playing",readiness:"ready"},publishers:[{publisher_id:"owner",generation:"new"}]};
+ assert.equal(personalSelection(p,"owner","track","playing","old"),true);
+ assert.equal(personalSelection(p,"owner","track","playing","new"),false);
+ assert.equal(personalSelection(p,"other","track","playing"),false);
+ assert.equal(personalSelection(p,"owner","other","playing"),false);
+ assert.equal(personalSelection({...p,publishers:[]},"owner","track","playing"),false);
+ const paused={...p,state:{...p.state,desired:"paused",readiness:"idle"}};
+ assert.equal(personalSelection(paused,"owner","track","paused"),true);
+ assert.equal(personalSelection(paused,"owner","track","playing"),false);
+ assert.equal(radioSelection({state:{source:{kind:"radio",source_id:"station"},desired:"stopped"}},"station","stopped"),true);
+ assert.equal(radioSelection(p,"station","playing"),false);
+});
 test("game cycle waits for five common fresh activity projections",()=>{
  const p=Array.from({length:5},()=>packet());assert.equal(commonPackets(p,"a",2,"running"),p);assert.equal(commonPackets(p,"a",3),false);assert.equal(commonPackets(p.slice(1),"a"),false);
  for(const x of [null,packet(1),packet(2,"b"),packet(2,"a","completed")])assert.equal(commonPackets([...p.slice(0,4),x],"a",2,"running"),false);

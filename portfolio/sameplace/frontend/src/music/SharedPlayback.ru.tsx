@@ -23,11 +23,30 @@ export function SharedPlayback(props:SharedPlaybackProps){
 function PlaybackSession(props:SharedPlaybackProps){
  const ctx=useRef<AudioContext|null>(null),radioNode=useRef<HTMLAudioElement>(null),radio=useRef<RadioOutput|null>(null),issue=useRef<((value:string)=>void)|null>(null);
  const [unlocked,setUnlocked]=useState(false);
- useLayoutEffect(()=>()=>{radio.current?.dispose();radio.current=null;issue.current=null;const context=ctx.current;ctx.current=null;if(context)void context.close().catch(()=>undefined);},[]);
- return <><audio ref={radioNode} preload="none" onPlaying={()=>issue.current?.("")} onLoadedMetadata={()=>radio.current?.sync(true)} onError={()=>radio.current?.failed()}/><ScopedPlayback key={props.target.key} {...props} ctx={ctx} radioNode={radioNode} radio={radio} issue={issue} unlocked={unlocked} setUnlocked={setUnlocked}/></>;
+ // The session alone owns mutable refs. A scoped child gets capabilities,
+ // not writable props; callbacks keep the ownership boundary explicit.
+ const getContext=useCallback(()=>ctx.current,[]);
+ const getRadio=useCallback(()=>radio.current,[]);
+ const getRadioNode=useCallback(()=>radioNode.current,[]);
+ const resumeContext=useCallback(async()=>{
+  const context=ctx.current??(ctx.current=new AudioContext());
+  let running=false;
+  try{await context.resume();running=context.state==="running";}catch{/* User can retry unlock. */}
+  if(ctx.current===context)setUnlocked(running);
+  return running;
+ },[]);
+ const attachRadio=useCallback((listener:(value:string)=>void)=>{
+  const audio=radioNode.current;if(!audio)return ()=>undefined;
+  issue.current=listener;
+  const emit=(value:string)=>{const current=issue.current;queueMicrotask(()=>{if(current&&issue.current===current)current(value);});};
+  const output=radio.current??new RadioOutput(audio,id=>URL.createObjectURL(demoWave(id)),url=>URL.revokeObjectURL(url),()=>emit("unlock"),undefined,code=>emit(`stream:${code}`));radio.current=output;
+  return()=>{if(issue.current===listener){issue.current=null;output.park();}};
+ },[]);
+ useLayoutEffect(()=>()=>{issue.current=null;radio.current?.dispose();radio.current=null;const context=ctx.current;ctx.current=null;if(context)void context.close().catch(()=>undefined);},[]);
+ return <><audio ref={radioNode} preload="none" onPlaying={()=>issue.current?.("")} onLoadedMetadata={()=>radio.current?.sync(true)} onError={()=>radio.current?.failed()}/><ScopedPlayback key={props.target.key} {...props} getContext={getContext} getRadioNode={getRadioNode} getRadio={getRadio} attachRadio={attachRadio} resumeContext={resumeContext} unlocked={unlocked}/></>;
 }
-type SessionAudio={ctx:RefObject<AudioContext|null>;radioNode:RefObject<HTMLAudioElement|null>;radio:RefObject<RadioOutput|null>;issue:RefObject<((value:string)=>void)|null>;unlocked:boolean;setUnlocked:(value:boolean)=>void};
-function ScopedPlayback({target,revision,version,continuityHint,queueEnabled,localQueue,importZone,media,provider,fileAccess,registerInvalidate,preferences,speaking,updateAudio,open,people,skinProfile,onPlayingState,ctx,radioNode,radio,issue,unlocked,setUnlocked}:SharedPlaybackProps&SessionAudio){
+type SessionAudio={getContext:()=>AudioContext|null;getRadioNode:()=>HTMLAudioElement|null;getRadio:()=>RadioOutput|null;attachRadio:(listener:(value:string)=>void)=>()=>void;resumeContext:()=>Promise<boolean>;unlocked:boolean};
+function ScopedPlayback({target,revision,version,continuityHint,queueEnabled,localQueue,importZone,media,provider,fileAccess,registerInvalidate,preferences,speaking,updateAudio,open,people,skinProfile,onPlayingState,getContext,getRadioNode,getRadio,attachRadio,resumeContext,unlocked}:SharedPlaybackProps&SessionAudio){
  const [loaded,setLoaded]=useState<{page:Page;received:number}|null>(null),[error,setError]=useState(""),[floor,setFloor]=useState(0),[reload,setReload]=useState(0),[ownerCheck,setOwnerCheck]=useState(0),[status,setStatus]=useState("");
  const [display,setDisplay]=useState<{page:Page;received:number}|null>(null),[radioIssue,setRadioIssue]=useState(""),[commandProof,setCommandProof]=useState<unknown>(null);
  const previewSupported=useRef(true),extendedQueueSupported=useRef(true),stopActorSupported=useRef(true),interactionsSupported=useRef(true),viewRetryAt=useRef(0);
@@ -41,14 +60,12 @@ function ScopedPlayback({target,revision,version,continuityHint,queueEnabled,loc
  const page=loaded&&loaded.page.state.revision>=minimum&&loaded.page.catalogue_version===version?loaded.page:null;
  const confirmedPlaying=page?.state.desired==="playing"&&page.state.readiness==="ready"&&!page.state.recovering;
  useEffect(()=>{onPlayingState?.(confirmedPlaying);return()=>onPlayingState?.(false);},[confirmedPlaying,onPlayingState]);
- useLayoutEffect(()=>{alive.current=true;const audio=radioNode.current;if(!audio)return;
-  const listener=(value:string)=>{if(alive.current)setRadioIssue(value);};issue.current=listener;
-  const emit=(value:string)=>{const current=issue.current;queueMicrotask(()=>{if(current&&issue.current===current)current(value);});};
-  const output=radio.current??new RadioOutput(audio,id=>URL.createObjectURL(demoWave(id)),url=>URL.revokeObjectURL(url),()=>emit("unlock"),undefined,code=>emit(`stream:${code}`));radio.current=output;
-  const controller=new PersonalPlayback((id,signal)=>fileAccess.current?.(id,signal)??Promise.resolve(null),(ended,failed)=>{const context=ctx.current;if(!context||context.state!=="running")throw Error("MUSIC_AUDIO_LOCKED");return new LocalAudio(context,ended,failed);},port,newLibraryId,refresh,value=>queueMicrotask(()=>{if(alive.current)setStatus(value);}));engine.current=controller;
+ useLayoutEffect(()=>{alive.current=true;if(!getRadioNode())return;
+  const releaseRadio=attachRadio(value=>{if(alive.current)setRadioIssue(value);});
+  const controller=new PersonalPlayback((id,signal)=>fileAccess.current?.(id,signal)??Promise.resolve(null),(ended,failed)=>{const context=getContext();if(!context||context.state!=="running")throw Error("MUSIC_AUDIO_LOCKED");return new LocalAudio(context,ended,failed);},port,newLibraryId,refresh,value=>queueMicrotask(()=>{if(alive.current)setStatus(value);}));engine.current=controller;
   const fence=()=>{controller.invalidateOwner();queueMicrotask(()=>{if(alive.current)setOwnerCheck(v=>v+1);});};const releaseFence=registerInvalidate(fence);
-  return()=>{alive.current=false;releaseFence();controller.close();engine.current=null;if(issue.current===listener){issue.current=null;output.park();}};
- },[fileAccess,registerInvalidate,port,refresh,ctx,radioNode,radio,issue]);
+  return()=>{alive.current=false;releaseFence();controller.close();engine.current=null;releaseRadio();};
+ },[fileAccess,registerInvalidate,port,refresh,getContext,getRadioNode,attachRadio]);
  useEffect(()=>{const abort=new AbortController();let retryTimer:ReturnType<typeof setTimeout>|undefined;let timer:ReturnType<typeof setTimeout>|undefined;const body={meeting_id,connection_id,membership_id,op:"view"};
   const unsupported=(cause:unknown)=>!abort.signal.aborted&&cause instanceof RoomRequestError&&cause.status===422&&cause.code==="INVALID_REQUEST";
   const readView=async(fields:object)=>{
@@ -68,8 +85,8 @@ function ScopedPlayback({target,revision,version,continuityHint,queueEnabled,loc
  // eslint-disable-next-line react-hooks/exhaustive-deps
  },[port,meeting_id,connection_id,membership_id,minimum,version,reload,queueEnabled,refresh]);
  const gain=musicGain(preferences,speaking);
- useLayoutEffect(()=>{radio.current?.gain(gain);engine.current?.gain(gain,preferences.output);},[gain,preferences.output,radio]);
- useEffect(()=>{const node=radioNode.current as HTMLAudioElement&{setSinkId?:(id:string)=>Promise<void>};if(node?.setSinkId)void node.setSinkId(preferences.output).catch(()=>undefined);},[preferences.output,radioNode]);
+ useLayoutEffect(()=>{getRadio()?.gain(gain);engine.current?.gain(gain,preferences.output);},[gain,preferences.output,getRadio]);
+ useEffect(()=>{const node=getRadioNode() as (HTMLAudioElement&{setSinkId?:(id:string)=>Promise<void>})|null;if(node?.setSinkId)void node.setSinkId(preferences.output).catch(()=>undefined);},[preferences.output,getRadioNode]);
  const projectedRadio=useMemo(()=>page?radioProjection(page):null,[page]);
  const source=page?.state.source;const own=source?.kind==="personal"&&source.publisher_id===target.publisherId;
  const audioSource=source??loaded?.page.state.source;
@@ -81,25 +98,25 @@ function ScopedPlayback({target,revision,version,continuityHint,queueEnabled,loc
  useLayoutEffect(()=>{const controller=engine.current,mesh=provider?.current,token=mesh?.musicScope?.();if(!controller)return;
   if(!page){const hint=minimum===revision?readContinuityHint(continuityHint,membership_id,revision,version):readContinuityHint(commandProof,membership_id,minimum,version);if(loaded&&!error&&mesh&&token&&hint&&(minimum===revision||loaded.page.state.revision+1===minimum)&&readyPageForContinuity(loaded.page,target,hint)){controller.hold(target,mesh,token,hint,pair);}else controller.suspend();return;}
   if(!loaded||!mesh||!token||source?.kind!=="personal"){controller.suspend();return;}
-  radio.current?.set(null,null);controller.observe({target,page,received:loaded.received,provider:mesh,token,unlocked,pair});
+  getRadio()?.set(null,null);controller.observe({target,page,received:loaded.received,provider:mesh,token,unlocked,pair});
  // The scoped child is keyed by target.key; only the actual proof matters.
  // eslint-disable-next-line react-hooks/exhaustive-deps
- },[page,loaded,provider,target.key,source,unlocked,pair,ownerCheck,media?.state?.joined,media?.state?.occupied,media?.state?.scope_revision,continuityHint,revision,version,minimum,error,commandProof]);
- useLayoutEffect(()=>{radio.current?.set(target.key,projectedRadio,!loaded&&!error);},[target.key,projectedRadio,loaded,error,radio]);
- useEffect(()=>{const timer=setInterval(()=>radio.current?.sync(),2000);return()=>clearInterval(timer);},[radio]);
- const unlock=useCallback(()=>{if(!ctx.current)try{ctx.current=new AudioContext();}catch{setStatus("file_error");return;}const context=ctx.current;void context.resume().then(()=>{if(alive.current&&ctx.current===context){setUnlocked(context.state==="running");setStatus(context.state==="running"?"":"unlock");}},()=>{if(alive.current)setStatus("unlock");});},[ctx,setUnlocked]);
- useEffect(()=>{if(own&&page?.state.desired==="playing"&&!ctx.current)queueMicrotask(()=>{if(alive.current)unlock();});},[own,page?.state.desired,unlock,ctx]);
+ },[page,loaded,provider,target.key,source,unlocked,pair,ownerCheck,media?.state?.joined,media?.state?.occupied,media?.state?.scope_revision,continuityHint,revision,version,minimum,error,commandProof,getRadio]);
+ useLayoutEffect(()=>{getRadio()?.set(target.key,projectedRadio,!loaded&&!error);},[target.key,projectedRadio,loaded,error,getRadio]);
+ useEffect(()=>{const timer=setInterval(()=>getRadio()?.sync(),2000);return()=>clearInterval(timer);},[getRadio]);
+ const unlock=useCallback(()=>{void resumeContext().then(running=>{if(alive.current)setStatus(running?"":"unlock");},()=>{if(alive.current)setStatus("file_error");});},[resumeContext]);
+ useEffect(()=>{if(own&&page?.state.desired==="playing"&&!getContext())queueMicrotask(()=>{if(alive.current)unlock();});},[own,page?.state.desired,unlock,getContext]);
  const selected=media?.selectedMusic,mediaState=media?.state,remoteMusic=media?.remoteMusic;
  // Read live refs when the meter samples, not during render.
  function signal():MeterInput|null {
   const hint=minimum===revision?readContinuityHint(continuityHint,membership_id,revision,version):readContinuityHint(commandProof,membership_id,minimum,version);const retained=loaded&&!error&&hint&&(minimum===revision||loaded.page.state.revision+1===minimum)&&readyPageForContinuity(loaded.page,target,hint)?loaded.page:null;
-  const context=ctx.current,s=(page??retained)?.state,token=provider?.current?.musicScope?.();
+  const context=getContext(),s=(page??retained)?.state,token=provider?.current?.musicScope?.();
   if(!context||context.state!=="running"||!s||s.desired!=="playing"||s.readiness!=="ready"||s.source.kind!=="personal"||token?.meetingId!==meeting_id||token.locationId!==target.locationId)return null;
   if(s.source.publisher_id===target.publisherId){const track=engine.current?.meterTrack();return track?{context,track}:null;}
   if(!selected||selected.peerId!==s.source.publisher_id||!mediaState?.joined||mediaState.track_layout_max!==2||mediaState.meeting_id!==meeting_id||!mediaState.peers.some(peer=>peer.id===selected.peerId&&peer.pair===selected.pair&&peer.track_layout_version===2)||remoteMusic?.[selected.peerId]!==selected.stream)return null;
   const track=selected.stream.getAudioTracks()[0];return track?{context,track}:null;
  }
- function enable(){setRadioIssue("");radio.current?.enable();unlock();}
+ function enable(){setRadioIssue("");getRadio()?.enable();unlock();}
  function userPlay(action:string){enable();if(queueEnabled&&(["queue_select","queue_select_owner"].includes(action)||source?.kind==="personal")&&!mediaState?.joined&&!mediaState?.occupied)provider?.current?.join();}
  const displayPage=display?.page??page,staleCatalogue=!!displayPage&&displayPage.catalogue_version!==version;
  const displayHint=minimum===revision?readContinuityHint(continuityHint,membership_id,revision,version):readContinuityHint(commandProof,membership_id,minimum,version);
