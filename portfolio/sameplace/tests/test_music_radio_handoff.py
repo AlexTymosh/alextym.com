@@ -204,13 +204,20 @@ def test_capture_without_committed_membership_has_no_effect(world):
 
 
 @pytest.mark.parametrize("desired", ["playing", "paused"])
-def test_guest_gets_reserve_radio_but_owner_waits_for_b2(world, desired):
+def test_guest_gets_reserve_radio_and_owner_gets_personal_intent(world, desired):
     world.state.personal = NS(scope=NS(publisher_id="other-id"))
     world.state.desired = desired
     world.state.readiness = "idle" if desired == "paused" else "ready"
     assert capture(world) == (TARGET, RadioHandoff("other", "playing"))
     world.state.personal.scope.publisher_id = "first-id"
-    assert capture(world) is None
+    world.state.personal.entries = (("track", 60000),)
+    world.state.cursor = 0
+    world.life.controllers[(world.meeting.id, SOURCE)]._position = lambda state: 1200
+    candidate = capture(world)
+    assert candidate[0] == TARGET
+    assert candidate[1].personal.track_id == "track"
+    assert candidate[1].personal.desired == desired
+    assert candidate[1].personal.position_ms == 1200
 
 
 def test_guest_reserve_does_not_export_stale_publication(world):

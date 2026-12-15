@@ -112,6 +112,7 @@ class Hub:
         # The Room SDK port may omit the optional music integration.
         music = getattr(self, "music_lifecycle", None)
         capture = getattr(music, "capture_radio_handoff", None)
+        previous_actor = meeting.local_chat.memberships.get(handoff_uid)
         candidate = (
             capture(meeting, locations, handoff_uid)
             if handoff_uid is not None and capture is not None
@@ -127,6 +128,9 @@ class Hub:
         if music is not None:
             if candidate is not None:
                 music.remember_radio_handoff(meeting, handoff_uid, candidate)
+            complete = getattr(music, "complete_handoff_move", None)
+            if handoff_uid is not None and complete is not None:
+                complete(meeting, handoff_uid, previous_actor)
             music.sync()
 
     def _touch(self, meeting, *, handoff_uid=None):

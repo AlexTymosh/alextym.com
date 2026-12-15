@@ -10,6 +10,7 @@ from uuid import uuid4
 
 from .location_radio import initial_live_seed
 from .music_handoff_radio import consume_radio_handoff
+from .music_handoff_personal import bind_personal, cancel_personal
 
 
 def mirror(controller, meeting, now):
@@ -40,7 +41,7 @@ def mirror(controller, meeting, now):
 def bind(life, scope, meeting, seed, now):
     controller = life.controller(scope)
     registry = life.registry()
-    consume_radio_handoff(life, meeting, scope.location_id, seed, registry, now)
+    intent = consume_radio_handoff(life, meeting, scope.location_id, seed, registry, now)
     legacy = meeting.local_radio.current(scope.location_id, initial_live_seed(seed, registry))
     if getattr(controller, "legacy_channel", None) is legacy:
         return controller
@@ -75,7 +76,12 @@ def bind(life, scope, meeting, seed, now):
         queue_order=(),
         stopped_by=None,
     )
+    # A recreated channel cannot inherit a previous reservation. Only the
+    # freshly consumed first-entry seed may establish one.
+    cancel_personal(controller, fallback=False)
     controller.legacy_channel = legacy
+    if intent is not None:
+        bind_personal(controller, intent)
     controller.receipts.clear()
     controller.queue.entries.clear()
     controller.queue.seen.clear()

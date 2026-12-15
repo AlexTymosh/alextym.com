@@ -161,6 +161,7 @@ def dispatch(life, controller, scope, meeting, actor, owner_uid, moderator, comm
     cat = life.catalogue
     op = command.op
     if op == "view":
+        life.activate_handoff(meeting, controller, scope)
         consent = life.consents.get(scope.key)
         if consent is not None and consent.scope != scope:
             consent = None
@@ -312,6 +313,7 @@ def dispatch(life, controller, scope, meeting, actor, owner_uid, moderator, comm
                 current.maintain()
                 if command.enqueue or scope in current.queue.seen:
                     current.sync_queue(scope, enqueue=command.enqueue)
+                life.activate_handoff(meeting, current, scope)
             life._notify(meeting.id)
         return {"generation": generation}
     if op == "restore":

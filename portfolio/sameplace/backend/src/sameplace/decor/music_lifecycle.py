@@ -5,7 +5,7 @@ invoking this bridge. Consent is live and connection-bound.
 """
 
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from hashlib import sha256
 from uuid import uuid4
 
@@ -16,6 +16,7 @@ from .music_handoff_radio import (
     prune_radio_handoffs,
     remember_radio_handoff,
 )
+from .music_handoff_personal import activate_personal, cancel_personal, maintain_personal, pending
 from .music_playback import LocationPlayback
 from .music_radio_bridge import mirror
 from .sources import sources
@@ -80,6 +81,33 @@ class MusicLifecycle:
 
     def remember_radio_handoff(self, meeting, uid, candidate):
         remember_radio_handoff(self, meeting, uid, candidate)
+
+    def complete_handoff_move(self, meeting, uid, previous):
+        """An explicit committed move, not generic loss or recovery."""
+        current = meeting.local_chat.memberships.get(uid)
+        person = meeting.people.get(uid)
+        if (
+            not self.active()
+            or previous is None
+            or current is None
+            or current[0] == previous[0]
+            or person is None
+        ):
+            return
+        player = self.controllers.get((meeting.id, previous[0]))
+        selected = player.state.personal if player is not None else None
+        if (
+            selected is not None
+            and selected.scope.publisher_id == person.public_id
+            and selected.scope.membership_id == previous[1]
+        ):
+            # Do not advance the shared queue on a voluntary location move.
+            # Normal transient-loss, decoder failure and end rules are unchanged.
+            player._commit(player._radio_fallback(player.state), fallback_reason="explicit_loss")
+            self._notify(meeting.id)
+
+    def activate_handoff(self, meeting, controller, scope):
+        return activate_personal(self, meeting, controller, scope)
 
     def _meeting(self, meeting_id):
         return next((m for m in self.hub.meetings.values() if m.id == meeting_id), None)
@@ -211,6 +239,12 @@ class MusicLifecycle:
         if not allowed:
             self._revoke(scope, transient=False)
             self._cancel_owner(scope.meeting_id, scope.publisher_id, location=scope.location)
+            meeting = self._meeting(scope.meeting_id)
+            if meeting is not None:
+                prune_radio_handoffs(self, {m.id: m for m in self.hub.meetings.values()})
+                controller = self.controllers.get(scope.location)
+                if controller is not None:
+                    maintain_personal(self, meeting, controller)
         self._notify(scope.meeting_id)
         return consent.generation
 
@@ -314,6 +348,21 @@ class MusicLifecycle:
         if identities is not None and person is not None:
             identities.add(person.public_id)
         changed = False
+        for key, seed in list(self.radio_handoffs.items()):
+            if (
+                key[0] == meeting.id
+                and seed.personal is not None
+                and (identities is None or seed.personal.publisher_id in identities)
+            ):
+                self.radio_handoffs[key] = replace(seed, personal=None)
+        for key, controller in self.controllers.items():
+            reservation = pending(controller)
+            if (
+                key[0] == meeting.id
+                and reservation is not None
+                and (identities is None or reservation[0].publisher_id in identities)
+            ):
+                changed = cancel_personal(controller, fallback=True) or changed
         for key, consent in list(self.consents.items()):
             if key[0] == meeting.id and (identities is None or key[1] in identities):
                 del self.consents[key]
@@ -374,6 +423,8 @@ class MusicLifecycle:
                     if controller.loss(selected.scope, selected.generation, transient=False):
                         changed.add(key[0])
             if controller.maintain():
+                changed.add(key[0])
+            if maintain_personal(self, meeting, controller):
                 changed.add(key[0])
         for meeting_id in changed:
             self._notify(meeting_id)
