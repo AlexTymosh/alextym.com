@@ -13,15 +13,16 @@ handoff, not a build gate. Read the ADR and specification before changing code.
 - Parallel PR at review: #425, open draft, `fix/sameplace-music-handoff`,
   head `793bedbbbbd7a9fdd5ad1533a172719bc84e8514`. Its 13 changed paths do not
   overlap PFS00. Recheck live branch/PR status at each checkpoint.
-- Draft PR number: pending Owner push/create; record the actual number next time.
+- Draft PR: #426, open and draft (verified at PFS01A).
 - Storage activation: **DISABLED / not provisioned by this work**.
 
 ## Checkpoint index
 
 | ID | State | Result |
 | --- | --- | --- |
-| PFS00 | Package prepared; branch/CI pending | ADR, specification, this ledger |
-| PFS01 | Next | Provider ports, models, adapters, disabled configuration |
+| PFS00 | Pushed; remote CI partially complete | ADR, specification, this ledger |
+| PFS01A | Package prepared; local/remote repo checks pending | Offline ports, models, memory and injected R2 adapters |
+| PFS01B | Next after PFS01A verification | SDK lock, guarded client construction, complete metadata contract |
 | PFS02 | Pending | Durable quota governor, reservation, strict stop |
 | PFS03 | Pending | Authenticated lifecycle and secure image processing |
 | PFS04 | Pending | Reconciliation, metrics, Owner controls |
@@ -126,3 +127,73 @@ Suggested continuation request:
 Continue Platform File Storage. Read docs/architecture/PLATFORM_FILE_STORAGE_PROGRESS.md,
 check the current branch, Draft PR and CI results. Resume at the first incomplete checkpoint.
 ```
+
+## PFS01A — 2026-12-15
+
+### Branch and control commit
+
+`feat/platform-file-storage`, Draft PR #426, observed head
+`7b09c8dc37f3701019757261f1927cd21349f76a` (PFS00); reviewed main remains
+`180b6862d5747e9ce9fd750bb8e4e196a1bfb6d1`. PR #425 changed paths checked:
+no intersection with this increment. Actual PFS01A commit is pending Owner
+installation/push; record its full SHA at the following checkpoint. Do not
+open another PR. Keep production disabled.
+
+### Implemented changes
+
+- Host-owned `backend/app/platform_storage`: typed immutable key/asset/variant
+  and object result models, error categories, synchronous provider/repository
+  protocols, disabled-only configuration, bounded thread-safe memory provider,
+  CAS metadata fake, and injected S3-shaped R2 adapter.
+- R2 methods map to one SDK method call each; conditional create-only PUT,
+  Standard class, SHA-256 and attempt/write identity, bounded read with digest
+  verification before exposing bytes, scoped list page, idempotent delete.
+  Reject a client config that does not specify single total attempt and auto
+  region. No presigning, automatic pagination, retries or implicit HEAD.
+- `backend/tests/test_platform_storage_foundation.py`: isolated tests already
+  covered by existing `backend:test` pytest discovery; no CI changes needed.
+- No routes, SDK dependency/lock, client factory, real credentials, Firestore
+  calls, domain integration or deployment changes. Nothing invokes the adapter
+  from the application. Fake metadata is not a durable authority or ACL.
+
+### Architecture decisions and caveats
+
+PFS01 split into A/B for a dependency-free, testable first increment. PFS01B
+must add pinned Boto3/lock and verify a bounded, explicit endpoint/credential
+factory, SDK timeout/checksum/redirect behavior, metadata/reference/operation
+contracts and CI discovery. Do not wire real provider I/O before PFS02 durable
+quota controls. This increment intentionally supports bounded WebP objects only;
+content decoding/validation and server re-encoding belong to PFS03. It accepts
+synthetic byte fixtures, not user uploads. The read adapter buffers at most
+4 MiB plus one byte for integrity verification before serving; the later
+service must bound concurrency and reserve all downstream bytes. No generic
+large-file streaming or arbitrary documents yet. Future adapter must preserve
+write IDs and checksums. Conditional 412 is not proof of no prior commit;
+HEAD 404 is not proof of failure after an ambiguous PUT. Never release the
+reservation on either observation alone. Real mutation timeout/retry/recovery
+is PFS02/PFS03. Source: https://developers.cloudflare.com/r2/api/s3/conditional-operations/
+
+### Verification
+
+- PFS00 Actions run 49641314205: backend, rag, project and docker succeeded;
+  frontend was still running at the last observation. No claim of full CI.
+- Isolated Python 3.13 / pytest: 36/36 foundation tests passed. Includes keys,
+  disabled settings, concurrent create, CAS/scope, bounded reads/digest/close,
+  single-call/error mapping, list bounds. An additional offline Boto3 1.43.18 /
+  botocore Stubber smoke validated the five S3 method schemas; no HTTP calls.
+  It is not a real-provider or actual SDK wire-retry acceptance test.
+- Installer fixture tests: 6/6 passed (isolated worktree and exact payload,
+  reviewed ledger replacement, idempotent reinstall, newer main, remote feature
+  update and conflicting ledger/source preservation).
+- Ruff unavailable in the package environment (installation unavailable).
+  Owner must run targeted Ruff checks and pytest against the actual repository.
+  Full GitHub CI on PFS01A commit pending. No cloud resources touched.
+
+### Problems and unfinished tasks
+
+Real quota/account evidence remains unverified, as does the SDK lock in the
+actual repository. No durable quota, metadata persistence, authenticated API,
+image processing, production storage, or zero-invoice guarantee exists yet.
+Next: verify PFS01A CI, then PFS01B (SDK wiring contract and metadata completion),
+then PFS02. Keep every checkpoint in Draft PR #426. Preserve the existing
+account photos and all unrelated projects. No new cloud calls or secrets.
