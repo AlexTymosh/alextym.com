@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import {useRouter} from "next/navigation";
 import { ROOM_ROOT } from "../room-transport";
 import { roomRequest, sharedRoomRead, type Room, type RoomPerson } from "../rooms/client";
@@ -36,6 +36,7 @@ import {fatalActivityCode,firstTableReady,launchTarget,loungeScene,previewSeats,
 import {RoomDialog} from "../design-system/RoomDialog";
 import {RoomHeader,type NavigationTheme,type RenderRoomHeader} from "../design-system/NavigationChrome.ru";
 import {RoomSidePanel,useRoomPanelGeometry} from "../design-system/RoomSidePanel.ru";
+import {resolveRoomTheme,roomPresentation,roomThemeStyle} from "../design-system/room-theme";
 import {activityName} from "../activities/client-adapters";
 import {acceptPacket,packetFor,recoveryScene,recoveryFor,type RecoveryScene,type ActivityUpdate} from "../activities/live-projection";
 import {Gossip} from "./Gossip.ru";
@@ -260,6 +261,9 @@ export function MeetingPanel({uid,room,profiles,onProfiles,scale,onDenied,onRoom
     null;
   const available=status==="online"&&!!snapshot&&!!me&&!dominoRecovery&&!exitRestoring&&!deniedActivity;
   const workspaceHeader=!!(!dominoRecovery&&!exitRestoring&&!recoveringLaunch&&sceneSnapshot&&sceneSpace&&!inLounge);
+  const themeWaiting=!deniedActivity&&!sceneSpace&&!!waitingTable&&!recoveringLaunch;
+  const presentation=roomPresentation({blocked:deniedActivity||exitRestoring||recoveringLaunch&&!dominoRecovery,dominoRecovery,workspace:workspaceHeader,waiting:themeWaiting,inLounge,locationId:locationScope?.locationId});
+  const roomTheme=resolveRoomTheme({site:navigationTheme,roomId:room.id,decor:gossipDecor,presentation,moduleId:dominoRecovery?"domino":workspaceHeader?sceneSpace?.module.module_id:themeWaiting?"preferans":undefined,reduced:navigationReduced});
   function exitRoom(){
     const id=joined?.activity_id??confirmedActivityId.current??(dominoVisit?"pending":null);
     const packet=activePacket?.runtime_revision===snapshot?.activity_runtime?.revision&&!activePacket?.code?activePacket:null;
@@ -269,7 +273,7 @@ export function MeetingPanel({uid,room,profiles,onProfiles,scale,onDenied,onRoom
   const renderHeader:RenderRoomHeader=(title,context,exit,exitDisabled)=> <RoomHeader theme={navigationTheme} reduced={navigationReduced} title={title} social={!workspaceHeader&&!waitingTable&&!dominoVisit&&!dominoRecovery&&!exitRestoring&&!recoveringLaunch} context={context} preferences={navigationPreferences} overlay={!workspaceHeader&&available&&!waitingTable&&!recoveringLaunch} locations={<button type="button" data-nav-context-button="true" aria-label={"\u041b\u043e\u043a\u0430\u0446\u0438\u0438"} title={"\u041b\u043e\u043a\u0430\u0446\u0438\u0438"} disabled={!available||!locationScope} aria-expanded={locationsOpen} onClick={()=>toggle("locations")}><RoomIcon name="locations"/><span data-room-action-label="true">{"\u041b\u043e\u043a\u0430\u0446\u0438\u0438"}</span></button>} activities={{open:tool==="activity"||tool==="preferans",run:()=>toggle("activity"),disabled:!available||!!joined||gossip,count:activityInvitation?1:undefined,unavailable:joined||gossip?"\u0410\u043a\u0442\u0438\u0432\u043d\u043e\u0441\u0442\u0438 \u0434\u043e\u0441\u0442\u0443\u043f\u043d\u044b \u0438\u0437 \u0433\u043e\u0441\u0442\u0438\u043d\u043e\u0439":undefined}} assistant={{open:tool==="assistant",run:()=>toggle("assistant"),disabled:!available}} chat={{open:chatOpen,run:()=>toggle("chat"),disabled:!available,count:chat.unread}} music={<MusicToolbar open={radioOpen} toggle={()=>toggle("music")} preferences={media.audio} update={media.updateAudio} disabled={!available} playing={available&&musicPlaying}/>} exit={exit??exitRoom} exitDisabled={exitDisabled}/>;
   const fallbackTitle=dominoRecovery||dominoVisit&&!sceneSpace?"\u0414\u041e\u041c\u0418\u041d\u041e":gossip?"\u0423\u0435\u0434\u0438\u043d\u0435\u043d\u0438\u0435":!inLounge&&sceneSpace?activityName(sceneSpace.module.module_id):waitingTable&&!inLounge?t("space.game_title"):room.name;
   const loungeContext=available&&!gossip&&!joined?<button type="button" data-nav-context-button="true" onClick={()=>toggle("friends")} aria-expanded={tool==="friends"} aria-label={t("modern.room_access")} title={t("modern.room_access")}><RoomIcon name="friends"/><span data-room-action-label="true">{t("modern.room_access")}</span></button>:null;
-  return <div ref={roomShellRef} className={styles.meetingShell} data-unified-room-chrome="true" data-room-reduced={navigationReduced===true}>
+  return <div ref={roomShellRef} className={styles.meetingShell} data-unified-room-chrome="true" data-room-reduced={navigationReduced===true} data-room-theme={roomTheme.id} data-room-theme-source={roomTheme.source} style={roomThemeStyle(roomTheme) as CSSProperties}>
     {!workspaceHeader&&renderHeader(fallbackTitle,loungeContext)}
     <MediaEntry provider={media.provider} view={media.view} audio={media.audio}/>
     {targetVisible&&unfinishedTarget&&snapshot&&<UnfinishedTargetEntry key={`${unfinishedTarget.spaceId}:${unfinishedTarget.binding}`} room={room} snapshot={snapshot} target={unfinishedTarget} onDismiss={dismissUnfinished}/>}
