@@ -13,17 +13,17 @@ handoff, not a build gate. Read the ADR and specification before changing code.
 - Parallel PR at review: #425, open draft, `fix/sameplace-music-handoff`,
   head `793bedbbbbd7a9fdd5ad1533a172719bc84e8514`. Its 13 changed paths do not
   overlap PFS00. Recheck live branch/PR status at each checkpoint.
-- Draft PR: #426, open and draft (verified at PFS01A).
+- Draft PR: #426, open and draft (verified at PFS01B).
 - Storage activation: **DISABLED / not provisioned by this work**.
 
 ## Checkpoint index
 
 | ID | State | Result |
 | --- | --- | --- |
-| PFS00 | Pushed; remote CI partially complete | ADR, specification, this ledger |
-| PFS01A | Package prepared; local/remote repo checks pending | Offline ports, models, memory and injected R2 adapters |
-| PFS01B | Next after PFS01A verification | SDK lock, guarded client construction, complete metadata contract |
-| PFS02 | Pending | Durable quota governor, reservation, strict stop |
+| PFS00 | Pushed; CI passed | ADR, specification, this ledger |
+| PFS01A | Pushed; four CI jobs passed, frontend pending | Offline ports, models, memory and injected R2 adapters |
+| PFS01B | Package prepared; lock/Ruff/CI pending | SDK lock, guarded client construction, complete metadata contract |
+| PFS02 | Next after PFS01B verification | Durable quota governor, reservation, strict stop |
 | PFS03 | Pending | Authenticated lifecycle and secure image processing |
 | PFS04 | Pending | Reconciliation, metrics, Owner controls |
 | PFS05 | Pending | Account integration and legacy compatibility |
@@ -197,3 +197,88 @@ image processing, production storage, or zero-invoice guarantee exists yet.
 Next: verify PFS01A CI, then PFS01B (SDK wiring contract and metadata completion),
 then PFS02. Keep every checkpoint in Draft PR #426. Preserve the existing
 account photos and all unrelated projects. No new cloud calls or secrets.
+
+## PFS01B — 2026-12-15
+
+### Branch and control commit
+
+`feat/platform-file-storage`, Draft PR #426. Observed head
+`1097c3f4add0c61b25385876c1cc1587ce92168c` contains the published PFS01A
+foundation and the Windows `pytest.param(..., id="oversized")` correction.
+Main remains `180b6862d5747e9ce9fd750bb8e4e196a1bfb6d1`; PR is mergeable.
+PFS01B is a local package, not a remote commit. Resolve the new checkpoint
+SHA after push and record it at PFS02. The same Draft PR remains open.
+
+### Implemented changes and decisions
+
+- `providers/sdk.py`: explicitly selected, validated R2 account/bucket and
+  default/EU/US jurisdiction endpoint, no arbitrary endpoint, explicit
+  credentials (redacted repr), SigV4/path style, region auto, timeouts 3/10 s,
+  pool size 4, single total attempt, no proxy discovery, optional checksums
+  only when required. The factory is OFFLINE ONLY: a `before-send.s3` hook
+  denies every wire dispatch, even if SDK retry or redirect behavior differs.
+  It is not a real quota governor or a security boundary against arbitrary
+  Python code. No raw SDK client is registered with the host or any project.
+  Production factory must be designed with an explicit per-attempt governor
+  contract before the fence is replaced. No presigned URLs.
+- `metadata.py`: immutable bounded AssetRecord, FileReference, OperationRecord,
+  and aggregate CAS/operation repository protocols. Up to 8 variants and 32
+  references per record; verify identity, scope, duplicates, timestamps,
+  digest/fence, READY with a variant and domain reference, DELETED without
+  live locators/references. The aggregate is a validation contract, not a
+  decision to store unbounded arrays or a replacement durable database.
+  Cross-project references are deliberately not supported in this first
+  contract; domain projection and actual authorization remain separate.
+  PFS02/PFS03 must implement durable repositories, atomic idempotency and
+  authorization, immutable physical variants and recovery; record validation
+  alone does not establish them.
+- `backend/pyproject.toml` pins Boto3 and Botocore 1.43.18, the exact tested
+  versions. The dependency lock must be resolved on the Owner's machine using
+  `uv lock` (no upgrade flag) and committed with this checkpoint. No fabricated
+  lockfile. The future image processing dependency is deferred to PFS03.
+- Two new test modules are under `backend/tests/`; existing pytest testpaths,
+  backend:check, task ci and CI workflow cover them without new jobs.
+- No main.py/host wiring, R2 calls, actual Firestore metadata, API, cloud
+  secrets, settings or deployment changes. Storage remains DISABLED.
+
+### Local and remote verification
+
+- PFS00: Actions run 49641314205 completed successfully (verified GitHub).
+- PFS01A: Actions run 49644706608: backend, project, RAG and Docker completed
+  successfully; frontend still running when checked. No full-green claim.
+- Windows error in PFS01A: the large bytes parameter generated a test ID
+  exceeding the 32,767-character environment variable limit. The explicit
+  `oversized` ID is present on the published head; payload size is unchanged.
+- Offline isolated pytest with installed Boto3/Botocore 1.43.18: 62/62 passed
+  (36 previous plus 26 new). Includes real Stubber schema checks for PUT, HEAD,
+  GET, LIST, DELETE, failure mapping, no actual transport on unstubbed calls,
+  endpoint/credentials checks and record validation. The PFS01A fixture was
+  reconstructed from its previous package with the confirmed Windows ID fix;
+  not a full repository checkout. No real provider I/O.
+- Installer: 7/7 disposable Git scenarios passed, including nonoverlapping
+  pyproject merge, remote feature sync, conflicting pin/source/ledger
+  preservation and repeated installation. Payload UTF-8/whitespace/language
+  checks: 6/6. Default pytest discovery in the isolated fixture collected
+  62 tests; Python compileall passed. Latest check of PR #425: no overlap
+  with the manifest paths or generated uv.lock.
+- Ruff and PyPI network unavailable in the package runtime. Owner must run
+  `uv lock`, `uv sync --locked --extra dev`, targeted Ruff and pytest, then
+  commit `backend/uv.lock` with the manifest files. Full lock resolution and
+  Windows verification are pending. See external VERIFICATION.md for package
+  installer checks. No full task ci run is claimed for this increment.
+
+### Problems, unfinished work and next step
+
+The real provider's conditional PUT, checksum support and wire-attempt
+behavior remain unverified against R2. No governor, durable storage reservations,
+Firestore operation ledger, downstream quota controls or real service activation
+exists yet. Account-wide cost evidence is still a PFS06 gate.
+Next: publish PFS01B, verify the resolved lock and CI, then PFS02A strict quota
+policy and atomic reservation contract with offline concurrency/failure tests;
+follow with PFS02B durable Firestore implementation and fenced dispatch.
+Do not expose routes before the complete governor is verified.
+
+Sources: https://developers.cloudflare.com/r2/examples/aws/boto3/ and
+https://developers.cloudflare.com/r2/api/tokens/ (endpoint/jurisdiction);
+https://pypi.org/project/boto3/1.43.18/ and
+https://pypi.org/project/botocore/1.43.18/ (release availability).
