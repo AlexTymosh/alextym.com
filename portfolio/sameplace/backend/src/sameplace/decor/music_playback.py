@@ -770,12 +770,16 @@ class LocationPlayback:
             fallback_reason="publisher_failed" if action == "failed" else None,
         )
 
-    def loss(self, scope, generation, *, transient):
+    def loss(self, scope, generation, *, transient, explicit_departure=False):
         """Trusted lifecycle notification for the exact selected publication."""
         s = self.state
         if s.personal is None or s.personal.scope != scope or s.personal.generation != generation:
             return False
-        if s.deadline is not None and self.clock() >= s.deadline:
+        if explicit_departure and not transient:
+            # A deliberate endpoint exit is not a natural end or decoder failure.
+            # Keep the remaining queue available, but never auto-select its next owner.
+            self._commit(self._radio_fallback(s), fallback_reason="explicit_loss")
+        elif s.deadline is not None and self.clock() >= s.deadline:
             self._commit(self._fallback(s, lost_scope=scope), fallback_reason="deadline")
         elif transient and s.desired == "playing":
             if s.readiness == "recovering":

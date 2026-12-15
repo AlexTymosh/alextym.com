@@ -33,9 +33,13 @@ from .social_locations import (
 from ..contracts.activity_runtime import ModuleRef
 
 
-def _touch(hub, meeting):
+def _touch(hub, meeting, *, handoff_uid=None):
     meeting.activity_revision += 1
-    hub._touch(meeting)
+    music = getattr(hub, "music_lifecycle", None)
+    if handoff_uid is not None and getattr(music, "capture_radio_handoff", None) is not None:
+        hub._touch(meeting, handoff_uid=handoff_uid)
+    else:
+        hub._touch(meeting)
 
 
 def reconcile(hub, meeting):
@@ -861,7 +865,13 @@ def space_action(runtime, host, actor, slug, proof, body):
                 ):
                     person.location, person.role = "lounge", "visit"
             remove_empty(meeting, space)
-            _touch(hub, meeting)
+            # Only guarded voluntary entry/return, after the durable mutation
+            # and final transition recheck. Invite, close, exit and reconcile
+            # must not invent a first entrant or carry a source.
+            voluntary = checked is not None and (
+                action in {"join", "leave", "finish_leave"} or (action == "answer" and body.accept)
+            )
+            _touch(hub, meeting, handoff_uid=actor.uid if voluntary else None)
             result = {"space": projection(meeting, actor.uid)}
             if switching:
                 result["pending_space"] = pending_projection(meeting, actor.uid)

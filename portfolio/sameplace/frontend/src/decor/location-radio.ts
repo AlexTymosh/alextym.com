@@ -38,20 +38,39 @@ export class RadioOutput {
   private playing=false;
   private allowed=false;
   private offset=0;
+  private parked:{sourceKey:string;until:number}|null=null;
   constructor(private node:HTMLAudioElement,private recorded:(id:string)=>string,private release:(url:string)=>void,private blocked:()=>void,private now=()=>Date.now(),private streamError?:(code:number)=>void){}
-  set(scopeKey:string|null,page:RadioPage|null){
+  set(scopeKey:string|null,page:RadioPage|null,awaiting=false){
     const source=page?.sources[page.state.source_id];
     const key=scopeKey&&source?.available?JSON.stringify([scopeKey,source.id,source.mode,source.url]):"";
+    if(this.parked){
+      const parked=this.parked;
+      if(scopeKey&&!page&&awaiting&&this.now()<parked.until)return;
+      const sourceKey=source&&JSON.stringify([source.id,source.mode,source.url]);
+      if(key&&page?.state.playback==="playing"&&sourceKey===parked.sourceKey&&this.now()<parked.until&&!this.node.error){
+        this.parked=null;this.key=key;
+      }else this.detach();
+    }
     if(this.key!==key){this.detach();this.key=key;if(key&&source){this.url=source.mode==="recorded"?this.recorded(source.id):source.url;this.node.loop=source.mode==="recorded";if(this.url)this.node.src=this.url;}}
     if(page!==this.page&&page)this.offset=page.server_now_ms-this.now();
     this.page=page;
     this.sync(true);
   }
+  /** A live public station may keep its paused decoder during a scoped UI
+   * remount. No page, playback key or active play promise survives parking.
+   * Only a freshly validated destination page can resume the exact station. */
+  park(){
+    const p=this.page,source=p?.sources[p.state.source_id];
+    if(!this.key||!this.allowed||p?.state.playback!=="playing"||source?.mode!=="live_radio"||!source.available||!this.url||this.node.error){this.dispose();return;}
+    this.pause();this.page=null;this.key="";
+    this.parked={sourceKey:JSON.stringify([source.id,source.mode,source.url]),until:this.now()+15000};
+  }
   enable(){this.allowed=true;if(this.key&&this.node.error)this.node.load();this.sync(true);}
   gain(value:number){this.node.volume=value;this.node.muted=value===0;}
   private pause(){this.epoch++;this.playing=false;this.node.pause();}
-  private detach(){this.pause();this.node.removeAttribute("src");this.node.load();if(this.url?.startsWith("blob:"))this.release(this.url);this.url=undefined;this.key="";}
+  private detach(){this.parked=null;this.pause();this.node.removeAttribute("src");this.node.load();if(this.url?.startsWith("blob:"))this.release(this.url);this.url=undefined;this.key="";}
   sync(force=false){
+    if(this.parked){if(this.now()>=this.parked.until||this.node.error)this.detach();else if(!this.node.paused)this.pause();return;}
     const p=this.page,source=p?.sources[p.state.source_id];
     if(!this.key||!p||!source?.available||!this.allowed||p.state.playback!=="playing"){
       if(this.playing||!this.node.paused)this.pause();
@@ -64,6 +83,6 @@ export class RadioOutput {
       void this.node.play().then(()=>{if(epoch===this.epoch)this.playing=false;},(error:unknown)=>{if(epoch===this.epoch){this.playing=false;this.allowed=false;const code=this.node.error?.code??(error instanceof DOMException&&error.name==="NotSupportedError"?4:0);if(code&&this.streamError)this.streamError(code);else this.blocked();}});
     }
   }
-  failed(){if(this.key&&this.node.error){const code=this.node.error.code;this.pause();this.allowed=false;if(this.streamError)this.streamError(code);else this.blocked();}}
+  failed(){if(this.parked){this.detach();return;}if(this.key&&this.node.error){const code=this.node.error.code;this.pause();this.allowed=false;if(this.streamError)this.streamError(code);else this.blocked();}}
   dispose(){this.page=null;this.detach();}
 }

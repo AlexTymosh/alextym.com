@@ -42,7 +42,7 @@ export function plan(consent:boolean,tracks:readonly CandidateTrack[],playlists:
   for(const item of items){if(!fits([...pending,item]))flush();if(!fits([item]))throw Error("MUSIC_CATALOGUE_LIMIT");pending.push(item);}flush();
  };
  add("tracks",result.tracks);add("playlists",result.playlists);
- // Reserve capacity for consent, begin, commit, withdrawal and playback commands.
+ // Bound each transaction and leave publication-lane capacity for consent and fresh membership.
  if(result.batches.length>MAX_PUBLICATION_BATCHES){
   result.batches=result.batches.slice(0,MAX_PUBLICATION_BATCHES);result.limited=true;
   result.tracks=[];result.playlists=[];
