@@ -9,21 +9,21 @@ handoff, not a build gate. Read the ADR and specification before changing code.
 - Feature branch: `feat/platform-file-storage`
 - Dedicated worktree: `alextym-platform-storage` (sibling of the primary checkout)
 - PR strategy: one Draft PR into `main`, no merge until final acceptance.
-- Reviewed `main`: `180b6862d5747e9ce9fd750bb8e4e196a1bfb6d1` (#424).
-- Parallel PR at review: #425, open draft, `fix/sameplace-music-handoff`,
-  head `793bedbbbbd7a9fdd5ad1533a172719bc84e8514`. Its 13 changed paths do not
-  overlap PFS00. Recheck live branch/PR status at each checkpoint.
-- Draft PR: #426, open and draft (verified at PFS01B).
+- Latest reviewed `main`: `1fad5d0f0ee053ef072c62164e136fa7c87567bb` (#425).
+- Parallel PR #425: merged. Its 39 changed paths between the two main SHAs
+  do not overlap PFS02A. Recheck live branch/PR status at each checkpoint.
+- Draft PR: #426, open and draft (verified at PFS02A).
 - Storage activation: **DISABLED / not provisioned by this work**.
 
 ## Checkpoint index
 
 | ID | State | Result |
 | --- | --- | --- |
-| PFS00 | Pushed; CI passed | ADR, specification, this ledger |
-| PFS01A | Pushed; four CI jobs passed, frontend pending | Offline ports, models, memory and injected R2 adapters |
-| PFS01B | Package prepared; lock/Ruff/CI pending | SDK lock, guarded client construction, complete metadata contract |
-| PFS02 | Next after PFS01B verification | Durable quota governor, reservation, strict stop |
+| PFS00 | Published; CI passed | ADR, specification, this ledger |
+| PFS01A | Published; CI passed | Offline ports, models, memory and injected R2 adapters |
+| PFS01B | Published; CI in progress | SDK lock, guarded client construction, complete metadata contract |
+| PFS02A | Package ready; not pushed | Strict policy, atomic offline reservation model |
+| PFS02B | Next | Durable Firestore quota ledger, bounded credits, fenced dispatch |
 | PFS03 | Pending | Authenticated lifecycle and secure image processing |
 | PFS04 | Pending | Reconciliation, metrics, Owner controls |
 | PFS05 | Pending | Account integration and legacy compatibility |
@@ -282,3 +282,106 @@ Sources: https://developers.cloudflare.com/r2/examples/aws/boto3/ and
 https://developers.cloudflare.com/r2/api/tokens/ (endpoint/jurisdiction);
 https://pypi.org/project/boto3/1.43.18/ and
 https://pypi.org/project/botocore/1.43.18/ (release availability).
+
+## PFS02A - 2026-12-15
+
+### Branch and control commit
+
+`feat/platform-file-storage`, Draft PR #426. Observed head
+`ec3e556ed2a803343bcc610e921acffc734e745e` is PFS01B with the resolved
+`backend/uv.lock`. Boto3 and Botocore are both locked to 1.43.18;
+`jmespath` 1.1.0 and `s3transfer` 0.18.0 are present. Reviewed main advanced
+during this checkpoint to `1fad5d0f0ee053ef072c62164e136fa7c87567bb`
+(#425 merged). The 39 changed paths between previous main and that commit
+do not intersect this payload, the storage foundation, SDK lock or CI files.
+The installer merges current main normally. No force push, reset, or new PR.
+PFS02A commit is not yet created; record the actual SHA after Owner push.
+
+### Implemented changes
+
+- `backend/app/platform_storage/quota.py`: typed scopes and metric/window
+  rules, bounded immutable policy, verified period snapshots, integer hard
+  stop, provider-attempt cost classification, downstream estimates, pure
+  `plan_charges` transaction calculation, `QuotaLedger` port and thread-safe
+  `MemoryQuotaLedger` reference implementation. Require explicit budgets for
+  each positive cost at global/project/user/purpose scope and every required
+  window. Missing durable counter is not treated as zero by the planner.
+- Storage, Class A/B, Render/Vercel bytes, combined gateway transfer,
+  Firestore reads/writes/deletes and maintenance have separate counters.
+  Apply `floor(internal * 9 / 10)` exactly; absolute provider ceilings remain
+  6,300,000,000 bytes, 630,000 Class A and 6,300,000 Class B. Daily and
+  downstream limits can be lower. No paid mode. The entire charge set is
+  checked before any state mutation under the reference ledger lock.
+- Identical reservation UUID/request replays return the same record without
+  new charges; changed request conflicts. Claim once within a maximum 5 s
+  permit and verified billing/day/freshness interval; expired/disabled/clock
+  failure or reversal stops new admission. Manual stop latches closed.
+  Already consumed or abandoned reservations cannot be reused. Final,
+  uncertain and abandoned attempts remain charged; no unsafe refund/reset.
+- `backend/tests/test_platform_storage_quota.py`: 44 new offline tests.
+  Includes all budget axes, exact limits, atomic denial, independent storage
+  versus read/delete, concurrent allocation and one-time claims, idempotency,
+  expiry/clock/stop, no refund and transaction-plan counter validation.
+
+### Architecture decisions and caveats
+
+The reference ledger is deliberately **not durable** and cannot authorize
+real provider I/O. The previous SDK network fence stays untouched. This
+checkpoint never exposes an API or wires `MemoryQuotaLedger` into the host.
+The planner is reusable within a future Firestore transaction; callers must
+atomically commit the full charge set with current policy, period, fencing
+and idempotency. No network operation inside a retriable transaction.
+Scope IDs are trusted service inputs, not browser-provided authorization.
+No automatic storage release even after a successful DELETE: actual durable
+release requires proof of physical deletion and reference/lifecycle checks.
+A new attempt requires a new ID and budget. Do not use `finish` as proof of
+a successful physical deletion or as a refund. The memory model uses one
+reservation per modeled provider attempt. Durable credit blocks, bounded
+transaction retries, abort/reconcile, rollover, secure epoch refresh and
+actual per-wire dispatch are PFS02B/PFS03. The 5 s permit is checked at
+claim, not yet a wire-level enforcement or multi-process kill-switch SLA.
+
+The proposed pilot defaults from the specification are upper bounds, not
+verified account budgets. The new daily Class A ceiling is 100 attempts
+(not 100 uploads), which is intentionally more conservative. Separate Render
+and Vercel byte estimates and their combined sum all obey the pilot transfer
+ceilings. For the new metrics a proposed internal daily maintenance ceiling
+of 100 and Firestore deletes ceiling of 500 were chosen; these are subject
+to lowering and approval before real activation. The costs are caller
+estimates with lower-bound checks; actual authentication, Firestore admission
+and retry overhead and both host transfers still need measurement and
+conservative enforcement. In particular, budgeting a ledger transaction
+inside itself is not sufficient to bound its own reads/retries: design a
+separate pre-admission allowance and account for rejected attempts in PFS02B.
+Do not treat an offline clock, fake initial usage or the fixed published
+ceilings as verified provider evidence. No automatic period rollover.
+
+### Verification
+
+- PFS00 and PFS01A GitHub Actions runs 49641314205 and 49644706608 completed
+  successfully (observed via GitHub). PFS01B run 49646554674: backend,
+  project, RAG and Docker succeeded; frontend still in progress at last
+  observation. No full PFS01B green claim until verified.
+- PFS02A isolated Python 3.13/pytest with the previous package-derived
+  foundation (not the entire repository): 106/106 passed, 44 new and 62
+  existing, including Boto3/Botocore Stubber tests. Default pytest collection
+  in that fixture: 106. Compileall passed. No actual R2/Firestore calls.
+- Installer and package checks: see external VERIFICATION.md. New test is
+  under the existing backend/tests testpaths; no Taskfile/CI changes needed.
+- Ruff unavailable in this runtime; Owner must run targeted Ruff and pytest
+  in the actual branch after syncing the new main. PFS02A GitHub CI pending
+  installation and push. No full local task ci claimed.
+
+### Problems, unfinished tasks and next checkpoint
+
+No overlap with the observed #425 merge. The account/provider settings,
+current shared consumption, Firestore, Render/Vercel budgets and billing
+reset remain unverified. Strict production quota and R2 activation remain
+blocked. PFS02B must implement durable transactional reservations, independent
+pre-admission caps for Firestore work, bounded operation-credit blocks,
+verified period/control epoch, and multi-instance/restart and fault tests.
+Use explicit verification evidence before any re-enable or release. Keep
+SDK transport offline until a complete safe per-attempt path is accepted.
+Then PFS03: lifecycle, authorization, image handling and gateway. Continue
+within Draft PR #426; no user-facing API, actual bucket or profile migration
+from this checkpoint.
