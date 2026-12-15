@@ -385,3 +385,116 @@ SDK transport offline until a complete safe per-attempt path is accepted.
 Then PFS03: lifecycle, authorization, image handling and gateway. Continue
 within Draft PR #426; no user-facing API, actual bucket or profile migration
 from this checkpoint.
+
+## PFS02B1 - 2026-12-15
+
+### Branch and control commit
+
+`feat/platform-file-storage`, Draft PR #426, observed head
+`d1bef1cc67a5f4342401690b747d0113d9e85091` (PFS02A). Reviewed main
+`1fad5d0f0ee053ef072c62164e136fa7c87567bb` contains merged PR #425.
+GitHub compare reports 5 commits ahead and 0 behind main. No changed paths
+from #425 intersect storage or this ledger. The package installer still
+fetches and merges current main without force/reset. The new checkpoint SHA
+is not known before Owner push; record it at PFS02B2. Keep PR #426 in Draft.
+
+### Implemented changes
+
+- `quota_store.py`: `TransactionalQuotaLedger`, an explicit transaction
+  port, bounded schema-v1 control/counter/reservation documents, canonical
+  scope hashes, typed serialization, all-scope atomic admission via the
+  existing `plan_charges`, and compare/claim/finish/abandon/stop transitions.
+  Four scope documents hold only bounded metric/window maps. Reserve reads
+  the control, reservation and four scopes; writes all four counters and
+  the reservation in the same transaction. Existing reservation replay
+  cannot double-charge or grant a second claim. No missing-counter zero
+  defaults, automatic reset, period initialization, storage release, or
+  refund. All budget changes and period transitions require a fresh
+  independently verified generation and explicit carry-forward; no runtime
+  re-enable or policy provisioning API is implemented.
+- Use server snapshot read time for the control window. Claim checks epoch,
+  disabled state, expiry and maximum remaining 5-second permit. A lost
+  commit response is a denial; if the claim actually committed, replay is
+  rejected. Closing a reservation after stop only records state; it cannot
+  authorize external I/O or reclaim capacity.
+- `quota_firestore.py`: local-emulator-only transaction adapter, explicit
+  opt-in, IPv4 loopback endpoint, synthetic `demo-pfs-<12 hex>` project,
+  anonymous credentials and verified emulator host on the SDK client.
+  One transaction callback attempt (`max_attempts=1`); document reads
+  specify retry=None and timeout=3s. Bound unique reads/writes and forbid
+  read-after-write and blind writes. No real Firebase credential factory,
+  startup integration, production client or change to the offline R2 fence.
+- Mandatory independent `TransactionAdmission` before every attempted
+  transaction, including rejected requests, replays and stop. Logical
+  document upper bounds: reserve 6 reads/5 writes, claim 2/1, close 1/1,
+  stop 1/1. Reject cost estimates below 9 reads/7 writes for a complete
+  attempt lifecycle. These are minimum accounting estimates, not complete
+  SDK/RPC/auth costs. The upstream allowance is an injected interface; the
+  finite in-memory implementation in tests is not a production authority.
+- Two test modules cover multiple ledger instances over a single atomic
+  fixture store, exact thresholds, concurrent single claim, crash/lost
+  reply, stale epoch, missing/corrupt counters, upstream admission, SDK
+  shape, read/write bounds and optional real local emulator acceptance.
+
+### Architecture decisions and limitations
+
+PFS02B is split into B1 (transaction state and emulator adapter) and B2
+(independent admission authority and bounded credits, real emulator and
+wire-dispatch acceptance). The strict 90% hard stop remains unchanged.
+B1 deliberately does not enable any actual provider calls. Server snapshot
+validation is not a wire-time permit, and a committed claim alone must not
+be reused to send R2 requests. Any subsequent dispatcher must recheck time,
+control generation and one-attempt consumption before network dispatch.
+The independent upstream gate must use a verified cross-process allowance
+that survives restart and cannot mint free credits by restarting. Plan and
+measure an existing external atomic store or another independently bounded
+allocation mechanism before choosing one; do not implicitly enable paid
+Redis or Firestore. Account for the admission authority's own request
+budget as well. An SDK max_attempts setting does not prove every underlying
+RPC is non-retrying; measure and bound retry/rollback/commit costs before
+production. Provisioning, emergency stop when ordinary allowance is exhausted,
+verified reset/rollover, maintenance, reconciliation, physical release and
+provider-specific attempt accounting remain explicit gates.
+
+A complete successful individual attempt would consume at least 7 logical
+Firestore writes and up to 9 reads in this unbatched model. Under the current
+450-write/day hard stop, that alone permits at most 64 attempts/day even
+before other work. This is not the planned 900-read/day throughput. Implement
+bounded operation-credit blocks and test cost/availability before choosing
+production budgets; do not relax ceilings to hide overhead. The quota store
+is host-owned and no existing project behavior changes.
+
+### Verification
+
+- PFS00, PFS01A and PFS01B Actions runs 49641314205, 49644706608 and
+  49646554674 completed successfully (GitHub). PFS02A run 49648325395:
+  backend, project, RAG and Docker succeeded; frontend still running at
+  last check. No full-green claim for PFS02A at preparation time.
+- Isolated Python 3.13 fixture (previous package-derived modules; not a full
+  checkout; quota.py matches GitHub blob ded7f088bdad199f2c136bdbea660965033b0b46):
+  154 passed, 1 skipped. Includes 106 earlier tests plus 48 new passing tests
+  and one explicit opt-in local emulator test. Collection: 155 tests. Compileall
+  passed. No actual Firestore emulator or R2 requests performed in this runtime.
+  SDK shape checks in B1 use a fake client, not an actual Firestore SDK install.
+- Python dependencies, lock, Taskfile and CI workflow unchanged. Existing
+  backend/tests pytest collection includes both new test files; the real
+  emulator test is skipped unless explicitly opted in. Locked Firestore
+  SDK version on GitHub is 2.34.1. No Ruff executable or Firestore emulator
+  available in the package environment; Owner must run targeted Ruff and
+  tests in the actual repository. Full task ci is not claimed here.
+- Installer verification and ZIP checks are recorded in external
+  VERIFICATION.md. PFS02B1 remote CI is pending installation/push.
+
+### Problems, unfinished tasks and next checkpoint
+
+PFS02B2: implement a safe independent pre-admission authority and bounded
+credit-block model, integrate an actual local Firestore emulator acceptance
+(including competing processes, failed commits and stop/expiry), prove
+retry/attempt fencing and period/counter persistence. Keep cloud access off
+until all gates are satisfied. No real provider usage, durable production
+Firestore instance, or verified account-wide cost boundary exists yet.
+PFS03+ remain as specified. No new PR and no merge before PFS06.
+
+References: https://docs.cloud.google.com/python/docs/reference/firestore/latest/google.cloud.firestore_v1.transaction.Transaction
+and https://docs.cloud.google.com/firestore/native/docs/emulator (SDK
+transaction/emulator contracts; real environment behavior still unverified).
