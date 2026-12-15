@@ -104,10 +104,19 @@ class Hub:
         self.capacity_edits: set[str] = set()
         self.wakeups = Wakeups()
 
-    def sync_local_chat(self, meeting):
+    def sync_local_chat(self, meeting, *, handoff_uid=None):
         from ..activities.spaces import channel
 
         locations = {uid: channel(meeting, uid) for uid in meeting.people}
+        # Capture only an explicit authorized move, never maintenance/reconnect.
+        # The Room SDK port may omit the optional music integration.
+        music = getattr(self, "music_lifecycle", None)
+        capture = getattr(music, "capture_radio_handoff", None)
+        candidate = (
+            capture(meeting, locations, handoff_uid)
+            if handoff_uid is not None and capture is not None
+            else None
+        )
         for uid, location in locations.items():
             previous = meeting.local_chat.memberships.get(uid)
             if previous is not None and previous[0] != location:
@@ -115,13 +124,16 @@ class Hub:
         meeting.gossip_recovery.sync(locations, self.clock())
         meeting.local_chat.sync(locations)
         meeting.local_radio.sync(meeting.local_chat)
-        # Room SDK ports may omit the optional music integration.
-        music = getattr(self, "music_lifecycle", None)
         if music is not None:
+            if candidate is not None:
+                music.remember_radio_handoff(meeting, handoff_uid, candidate)
             music.sync()
 
-    def _touch(self, meeting):
-        self.sync_local_chat(meeting)
+    def _touch(self, meeting, *, handoff_uid=None):
+        if handoff_uid is None:
+            self.sync_local_chat(meeting)
+        else:
+            self.sync_local_chat(meeting, handoff_uid=handoff_uid)
         meeting.sequence += 1
         self.wakeups.notify(meeting.id)
         if self.media_observer is not None:
@@ -622,7 +634,7 @@ class Hub:
                     person.location = proposal["location"]
                     # This is a visit preference, not an allocated game seat.
                     person.role = "watch" if proposal["role"] == "watch" else "visit"
-                self._touch(meeting)
+                self._touch(meeting, handoff_uid=uid if command.accept else None)
             return {"status": answer}
 
     def cancel(self, slug, uid, command):
@@ -689,5 +701,5 @@ class Hub:
 
                 cancel_departing(meeting, person)
                 person.location, person.role = command.location, "visit"
-                self._touch(meeting)
+                self._touch(meeting, handoff_uid=uid)
             return {"ok": True}

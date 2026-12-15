@@ -9,6 +9,7 @@ from dataclasses import replace
 from uuid import uuid4
 
 from .location_radio import initial_live_seed
+from .music_handoff_radio import consume_radio_handoff
 
 
 def mirror(controller, meeting, now):
@@ -39,6 +40,7 @@ def mirror(controller, meeting, now):
 def bind(life, scope, meeting, seed, now):
     controller = life.controller(scope)
     registry = life.registry()
+    consume_radio_handoff(life, meeting, scope.location_id, seed, registry, now)
     legacy = meeting.local_radio.current(scope.location_id, initial_live_seed(seed, registry))
     if getattr(controller, "legacy_channel", None) is legacy:
         return controller

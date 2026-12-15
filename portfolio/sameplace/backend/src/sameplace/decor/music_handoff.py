@@ -1,4 +1,4 @@
-"""SP-UX handoff policy; intentionally not connected to runtime in UX01-A.
+"""SP-UX handoff policy for authorized public location transitions.
 
 Inputs are facts from the authorized server transition, never request fields.
 A decision is not a grant, a media route, a playback command or a receipt.
@@ -59,7 +59,7 @@ def decide_handoff(facts: HandoffFacts) -> HandoffDecision:
         return HandoffDecision.NO_TRANSFER
     if not facts.source_authorized:
         return HandoffDecision.NO_TRANSFER
-    if facts.source_desired != "playing" or not facts.source_ready:
+    if facts.source_desired not in {"playing", "paused"} or not facts.source_ready:
         return HandoffDecision.UNRESOLVED
     if facts.source_kind == "live_radio":
         return HandoffDecision.INHERIT_RADIO

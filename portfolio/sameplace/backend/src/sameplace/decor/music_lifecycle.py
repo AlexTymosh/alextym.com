@@ -10,6 +10,12 @@ from hashlib import sha256
 from uuid import uuid4
 
 from .music_catalogue import CatalogueError, MusicCatalogues, Scope, opaque
+from .music_handoff_radio import (
+    RadioHandoff,
+    capture_radio_handoff,
+    prune_radio_handoffs,
+    remember_radio_handoff,
+)
 from .music_playback import LocationPlayback
 from .music_radio_bridge import mirror
 from .sources import sources
@@ -64,9 +70,16 @@ class MusicLifecycle:
         self.catalogue = MusicCatalogues(self.authorize, hub.clock)
         self.consents: dict[tuple[str, str], Consent] = {}
         self.controllers: dict[tuple[str, str], LocationPlayback] = {}
+        self.radio_handoffs: dict[tuple[str, str], RadioHandoff] = {}
 
     def active(self):
         return self.enabled() and self.media.enabled() and self.media.music_layout()
+
+    def capture_radio_handoff(self, meeting, locations, uid):
+        return capture_radio_handoff(self, meeting, locations, uid)
+
+    def remember_radio_handoff(self, meeting, uid, candidate):
+        remember_radio_handoff(self, meeting, uid, candidate)
 
     def _meeting(self, meeting_id):
         return next((m for m in self.hub.meetings.values() if m.id == meeting_id), None)
@@ -320,17 +333,19 @@ class MusicLifecycle:
 
     def sync(self):
         """Existing lifecycle and maintenance only; no storage calls or timer."""
-        if not self.consents and not self.controllers:
+        if not self.consents and not self.controllers and not self.radio_handoffs:
             return
         if not self.active():
             affected = {key[0] for key in self.consents} | {key[0] for key in self.controllers}
             self.consents.clear()
             self.controllers.clear()
+            self.radio_handoffs.clear()
             self.catalogue.sync()
             for meeting_id in affected:
                 self._notify(meeting_id)
             return
         meetings = {m.id: m for m in self.hub.meetings.values()}
+        prune_radio_handoffs(self, meetings)
         changed = set()
         for key, consent in list(self.consents.items()):
             if not self._current(consent.scope, endpoint=True):
