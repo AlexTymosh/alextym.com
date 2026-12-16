@@ -24,9 +24,10 @@ handoff, not a build gate. Read the ADR and specification before changing code.
 | PFS01B | Published; CI passed | SDK lock, guarded client construction, complete metadata contract |
 | PFS02A | Published; CI passed | Strict policy, atomic offline reservation model |
 | PFS02B1 | Published; CI passed | Transactional quota ledger and emulator adapter |
-| PFS02B2 | Published; frontend CI pending | Independent local admission and bounded read credits |
-| PFS02B3A | Package ready; not pushed | Offline read wire fence, emulator acceptance and authority proposal |
-| PFS02B3B | Next | Real emulator run, durable production authority and remaining wire operations |
+| PFS02B2 | Published; CI passed | Independent local admission and bounded read credits |
+| PFS02B3A | Published; backend CI and Owner emulator passed; frontend pending | Offline read wire fence, emulator acceptance and authority proposal |
+| PFS02B3B1 | Package ready; not pushed | Offline PUT/DELETE/LIST wire validation |
+| PFS02B3B2 | Next | Durable authority protocol, budget partition and acceptance |
 | PFS03 | Pending | Authenticated lifecycle and secure image processing |
 | PFS04 | Pending | Reconciliation, metrics, Owner controls |
 | PFS05 | Pending | Account integration and legacy compatibility |
@@ -697,3 +698,101 @@ finalize per-attempt handling for PUT/DELETE/LIST and any retry path, measure
 RPC overhead and budget partitions, and design verified rollover/recovery.
 Production remains disabled if the evidence is insufficient. Continue the
 same Draft PR #426; no merge until final PFS06 acceptance.
+
+## PFS02B3B1 - 2026-12-16
+
+### Branch and control commit
+
+`feat/platform-file-storage`, Draft PR #426, observed head
+`08f03c04f8f769c738802cf444a9db9a3ce001a3` (PFS02B3A), eight feature commits.
+Reviewed main `1fad5d0f0ee053ef072c62164e136fa7c87567bb` (#425 merged).
+PR mergeable and no unresolved review threads at review time. PFS02B2 CI
+49654617877 completed successfully (all five jobs). PFS02B3A CI 49802626579:
+backend, project, Docker and RAG passed, frontend still running at the last
+observation. No full-green claim for the latter. Owner reported
+`PFS02B3A: EMULATOR ACCEPTANCE PASSED` after the corrected `--extra dev` command;
+individual test counts/logs were not supplied. PFS02B3B1 is a package, not yet
+published. Record its actual checkpoint SHA and CI after push.
+
+### Implemented changes
+
+- `reserved_wire.py`: immutable target fingerprint binds operation, account /
+  jurisdiction endpoint, bucket, purpose, generated key and exact upload size /
+  SHA-256; LIST binds prefix, page limit and exact opaque continuation token.
+  Pinned SDK query shape includes encoding-type=url. Reject alternate method,
+  event, authority, path, parameters, duplicate/unknown headers and retries.
+  PUT permits only exact bounded bytes or SDK BytesIO at position zero, verifies
+  SHA-256, Content-Length, WebP, STANDARD, If-None-Match=* and write metadata.
+  DELETE accepts one immutable key, no version override, body or bypass headers.
+  LIST is one bounded purpose-scoped page, no pagination loop.
+- `OfflineReservedWireFence` validates the prepared request before claiming a
+  durable reservation through the existing TransactionalQuotaLedger. Compare
+  the confirmed claim with the exact expected record; independently charge one
+  fresh control read, verify epoch and expiry, check local stop and the
+  conservative monotonic deadline. One fence is single-use and PID-bound.
+  Competing fences cannot confirm the same reservation twice. Invalid requests
+  burn the local fence; unknown claim results remain charged. Even a valid hook
+  raises Disabled before network dispatch; accepted is diagnostic only.
+- `test_platform_storage_reserved_wire.py`: real pinned SDK hook tests with a
+  transport tripwire; negative header/body/query/target cases; claim replay,
+  competing fences, lost/failed claim replies, stop/epoch/expiry, fork and
+  invalid inventory target. One opt-in emulator scenario covers all three
+  operations with the existing loopback adapter and synthetic projects.
+
+### Architecture decisions and limitations
+
+No live provider factory or transport was added. The existing
+`providers/sdk.py` offline fence and GET/HEAD credit contract remain unchanged.
+The reserved-wire path models at least 10 logical Firestore reads and seven
+writes per full operation (reserve 6/5, claim 2/1, refresh 1/0, close 1/1),
+not verified billing measurements. The independent authority is charged before
+actual transaction attempts. The offline path does not call finish or release
+capacity: no actual provider result exists. Lifecycle/reconciliation must
+resolve claimed/uncertain records explicitly. LIST has a proposed minimum
+Render transfer allowance of 16 KiB plus 1 KiB per entry; this is not a proven
+response bound. A live implementation must enforce wire response size, close
+streams on errors, classify operations using verified pricing and account for
+retry, timeout, TLS/redirect, SDK parser and other overhead. Domain authorization
+and quota admission are separate; a target or reservation alone does not grant
+resource access. Check-to-send races are not solved by this offline contract.
+
+Split PFS02B3B into B1 (remaining offline wire operations) and B2 (distributed
+admission authority prototype and integration). This prevents conflating the
+wire acceptance result with a deployed, restart-safe global authority. The
+conditional Workers Free Durable Object proposal remains unapproved for real
+activation and its account/usage has not been verified. No new service, secret,
+network route, dependency, paid feature, provisioning, reset, refund or physical
+release. Keep the global hard stop at 90% of the 70% internal budget.
+
+### Verification
+
+- GitHub prior and current CI observations and Owner-reported emulator result
+  as recorded above.
+- New module and test file: 49 passed, 1 skipped on an isolated reconstructed
+  contract fixture, Python 3.13. The real SDK factory matches GitHub blob
+  8effd752da05b924172db6162473ed1c48d27bce and uses installed Boto3/Botocore
+  1.43.18; four real SDK valid-hook cases and three no-hook cases reached the
+  offline fence and zero reached HTTP transport. SQLite admission from the
+  previous ZIP was used. Quota/store and test fixture dependencies were
+  reconstructed, not the exact complete GitHub implementation. The new
+  opt-in Firestore emulator test was collected/skipped, not run. Compile
+  checks passed. See external VERIFICATION.md for scope and installer tests.
+- Ruff is not installed here; Owner must format the two new Python files
+  and run targeted tests in the real checkout with `uv run --locked --extra dev`.
+  Existing backend/testpaths and CI include the new test module. No Taskfile,
+  workflow, lock or dependency changes. No full local or current feature CI
+  claim, no actual R2 requests or cloud configuration.
+
+### Problems, unfinished tasks and next checkpoint
+
+PFS02B3B2: verify this package on the actual branch (including the optional
+new emulator case), complete PFS02B3A CI review and confirm the durable
+production authority decision. Implement a bounded authenticated authority
+protocol with explicit provisioned identity/period and tests for failed,
+ambiguous, concurrent and restart cases; prove account-wide partition and
+provider/downstream RPC ceilings. Real Workers/R2 account settings, shared
+usage, credential protection, expiry and reset remain activation blockers.
+If a zero-invoice boundary cannot be verified, keep storage disabled. Do not
+confuse the offline tests with a live dispatcher. After authority and admission
+gates, proceed to lifecycle PFS03; leave production disabled until PFS06.
+Continue the same Draft PR #426, no merge yet.
