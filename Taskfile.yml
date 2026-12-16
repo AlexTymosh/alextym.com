@@ -455,6 +455,8 @@ tasks:
     desc: Verify project-local SamePlace translation contracts.
     cmds:
       - node --test portfolio/sameplace/tests/navigation-chrome.test.mjs
+      - node --test portfolio/sameplace/tests/room-panel-geometry.test.mjs
+      - node --test portfolio/sameplace/tests/room-theme.test.mjs
       - node --test portfolio/sameplace/tests/music-winamp-model.test.mjs portfolio/sameplace/tests/music-contract-candidate.test.mjs portfolio/sameplace/tests/music-media-layout.test.mjs portfolio/sameplace/tests/music-library-model.test.mjs portfolio/sameplace/tests/music-http-contract.test.mjs portfolio/sameplace/tests/music-publication.test.mjs portfolio/sameplace/tests/music-publication-runtime.test.mjs portfolio/sameplace/tests/music-shared-playback.test.mjs portfolio/sameplace/tests/music-skins.test.mjs portfolio/sameplace/tests/music-quality.test.mjs portfolio/sameplace/tests/multiplayer/music-resource-evidence.test.mjs portfolio/sameplace/tests/music-bff-handler.test.mjs portfolio/sameplace/tests/multiplayer/music-soak.test.mjs portfolio/sameplace/tests/multiplayer/music-game-cycle.test.mjs
       - node --test portfolio/sameplace/tests/localization.test.mjs portfolio/sameplace/tests/calendar-view.test.mjs portfolio/sameplace/tests/experience.test.mjs portfolio/sameplace/tests/firestore-shared-reads.test.mjs portfolio/sameplace/tests/preferans-direct-entry.test.mjs portfolio/sameplace/tests/preferans-lifecycle.test.mjs portfolio/sameplace/tests/multiplayer/policy.test.mjs portfolio/sameplace/tests/reliable-command.test.mjs portfolio/sameplace/tests/domino-geometry.test.mjs portfolio/sameplace/tests/domino-interaction.test.mjs portfolio/sameplace/tests/catalogue-availability.test.mjs portfolio/sameplace/tests/preparation-model.test.mjs portfolio/sameplace/tests/domino-scene-layout.test.mjs portfolio/sameplace/tests/domino-flow.test.mjs portfolio/sameplace/tests/domino-presentation.test.mjs portfolio/sameplace/tests/activity-reentry.test.mjs portfolio/sameplace/tests/room-media-scope.test.mjs portfolio/sameplace/tests/location-navigation.test.mjs portfolio/sameplace/tests/local-chat.test.mjs portfolio/sameplace/tests/location-radio.test.mjs portfolio/sameplace/tests/transition-proof.test.mjs portfolio/sameplace/tests/recovery-scope.test.mjs portfolio/sameplace/tests/gossip-recovery.test.mjs portfolio/sameplace/tests/launch-preparation.test.mjs portfolio/sameplace/tests/launch02.test.mjs portfolio/sameplace/tests/domino-experience.test.mjs
       - >-
@@ -539,7 +541,7 @@ tasks:
       - task: frontend:resume-check
       - task: frontend:build
       - task: frontend:e2e:install
-      - node portfolio/sameplace/tests/music-winamp-ui.ru.mjs
+      - node portfolio/sameplace/tests/room-ux-acceptance.mjs
       - task: frontend:e2e:built
 
   frontend:check:ci:
@@ -552,7 +554,7 @@ tasks:
       - task: frontend:resume-check
       - task: frontend:build
       - task: frontend:e2e:install:ci
-      - node portfolio/sameplace/tests/music-winamp-ui.ru.mjs
+      - node portfolio/sameplace/tests/room-ux-acceptance.mjs
       - task: frontend:e2e:built
 
   docker:build:
