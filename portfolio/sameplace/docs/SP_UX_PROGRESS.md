@@ -1,5 +1,11 @@
 # SP-UX — Room Experience & Domino Realism
 
+## 0UX05A3-R02. CI correction
+
+- 2026-12-16: draft PR #428 open and mergeable, branch `feat/sameplace-domino-realism`, HEAD `b30098169e69840c5814cb42b7e51c37b444e9af`, base `b46eb2b359cc41ae5c448269f4a3dc43a817c689`. CI 49871638349: backend, project, rag and docker passed; frontend failed at `react-hooks/set-state-in-effect` in Notebook. Local R01 acceptance was not independently verified; the commit is present on GitHub.
+- Replace synchronous effect reset with a guarded same-component render reset. Invalid selection is discarded, not merely hidden; renewed authority must not reopen the old dialog. Extend existing browser test to restore authority and verify a fresh empty reason on explicit reopening. Keep command payload, backend, access checks and CI unchanged. No lint suppression. Existing unrelated MusicToolbar aria-description warning is outside scope.
+- R02 installer checks exact anchors, raw Cyrillic, CRLF and repeat application. Full local contract (including ESLint), typecheck, browser acceptance and new CI pending. Next UX05A4 after green checks. No remote mutation by assistant.
+
 ## 0UX05A3. Resume ledger (UX05A3-R01)
 
 - 2026-12-16: owner reports UX05A2-R03 all local checks passed, committed and pushed. Verified remote branch `feat/sameplace-domino-realism` HEAD `abfa5d6af0752438727136653f5058377bc80a91`; main `b46eb2b359cc41ae5c448269f4a3dc43a817c689` (PR #427 merged; main push CI 49839574400 SUCCESS). No open PR for the current branch and no push/PR workflow run for this HEAD at observation. No remote mutation by assistant.
