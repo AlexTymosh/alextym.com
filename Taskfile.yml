@@ -543,6 +543,7 @@ tasks:
       - task: frontend:e2e:install
       - node portfolio/sameplace/tests/navigation-chrome-browser-check.ru.mjs
       - node portfolio/sameplace/tests/navigation-acceptance.ru.mjs
+      - node portfolio/sameplace/tests/panel-acceptance.ru.mjs
       - node portfolio/sameplace/tests/music-winamp-ui.ru.mjs
       - task: frontend:e2e:built
 
@@ -558,6 +559,7 @@ tasks:
       - task: frontend:e2e:install:ci
       - node portfolio/sameplace/tests/navigation-chrome-browser-check.ru.mjs
       - node portfolio/sameplace/tests/navigation-acceptance.ru.mjs
+      - node portfolio/sameplace/tests/panel-acceptance.ru.mjs
       - node portfolio/sameplace/tests/music-winamp-ui.ru.mjs
       - task: frontend:e2e:built
 

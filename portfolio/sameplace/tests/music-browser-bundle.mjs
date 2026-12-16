@@ -14,6 +14,7 @@ const fixtures=Object.freeze({
  session:"music-session-entry.ru.mjs",
  winamp:"music-winamp-entry.ru.mjs",
  navigation:"navigation-acceptance-entry.ru.mjs",
+ panels:"panel-acceptance-entry.ru.mjs",
 });
 
 export async function buildMusicBrowserFixture(kind){
@@ -33,7 +34,7 @@ export async function buildMusicBrowserFixture(kind){
  try{
   const plugins=[];
   const navigationAliases={};
-  if(kind==="navigation"){
+  if(kind==="navigation"||kind==="panels"){
    const ports=join(here,"navigation-acceptance-ports.mjs");
    navigationAliases["next/image$"]=ports;
    navigationAliases["next/link$"]=ports;

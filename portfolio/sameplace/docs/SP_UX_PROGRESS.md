@@ -1,5 +1,12 @@
 # SP-UX — Room Experience & Domino Realism
 
+## 0UX03C. Resume ledger (UX03-C-R01)
+
+- 2026-12-16: draft PR [#427](https://github.com/AlexTymosh/alextym.com/pull/427), branch `feat/sameplace-room-ux`, verified UX03-B HEAD `ad8696470ffb7224076563d67043ba324fb8427d`, five commits, 21 changed files, mergeable, no review threads. UX03-A CI 49805437014 SUCCESS; UX03-B CI 49807193416 pending at observation. No remote mutation by assistant.
+- UX03-C adds an isolated static Webpack browser fixture using actual RoomHeader, RoomSidePanel, MusicDrawer, pin/width/dismissal hooks and geometry, real CSS, synthetic single room tool owner and presentation ports. Test matrix covers 30 ordered replacements of all six kinds, one visible panel, width persistence, explicit close, Escape, same-action toggle, keyboard pin, retained chat/music inputs, account/room/meeting/location boundary reset, busy location guard, native modal and music settings Escape priority, CSS zoom, mobile clamp, DOM fullscreen and reload. The fixture mirrors the existing MeetingPanel tool selection contract, not its live meeting or API authority.
+- Extend existing actual Winamp browser fixture to verify its native test AudioContext advances while the pinned drawer is explicitly closed, identity and playlist DOM retained on reopen, live spectrum returns and no playback commands are issued. This is synthetic audio, not an end-to-end live radio or peer transport test; existing native playback session acceptance stays unchanged. No production code, dependencies, physical skins, or audio controllers modified.
+- New browser check is in both local and CI frontend check tasks, and saves report.json/screenshot under ignored `.tmp/sameplace-room-ux/UX03-C/`. Full owner React/Chromium and CI acceptance required. Continue UX04 only after UX03 gates; keep PR draft until final combined acceptance.
+
 ## 0UX03B. Resume ledger (UX03-B-R01)
 
 - 2026-12-16: PR [#427](https://github.com/AlexTymosh/alextym.com/pull/427), branch `feat/sameplace-room-ux`, verified UX03-A HEAD `5b4d30e24cb58fdaf98d2eb24c40d25468835ed4`, four commits, 20 changed files, mergeable draft, no review threads. UX02-C CI 49803247891 SUCCESS; UX03-A CI 49805437014 pending at inspection. No remote mutation by assistant.
