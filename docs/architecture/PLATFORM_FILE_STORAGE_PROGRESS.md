@@ -9,7 +9,7 @@ handoff, not a build gate. Read the ADR and specification before changing code.
 - Feature branch: `feat/platform-file-storage`
 - Dedicated worktree: `alextym-platform-storage` (sibling of the primary checkout)
 - PR strategy: one Draft PR into `main`, no merge until final acceptance.
-- Latest reviewed `main`: `1fad5d0f0ee053ef072c62164e136fa7c87567bb` (#425).
+- Latest reviewed `main`: `b46eb2b359cc41ae5c448269f4a3dc43a817c689` (#427).
 - Parallel PR #425: merged. Its 39 changed paths between the two main SHAs
   do not overlap PFS02A. Recheck live branch/PR status at each checkpoint.
 - Draft PR: #426, open and draft (verified at PFS02A).
@@ -31,8 +31,8 @@ handoff, not a build gate. Read the ADR and specification before changing code.
 | PFS03A1 | Published; Owner offline and CI passed | Executable offline file lifecycle reference |
 | PFS03A2 | Published; Owner offline and CI passed | Bounded image validation and WebP processing |
 | PFS03B1 | Published; CI passed; Owner emulator unconfirmed | Transactional metadata journal and emulator acceptance |
-| PFS03B2A | Package ready; not pushed | Offline account upload orchestration |
-| PFS03B2B | Next | Authorized read/revoke/delete and gateway boundary |
+| PFS03B2A | Published; Owner offline and CI passed | Offline account upload orchestration |
+| PFS03B2B | Package ready; not pushed | Offline authorized read/revoke/delete and unmounted HTTP gateway |
 | PFS04 | Pending | Reconciliation, metrics, Owner controls |
 | PFS05 | Pending | Account integration and legacy compatibility |
 | PFS06 | Pending | Isolated R2 smoke, release and activation decision |
@@ -1255,3 +1255,86 @@ the PFS05 domain CAS/legacy fallback. Real wire fence and DO runtime,
 independent total account budget, RPC and transfer measurement, decoder
 isolation, reconciliation, rollover and production activation remain gates.
 Continue one Draft PR #426. No new PR, squash or merge.
+
+## PFS03B2B - 2026-12-16
+
+### Branch and control commit
+
+`feat/platform-file-storage`, Draft PR #426. Observed PFS03B2A head
+`d9ded595506b770c09bcfff7d3915c7b129bcd9b`, Owner offline acceptance and
+CI run 49829966867 passed. Owner reported successful main synchronization.
+Observed synchronized head `265e13008d9bb4870cb6e34a3097553d4355b5f3`,
+15 commits, current base `b46eb2b359cc41ae5c448269f4a3dc43a817c689` (#427),
+mergeable, CI run 49842738410 passed. The merge preserves both storage
+admission and SamePlace room UX checks. Package not yet pushed; record its
+actual checkpoint SHA and CI at the next stage. PFS03B1 emulator acceptance
+remains unconfirmed separately from normal CI.
+
+### Implemented changes
+
+- `offline_file_service.py`: self-account status, READY-only reads, explicit
+  current reference-policy verification, bounded complete-object read and
+  SHA-256 check, repeated identity and revision checks before and after GET.
+  No hidden HEAD for GET. Every fake-provider GET, HEAD and DELETE consumes
+  an independent matching quota reservation and one-time confirmed claim.
+  Unknown/expired claims and failed authorization do not dispatch; unknown
+  outcomes retain charges. Strict MemoryStorage type fence.
+- Revoke transaction before deletion; no deletion from PROCESSING/UNCERTAIN.
+  Confirm exact metadata before removing a known object, verify absence
+  with admitted HEAD, preserve DELETING on failure, tombstone only after
+  complete absence evidence. Explicit retry is allowed; no automatic retry
+  or physical-byte refund. Concurrent stale metadata transitions fail closed.
+- `offline_gateway.py`: unmounted FastAPI router factory for isolated tests.
+  Status, WebP GET, DELETE and optional raw image POST with bounded ASGI
+  stream, media-type/length checks, deadline, idempotency key and sanitized
+  error mapping. No body read before the upload service's finite ingress
+  admission and trusted identity check. No-store and nosniff headers;
+  no direct URL, provider locator, UID or secret in successful responses.
+  No module-global router, host startup registration or live credentials.
+- Two targeted test modules exercise the actual published journal/quota/image
+  components with the earlier serializable transaction fixture. No new
+  dependencies, Taskfile or workflow changes; backend pytest discovery applies.
+
+### Decisions and limitations
+
+This is still offline, not a production security or financial boundary. The
+injected identity and reference policy are test contracts, not real Firebase
+identity or profile authorization. Synthetic READY fixtures do not attach
+media to an actual profile. No publication route or automatic attachment.
+The gateway is mounted only in explicitly constructed test apps. No cookie
+or BFF integration, actual proxy/server limits, distributed read/delete
+fencing, bounded native decoder worker or provider wire activation. Request
+header validation precedes service ingress admission in the isolated HTTP
+adapter; production must independently meter all ingress including rejected
+requests. Account attachment/replacement and legacy fallback remain PFS05.
+Revocation prevents later reads; bytes already returned cannot be recalled.
+Offline deletion does not release storage quota; production reconciliation
+and a proven absence/release protocol are required. HEAD/DELETE maintenance
+can be denied when its independent budgets are exhausted. No safety ceiling
+increased. Synthetic downstream estimates are not measured billable bounds.
+
+### Verification
+
+- Source contracts and published upload fixture inspected at synchronized HEAD.
+- New Python sources compile; 12 isolated runtime smoke tests passed with
+  contract doubles for journal, quota and image processing, and local
+  FastAPI/Pillow dependencies. These do not establish actual transactional
+  integration or locked-version compatibility. New targeted test modules
+  must run with the Owner's real checkout and locked environment. Ruff was
+  not available in the package environment.
+- External package installer acceptance and checksum results are documented
+  in VERIFICATION.md. No live R2, DO, Firebase or billing operations, no remote
+  writes, no new PR. Full CI on new head remains pending.
+
+### Problems, unfinished work and next checkpoint
+
+Run targeted read/delete/gateway and upload regression tests, push to existing
+Draft PR #426, verify CI and update the ledger. If successful, PFS04 starts
+with bounded reconciliation/usage projections and conservative governor
+controls; do not release physical storage bytes without verified accounting
+and distributed quiescence. Real admission authority, rollout controls,
+period transitions, recovery, actual downstream measurements and cloud
+activation remain separate gates. Before PFS05 integrate actual domain
+profile authorization, CAS, legacy fallback and bounded production ingress.
+Do not mark PFS06 complete or enable production storage until all applicable
+gates are proven. Keep one Draft PR; no squash or merge yet.
