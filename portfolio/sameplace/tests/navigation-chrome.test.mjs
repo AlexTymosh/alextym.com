@@ -74,6 +74,15 @@ test("dark navigation material for every supported theme and no global ownership
    assert.doesNotMatch(music,/musicNotesIcon|🎶/);
    assert.ok(music.indexOf('aria-label={preferences.musicMute')<music.indexOf('aria-label="\u041c\u0443\u0437\u044b\u043a\u0430"') || music.includes('data-music-playing'));
    assert.match(music,/data-music-playing/);
+   const icon=read("../frontend/src/social/RoomIcon.tsx"),winamp=read("../frontend/src/music/winamp.module.css");
+   assert.match(icon,/music:<path data-music-clef="true"/);
+   assert.match(music,/data-music-playing=\{playing\}/);
+   assert.match(music,/aria-description=\{playing\?/);
+   assert.doesNotMatch(css,/data-music-playing=true[^\n]*::after/);
+   assert.match(winamp,/roomClefGlow 3\.2s ease-in-out infinite/);
+   assert.match(winamp,/prefers-reduced-motion:reduce[^\n]*roomMusic[^\n]*animation:none/);
+   assert.match(winamp,/forced-colors:active[^\n]*roomMusic[^\n]*animation:none/);
+   assert.match(read("../frontend/src/music/SharedPlayback.ru.tsx"),/confirmedPlaying=page\?\.state\.desired==="playing"&&page\.state\.readiness==="ready"&&!page\.state\.recovering/);
    assert.match(read("../frontend/src/decor/RoomRadio.ru.tsx"),/onPlayingState=\{onPlayingState\}/);
    assert.match(css,/data-compact-group=tools/);
    assert.match(chrome,/data-room-action="memories.open" type="button" disabled/);
@@ -85,6 +94,20 @@ const navigator=read("../frontend/src/social/LocationNavigator.ru.tsx");
 const chats=read("../frontend/src/social/RoomChats.ru.tsx");
 const spaces=read("../frontend/src/activities/ActivitySpaces.tsx");
 const assistant=read("../frontend/src/assistant/AssistantChat.tsx");
+test("UX03-B one tool owner, scope-local panel pin, unchanged audio owner",()=>{
+  assert.match(meeting,/const chatOpen=tool==="chat",radioOpen=tool==="music"/);
+  assert.doesNotMatch(meeting,/setChatOpen|setRadioOpen/);
+  assert.match(meeting,/setTool\(old=>old===value\?"":value\)/);
+  assert.match(meeting,/RoomPanelScope.Provider value=\{JSON.stringify\(\[uid,room.id,snapshot\?\.meeting_id\?\?null,locationScope\?\.key\?\?null\]\)\}/);
+  assert.match(panel,/const boundary=open\?JSON.stringify\(\[scope,kind\]\):null/);
+  assert.match(panel,/if\(state.boundary!==boundary\)setState\(\{boundary,pinned:false\}\)/);
+  assert.match(panel,/const outside=\(e:PointerEvent\)=>\{if\(pinned\)return/);
+  assert.match(panel,/aria-pressed=\{pinned\}/);
+  const music=read("../frontend/src/decor/MusicDrawer.ru.tsx");
+  assert.match(music,/useRoomPanelPin\("music",open\)/);
+  assert.match(music,/useRoomPanelDismiss\(root,open,onClose,shown,true,pin.pinned\)/);
+  assert.match(music,/<RoomPanelPinButton pinned=\{pin.pinned\}/);
+});
 const messages=JSON.parse(read("../frontend/src/i18n/messages.ru.json"));
 test("explicit root exit and home logo share mandatory confirmation without bypassing game departure",()=>{
   assert.match(chrome,/data-room-home="true"[^>]+onClick=\{exit\}/);
@@ -95,9 +118,9 @@ test("explicit root exit and home logo share mandatory confirmation without bypa
   assert.match(spaces,/departure\.send\("space",\{action:"leave"/);
 });
 test("NAV02 shared panel geometry, palette, width, and conversation continuity",()=>{
-  assert.match(css,/--panel-width:360px/);assert.match(css,/--panel-width:640px/);
+  assert.match(css,/--panel-width:396px/);assert.match(css,/--panel-width:640px/);
   assert.match(css,/--room-panel-top/);assert.match(css,/--room-panel-height/);
-  assert.match(css,/var\(--surface,#26332e\) 88%,transparent/);
+  assert.match(css,/var\(--panel-material\) 88%,transparent/);
   assert.match(css,/var\(--nav-bg\) 78%,transparent/);
   assert.match(css,/width:83px/);assert.match(css,/background:#ab5b49/);
   assert.match(panel,/new ResizeObserver/);assert.match(panel,/getBoundingClientRect/);
@@ -108,7 +131,7 @@ test("NAV02 shared panel geometry, palette, width, and conversation continuity",
   assert.match(assistant,/t\("experience.assistant_greeting"\)/);
   assert.ok(messages["experience.assistant_greeting"].length>80);
   assert.equal(messages["activity.panel"],"\u0410\u043a\u0442\u0438\u0432\u043d\u043e\u0441\u0442\u0438");
-  assert.match(chrome,/social\?tools:/);assert.match(chrome,/label="\u0410\u043a\u0442\u0438\u0432\u043d\u043e\u0441\u0442\u0438"/);
+  assert.match(chrome,/context=\{!social&&context\?/);assert.match(chrome,/label="\u0410\u043a\u0442\u0438\u0432\u043d\u043e\u0441\u0442\u0438"/);
   assert.doesNotMatch(chrome,/RoomPreferences|\u041e\u0444\u043e\u0440\u043c\u043b\u0435\u043d\u0438\u0435 \u0438 \u043c\u0430\u0441\u0448\u0442\u0430\u0431/);
 });
 
@@ -126,4 +149,19 @@ test("NAV02 geometry refs are owned by the rendering component",()=>{
   const fixture=read("./navigation-chrome-browser-check.ru.mjs");
   assert.match(fixture,/useRoomPanelGeometry\(shell,main\)/);
   assert.doesNotMatch(fixture,/ref:g\.(?:shell|main)/);
+});
+
+test("UX02-B measures room header width and centers only game commands",()=>{
+  assert.match(chrome,/new ResizeObserver\(\(\)=>/);
+  assert.match(chrome,/const width=node.clientWidth/);
+  assert.match(chrome,/data-nav-density=\{mode==="room"\?density:undefined\}/);
+  assert.match(chrome,/common=\{<>{tools}/);
+  assert.match(chrome,/<span className=\{styles.navLabel\}>EXIT<\/span><RoomIcon name="exit"\/>/);
+  assert.match(css,/\.header\[data-navigation-header=room\]\[data-nav-density\]\{\s*display:grid;grid-template-columns:minmax\(0,1fr\) auto minmax\(0,1fr\)/);
+  assert.match(css,/\[data-nav-density=narrow\]>\.context\{grid-column:1\/-1;grid-row:2\}/);
+  for(const path of ["domino-ui/domino.module.css","preferans-ui/preferans-game.module.css","oligarch-ui/oligarch.module.css"]){
+    const style=read("../frontend/src/activities/"+path);
+    assert.match(style,/data-unified-room-chrome=true[^\n]*--room-header-gutter/);
+    assert.match(style,/width:calc\(100% \+ 2 \* var\(--room-header-gutter/);
+  }
 });

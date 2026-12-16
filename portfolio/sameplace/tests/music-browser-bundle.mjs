@@ -13,6 +13,8 @@ const source=join(root,"portfolio/sameplace/frontend/src");
 const fixtures=Object.freeze({
  session:"music-session-entry.ru.mjs",
  winamp:"music-winamp-entry.ru.mjs",
+ navigation:"navigation-acceptance-entry.ru.mjs",
+ panels:"panel-acceptance-entry.ru.mjs",
 });
 
 export async function buildMusicBrowserFixture(kind){
@@ -31,6 +33,16 @@ export async function buildMusicBrowserFixture(kind){
  let compiler;
  try{
   const plugins=[];
+  const navigationAliases={};
+  if(kind==="navigation"||kind==="panels"){
+   const ports=join(here,"navigation-acceptance-ports.mjs");
+   navigationAliases["next/image$"]=ports;
+   navigationAliases["next/link$"]=ports;
+   plugins.push(new webpack.NormalModuleReplacementPlugin(/^\.\.\/social\/helpers$/,resource=>{
+    if(resolve(resource.context)!==join(source,"design-system"))throw Error("Unexpected navigation port importer");
+    resource.request=ports;
+   }));
+  }
   if(kind==="session"){
    // Replace only the two synthetic ports in the session fixture; production
    // components, React, the audio implementation and parsing are real modules.
@@ -43,7 +55,7 @@ export async function buildMusicBrowserFixture(kind){
   compiler=webpack({
    mode:"production",target:"web",context:root,entry:join(here,fixtures[kind]),
    devtool:false,cache:false,output:{path:output,filename:"bundle.js"},
-   resolve:{extensions:[".tsx",".ts",".mjs",".js",".json"],alias:{"@fixture-source":source,react,"react-dom":reactDOM,scheduler},modules:[join(root,"frontend/node_modules"),"node_modules"]},
+   resolve:{extensions:[".tsx",".ts",".mjs",".js",".json"],alias:{"@fixture-source":source,react,"react-dom":reactDOM,scheduler,...navigationAliases},modules:[join(root,"frontend/node_modules"),"node_modules"]},
    module:{rules:[
     {test:/\.tsx?$/,include:source,use:{loader:join(here,"music-browser-typescript.cjs"),options:{typescript:host.resolve("typescript")}}},
     {test:/\.module\.css$/,include:source,type:"javascript/auto",use:join(here,"music-browser-css.cjs")},

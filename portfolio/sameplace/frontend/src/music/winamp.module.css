@@ -95,3 +95,25 @@
 .panel .search input{background:transparent}
 @media(max-width:420px){.panel .marquee{font-size:14px}.panel .tabs [data-favorites-tab=true] span{display:none}.panel .tabs [data-favorites-tab=true]{min-width:28px}}
 @media(prefers-reduced-motion:reduce){.staffMarker,.staffProgress,.spectrum i{transition:none}}
+/* UX04-A: reserve one geometry for the song and live-radio presentation. */
+.panel .info{grid-template-rows:21px 19px 14px 30px;gap:2px 7px;align-items:center}
+.panel .info>.marquee{grid-row:1}
+.panel .info>span:not(.radioArtwork){grid-row:2}
+.panel .info>.trackStatus{grid-row:3;grid-column:1 / -1;height:14px;line-height:14px}
+.panel .info>.volume{grid-row:4;grid-column:1 / -1;height:30px}
+.panel .info[data-radio-art=true]>.radioArtwork{grid-row:1 / 3;grid-column:1}
+.panel .info[data-radio-art=true]>.marquee,.panel .info[data-radio-art=true]>span:not(.radioArtwork){grid-column:2}
+.staff[data-live=true] .staffMarker,.staff[data-live=true] .staffProgress{visibility:hidden}
+.staff[data-live=true] input{cursor:default}
+.panel .tabs [data-favorites-tab=true]{min-width:32px}
+[data-winamp-hardware=true]>.trackStatus{display:block;height:14px;line-height:14px}
+[data-winamp-hardware=true]>.radioStationStrip{height:30px;box-sizing:border-box;padding:3px 6px}
+[data-winamp-hardware=true]>.radioStationStrip .radioArtwork{width:24px;height:24px}
+[data-winamp-hardware=true]>.radioStationStrip .radioArtwork>svg{width:16px;height:16px}
+/* UX04-B: a whole-glyph indicator, independent of local volume and mute. */
+.roomMusic>button[data-music-playing=true]>svg{overflow:visible;animation:roomClefGlow 3.2s ease-in-out infinite}
+.roomMusic>button[data-music-playing=true] [data-music-clef]{stroke:#a6f2c7}
+@keyframes roomClefGlow{0%,100%{filter:drop-shadow(0 0 1px #a6f2c780)}50%{filter:drop-shadow(0 0 3px #a6f2c7d9)}}
+[data-room-reduced=true] .roomMusic>button[data-music-playing=true]>svg,[data-nav-reduced=true] .roomMusic>button[data-music-playing=true]>svg{animation:none;filter:none}
+@media(prefers-reduced-motion:reduce),(prefers-contrast:more){.roomMusic>button[data-music-playing=true]>svg{animation:none;filter:none}}
+@media(forced-colors:active){.roomMusic>button[data-music-playing=true]>svg{animation:none;filter:none}.roomMusic>button[data-music-playing=true] [data-music-clef]{stroke:Highlight;forced-color-adjust:none}}

@@ -33,7 +33,20 @@ function ScaleControls({scale,onScale,onFullscreen}:{scale:number;onScale:(value
 }
 
 function Frame({ mode, theme, reduced, overlay, social, identity, context, common }: { social?:boolean; overlay?: boolean; mode: "platform" | "room"; theme: NavigationTheme; reduced?: boolean; identity: ReactNode; context: ReactNode; common: ReactNode }) {
-  return <header className={styles.header} data-navigation-header={mode} data-nav-theme={theme} data-nav-reduced={reduced === true} data-nav-overlay={overlay === true} data-nav-social={social === true}>
+  const headerRef=useRef<HTMLElement>(null);
+  const [density,setDensity]=useState<"narrow"|"compact"|"standard"|"medium"|"wide">("narrow");
+  useEffect(()=>{
+    const node=headerRef.current;
+    if(mode!=="room"||!node)return;
+    // Measure the rendered header's CSS width: no viewport assumptions or layout feedback.
+    const observer=new ResizeObserver(()=>{
+      const width=node.clientWidth;
+      setDensity(width>=1760?"wide":width>=1280?"medium":width>=900?"standard":width>=640?"compact":"narrow");
+    });
+    observer.observe(node);
+    return()=>observer.disconnect();
+  },[mode]);
+  return <header ref={headerRef} className={styles.header} data-navigation-header={mode} data-nav-density={mode==="room"?density:undefined} data-nav-theme={theme} data-nav-reduced={reduced === true} data-nav-overlay={overlay === true} data-nav-social={social === true}>
     <div className={styles.identity} data-nav-zone="identity">{identity}</div>
     <div className={styles.context} data-nav-zone="context" role="group" aria-label={mode === "platform" ? t("retro.navigation") : "Управление комнатой"}>{context}</div>
     <div className={styles.common} data-nav-zone="common">{common}</div>
@@ -89,5 +102,5 @@ export function RoomScaleControls({scale,onScale,onFullscreen}:{scale:number;onS
 }
 export function RoomHeader({theme,reduced,overlay,social=false,title,context,preferences,locations,activities,assistant,chat,music,exit,exitDisabled}: RoomHeaderProps) {
   const tools=<CompactGroup kind="tools" label="Инструменты комнаты" icon="games" count={(activities.count??0)+(chat.count??0)}>{social&&context}<span className={styles.slot} data-room-action="locations.open">{locations??<button className={styles.control} type="button" disabled aria-label="Локации" title="Локации — нет соединения"><RoomIcon name="locations"/><span className={styles.roomActionLabel}>Локации</span></button>}</span><RoomAction id="activities.open" label="Активности" icon="games" action={activities}/><RoomAction id="assistant.open" label="ИИ" icon="assistant" action={assistant}/><RoomAction id="chat.open" label="Чат" icon="chat" action={chat}/><button className={styles.control} data-room-action="memories.open" type="button" disabled aria-disabled="true" aria-label="Фото — пока недоступно" title="Фото — пока недоступно"><PhotoIcon/></button></CompactGroup>;
-  return <Frame mode="room" theme={theme} reduced={reduced} overlay={overlay} social={social} identity={<><button className={`${styles.control} ${styles.roomHome}`} type="button" data-room-home="true" disabled={exitDisabled} onClick={exit} aria-label="На главную Same Place" title="На главную Same Place"><Image src="/sameplace-mark.svg" width={35} height={35} alt=""/></button><strong className={styles.roomTitle} title={title}>{title}</strong></>} context={social?tools:context?<CompactGroup kind="context" label="Управление игрой" icon="manage">{context}</CompactGroup>:null} common={<>{!social&&tools}<span className={styles.separator} aria-hidden="true"/><span className={styles.slot} data-room-action="music.controls">{music}</span><span className={styles.separator} aria-hidden="true"/>{preferences}<button className={styles.control} data-room-action="room.exit" data-nav-exit="true" type="button" onClick={exit} disabled={exitDisabled} aria-label={t("ui.exit_room")} title={t("ui.exit_room")}><RoomIcon name="exit"/><span className={styles.navLabel}>EXIT</span></button></>}/>;
+  return <Frame mode="room" theme={theme} reduced={reduced} overlay={overlay} social={social} identity={<><button className={`${styles.control} ${styles.roomHome}`} type="button" data-room-home="true" disabled={exitDisabled} onClick={exit} aria-label="На главную Same Place" title="На главную Same Place"><Image src="/sameplace-mark.svg" width={35} height={35} alt=""/></button><strong className={styles.roomTitle} title={title}>{title}</strong></>} context={!social&&context?<CompactGroup kind="context" label="Управление игрой" icon="manage">{context}</CompactGroup>:null} common={<>{tools}<span className={styles.separator} aria-hidden="true"/><span className={styles.slot} data-room-action="music.controls">{music}</span><span className={styles.separator} aria-hidden="true"/>{preferences}<button className={styles.control} data-room-action="room.exit" data-nav-exit="true" type="button" onClick={exit} disabled={exitDisabled} aria-label={t("ui.exit_room")} title={t("ui.exit_room")}><span className={styles.navLabel}>EXIT</span><RoomIcon name="exit"/></button></>}/>;
 }

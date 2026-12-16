@@ -530,4 +530,8 @@
 @media(max-width:560px){.scene .notebook{width:min(100%,calc(100vw - 24px),calc((100dvh - 24px)*.707));aspect-ratio:.707/1;height:min(calc((100vw - 24px)/.707),calc(100dvh - 24px));max-height:calc(100dvh - 24px);padding:10px}.scene .scoreTable th,.scene .scoreTable td{padding:3px;font-size:.72rem}.scene .handArea .handActions{max-height:120px}}
 
 /* NAV01: the shared header occupies the original toolbar row. */
-.scene[data-unified-room-chrome=true]>[data-navigation-header=room]{grid-column:1/-1;grid-row:1;width:100%;margin:0;align-self:start}
+/* UX02-B: preserve board padding; the shared header alone spans its parent. */
+.scene[data-seating][data-unified-room-chrome=true]{--room-header-gutter:clamp(8px,1.1vw,20px);padding-inline:var(--room-header-gutter)}
+@media(max-width:1050px){.scene[data-seating][data-unified-room-chrome=true]{--room-header-gutter:7px}}
+@media(orientation:landscape) and (max-height:520px){.scene[data-seating][data-unified-room-chrome=true]{--room-header-gutter:5px}}
+.scene[data-unified-room-chrome=true]>[data-navigation-header=room]{grid-column:1/-1;grid-row:1;width:calc(100% + 2 * var(--room-header-gutter,0px));max-width:none;margin:0 calc(-1 * var(--room-header-gutter,0px));align-self:start}

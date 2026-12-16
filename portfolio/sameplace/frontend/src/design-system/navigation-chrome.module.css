@@ -171,8 +171,7 @@
 @media(max-width:359px){.header[data-navigation-header=room] .control,.header[data-navigation-header=room] [data-room-music-toolbar]>button,.header[data-navigation-header=room] [data-room-action="locations.open"]>div>button{width:40px;min-width:40px;min-height:44px}}
 .header[data-navigation-header=room] [data-room-action="locations.open"]>button,.header[data-navigation-header=room] [data-nav-context-button=true]{display:inline-flex;align-items:center;justify-content:center;min-width:40px;min-height:40px;padding:4px 6px;background:transparent;color:var(--nav-ink);border:1px solid transparent;border-radius:999px}
 .header[data-navigation-header=room] [data-nav-zone=context] [data-game-menu] [data-game-drawer],.header[data-navigation-header=room] [data-nav-context-panel=true]{position:absolute;inset:100% auto auto 50%;transform:translateX(-50%);width:min(360px,calc(100vw - 24px));max-height:min(65dvh,640px);overflow:auto;overscroll-behavior:contain;display:grid;gap:8px;padding:12px;background:var(--nav-bg);color:var(--nav-ink);border:1px solid var(--nav-border);border-radius:12px;box-shadow:0 8px 28px #0006;z-index:42}
-.header[data-navigation-header=room] [data-room-music-toolbar]>button[data-music-playing=true]{position:relative}
-.header[data-navigation-header=room] [data-room-music-toolbar]>button[data-music-playing=true]::after{content:"";position:absolute;top:4px;right:4px;width:7px;height:7px;border-radius:50%;background:#9ee1b3;box-shadow:0 0 6px #9ee1b3}
+/* UX04-B: the shared music glyph owns its playing indicator. */
 @media(max-width:1199px){.header[data-navigation-header=room] [data-compact-group=context] [data-game-menu] [data-game-drawer],.header[data-navigation-header=room] [data-compact-group=context] [data-nav-context-panel=true]{position:static;inset:auto;transform:none;width:100%;max-height:50dvh;box-shadow:none}}
 @media(max-width:520px){.header[data-navigation-header=room] .compactGroup[data-compact-group=tools][data-open=true]>.compactContent{gap:4px}}
 
@@ -218,18 +217,37 @@
  .header[data-navigation-header=room] .zoomPopup .control{width:auto;min-width:32px}
 }
 @media(max-width:420px){.header[data-navigation-header=platform] .notifications>button{min-width:32px;padding:3px}.header[data-navigation-header=platform] .control{min-width:32px}.header[data-navigation-header=platform] .wordmark img{width:30px;height:30px}.header[data-navigation-header=platform] .appearance summary{min-width:32px}}
+/* RoomTheme tokens are inherited from the active meeting shell only. */
+[data-room-theme-source="interior"] .header[data-navigation-header=room]{
+  --nav-bg:var(--room-theme-surface);
+  --nav-ink:var(--room-theme-ink);
+  --nav-muted:var(--room-theme-muted);
+  --nav-border:var(--room-theme-border);
+  --nav-active:var(--room-theme-glow);
+  --nav-danger:var(--room-theme-danger);
+}
+@supports ((backdrop-filter:blur(18px)) and (background:color-mix(in srgb,#000 78%,transparent))){
+  [data-room-theme-source="interior"] .header[data-navigation-header=room][data-nav-reduced=false]{background:color-mix(in srgb,var(--nav-bg) var(--room-theme-glass),transparent);backdrop-filter:blur(var(--room-theme-blur));}
+}
+@media(prefers-reduced-transparency:reduce), (prefers-contrast:more){
+  [data-room-theme-source="interior"] .header[data-navigation-header=room][data-nav-reduced=false]{background:var(--nav-bg);backdrop-filter:none;}
+}
 /* SDK side-panel outer material. Module-specific content and music skin remain inside. */
-.sidePanel[data-room-side-panel]{--panel-width:360px;position:fixed!important;inset:56px 8px 8px auto!important;width:min(var(--panel-width),calc(100% - 16px))!important;height:auto!important;max-height:none!important;min-height:0;min-width:0;box-sizing:border-box;z-index:48;display:flex;flex-direction:column;gap:0;overflow:hidden;overscroll-behavior:contain;padding:0!important;margin:0!important;border:1px solid var(--border,#708b80);border-radius:16px!important;background:var(--surface,#26332e)!important;color:var(--ink,#e8eee8);box-shadow:0 8px 30px #0005}
+.sidePanel[data-room-side-panel]{--panel-width:396px;--panel-material:var(--surface,#26332e);--panel-line:var(--border,#708b80);position:fixed!important;inset:56px 0 0 auto!important;width:min(var(--panel-width),100%)!important;height:auto!important;max-height:none!important;min-height:0;min-width:0;box-sizing:border-box;z-index:48;display:flex;flex-direction:column;gap:0;overflow:hidden;overscroll-behavior:contain;padding:0!important;margin:0!important;border:1px solid var(--panel-line);border-radius:0!important;background:var(--panel-material)!important;color:var(--ink,#e8eee8);box-shadow:0 8px 30px #0005}
 .sidePanel[data-room-side-panel][data-wide=true]{--panel-width:640px}
-[data-room-panel-host=true] .sidePanel[data-room-side-panel]{position:absolute!important;inset:var(--room-panel-top,56px) 8px auto auto!important;height:var(--room-panel-height,calc(100dvh - 64px))!important;max-height:var(--room-panel-height,calc(100dvh - 64px))!important}
-@supports (background:color-mix(in srgb,#000 88%,transparent)){.sidePanel[data-room-side-panel]{background:color-mix(in srgb,var(--surface,#26332e) 88%,transparent)!important;backdrop-filter:none!important}}
-@media(prefers-reduced-transparency:reduce){.sidePanel[data-room-side-panel]{background:var(--surface,#26332e)!important;backdrop-filter:none!important}}
-[data-room-reduced=true] .sidePanel[data-room-side-panel]{background:var(--surface,#26332e)!important;backdrop-filter:none!important}
+[data-room-panel-host=true] .sidePanel[data-room-side-panel]{position:absolute!important;inset:var(--room-panel-top,0px) var(--room-panel-right,0px) auto auto!important;width:min(var(--panel-width),var(--room-panel-available-width,100%))!important;height:var(--room-panel-height,100%)!important;max-height:var(--room-panel-height,100%)!important}
+@supports (background:color-mix(in srgb,#000 88%,transparent)){.sidePanel[data-room-side-panel]{background:color-mix(in srgb,var(--panel-material) 88%,transparent)!important;backdrop-filter:none!important}}
+@media(prefers-reduced-transparency:reduce),(prefers-contrast:more),(forced-colors:active){.sidePanel[data-room-side-panel]{background:var(--panel-material)!important;backdrop-filter:none!important}}
+[data-room-reduced=true] .sidePanel[data-room-side-panel]{background:var(--panel-material)!important;backdrop-filter:none!important}
 .sidePanel[data-room-side-panel][hidden],.sidePanel [hidden]{display:none!important}
 .sidePanel[data-room-side-panel=music]{display:grid}
 .panelHeader{display:flex;flex:none;align-items:center;gap:8px;min-height:44px;padding:6px 10px;border-bottom:1px solid var(--border,#708b80);box-sizing:border-box}
 .panelHeader>strong{flex:1;min-width:0;overflow-wrap:anywhere;font-size:14px}
 .sidePanel .panelButton{display:grid;place-items:center;width:34px;height:34px;min-height:34px;padding:3px;border-radius:9px;background:transparent;color:inherit;border:1px solid var(--border,#708b80);font-size:18px}
+/* UX03-B: the pin uses existing panel controls, no change to geometry or skin. */
+.sidePanel[data-room-side-panel] [data-room-panel-pin]{flex:none}
+.sidePanel[data-room-side-panel] [data-room-panel-pin][aria-pressed=true]{box-shadow:inset 0 0 0 2px currentColor;background:color-mix(in srgb,currentColor 15%,transparent)}
+.sidePanel[data-room-side-panel] [data-room-panel-pin]:focus-visible{outline:2px solid currentColor;outline-offset:2px}
 .panelBody{flex:1;min-height:0;min-width:0;overflow:auto;overscroll-behavior:contain;padding:12px;display:flex;flex-direction:column;gap:8px}
 .panelBody[data-conversation=true]{overflow:hidden}
 .panelBody[data-conversation=true]>div:not([hidden]){display:flex;flex:1 1 0;flex-direction:column;min-height:0;min-width:0}
@@ -255,5 +273,93 @@
 .sidePanel[data-room-side-panel]::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit;pointer-events:none}
 @supports(backdrop-filter:blur(18px)){.sidePanel[data-room-side-panel]::before{backdrop-filter:blur(18px) saturate(125%)}}
 [data-room-reduced=true] .sidePanel[data-room-side-panel]::before{backdrop-filter:none}
-@media(prefers-reduced-transparency:reduce){.sidePanel[data-room-side-panel]::before{backdrop-filter:none}}
+@media(prefers-reduced-transparency:reduce),(prefers-contrast:more),(forced-colors:active){.sidePanel[data-room-side-panel]::before{backdrop-filter:none}}
+/* UX03-A: the outer panel uses the current room material. Never retheme physical player skins. */
+[data-room-theme-source="interior"] .sidePanel[data-room-side-panel]{--panel-material:var(--room-theme-surface);--panel-line:var(--room-theme-border)}
+[data-room-theme-source="interior"] .sidePanel[data-room-side-panel]:not([data-room-side-panel=music]){
+  --surface:var(--room-theme-surface);--ink:var(--room-theme-ink);--foreground:var(--room-theme-ink);--text:var(--room-theme-ink);
+  --muted:var(--room-theme-muted);--border:var(--room-theme-border);--accent:var(--room-theme-accent);
+  --sp-panel:var(--surface);--sp-ink:var(--ink);--sp-accent:var(--accent);color-scheme:dark;
+}
+[data-room-theme-source="interior"] .sidePanel[data-room-side-panel=music]:not([data-winamp=true]){
+  --music-panel-surface:var(--room-theme-surface);--music-panel-ink:var(--room-theme-ink);--music-panel-border:var(--room-theme-border);
+  --music-panel-field:color-mix(in srgb,var(--room-theme-surface) 88%,var(--room-theme-ink));color:var(--room-theme-ink);color-scheme:dark;
+}
 @media(min-width:900px){.header[data-navigation-header=platform]{grid-template-columns:minmax(0,1fr) auto minmax(max-content,1fr)}}
+/* UX02-B: the room header measures its own available width, not the window.
+   Equal side tracks make the central game group geometrically centered. */
+.header[data-navigation-header=room][data-nav-density]{
+  display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);
+  align-items:center;gap:4px;min-width:0;max-width:none;border-radius:0;
+  padding-inline:max(6px,env(safe-area-inset-left,0px),env(safe-area-inset-right,0px));
+  background:var(--nav-bg);backdrop-filter:none;
+}
+.header[data-navigation-header=room][data-nav-density]>.identity{grid-column:1;grid-row:1;min-width:0;overflow:hidden}
+.header[data-navigation-header=room][data-nav-density]>.context{grid-column:2;grid-row:1;justify-self:center;min-width:0}
+.header[data-navigation-header=room][data-nav-density]>.context:empty{display:none}
+.header[data-navigation-header=room][data-nav-density]>.common{grid-column:3;grid-row:1;justify-self:end;gap:3px;min-width:0}
+.header[data-navigation-header=room][data-nav-density] .roomActionLabel,
+.header[data-navigation-header=room][data-nav-density] [data-room-action-label=true]{display:none}
+/* Only the material layer is filtered; fixed descendants keep their usual containing block. */
+@supports ((backdrop-filter:blur(22px)) and (background:color-mix(in srgb,#000 77%,transparent))){
+  .header[data-navigation-header=room][data-nav-density][data-nav-reduced=false]{background:transparent;backdrop-filter:none}
+  .header[data-navigation-header=room][data-nav-density][data-nav-reduced=false]::before{
+    content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;
+    background:color-mix(in srgb,var(--nav-bg) var(--room-theme-glass,77%),transparent);
+    backdrop-filter:blur(var(--room-theme-blur,22px));
+  }
+}
+@media(prefers-reduced-transparency:reduce),(prefers-contrast:more),(forced-colors:active){
+  .header[data-navigation-header=room][data-nav-density][data-nav-reduced=false]{background:var(--nav-bg);backdrop-filter:none}
+  .header[data-navigation-header=room][data-nav-density][data-nav-reduced=false]::before{display:none;backdrop-filter:none}
+}
+/* Compact groups stay mounted once. The same callbacks and media owners survive resizing. */
+.header[data-navigation-header=room][data-nav-density]:not([data-nav-density=wide]) [data-compact-group=tools]>.compactTrigger,
+.header[data-navigation-header=room][data-nav-density]:is([data-nav-density=narrow],[data-nav-density=compact],[data-nav-density=standard]) [data-compact-group=context]>.compactTrigger{display:inline-flex}
+.header[data-navigation-header=room][data-nav-density]:not([data-nav-density=wide]) [data-compact-group=tools]>.compactContent,
+.header[data-navigation-header=room][data-nav-density]:is([data-nav-density=narrow],[data-nav-density=compact],[data-nav-density=standard]) [data-compact-group=context]>.compactContent{display:none}
+.header[data-navigation-header=room][data-nav-density]:not([data-nav-density=wide]) [data-compact-group=tools][data-open=true]>.compactContent{
+  display:flex;position:absolute;inset:100% 6px auto auto;transform:none;z-index:42;gap:4px;flex-wrap:wrap;
+  width:max-content;max-width:calc(100% - 12px);max-height:65dvh;overflow:auto;box-sizing:border-box;
+  padding:6px;background:var(--nav-bg);color:var(--nav-ink);border:1px solid var(--nav-border);border-radius:12px;box-shadow:0 8px 28px #0006;
+}
+.header[data-navigation-header=room][data-nav-density]:is([data-nav-density=narrow],[data-nav-density=compact],[data-nav-density=standard]) [data-compact-group=context][data-open=true]>.compactContent{
+  display:grid;align-items:start;position:absolute;inset:100% auto auto 50%;transform:translateX(-50%);z-index:42;
+  width:min(420px,calc(100% - 12px));max-height:65dvh;overflow:auto;box-sizing:border-box;overscroll-behavior:contain;
+  padding:10px;background:var(--nav-bg);color:var(--nav-ink);border:1px solid var(--nav-border);border-radius:12px;box-shadow:0 8px 28px #0006;
+}
+.header[data-navigation-header=room][data-nav-density]:is([data-nav-density=narrow],[data-nav-density=compact],[data-nav-density=standard]) [data-compact-group=context] [data-game-menu]{display:grid;align-items:start;justify-content:stretch}
+.header[data-navigation-header=room][data-nav-density]:is([data-nav-density=narrow],[data-nav-density=compact],[data-nav-density=standard]) [data-compact-group=context] [data-game-menu]>div>button,
+.header[data-navigation-header=room][data-nav-density]:is([data-nav-density=narrow],[data-nav-density=compact],[data-nav-density=standard]) [data-compact-group=context] [data-game-menu]>button{max-width:none;width:100%;justify-content:flex-start;white-space:normal}
+.header[data-navigation-header=room][data-nav-density]:is([data-nav-density=narrow],[data-nav-density=compact],[data-nav-density=standard]) [data-compact-group=context] [data-game-label]{display:inline!important}
+.header[data-navigation-header=room][data-nav-density]:is([data-nav-density=narrow],[data-nav-density=compact],[data-nav-density=standard]) [data-compact-group=context] :is([data-game-drawer],[data-nav-context-panel=true],.contextPopup){position:static;inset:auto;transform:none;width:100%;max-height:50dvh;box-sizing:border-box;box-shadow:none}
+.header[data-navigation-header=room][data-nav-density]:is([data-nav-density=medium],[data-nav-density=wide]) [data-compact-group=context]>.compactTrigger,
+.header[data-navigation-header=room][data-nav-density=wide] [data-compact-group=tools]>.compactTrigger{display:none}
+.header[data-navigation-header=room][data-nav-density]:is([data-nav-density=medium],[data-nav-density=wide]) [data-compact-group=context]>.compactContent,
+.header[data-navigation-header=room][data-nav-density=wide] [data-compact-group=tools]>.compactContent{display:flex;position:static;inset:auto;transform:none;width:auto;max-height:none;overflow:visible;gap:3px;padding:0;background:transparent;border:0;box-shadow:none}
+.header[data-navigation-header=room][data-nav-density]:is([data-nav-density=medium],[data-nav-density=wide]) [data-game-menu]{display:flex;flex-wrap:nowrap}
+.header[data-navigation-header=room][data-nav-density]:is([data-nav-density=medium],[data-nav-density=wide]) [data-game-menu]>div>button{max-width:44px}
+.header[data-navigation-header=room][data-nav-density]:is([data-nav-density=medium],[data-nav-density=wide]) [data-game-menu]>div>button>[data-game-label]{display:none!important}
+.header[data-navigation-header=room][data-nav-density] :is([data-game-drawer],[data-nav-context-panel=true],.contextPopup){max-width:calc(100% - 12px);box-sizing:border-box}
+.header[data-navigation-header=room][data-nav-density]:not([data-nav-density=wide]) .scaleControls .zoomDesktop{display:none}
+.header[data-navigation-header=room][data-nav-density]:not([data-nav-density=wide]) .scaleControls .zoomCompact{display:block}
+.header[data-navigation-header=room][data-nav-density=wide] .scaleControls .zoomDesktop{display:flex}
+.header[data-navigation-header=room][data-nav-density=wide] .scaleControls .zoomCompact{display:none}
+.header[data-navigation-header=room][data-nav-density]:is([data-nav-density=narrow],[data-nav-density=compact]) [data-room-music-toolbar]>input,
+.header[data-navigation-header=room][data-nav-density]:is([data-nav-density=narrow],[data-nav-density=compact]) [data-room-music-toolbar]>button[aria-pressed],
+.header[data-navigation-header=room][data-nav-density]:is([data-nav-density=narrow],[data-nav-density=compact]) .separator{display:none}
+.header[data-navigation-header=room][data-nav-density]:is([data-nav-density=narrow],[data-nav-density=compact]) .roomTitle{display:none}
+/* On narrow hosts, retain all essential common controls and center the game group
+   on its own row. A lounge without game controls stays on one row. */
+.header[data-navigation-header=room][data-nav-density=narrow]{grid-template-columns:minmax(0,1fr) auto;row-gap:2px;padding-inline:max(4px,env(safe-area-inset-left,0px),env(safe-area-inset-right,0px))}
+.header[data-navigation-header=room][data-nav-density=narrow]>.common{grid-column:2;grid-row:1;gap:2px}
+.header[data-navigation-header=room][data-nav-density=narrow]>.context{grid-column:1/-1;grid-row:2}
+.header[data-navigation-header=room][data-nav-density=narrow] .control,
+.header[data-navigation-header=room][data-nav-density=narrow] [data-room-music-toolbar]>button{min-width:40px;width:auto;min-height:40px;height:auto;padding:3px 5px}
+.header[data-navigation-header=room][data-nav-density=narrow] .navLabel{display:none}
+/* EXIT stays accessible; only the visual plaque is shorter, with the door last. */
+.header[data-navigation-header=room][data-nav-density] .control[data-room-action="room.exit"]{min-height:40px;min-width:44px;background:transparent;border:0;box-shadow:none;padding:4px 6px;color:var(--nav-danger);gap:4px}
+.header[data-navigation-header=room][data-nav-density] .control[data-room-action="room.exit"]::before{content:"";position:absolute;inset:5px 0;border-radius:7px;background:#ab5b49;border:1px solid #f2c4b8;z-index:-1}
+.header[data-navigation-header=room][data-nav-density] .control[data-room-action="room.exit"]{isolation:isolate;color:#fff}
+.header[data-navigation-header=room][data-nav-density] .control[data-room-action="room.exit"]:hover:not(:disabled)::before{background:#934638}
+.header[data-navigation-header=room][data-nav-density] .control[data-room-action="room.exit"]:hover:not(:disabled){background:transparent;color:#fff}
