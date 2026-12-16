@@ -129,6 +129,43 @@ try{
   await label.click();await wait();assert.equal(await label.textContent(),"100%");
   assert.equal(await requestCount(),0);report.interactionChecks++;
   console.log("PASS UX05A1: stable hand hit target, advisory dimming, visual gap and zoom label");
+  // UX05A2: actual surface, confirmed opening/playing turn, optional penalty indicator.
+  await page.setViewportSize({width:1366,height:768});
+  await page.emulateMedia({reducedMotion:"no-preference"});
+  await opening();
+  const focusedSeat=page.locator('.avatar[data-decision-active=true]'),hourglass=page.locator('[data-thinking-hourglass=true]');
+  const motionName=el=>el.evaluate(node=>getComputedStyle(node).animationName);
+  const counterFixture=()=>page.evaluate(()=>window.harness.patch({view:{view:{counter:{target:"seat_0",initiator:"seat_1",remaining_ms:120000,charged:10},thinking_started_at_ms:Date.now()-1000}}}));
+  assert.equal(await focusedSeat.count(),1);assert.equal(await focusedSeat.getAttribute("data-seat"),"seat_0");
+  assert.equal(await motionName(focusedSeat),"domino-decision-glow");assert.equal(await hourglass.count(),0);
+  assert.equal((await focusedSeat.locator('.avatarScore').textContent()).trim(),"0 / 125");
+  await page.evaluate(()=>{window.harness.videoNodes();window.ux05a2Videos=window.videos.map(v=>v.srcObject);window.ux05a2Avatars=[...document.querySelectorAll('.avatar')];});
+  await counterFixture();await wait();assert.equal(await hourglass.count(),1);assert.equal(await motionName(hourglass),"domino-hourglass-turn");
+  assert.match(await focusedSeat.locator('[data-thinking-clock]').textContent(),/\u0428\u0442\u0440\u0430\u0444 \u0447\u0435\u0440\u0435\u0437 \d{2}:\d{2}.*\+10/);
+  await page.emulateMedia({reducedMotion:"reduce"});assert.equal(await motionName(focusedSeat),"none");assert.equal(await motionName(hourglass),"none");assert.equal(await hourglass.count(),1);
+  await page.emulateMedia({reducedMotion:"no-preference"});
+  await settings().click();await button("\u0410\u043d\u0438\u043c\u0430\u0446\u0438\u044f").click();await settings().click();await wait();
+  assert.equal(await page.locator('.scene').getAttribute('data-animate'),"false");assert.equal(await motionName(focusedSeat),"none");assert.equal(await motionName(hourglass),"none");
+  await settings().click();await button("\u0410\u043d\u0438\u043c\u0430\u0446\u0438\u044f").click();await settings().click();await wait();
+  assert.equal(await motionName(hourglass),"domino-hourglass-turn");
+  // Paused lifecycle and stale projection retain information without animation.
+  await page.evaluate(()=>window.harness.patch({view:{lifecycle:"paused"}}));await wait();assert.equal(await focusedSeat.count(),0);assert.equal(await motionName(hourglass),"none");assert.equal(await hourglass.getAttribute('data-ticking'),"false");
+  await page.evaluate(()=>window.harness.patch({view:{lifecycle:"running",view:{vote:{kind:"undo_request",actor:"seat_1"}}}}));await wait();assert.equal(await focusedSeat.count(),0);assert.equal(await motionName(hourglass),"none");
+  await page.evaluate(()=>window.harness.patch({streamed:true,fresh:false,view:{view:{vote:null}}}));await wait();assert.equal(await focusedSeat.count(),0);assert.equal(await motionName(hourglass),"none");
+  await page.evaluate(()=>window.harness.patch({fresh:true,view:{view:{counter:null}}}));await wait();assert.equal(await hourglass.count(),0);assert.equal(await focusedSeat.count(),1);
+  await page.evaluate(()=>window.harness.patch({view:{revision:6,view:{phase:"playing",turn:"seat_1",board:[{tile:"1:1",parent:null,closed:false}],first_player:"seat_0",counter:{target:"seat_1",initiator:"seat_0",remaining_ms:120000,charged:0}}}}));await wait();
+  assert.equal(await focusedSeat.count(),1);assert.equal(await focusedSeat.getAttribute('data-seat'),"seat_1");assert.equal(await hourglass.count(),1);assert.equal(await motionName(hourglass),"domino-hourglass-turn");
+  assert.equal(await page.locator('[data-seat="seat_0"] .firstTile').count(),1);assert.equal((await page.locator('[data-seat="seat_0"] .avatarScore').textContent()).trim(),"0 / 125");
+  assert.ok(await page.evaluate(()=>window.ux05a2Avatars.every(a=>a.isConnected)&&window.harness.sameVideos()&&window.videos.every((v,i)=>v.srcObject===window.ux05a2Videos[i])));assert.equal(await requestCount(),0);report.interactionChecks++;
+  // Existing server-authorized commands also work on the first move; no optimistic hourglass.
+  await opening();await page.evaluate(()=>window.harness.patch({view:{actions:[{action:"counter_start"}],view:{turn:"seat_1",counter:null}}}));await wait();
+  const counterButton=page.locator('[data-seat="seat_1"] .counterAlarm');assert.equal(await counterButton.isEnabled(),true);assert.equal(await hourglass.count(),0);
+  await counterButton.click();await page.waitForFunction(()=>window.harness.requests.length===1);assert.deepEqual(await page.evaluate(()=>({action:window.harness.requests[0].body.command.action,payload:window.harness.requests[0].body.command.payload})),{action:"counter_start",payload:{}});assert.equal(await hourglass.count(),0);
+  await page.evaluate(()=>window.harness.patch({view:{revision:6,actions:[{action:"counter_cancel"}],view:{counter:{target:"seat_1",initiator:"seat_0",remaining_ms:120000,charged:0}}}}));await wait();assert.equal(await hourglass.count(),1);assert.equal(await counterButton.isEnabled(),true);
+  await counterButton.click();await page.waitForFunction(()=>window.harness.requests.length===2);assert.deepEqual(await page.evaluate(()=>({action:window.harness.requests[1].body.command.action,payload:window.harness.requests[1].body.command.payload})),{action:"counter_cancel",payload:{}});
+  await page.evaluate(()=>window.harness.patch({view:{revision:7,actions:[{action:"counter_start"}],view:{counter:null}}}));await wait();assert.equal(await hourglass.count(),0);report.interactionChecks++;
+  await page.emulateMedia({reducedMotion:"reduce"});await reset(4);
+  console.log("PASS UX05A2: confirmed first/next turn, static reduced effects, counter commands and media identity");
   // DOMINO EXPERIENCE: real React, synthetic transport. No sleep/long soak.
   await page.setViewportSize({width:1366,height:768});await reset(4);
   const dimensions=()=>page.evaluate(()=>{const scene=document.querySelector('.scene'),toolbar=document.querySelector('.toolbar'),paper=document.querySelector('.paperMini'),sheet=document.querySelector('.notebook');const a=scene.getBoundingClientRect(),b=toolbar.getBoundingClientRect();return {top:b.top-a.top,width:b.width,sceneWidth:a.width,paper:[paper.offsetWidth,paper.offsetHeight],sheet:sheet?[sheet.offsetWidth,sheet.offsetHeight]:null};});

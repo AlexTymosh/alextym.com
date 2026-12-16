@@ -11,6 +11,11 @@ export const BOARD_ART_TRANSFORM=`translate(1 .5) scale(${BOARD_ART_SCALE}) tran
 export function handPlacementKnown(input:{safe:boolean;ownTurn:boolean;phase:string;canPlace:boolean;legalCount:number;selectionOpen:boolean}):boolean{
   return input.safe&&input.ownTurn&&["opening","playing"].includes(input.phase)&&input.canPlace&&input.legalCount>0&&input.selectionOpen;
 }
+/** Presentation only: a confirmed opening/playing decision, not dealing or a vote. */
+export function decisionHighlightSeat(input:{safe:boolean;running:boolean;voting:boolean;phase:string;turn:unknown;active:readonly string[];actionSeats:readonly string[]}):string|null{
+  const {safe,running,voting,phase,turn,active,actionSeats}=input;
+  return safe&&running&&!voting&&(phase==="opening"||phase==="playing")&&typeof turn==="string"&&active.includes(turn)&&actionSeats.includes(turn)?turn:null;
+}
 export function boardZoom(value:number):number{return Math.max(BOARD_ZOOM_MIN,Math.min(BOARD_ZOOM_MAX,Number.isFinite(value)?Math.round(value):100));}
 export function boardMetrics(width:number,height:number,zoom:number){
   const w=Math.max(1,width),h=Math.max(1,height),cell=Math.min(w*.66/11,h*.66/8)*1.15*BOARD_BASE_SCALE*boardZoom(zoom)/100;

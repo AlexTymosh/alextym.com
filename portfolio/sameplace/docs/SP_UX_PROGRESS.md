@@ -1,5 +1,17 @@
 # SP-UX — Room Experience & Domino Realism
 
+## 0UX05A2. Resume ledger (UX05A2-R01)
+
+- 2026-12-16: PR #427 merged at `b46eb2b359cc41ae5c448269f4a3dc43a817c689`, UX04-C CI 49833240717 SUCCESS. UX05A1-R02 HEAD `7c575ffdb730089c024dd7c5c38fb3923d8eeda6`, seven files, one commit ahead and zero behind main; owner reports all local checks passed and pushed after scroll-safe geometry measurement. No open PR or CI run found for this branch at inspection. Open draft after the next green push. No remote mutation by assistant.
+- UX05A2: hide tile counts in video avatar caption only; retain scores, target, first-move marker, media elements, controls and existing action-seat data. Confirmed live opening/playing decision highlights a single authorized active seat; do not animate dealing, stale/read-only views, votes or paused lifecycle. CSS amber glow has a 3.2-second period, no geometry transform on avatar. Separate hourglass appears only beside the existing projected penalty countdown, flips every three seconds when ticking and decision is fresh; no extra JS timer or time calculation changes. User animation-off, reduced motion and forced colors retain static indicators. Optional ThinkingClock prop defaults off, leaving other games unchanged.
+- Checked backend decision_clock.target, actions and project plus Domino adapter: existing penalty rules already include opening and playing, subject to enabled rule, no vote, eligible non-target initiator and organizer cancellation policy. No game rule, action permission, deadline, penalty calculation, backend or media changes. Add pure presentation matrix and extend existing actual React fixture for opening/next turn, counter commands, stale/vote/pause, reduced motion, animation toggle and retained AV identity. Browser/build acceptance on owner checkout and CI required; next UX05A3 notebook and score correction UI.
+
+## 0UX05A2-R02. Installer correction
+
+- Owner R01 browser acceptance: UX05A1 PASS; UX05A2 failed at avatar score assertion (actual score `0 / 125` followed by a tile count of 2, expected `0 / 125`). R01 idempotence check incorrectly matched the new score substring within the old template and skipped that edit. No successful R01 commit or push reported.
+- R03: owner repo:cyrillic-check failed on the raw Cyrillic score suffix in the R02 ledger. Replaced only the offending documentation text with an English description. No runtime or test changes. Full local acceptance and push remain pending.
+- R02 uses the complete conditional template as the anchor and rejects ambiguous or mixed old/new occurrences. All other R01 edits and browser expectations are preserved. No backend, game rules, media, dependencies or CI task changes. Installer checks: fresh, R01 partially applied, repeat install, conflicting anchor with no writes, wrong branch, and actual score-template replacement. Owner full React browser, typecheck and room UX regression plus commit/push/CI are pending. Next checkpoint UX05A3 after green acceptance.
+
 ## 0UX05A1. Resume ledger (UX05A1-R01)
 
 - R02: correct browser geometry measurement for automatic scrolling. Compare document-space button bounds and artwork-relative lift. Production code unchanged.

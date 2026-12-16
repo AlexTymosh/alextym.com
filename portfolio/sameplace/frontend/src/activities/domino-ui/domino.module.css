@@ -466,6 +466,15 @@
 .scene .marketHint{font-family:Georgia,'Times New Roman',serif;font-weight:700;font-style:italic;font-size:clamp(.98rem,1.45cqw,1.45rem);color:#ffd77f;text-shadow:0 2px 5px #1b1008}
 .scene .avatar{border:2px solid #b5844a99;border-radius:15px;box-shadow:0 5px 16px #20130b88;transition:none}
 .scene .avatar[data-turn=true]{border:2px solid #ffd16d;box-shadow:0 0 0 1px #f8bc5e88,0 0 15px #eebd58b0,0 5px 18px #140c07bb}
+/* UX05A2: confirmed turn and active penalty counter are independent visual signals. */
+.scene .avatar[data-decision-active=true]{border-color:#ffe3a0;box-shadow:0 0 0 1px #ffd782bb,0 0 16px #efbe65aa,0 5px 18px #140c07bb}
+.scene[data-animate=true] .avatar[data-decision-active=true]{animation:domino-decision-glow 3.2s ease-in-out infinite}
+@keyframes domino-decision-glow{0%,100%{box-shadow:0 0 0 1px #ffd78288,0 0 10px #efbe6577,0 5px 18px #140c07bb}50%{box-shadow:0 0 0 2px #ffe3a0cc,0 0 23px #efbe65dd,0 5px 18px #140c07bb}}
+.scene .thinkingBadge [data-thinking-hourglass]{display:inline-block;vertical-align:-.16em;width:1em;height:1em;margin-inline-end:.24em;color:#ffe3a0;transform-origin:center;pointer-events:none}
+.scene[data-animate=true] .avatar[data-decision-active=true] [data-thinking-hourglass][data-ticking=true]{animation:domino-hourglass-turn 3s ease-in-out infinite}
+@keyframes domino-hourglass-turn{0%,73%{transform:rotate(0deg)}90%,100%{transform:rotate(180deg)}}
+@media(prefers-reduced-motion:reduce),(forced-colors:active){.scene[data-animate=true] .avatar[data-decision-active=true],.scene[data-animate=true] .avatar[data-decision-active=true] [data-thinking-hourglass][data-ticking=true]{animation:none}}
+@media(forced-colors:active){.scene .avatar[data-decision-active=true]{border-color:Highlight;outline:1px solid Highlight;outline-offset:-3px;box-shadow:none}.scene .thinkingBadge [data-thinking-hourglass]{color:CanvasText}}
 .scene .avatarCaption{padding:7px!important;background:transparent!important}
 .scene .avatarCaption strong,.scene .avatarCaption .avatarScore,.scene .thinkingBadge [data-thinking-clock]{border:0;background:#241b14a3;color:#fff2d8;backdrop-filter:blur(6px);border-radius:9px;text-shadow:0 1px 3px #190f09}
 .scene .avatarCaption strong{margin:0!important;padding:5px 8px;max-width:calc(100% - 42px);font-size:clamp(.72rem,1.05cqw,1.04rem)}
