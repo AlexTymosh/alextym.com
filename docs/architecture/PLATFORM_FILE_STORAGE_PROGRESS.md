@@ -27,8 +27,10 @@ handoff, not a build gate. Read the ADR and specification before changing code.
 | PFS02B2 | Published; CI passed | Independent local admission and bounded read credits |
 | PFS02B3A | Published; CI and Owner emulator passed | Offline read wire fence, emulator acceptance and authority proposal |
 | PFS02B3B1 | Published; CI and Owner offline/emulator passed | Offline PUT/DELETE/LIST wire validation |
-| PFS02B3B2 | Package ready; not pushed | Offline authenticated DO authority prototype |
-| PFS03 | Pending | Authenticated lifecycle and secure image processing |
+| PFS02B3B2 | Published; Owner offline and backend CI passed; frontend pending | Offline authenticated DO authority prototype |
+| PFS03A1 | Package ready; not pushed | Executable offline file lifecycle reference |
+| PFS03A2 | Next | Bounded image validation and WebP processing |
+| PFS03B | Pending | Durable metadata, authorization and quota-gated gateway |
 | PFS04 | Pending | Reconciliation, metrics, Owner controls |
 | PFS05 | Pending | Account integration and legacy compatibility |
 | PFS06 | Pending | Isolated R2 smoke, release and activation decision |
@@ -887,3 +889,95 @@ once this checkpoint is accepted, rather than waiting for live cloud access.
 Keep all unresolved production-authority and transport gates in PFS06 release
 acceptance; do not enable any live media path before they pass. Continue the
 same Draft PR #426 and record actual CI/Owner results. No new PR or merge.
+
+## PFS03A1 - 2026-12-16
+
+### Branch and control commit
+
+`feat/platform-file-storage`, Draft PR #426, observed head
+`338fd2002f19036eaa03e4075fa002412db72cdc` (PFS02B3B2), ten feature commits.
+Reviewed main `1fad5d0f0ee053ef072c62164e136fa7c87567bb`. PR mergeable, no
+unresolved review threads. Owner reported `PFS02B3B2: OFFLINE ACCEPTANCE PASSED`;
+exact counts/logs were not supplied. PFS02B3B1 CI 49804899099 passed all five
+jobs (previous verification). PFS02B3B2 CI 49807441614: backend, project,
+Docker and RAG passed, frontend still running at last observation. This
+checkpoint is an unpublished package. Record its actual SHA and CI next time.
+
+### Implemented changes
+
+- `offline_lifecycle.py`: executable, strictly in-memory reference using the
+  existing `AssetRecord`, `OperationRecord`, `FileReference`, `FileVariant`
+  and built-in `MemoryStorage`. No injected live provider. Bound the journal
+  to 256 records, prepared payloads to at most eight variants and 4 MiB total.
+  `PreparedVariant` is synthetic/prepared bytes, not an image validation result.
+- Reservation predeclares all generated immutable object keys, expected sizes,
+  SHA-256 and write identities before object I/O. Actor/project-scoped request
+  key hash and content/scope fingerprint make begin idempotent; conflicting
+  replay is denied. Original operation ID and revision are required for store;
+  replay of a confirmed store never issues another PUT. The operation's
+  reservation UUID is synthetic and cannot authorize quota or network I/O.
+- Pair replacement of asset metadata and upload operation state advances both
+  revision and fence under a process-local lock. Transition RESERVED ->
+  PROCESSING -> STORED, then explicit matching reference -> READY. Only READY
+  is readable by the test owner; digest is verified before returning bytes.
+  No domain authorization grant, real attachment CAS or public projection.
+- Failed or ambiguous writes retain all intended locators in UNCERTAIN (or
+  PROCESSING if the metadata update is also unavailable). Explicit recovery
+  verifies every planned object and content digest, never fills missing
+  variants or retries PUT. A confirmed STORED commit with a lost response is
+  replayable without I/O. No auto-publication after recovery.
+- Deletion first commits DELETING with references removed; only known matching
+  keys are deleted. Unknown/mismatched objects are not removed. Confirm
+  absence, retain tombstone and original deletion revision, allow deliberate
+  retry after a lost response. Expired records can still be recovered for
+  cleanup and deleted, but never published/read. No quota refund/release.
+- `test_platform_storage_offline_lifecycle.py`: 41 tests for happy path,
+  idempotency, contention, partial writes, commit loss, expired recovery,
+  cross-scope denial, invalid payload/reference, content corruption, revoke
+  before delete and deletion retry. All payloads/identities synthetic.
+
+### Architecture decisions and limitations
+
+Split PFS03A into PFS03A1 (executable lifecycle state reference) and PFS03A2
+(image processing). Pillow is not present in the published backend/uv.lock;
+introduce it explicitly with a controlled lock update and tests in the next
+checkpoint. This avoids silently installing an unlocked package or accepting
+unvalidated uploads. The new module is intentionally not imported by app startup
+or any router. A process-local lock serializes memory fake I/O only; do not
+copy that pattern around real provider calls. Future production implementation
+must use the existing transactional persistence contract with compare-and-set
+fences, durable operation/idempotency index, planned locators, per-variant
+quota admission and explicit recovery of uncertain results. Do not duplicate
+business ACLs or treat the fake actor string, reference or reservation ID as
+proof of permission. Multi-resource attachment uniqueness and revocation
+belong to domain policy/transactions. No real durable file metadata, no image
+decoder, upload endpoint, cloud request, refund, or period reset in PFS03A1.
+The prior SDK network fence and disabled configuration remain unchanged.
+
+### Verification
+
+- Prior and current GitHub CI observations and Owner result are recorded above.
+- 41 tests passed on Python 3.13.5 in an isolated fixture. The three imported
+  existing modules were reconstructed byte-for-byte from the exact GitHub
+  source; `git hash-object` matched published blobs for `domain.py`
+  (86834bd0e6021c86ff9c5c4f374e46f31cad9254), `metadata.py`
+  (e460157ab70a16e7e8d8e815b2cd917f5786bddd) and `providers/memory.py`
+  (6253b70fc18cc7d83a7500f1c4a7ddb7ffe3a831). This is not the full repository
+  or the locked Windows environment. No Firestore emulator or external I/O
+  is required for these tests. No new dependencies or lock/Taskfile/CI changes.
+  Existing `backend/tests` discovery covers the new test module. Run targeted
+  Ruff and regression tests using `uv run --locked --extra dev` after install.
+- External installer verification and ZIP checks: see VERIFICATION.md. No
+  full local `task ci` claim. Full new checkpoint CI awaits Owner push.
+
+### Problems, unfinished tasks and next checkpoint
+
+PFS03A2: inspect current Pillow security/version and dependency resolution,
+add a pinned/locked decoder dependency via controlled uv update; implement
+bounded JPEG/PNG/WebP validation, no animation or metadata retention, EXIF
+orientation, pixel/byte limits, server-side re-encoding and variant profiles.
+Then PFS03B: durable metadata transaction adapter, domain-policy integration,
+quota-gated lifecycle and gateway (disabled production). Real account-wide
+budget, Workers Free DO runtime, network attempt accounting, verified rollover,
+reconciliation, physical release and R2 activation remain PFS06 gates. Continue
+one Draft PR #426, no merge or production activation yet.
