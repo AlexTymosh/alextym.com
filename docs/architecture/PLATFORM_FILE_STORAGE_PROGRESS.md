@@ -25,9 +25,9 @@ handoff, not a build gate. Read the ADR and specification before changing code.
 | PFS02A | Published; CI passed | Strict policy, atomic offline reservation model |
 | PFS02B1 | Published; CI passed | Transactional quota ledger and emulator adapter |
 | PFS02B2 | Published; CI passed | Independent local admission and bounded read credits |
-| PFS02B3A | Published; backend CI and Owner emulator passed; frontend pending | Offline read wire fence, emulator acceptance and authority proposal |
-| PFS02B3B1 | Package ready; not pushed | Offline PUT/DELETE/LIST wire validation |
-| PFS02B3B2 | Next | Durable authority protocol, budget partition and acceptance |
+| PFS02B3A | Published; CI and Owner emulator passed | Offline read wire fence, emulator acceptance and authority proposal |
+| PFS02B3B1 | Published; CI and Owner offline/emulator passed | Offline PUT/DELETE/LIST wire validation |
+| PFS02B3B2 | Package ready; not pushed | Offline authenticated DO authority prototype |
 | PFS03 | Pending | Authenticated lifecycle and secure image processing |
 | PFS04 | Pending | Reconciliation, metrics, Owner controls |
 | PFS05 | Pending | Account integration and legacy compatibility |
@@ -796,3 +796,94 @@ If a zero-invoice boundary cannot be verified, keep storage disabled. Do not
 confuse the offline tests with a live dispatcher. After authority and admission
 gates, proceed to lifecycle PFS03; leave production disabled until PFS06.
 Continue the same Draft PR #426, no merge yet.
+
+## PFS02B3B2 - 2026-12-16
+
+### Branch and control commit
+
+`feat/platform-file-storage`, Draft PR #426, observed head
+`05890645a28cad4ec15d3cfeb5254b4cb8cebbb0` (PFS02B3B1), nine feature commits.
+Reviewed main `1fad5d0f0ee053ef072c62164e136fa7c87567bb`. PR mergeable, no
+unresolved review threads. Owner reported both `PFS02B3B1: OFFLINE ACCEPTANCE
+PASSED` and `PFS02B3B1: EMULATOR ACCEPTANCE PASSED`; exact counts/logs were
+not supplied. PFS02B3A run 49802626579 completed successfully (all five jobs).
+PFS02B3B1 run 49804899099 completed successfully (all five jobs, verified
+again before packaging). New checkpoint SHA/CI
+pending Owner installation and push.
+
+### Implemented changes
+
+- `remote_admission.py`: provider-independent, authenticated one-attempt
+  offline client for the existing transaction admission port. Strict canonical
+  signed envelopes, fresh nonce, fixed authority/period/generation policy hash,
+  exact request hash in response, bounded message, wall/monotonic expiry, PID
+  fence, local stop latch on emergency attempt. No live HTTP or host wiring.
+- `infra/cloudflare/platform-storage/admission.mjs`: candidate SQLite-backed
+  Durable Object protocol core and disabled-by-default DO adapter. Fixed state,
+  atomic counters and replay markers, commit sync before allow, finite ordinary
+  and emergency allowances, no automatic creation/reset/refund. No Worker entry
+  point, Wrangler configuration, public route or actual provisioning.
+- `admission.test.mjs`, `test_platform_storage_remote_admission.py`: authenticated
+  protocol, cross-language signature vector, concurrent quota, replay, stop,
+  lost response, missing/corrupt state, invalid policy, expiry and failure tests.
+- `infra/cloudflare/platform-storage/README.md`: protocol, limits, state and
+  remaining deployment gates. `Taskfile.yml`: add Node test to existing
+  `repo:check` (used by both `task ci` and the GitHub project job). Existing
+  backend pytest discovery includes Python tests. No workflow or lock change.
+
+### Architecture decisions and limitations
+
+Conditional Workers Free SQLite-backed Durable Object is the candidate
+independent authority; no actual account entitlement or deployment verified.
+Prototype partitions the existing Firestore total pilot internal budget
+2,000 reads / 500 writes: at most 1,000/250 for admission (hard stop 900/225),
+leaving at most 900/225 hard allowance for other media work. Actual limits
+may be smaller. Reserve emergency within hard stops. Separate internal
+prototype authority-call budget defaults to 1,000/day, hard stop 900 including
+emergency; maximum configurable internal 2,000. This bounds authenticated
+state writes and nonce rows, NOT all provider calls: replay, rejection and
+unauthenticated requests can still consume Workers/DO quota. Account-wide
+availability and verified Workers Free no-paid operation are mandatory.
+The reference DO uses synchronous KV inside `transactionSync` and `sync()`;
+Cloudflare docs reviewed 2026-12-16. Local Node tests use a transactional storage
+double, not a deployed DO or real workerd. Source is not runnable as a deployed
+Worker without separately reviewed routing, binding, provisioning and config.
+No real HTTP exchange, no deployment or R2 network path added. The Python
+local stop is per instance if a remote stop never arrives; other instances
+need an operator global shutdown mechanism. A successful admission is not
+an executable wire permit. Clocks must be synchronized within the verified
+window; unknown or delayed replies deny. No automatic billing reset, rollback
+of counters, restore-from-old-snapshot or physical release. RPC multipliers,
+provider/downstream budget accounting, generation binding and full wire
+response bounds remain unverified. 90% of 70% R2 hard stop unchanged.
+
+### Verification
+
+- Owner-reported PFS02B3B1 local and emulator passes and GitHub observations
+  recorded above. No full CI claim for the new checkpoint.
+- 24 Python tests passed in Python 3.13 on an isolated contract fixture using
+  the new client and previous local admission model, not the full checkout.
+  11 Node tests passed in Node 22.16.0 with WebCrypto and a transactional
+  storage double. Both languages verify the same synthetic HMAC vector.
+  External interop fixture: actual Python client exchanged signed messages
+  with the JavaScript core in distinct Node 22 processes over one local
+  SQLite file; commit, replay denial and durable stop passed. This is not
+  Cloudflare storage runtime acceptance. No real DO, Firestore or R2 requests
+  or cloud credentials in this checkpoint.
+- External installer fixture tests and ZIP integrity: see VERIFICATION.md.
+  Ruff unavailable here; run targeted Ruff and tests with `--locked --extra dev`
+  on the actual checkout. Node tests use built-in APIs and target existing
+  Node 20 CI; local execution used Node 22, not the exact CI runtime.
+
+### Problems, unfinished tasks and next checkpoint
+
+Offline independent-authority prototype is ready for branch acceptance. Real
+production authority requires verified Workers Free account, fixed binding,
+separate explicit provisioning/period rollover, no-retry bounded authenticated
+HTTP exchange, deployment/secret control, actual DO runtime tests and measured
+quota partition. The platform is deliberately disabled; no new cloud service or
+paid activation. Proceed to PFS03A offline file lifecycle and image validation
+once this checkpoint is accepted, rather than waiting for live cloud access.
+Keep all unresolved production-authority and transport gates in PFS06 release
+acceptance; do not enable any live media path before they pass. Continue the
+same Draft PR #426 and record actual CI/Owner results. No new PR or merge.
