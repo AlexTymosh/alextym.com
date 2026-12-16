@@ -32,9 +32,10 @@ handoff, not a build gate. Read the ADR and specification before changing code.
 | PFS03A2 | Published; Owner offline and CI passed | Bounded image validation and WebP processing |
 | PFS03B1 | Published; CI passed; Owner emulator unconfirmed | Transactional metadata journal and emulator acceptance |
 | PFS03B2A | Published; Owner offline and CI passed | Offline account upload orchestration |
-| PFS03B2B | Published; Owner offline passed; CI pending at review | Offline authorized read/revoke/delete and unmounted HTTP gateway |
-| PFS04A | Package ready; not pushed | Bounded offline inventory and usage diagnostics |
-| PFS04B | Next | Durable reconciliation, safe release and stop controls |
+| PFS03B2B | Published; Owner offline and CI passed | Offline authorized read/revoke/delete and unmounted HTTP gateway |
+| PFS04A | Published; Owner offline and CI passed | Bounded offline inventory and usage diagnostics |
+| PFS04B1 | Package ready; not pushed | Atomic deletion receipts |
+| PFS04B2 | Next | Durable release protocol, stop and continuation |
 | PFS04C | Pending | Metrics and Owner dashboard |
 | PFS05 | Pending | Account integration and legacy compatibility |
 | PFS06 | Pending | Isolated R2 smoke, release and activation decision |
@@ -1429,3 +1430,71 @@ PFS04C adds metrics and unmounted Owner controls. No production activation;
 real provider wire, independent account budgets, Firebase identity, decoder
 isolation, deployment limits and PFS05 profile CAS remain open gates.
 Continue existing Draft PR #426; no new PR or merge.
+
+## PFS04B1 - 2026-12-16
+
+### Branch and control commit
+
+`feat/platform-file-storage`, Draft PR #426. Observed published PFS04A head
+`53c428dcfb588afd56ebde9481dadf67d8858512` (17 commits), mergeable with base
+`b46eb2b359cc41ae5c448269f4a3dc43a817c689`. Owner offline acceptance passed;
+GitHub CI run 49851449884 passed. Package not pushed; record actual checkpoint
+SHA and CI at the next stage. PFS03B1 optional emulator acceptance remains
+unconfirmed separately from standard CI.
+
+### Implemented changes
+
+- Preserve the complete pre-delete journal pair in a separate immutable
+  `platform_storage_deletion_receipts/<asset_uuid>` document in the same
+  transaction that commits the DELETED tombstone. Retain all immutable
+  attempt identities, variant sizes, digests, storage locators and operation
+  fences; do not copy object bytes. No changes to the existing asset schema
+  or external projection. Receipt creation uses read-before-write and refuses
+  an existing receipt. The final delete transition now costs three logical
+  document reads and three writes (formerly two and two), independently
+  admitted; no provider operation or quota reduction here.
+- Internal `get_deletion_plan` reads the current asset/operation and receipt
+  in one admitted three-read transaction. Decode and validate the historical
+  pair and reconstruct the terminal transition to compare the entire current
+  tombstone. Missing, corrupt, stale or foreign records fail closed. Legacy
+  tombstones without receipts remain readable as tombstones but cannot be
+  treated as release evidence. No new HTTP or admin endpoint.
+- Extend existing journal tests for the new document and costs, restart/lost
+  response, aborted commit, receipt collision, missing/corrupt receipt and
+  competing finalization. Extend existing opt-in emulator lifecycle check
+  and cleanup to include the receipt. No new dependencies or CI registration.
+
+### Decisions and limitations
+
+Split PFS04B into B1 (durable deletion receipt) and B2 (release/stop protocol).
+A historical plan is NOT proof of actual physical absence, settled PUT
+reservation or distributed writer quiescence. Existing offline delete caller
+asserts absence, but this is not externally verified production evidence.
+Neither this receipt nor a diagnostic LIST can release quota, authorize a
+provider call or enable storage. Do not release usage on the basis of the
+receipt alone. All counters, safety ceilings and provider fences unchanged.
+Receipt contains internal metadata only; restrict access to server maintenance
+and define retention before production. Its preservation extends metadata
+retention; do not expose it in profile/UI or log it. No legacy backfill.
+
+### Verification
+
+- GitHub source contracts, prior CI and Owner offline acceptance verified.
+- Installer uses exact baseline anchors and three-way merge, preserving
+  non-conflicting updates and refusing collisions. Package validation results
+  recorded in external VERIFICATION.md. Original repository cannot be cloned
+  in package runtime; actual Ruff, pytest and emulator checks remain pending.
+- New targeted cases use the existing serializable transaction test fixture.
+  The modified emulator test requires explicit local opt-in. No live provider
+  calls, credentials, deployment changes or remote writes made.
+
+### Problems, unfinished work and next checkpoint
+
+PFS04B2: design and test durable accounting release linked to exact original
+PUT reservations and authenticated provider absence evidence, with cross-worker
+quiescence, all scope counters, atomic once-only release and epoch/period
+fences. Keep charges if any required proof is unavailable. Review existing
+transactional stop and DO authority together, before allowing admission after
+reconciliation. Add bounded scan continuation, then PFS04C metrics and UI.
+Real provider wire activation, Firebase identity, profile CAS and downstream
+budget measurements remain open. Continue the same Draft PR #426; no merge.

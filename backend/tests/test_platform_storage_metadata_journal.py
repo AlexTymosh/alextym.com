@@ -14,11 +14,14 @@ from app.platform_storage.domain import Conflict, Disabled, Invalid, NotFound, P
 from app.platform_storage.metadata import FileReference, OperationState
 from app.platform_storage.metadata_journal import (
     BEGIN_COST,
+    DELETE_COST,
+    DELETE_RECEIPT_READ_COST,
     READ_COST,
     UPDATE_COST,
     ImagePlan,
     MetadataJournal,
     asset_path,
+    deletion_path,
     operation_path,
     request_path,
 )
@@ -157,9 +160,23 @@ def test_complete_lifecycle_and_tombstone_replay():
     assert deleted.operation.state == OperationState.SUCCEEDED
     assert not deleted.plans and not deleted.record.variants
     assert other.begin(**args) == deleted
-    assert len(db.docs) == 3
+    assert len(db.docs) == 4
     assert journal.get(aid(deleted)) == deleted
-    assert gate.calls.count(UPDATE_COST) == 5
+    assert other.get_deletion_plan(aid(deleted)) == deleting
+    assert gate.calls == [
+        BEGIN_COST,
+        BEGIN_COST,
+        READ_COST,
+        READ_COST,
+        UPDATE_COST,
+        UPDATE_COST,
+        UPDATE_COST,
+        UPDATE_COST,
+        DELETE_COST,
+        BEGIN_COST,
+        READ_COST,
+        DELETE_RECEIPT_READ_COST,
+    ]
     assert [
         reserved.operation.fence,
         claimed.operation.fence,
@@ -168,6 +185,86 @@ def test_complete_lifecycle_and_tombstone_replay():
         deleting.operation.fence,
         deleted.operation.fence,
     ] == list(range(6))
+
+
+def test_deletion_receipt_is_atomic_after_lost_reply():
+    journal, db, gate = setup()
+    deleting = journal.revoke(stored(journal), 140)
+    keys = tuple(v.key for v in deleting.record.variants)
+    db.failure = "reply"
+    with pytest.raises(Disabled):
+        journal.record_verified_delete(deleting, 150, keys)
+    db.failure = None
+    restarted = MetadataJournal(db, gate)
+    assert restarted.get(aid(deleting)).record.asset.state == State.DELETED
+    assert restarted.get_deletion_plan(aid(deleting)) == deleting
+    before = deepcopy(db.docs)
+    with pytest.raises(Conflict):
+        restarted.record_verified_delete(deleting, 150, keys)
+    assert db.docs == before
+
+
+def test_deletion_receipt_aborted_commit_keeps_deleting():
+    journal, db, _ = setup()
+    deleting = journal.revoke(stored(journal), 140)
+    before = deepcopy(db.docs)
+    db.failure = "commit"
+    with pytest.raises(Disabled):
+        journal.record_verified_delete(
+            deleting, 150, tuple(v.key for v in deleting.record.variants)
+        )
+    db.failure = None
+    assert db.docs == before
+    assert deletion_path(aid(deleting)) not in db.docs
+    with pytest.raises(Conflict):
+        journal.get_deletion_plan(aid(deleting))
+
+
+def test_deletion_receipt_collision_never_overwrites():
+    journal, db, _ = setup()
+    deleting = journal.revoke(stored(journal), 140)
+    db.docs[deletion_path(aid(deleting))] = {"unexpected": True}
+    before = deepcopy(db.docs)
+    with pytest.raises(Conflict):
+        journal.record_verified_delete(
+            deleting, 150, tuple(v.key for v in deleting.record.variants)
+        )
+    assert db.docs == before
+
+
+@pytest.mark.parametrize("damage", ["missing", "digest", "foreign", "revision"])
+def test_deletion_receipt_missing_or_corrupt_is_not_evidence(damage):
+    journal, db, _ = setup()
+    deleting = journal.revoke(stored(journal), 140)
+    journal.record_verified_delete(deleting, 150, tuple(v.key for v in deleting.record.variants))
+    path = deletion_path(aid(deleting))
+    if damage == "missing":
+        del db.docs[path]
+    elif damage == "digest":
+        db.docs[path]["asset"]["variants"][0]["sha256"] = "0" * 64
+    elif damage == "foreign":
+        db.docs[path]["operation"]["id"] = uuid4().hex
+    else:
+        db.docs[path]["asset"]["revision"] += 1
+    with pytest.raises(NotFound if damage == "missing" else Disabled):
+        journal.get_deletion_plan(aid(deleting))
+
+
+def test_deletion_receipt_concurrent_finalization_has_one_winner():
+    journal, db, gate = setup()
+    deleting = journal.revoke(stored(journal), 140)
+    keys = tuple(v.key for v in deleting.record.variants)
+
+    def finalize(_):
+        try:
+            MetadataJournal(db, gate).record_verified_delete(deleting, 150, keys)
+            return True
+        except Conflict:
+            return False
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        assert sorted(pool.map(finalize, range(2))) == [False, True]
+    assert journal.get_deletion_plan(aid(deleting)) == deleting
 
 
 @pytest.mark.parametrize(
@@ -487,8 +584,9 @@ def test_local_emulator_metadata_journal():
         )
         assert first.get(aid(deleted)) == deleted
         assert first.begin(**args) == deleted
+        assert first.get_deletion_plan(aid(deleted)) == deleting
     finally:
-        for path in paths:
+        for path in (*paths, deletion_path(aid(reserved))):
             client.document(path).delete()
 
 
