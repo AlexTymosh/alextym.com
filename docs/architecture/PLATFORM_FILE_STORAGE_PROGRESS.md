@@ -32,8 +32,10 @@ handoff, not a build gate. Read the ADR and specification before changing code.
 | PFS03A2 | Published; Owner offline and CI passed | Bounded image validation and WebP processing |
 | PFS03B1 | Published; CI passed; Owner emulator unconfirmed | Transactional metadata journal and emulator acceptance |
 | PFS03B2A | Published; Owner offline and CI passed | Offline account upload orchestration |
-| PFS03B2B | Package ready; not pushed | Offline authorized read/revoke/delete and unmounted HTTP gateway |
-| PFS04 | Pending | Reconciliation, metrics, Owner controls |
+| PFS03B2B | Published; Owner offline passed; CI pending at review | Offline authorized read/revoke/delete and unmounted HTTP gateway |
+| PFS04A | Package ready; not pushed | Bounded offline inventory and usage diagnostics |
+| PFS04B | Next | Durable reconciliation, safe release and stop controls |
+| PFS04C | Pending | Metrics and Owner dashboard |
 | PFS05 | Pending | Account integration and legacy compatibility |
 | PFS06 | Pending | Isolated R2 smoke, release and activation decision |
 
@@ -1338,3 +1340,92 @@ activation remain separate gates. Before PFS05 integrate actual domain
 profile authorization, CAS, legacy fallback and bounded production ingress.
 Do not mark PFS06 complete or enable production storage until all applicable
 gates are proven. Keep one Draft PR; no squash or merge yet.
+
+## PFS04A - 2026-12-16
+
+### Branch and control commit
+
+`feat/platform-file-storage`, existing Draft PR #426, head
+`9ceec88fb4725f7060676852bf8abb077ccfa35e` (16 commits), base
+`b46eb2b359cc41ae5c448269f4a3dc43a817c689` (#427), mergeable at review.
+Owner reported PFS03B2B OFFLINE ACCEPTANCE PASSED. The checkpoint is published;
+CI run 49849120623 was in progress at the last inspection. No unresolved review
+threads observed. PFS04A package not pushed; record its actual SHA and CI at
+next checkpoint. PFS03B1 opt-in emulator acceptance remains unconfirmed.
+
+### Implemented changes
+
+- `offline_reconciliation.py`: bounded operator-only diagnostic audit for the
+  exact MemoryStorage provider and account purpose. Each invocation consumes
+  finite offline ingress; the injected operator verifier is a trusted test
+  authorization contract, not real Owner authentication. Each LIST has an
+  independent matching reservation, one-time confirmed claim, expiry check,
+  operator recheck and confirmed finish. No automatic retries or refunds.
+  At most two 16-object pages, up to 16 explicitly selected asset UUIDs and
+  48 journal lookups (at most 96 logical metadata reads, independently
+  admitted). Validate the fake's canonical keys, ordered unique entries,
+  sizes and continuation; malformed pages fail closed. No hidden HEAD/GET.
+- Discover candidate asset IDs from listed objects and requested diagnostic
+  IDs. Compare immutable planned keys and sizes with current journal pairs;
+  flag unknown assets, unexpected objects, size discrepancies, scope
+  conflicts, pending states and selected/observed missing variants. Never
+  infer missing variants from a truncated inventory. The report exposes
+  aggregate counts/bytes only, no UIDs or object locators.
+- `usage` reads control and the full global budget snapshot in a single
+  independently admitted, read-only two-document transaction, including
+  stopped control. All required counters must exist and pass epoch/schema
+  validation; no inferred zero. Report charged usage, internal budget and
+  existing 90% hard-stop per metric/window. A diagnostic alert includes
+  observed bytes above charged storage. No change to policy ceilings.
+- `test_platform_storage_offline_reconciliation.py`: unit and transaction
+  fixture regression coverage, including lost claims/close, quota refusal,
+  revocation, malformed inventory and truncated pages. Existing backend
+  pytest discovery covers this module; no Taskfile/dependency changes.
+
+### Architecture decisions and limitations
+
+PFS04 is split into A (diagnostic inventory and usage), B (durable reconciliation,
+safe release protocol and stop controls) and C (metrics/Owner UI). PFS04A is
+read-only with respect to files, metadata and quota reductions; LIST attempts
+still increase the existing charged counters. Usage/journal transactions and
+all auth/ingress overhead require a separately bounded partition of the same
+account budget. The scan covers only the first two pages of one fake bucket;
+no cross-store consistent snapshot or complete metadata scan exists. A terminal
+LIST page means traversal ended, not proof of absence or completeness. Assets
+with no observed objects and no explicitly selected ID are not discoverable.
+Matching sizes are not digest evidence. A false `needs_review` does not prove
+integrity or authorize a release. No automatic cleanup, counter decrement,
+new credit issuance, runtime stop action, account-wide provider inventory,
+R2/DO traffic or real billing verification. Future resumable bounded scans,
+writer fencing, durable evidence retention and independent release authority
+are required. The existing tombstone loses variant locators: future release
+proof must preserve immutable attempt identities before tombstoning, and
+legacy tombstones cannot be treated as sufficient evidence to re-credit.
+Conservative over-accounting is preferable to unsafe release.
+
+### Verification
+
+- PFS03B2B Owner local acceptance and GitHub head confirmed; latest CI pending
+  at inspection. No new remote writes made.
+- 15 new unit cases passed with exact published `domain.py` (blob
+  `86834bd0e6021c86ff9c5c4f374e46f31cad9254`) and `providers/memory.py`
+  (blob `6253b70fc18cc7d83a7500f1c4a7ddb7ffe3a831`), other imported quota and
+  journal contracts represented by test doubles. Five additional isolated
+  audit smoke cases passed. The 15 new integration cases use the published
+  upload fixture and real journal/quota classes when run in the repository;
+  those have not run in this runtime. Ruff and locked dependencies require
+  Owner local execution. Syntax, ZIP checksums and installer fixture results
+  recorded externally. No full CI or live cloud tests claimed.
+
+### Problems, unfinished work and next checkpoint
+
+Run Ruff and focused audit/upload/file-service tests, push to PR #426 and
+verify CI. PFS04B must first design a durable release receipt and cross-worker
+quiescence proof with atomic idempotency, preserving all variant identities
+before tombstoning; if proof is unavailable, keep bytes charged. Add explicit
+bounded scan continuation and stop/epoch controls; prove no counter decreases
+from stale/incomplete inventory, ambiguous outcomes or period transitions.
+PFS04C adds metrics and unmounted Owner controls. No production activation;
+real provider wire, independent account budgets, Firebase identity, decoder
+isolation, deployment limits and PFS05 profile CAS remain open gates.
+Continue existing Draft PR #426; no new PR or merge.
