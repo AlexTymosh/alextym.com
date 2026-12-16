@@ -523,10 +523,10 @@
 .scene .handArea .handActions:empty{display:flex}
 .scene .handArea .handActions .marketHint{font-size:clamp(.85rem,1.2cqw,1.1rem);line-height:1.2}
 /* Same landscape paper proportions whether the journal has zero or thousands of rows. */
-.scene .paperMini{container-type:inline-size;aspect-ratio:1.414/1;width:100%;height:auto;min-height:0!important;max-height:none;display:grid;grid-template-rows:auto minmax(0,1fr) auto;align-items:stretch;gap:2px;padding:5px 6px!important;overflow:hidden;transform:rotate(-3deg)}
+.scene .paperMini{container-type:inline-size;aspect-ratio:1.414/1;width:100%;height:auto;min-height:0!important;max-height:none;display:grid;grid-template-rows:auto minmax(0,1fr);align-items:stretch;gap:2px;padding:5px 6px!important;overflow:hidden;transform:rotate(-3deg)}
 .scene .paperMini:not(:disabled):hover{transform:rotate(-3deg)}
 .scene .paperMini .paperTitle,.scene .paperMini .paperFoot{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1.1;font-size:clamp(8px,7cqw,13px);padding:0;margin:0}
-.scene .paperMini .miniTable{display:grid;grid-template-rows:repeat(5,minmax(0,1fr));gap:0;min-height:0;overflow:hidden;align-content:stretch}
+.scene .paperMini .miniTable{display:grid;grid-template-rows:repeat(5,minmax(0,1fr));gap:0;min-height:0;overflow:hidden;align-content:stretch;justify-self:center;width:100%;margin-inline:auto;box-sizing:border-box}
 .scene .paperMini .miniRow{min-height:0;overflow:hidden;padding:0;align-items:center;line-height:1;font-size:clamp(7px,6.2cqw,12px)}
 .scene .paperMini .miniRow>*{padding:0 1px;line-height:1}
 .scene .paperMini .miniTotal{grid-row:5;margin:0}
@@ -538,6 +538,19 @@
 .scene .scoreTable th,.scene .scoreTable td{overflow-wrap:anywhere;vertical-align:top}
 @media(max-width:800px){.scene .toolbar{padding:4px 6px;gap:4px}.scene .toolbar nav{gap:4px}}
 @media(max-width:560px){.scene .notebook{width:min(100%,calc(100vw - 24px),calc((100dvh - 24px)*.707));aspect-ratio:.707/1;height:min(calc((100vw - 24px)/.707),calc(100dvh - 24px));max-height:calc(100dvh - 24px);padding:10px}.scene .scoreTable th,.scene .scoreTable td{padding:3px;font-size:.72rem}.scene .handArea .handActions{max-height:120px}}
+
+
+/* UX05A3: notebook navigation and a scoped score reversal dialog. */
+.scene .historyControls{display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-width:0;font-family:system-ui,sans-serif;font-size:.8rem}
+.scene .historyControls p{margin:0;flex-basis:100%}
+.scene .scoreTable .journalRow .compensationIcon{display:inline-grid;place-items:center;width:28px;height:28px;padding:3px;max-width:100%;background:transparent;color:var(--paper-ink,#214878);border:1px solid #355c9b66;border-radius:4px}
+.scene .compensationIcon svg{width:18px;height:18px;max-width:100%}
+.scene .compensationDialog{box-sizing:border-box;width:min(360px,calc(100vw - 24px));max-width:calc(100vw - 24px);max-height:calc(100dvh - 24px);overflow:auto;margin:auto;padding:18px;border:1px solid #9a7c54;border-radius:6px;background:#fff7e3;color:#3e3629;box-shadow:0 12px 38px #20150e99;font:normal .95rem/1.4 system-ui,sans-serif}
+.scene .compensationDialog::backdrop{background:#24180f80}
+.scene .compensationDialog form,.scene .compensationDialog label{display:grid;gap:8px;min-width:0}
+.scene .compensationDialog h4{margin:0}
+.scene .compensationDialog input{box-sizing:border-box;width:100%;cursor:text}
+.scene .compensationActions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px}
 
 /* NAV01: the shared header occupies the original toolbar row. */
 /* UX02-B: preserve board padding; the shared header alone spans its parent. */
