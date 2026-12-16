@@ -1,5 +1,11 @@
 # SP-UX — Room Experience & Domino Realism
 
+## 0UX05A4. Resume ledger (UX05A4-R01)
+
+- 2026-12-16: owner reports UX05A3-R02 all local checks passed, committed and pushed. Verified draft PR #428, branch `feat/sameplace-domino-realism`, HEAD `5b23300f9155658b05a3d21bf2a6e8a418330d73`, base `b46eb2b359cc41ae5c448269f4a3dc43a817c689`, four commits, eight files, mergeable. PR CI 49897591651 in progress when inspected; do not treat it as passed until verified. No remote mutation by assistant.
+- Rename local visualization menu and use shared palette SVG icon; clarify compact avatars and game sounds; keep animation control. Doubles-first is an accessible switch. Remove the keyboard-choice preference; existing focusable SVG placement targets and native reflow alternative buttons remain available. Reset only Domino presentation: mode, seating, ivory, compact avatars, game sound, animation, hand sorting/manual order, doubles-first, high half, table material/opacity/dimming, background dimming, board zoom and visual alignment hints. No site zoom, AV, shared music, game draft, rule, scoring, storage or backend changes. Reset cancels an active local pointer gesture and fences outstanding asynchronous game-sound enabling; it does not send a game command.
+- Extend the existing real React browser fixture with default snapshot comparison, keyboard switch and placement, stable video nodes, retained selected tile, reset and no network commands until explicit placement. Existing Taskfile already executes this fixture in local and CI frontend gates. Require full local frontend contract/ESLint, typecheck and browser acceptance; run the existing CI unchanged. Installer preflights exact anchors and non-localized raw Cyrillic. Next UX05B optional realistic mode, keeping both current visual modes; UX06 follows. Keep PR #428 draft.
+
 ## 0UX05A3-R02. CI correction
 
 - 2026-12-16: draft PR #428 open and mergeable, branch `feat/sameplace-domino-realism`, HEAD `b30098169e69840c5814cb42b7e51c37b444e9af`, base `b46eb2b359cc41ae5c448269f4a3dc43a817c689`. CI 49871638349: backend, project, rag and docker passed; frontend failed at `react-hooks/set-state-in-effect` in Notebook. Local R01 acceptance was not independently verified; the commit is present on GitHub.

@@ -552,6 +552,16 @@
 .scene .compensationDialog input{box-sizing:border-box;width:100%;cursor:text}
 .scene .compensationActions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px}
 
+/* UX05A4: local visualization switch; checked state is also exposed to assistive technology. */
+.scene .menuSettings .visualSwitch{display:flex;align-items:center;justify-content:space-between;gap:12px;text-align:left;min-height:36px}
+.scene .visualSwitchTrack{position:relative;flex:0 0 36px;width:36px;height:20px;border-radius:999px;background:#716356;border:1px solid #b99b72;box-sizing:border-box}
+.scene .visualSwitchTrack::after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:#fff2db;transition:transform .16s ease}
+.scene .visualSwitch[aria-checked=true] .visualSwitchTrack{background:#936b2d;border-color:#ebc77d}
+.scene .visualSwitch[aria-checked=true] .visualSwitchTrack::after{transform:translateX(16px)}
+.scene .visualSwitch:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+@media(prefers-reduced-motion:reduce){.scene .visualSwitchTrack::after{transition:none}}
+@media(forced-colors:active){.scene .visualSwitchTrack{background:Canvas;border-color:ButtonText}.scene .visualSwitchTrack::after{background:ButtonText}.scene .visualSwitch[aria-checked=true] .visualSwitchTrack{background:Highlight;border-color:Highlight}.scene .visualSwitch[aria-checked=true] .visualSwitchTrack::after{background:HighlightText}}
+
 /* NAV01: the shared header occupies the original toolbar row. */
 /* UX02-B: preserve board padding; the shared header alone spans its parent. */
 .scene[data-seating][data-unified-room-chrome=true]{--room-header-gutter:clamp(8px,1.1vw,20px);padding-inline:var(--room-header-gutter)}
