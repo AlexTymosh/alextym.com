@@ -29,8 +29,9 @@ handoff, not a build gate. Read the ADR and specification before changing code.
 | PFS02B3B1 | Published; CI and Owner offline/emulator passed | Offline PUT/DELETE/LIST wire validation |
 | PFS02B3B2 | Published; Owner offline and CI passed | Offline authenticated DO authority prototype |
 | PFS03A1 | Published; Owner offline and CI passed | Executable offline file lifecycle reference |
-| PFS03A2 | Package ready; not pushed | Bounded image validation and WebP processing |
-| PFS03B | Pending | Durable metadata, authorization and quota-gated gateway |
+| PFS03A2 | Published; Owner offline and backend CI passed; frontend pending | Bounded image validation and WebP processing |
+| PFS03B1 | Package ready; not pushed | Transactional metadata journal and emulator acceptance |
+| PFS03B2 | Next | Authenticated service, quota-gated lifecycle and gateway |
 | PFS04 | Pending | Reconciliation, metrics, Owner controls |
 | PFS05 | Pending | Account integration and legacy compatibility |
 | PFS06 | Pending | Isolated R2 smoke, release and activation decision |
@@ -1067,3 +1068,107 @@ quota-gated ingress and authenticated gateway, with real emulator acceptance.
 No live R2/DO activation until PFS06 and verified account-wide cost, wire
 transport, processing isolation, recovery/rollover and reconciliation gates.
 Continue same Draft PR #426. No merge, new PR or squash yet.
+
+## PFS03B1 - 2026-12-16
+
+### Branch and control commit
+
+`feat/platform-file-storage`, Draft PR #426, observed head
+`e9a61c52369a543eb59be6ff691c703b1f3c9748` (PFS03A2), 12 feature commits.
+Reviewed main `1fad5d0f0ee053ef072c62164e136fa7c87567bb`. PR mergeable; no
+unresolved review threads. Owner reported `PFS03A2: OFFLINE ACCEPTANCE PASSED`;
+individual counts/logs not supplied. GitHub lock comparison against PFS03A1
+shows only Pillow 13.0.0 added, with the direct backend dependency record
+modified; no existing package records removed or otherwise changed. PFS03A1
+CI 49812368146 passed all five jobs. PFS03A2 run 49821045915: backend,
+project, Docker and RAG passed; frontend pending at last observation.
+PFS03B1 is a local package; record actual checkpoint SHA after push.
+
+### Implemented changes
+
+- `metadata_journal.py`: host-owned internal metadata transaction contract
+  over the existing `Transactions` and `TransactionAdmission` ports. Use
+  three documents (`platform_storage_assets`, `platform_storage_operations`,
+  `platform_storage_requests`) with strict schema version and bounded arrays.
+  One atomic begin creates an asset, upload operation and actor/project-scoped
+  idempotency index (3 reads/3 writes). Replay compares a canonical fingerprint
+  of logical scope, input image dimensions/digests/sizes, storage alias,
+  policy version, expiration and stable operation reservation ID. Preserve
+  original IDs and keys; conflicting requests denied. No raw image data stored.
+- `ImagePlan` retains width/height and bounded output descriptors. `JournalEntry`
+  uses the existing `AssetRecord` and `OperationRecord` and requires matching
+  identities, timestamps, revision/fence, state and planned variants. The
+  immutable object locator fingerprint lives in the operation document and
+  is checked against asset variants (corruption detection, not authentication).
+  All metadata decoding fails closed on malformed records. Read by asset or
+  operation uses 2 reads. A state transition uses 2 reads/2 writes and compares
+  the complete expected pair, not only its revision number. Mandatory upstream
+  admission precedes every attempted transaction, including replay and denial.
+- RESERVED -> PROCESSING claim is one-time; lost commit responses cannot
+  grant another claim. A trusted caller can record verified STORED outcomes,
+  publish a matching domain reference, mark UNCERTAIN, revoke references before
+  deletion, and record confirmed absence of the exact planned objects. Never
+  remove plans on ambiguous outcome; keep tombstone and request index after
+  deletion. Reject expired publish/claim and stale fences. Unlike the local
+  memory fake, do not revoke/delete PROCESSING or UNCERTAIN until a separate
+  distributed reconciliation protocol proves writer quiescence. No automatic
+  recovery, additional PUT, listing, storage I/O, or quota release.
+- `test_platform_storage_metadata_journal.py`: atomic rollback, ambiguous
+  commit, idempotent replay, concurrent begin/claim, stale records, mismatched
+  references/descriptors, corrupted documents and finite admission. Two opt-in
+  real Firestore emulator cases (new clients, complete state lifecycle and lost
+  reply after committed claim). Existing `infra/firebase/firestore.rules`
+  denies all client reads/writes; no rule or configuration changes.
+
+### Architecture decisions and limitations
+
+Split PFS03B into B1 (metadata persistence contract) and B2 (domain policy,
+quota-gated service and authenticated gateway). B1 does not execute actual
+provider operations, accept HTTP input, or wire into app startup. All inputs,
+including timestamps, descriptors, storage aliases, reservation UUID and
+claimed verification/absence evidence, are internal test/service parameters,
+not proof of authorization, payment admission, image validation or real
+object existence. A future service must obtain them from verified policy,
+image processor, durable quota/attempt records, server time and provider
+outcomes. One upload operation reservation UUID is a correlation identity;
+per-variant provider attempt reservations and full ingress accounting still
+need integration. Server snapshot expiry, cross-worker recovery/lease fencing,
+resource-slot uniqueness/domain CAS and external-domain attachment saga,
+audit and safe cleanup remain gates. A missing index cannot be distinguished
+from a first request without external recovery evidence; protect against
+manual deletion/restore of durable state and do not prune tombstones/indexes
+until a verified retention protocol exists. Hashes detect inconsistent
+records, not malicious changes by privileged database writers. No global
+budget increase: metadata/auth must use a separate bounded partition of the
+same existing total budget (not the independent quota ledger's allowance
+again). The stated read/write bounds are logical document operations; retry,
+RPC and billing measurements are still required. No production Firestore
+client, new cloud configuration, live transport, or actual R2/DO activation.
+
+### Verification
+
+- GitHub and Owner acceptance observations above. New CI pending push.
+- 48 passing tests and 2 opt-in emulator tests collected/skipped in isolated
+  Python 3.13.5 fixture. `domain.py` and `metadata.py` Git blob SHA match
+  published `86834bd0e6021c86ff9c5c4f374e46f31cad9254` and
+  `e460157ab70a16e7e8d8e815b2cd917f5786bddd`. The imported transaction
+  port types were extracted from the published `quota_store.py` interface;
+  the complete repo, locked Firestore SDK and actual emulator were not run in
+  this runtime. The test store is a serializable in-memory fixture, not
+  durable Firestore evidence. No network calls. Owner must run actual locked
+  tests and both emulator cases. Ruff unavailable here.
+- Installer fixture results and package integrity in external VERIFICATION.md.
+  No dependency, lock, Taskfile or workflow changes. Existing pytest testpaths
+  include the new test module, with emulator tests opt-in only.
+
+### Problems, unfinished tasks and next checkpoint
+
+PFS03B2: implement a bounded internal service orchestration with explicit
+verified actor and resource policy; pre-admit ingress and metadata work;
+prepare image plans from PFS03A2; tie each immutable variant to durable
+per-attempt quota records; consume provider permits only in a governed offline
+contract; resolve ambiguous state without retries. Then authenticated API
+and bounded gateway (still disabled). Actual DO runtime, verified free-plan
+account budgets, SDK RPC/response ceilings, stop races, decoder isolation,
+rollover/recovery, reconciliation and activation remain PFS06 blockers.
+Continue the existing Draft PR #426. No new PR or merge.
