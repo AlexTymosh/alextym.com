@@ -2,9 +2,18 @@
 export type Frame=readonly [number,number,number,number];
 export type BoardItem={tile:string;parent:string|null;closed:boolean};
 export const BOARD_ZOOM_MIN=15,BOARD_ZOOM_MAX=180;
+// 100% now matches the former 80%; keep zoom, fit and pointer geometry on one scale.
+export const BOARD_BASE_SCALE=.8;
+// Artwork only. Logical tile dimensions, ports, snap and pointer targets are unchanged.
+export const BOARD_ART_SCALE=.98;
+export const BOARD_ART_TRANSFORM=`translate(1 .5) scale(${BOARD_ART_SCALE}) translate(-1 -.5)`;
+/** Fade only when current, authorized placement choices are known. */
+export function handPlacementKnown(input:{safe:boolean;ownTurn:boolean;phase:string;canPlace:boolean;legalCount:number;selectionOpen:boolean}):boolean{
+  return input.safe&&input.ownTurn&&["opening","playing"].includes(input.phase)&&input.canPlace&&input.legalCount>0&&input.selectionOpen;
+}
 export function boardZoom(value:number):number{return Math.max(BOARD_ZOOM_MIN,Math.min(BOARD_ZOOM_MAX,Number.isFinite(value)?Math.round(value):100));}
 export function boardMetrics(width:number,height:number,zoom:number){
-  const w=Math.max(1,width),h=Math.max(1,height),cell=Math.min(w*.66/11,h*.66/8)*1.15*boardZoom(zoom)/100;
+  const w=Math.max(1,width),h=Math.max(1,height),cell=Math.min(w*.66/11,h*.66/8)*1.15*BOARD_BASE_SCALE*boardZoom(zoom)/100;
   const vw=w/cell,vh=h/cell;
   return {cell,width:w,height:h,frame:[.5-vw/2,.5-vh/2,vw,vh] as Frame};
 }

@@ -1,5 +1,13 @@
 # SP-UX — Room Experience & Domino Realism
 
+## 0UX05A1. Resume ledger (UX05A1-R01)
+
+- R02: correct browser geometry measurement for automatic scrolling. Compare document-space button bounds and artwork-relative lift. Production code unchanged.
+
+- 2026-12-16: PR #427 UX04-C HEAD `d1eb3015c6924ea594444b9f350bb2b17f2f4d47`, nine commits, 32 files, mergeable draft, no review threads. UX04-B CI 49830650124 SUCCESS; owner UX04-C report passed all four suites (154 navigation cases, seven indicator states, 58 panel cases, 34.837 seconds wall time), local full frontend check and push reported. CI 49833240717 pending at observation. The report HEAD is the pre-commit base with a dirty tree, as expected for local pre-commit acceptance. Owner must finish #427 only after exact HEAD CI success, then start the new worktree from merged main. No remote mutation by assistant.
+- UX05A1 is the first small common Domino change, not the optional realistic appearance. Keep flat/tilt defaults, selection and authoritative placement unchanged. Lift artwork 12.5% instead of 25%; no button movement. Remove green playable dot; dim only non-eligible hand tiles on a fresh confirmed own opening/playing turn with known placement choices, not while waiting/dealing/stale/busy or during blocked draft prompts. Dimming is advisory; non-playable tiles remain reorderable. Board scale factor 0.8 makes new 100% match former 80%, with fit and SVG pointer transforms using the same metrics. Shrink visual board art 2% around its center; preserve the old outer hit region and logical anchors, ports and snap coordinates. Zoom value button sizes to its text. No backend, rules, AV or media scope changes.
+- Extend existing pure Domino presentation tests and actual React Domino browser fixture; include the existing browser fixture in both frontend check tasks without replacing the room UX gate. Local installer/isolated presentation checks only in assistant environment; full owner browser and CI acceptance required. Next UX05A2 avatar/clock presentation, then notebook/visual settings, optional additional realistic mode and UX06 prompts. Existing modes stay available; no automatic merge.
+
 ## 0UX04C. Resume ledger (UX04-C-R01)
 
 - 2026-12-16: draft PR [#427](https://github.com/AlexTymosh/alextym.com/pull/427), branch `feat/sameplace-room-ux`, verified UX04-B HEAD `fbfcec48b7fc11c4ad03e739dad6a5b8aceab390`, base/main `1fad5d0f0ee053ef072c62164e136fa7c87567bb`, eight commits, 31 changed files (+869/-63), zero commits behind, mergeable, no review threads. UX04-A CI 49823132769 SUCCESS; owner reports all UX04-B local checks passed and pushed. CI 49830650124 pending at inspection (project, backend, rag, docker passed; frontend running). No remote mutation by assistant.

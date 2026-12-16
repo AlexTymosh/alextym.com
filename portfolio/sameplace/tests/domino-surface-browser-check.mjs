@@ -98,6 +98,37 @@ try{
   const opening=()=>reset(4,"opening");const tile=()=>button("\u041a\u043e\u0441\u0442\u044f\u0448\u043a\u0430 1:1");const startDrag=async()=>{await tile().scrollIntoViewIfNeeded();const b=await tile().boundingBox();await page.mouse.move(b.x+b.width/2,b.y+b.height/2);await page.mouse.down();await page.mouse.move(b.x+b.width/2,b.y+b.height/2-10);};
   const dragToBoard=async()=>{await page.locator('.board').scrollIntoViewIfNeeded();const p=await page.evaluate(()=>window.harness.openingPoint());await page.mouse.move(p.x,p.y,{steps:8});};
   const requestCount=()=>page.evaluate(()=>window.harness.requests.length);
+  // UX05A1: stable button, smaller lift, authority-fenced dimming and artwork-only gap.
+  await opening();
+  const legalTile=page.locator('[data-hand-tile="1:1"]'),otherTile=page.locator('[data-hand-tile="0:2"]');
+  assert.equal(await legalTile.getAttribute("data-dimmed"),"false");
+  assert.equal(await otherTile.getAttribute("data-dimmed"),"true");
+  assert.equal(await otherTile.locator(".tileFront").evaluate(el=>getComputedStyle(el).opacity),"0.58");
+  assert.equal(await legalTile.evaluate(el=>getComputedStyle(el,"::after").content),"none");
+  await legalTile.scrollIntoViewIfNeeded();await wait();
+  const measureHandTile=()=>legalTile.evaluate(el=>{const b=el.getBoundingClientRect(),a=el.querySelector('.tileFront').getBoundingClientRect();return {button:{x:b.x+window.scrollX,y:b.y+window.scrollY,width:b.width,height:b.height},art:{top:a.top-b.top,height:a.height}};});
+  const beforeLift=await measureHandTile();
+  await legalTile.click();await wait();
+  const afterLift=await measureHandTile();
+  for(const key of ["x","y","width","height"])assert.ok(Math.abs(afterLift.button[key]-beforeLift.button[key])<=1,JSON.stringify({key,beforeLift,afterLift}));
+  assert.ok(Math.abs(afterLift.art.top-beforeLift.art.top+beforeLift.art.height*.125)<1.5,JSON.stringify({beforeLift,afterLift}));
+  assert.equal(await requestCount(),0);
+  await page.evaluate(()=>window.harness.patch({view:{actions:[],view:{turn:"seat_1"}}}));await wait();
+  assert.equal(await otherTile.getAttribute("data-dimmed"),"false");
+  await opening();await page.evaluate(()=>window.harness.patch({streamed:true,fresh:false}));await wait();
+  assert.equal(await otherTile.getAttribute("data-dimmed"),"false");assert.equal(await otherTile.isDisabled(),true);
+  await reset(4);
+  const firstBone=page.locator('.board [data-domino-tile][data-ghost=false]').first();
+  const art=await firstBone.evaluate(el=>{const hit=el.querySelector('[data-domino-hit]'),visual=el.querySelector('[data-domino-visual]'),h=hit.getBoundingClientRect(),v=visual.getBoundingClientRect();return {transform:visual.getAttribute("transform"),hit:[h.width,h.height],visual:[v.width,v.height]};});
+  assert.equal(art.transform,"translate(1 .5) scale(0.98) translate(-1 -.5)");
+  assert.ok(art.visual[0]<art.hit[0]&&art.visual[1]<art.hit[1],JSON.stringify(art));
+  const label=page.locator('[data-board-zoom-value=true]');assert.equal(await label.textContent(),"100%");
+  assert.ok(await label.evaluate(el=>el.scrollWidth<=el.clientWidth));
+  await page.getByRole('button',{name:"\u0423\u0432\u0435\u043b\u0438\u0447\u0438\u0442\u044c \u0438\u0433\u0440\u043e\u0432\u043e\u0435 \u043f\u043e\u043b\u0435"}).click();await wait();
+  assert.equal(await label.textContent(),"110%");assert.ok(await label.evaluate(el=>el.scrollWidth<=el.clientWidth));
+  await label.click();await wait();assert.equal(await label.textContent(),"100%");
+  assert.equal(await requestCount(),0);report.interactionChecks++;
+  console.log("PASS UX05A1: stable hand hit target, advisory dimming, visual gap and zoom label");
   // DOMINO EXPERIENCE: real React, synthetic transport. No sleep/long soak.
   await page.setViewportSize({width:1366,height:768});await reset(4);
   const dimensions=()=>page.evaluate(()=>{const scene=document.querySelector('.scene'),toolbar=document.querySelector('.toolbar'),paper=document.querySelector('.paperMini'),sheet=document.querySelector('.notebook');const a=scene.getBoundingClientRect(),b=toolbar.getBoundingClientRect();return {top:b.top-a.top,width:b.width,sceneWidth:a.width,paper:[paper.offsetWidth,paper.offsetHeight],sheet:sheet?[sheet.offsetWidth,sheet.offsetHeight]:null};});

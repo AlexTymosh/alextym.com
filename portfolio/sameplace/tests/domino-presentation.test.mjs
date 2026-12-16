@@ -11,10 +11,23 @@ after(()=>rmSync(out,{recursive:true,force:true}));
 const host=createRequire(resolve(root,"frontend/package.json"));
 const tsc=process.env.SAMEPLACE_TEST_TSC||host.resolve("typescript/bin/tsc");
 execFileSync(process.execPath,[tsc,"--strict","--target","ES5","--lib","ES2020,DOM","--module","commonjs","--outDir",out,resolve(ui,"board-presentation.ts")],{stdio:"inherit"});
-const {boardMetrics,boardZoom,fitBoardZoom,isBoardClipped,appendedTiles,SIX_PIPS,tilePatina,shuffleOrbit}=createRequire(join(out,"entry.cjs"))("./board-presentation.js");
+const {boardMetrics,boardZoom,fitBoardZoom,isBoardClipped,appendedTiles,SIX_PIPS,tilePatina,shuffleOrbit,BOARD_ART_SCALE,BOARD_ART_TRANSFORM,handPlacementKnown}=createRequire(join(out,"entry.cjs"))("./board-presentation.js");
 test("the table viewport stays fixed and the root is centered at every zoom",()=>{
  for(const [w,h] of [[900,400],[375,220],[1500,600]])for(const zoom of [15,60,100,180]){const m=boardMetrics(w,h,zoom);assert.equal(m.width,w);assert.equal(m.height,h);assert.ok(Math.abs(m.frame[0]+m.frame[2]/2-.5)<1e-8);assert.ok(Math.abs(m.frame[1]+m.frame[3]/2-.5)<1e-8);}
  assert.equal(boardZoom(0),15);assert.equal(boardZoom(900),180);assert.equal(boardZoom(NaN),100);const a=boardMetrics(900,400,100),b=boardMetrics(900,400,150);assert.ok(Math.abs(b.cell/a.cell-1.5)<1e-9);
+});
+test("100 percent is the previous 80 percent at all supported viewport sizes",()=>{
+ for(const [w,h] of [[375,220],[900,400],[1500,600]])for(const zoom of [15,80,100,180]){
+   const oldCell=Math.min(w*.66/11,h*.66/8)*1.15*zoom/100;
+   assert.ok(Math.abs(boardMetrics(w,h,zoom).cell-oldCell*.8)<1e-9);
+ }
+ assert.equal(BOARD_ART_SCALE,.98);assert.equal(BOARD_ART_TRANSFORM,"translate(1 .5) scale(0.98) translate(-1 -.5)");
+});
+test("hand dimming is purely advisory and fenced by known own-turn placement",()=>{
+ const input={safe:true,ownTurn:true,phase:"playing",canPlace:true,legalCount:2,selectionOpen:true};
+ assert.equal(handPlacementKnown(input),true);
+ assert.equal(handPlacementKnown({...input,phase:"opening"}),true);
+ for(const patch of [{safe:false},{ownTurn:false},{canPlace:false},{legalCount:0},{selectionOpen:false},{phase:"dealing"},{phase:"opening_draw"},{phase:"review"}])assert.equal(handPlacementKnown({...input,...patch}),false,JSON.stringify(patch));
 });
 test("fit is explicit, and a long chain fits without growing the viewport",()=>{
  const extent=[-25,-8,51,17];const z=fitBoardZoom(900,400,extent,100);assert.ok(z<100);assert.ok(!isBoardClipped(boardMetrics(900,400,z).frame,extent));assert.equal(boardMetrics(900,400,100).width,900);
