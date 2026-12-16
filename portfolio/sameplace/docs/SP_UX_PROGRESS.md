@@ -1,5 +1,11 @@
 # SP-UX — Room Experience & Domino Realism
 
+## 0UX04A. Resume ledger (UX04-A-R01)
+
+- 2026-12-16: draft PR [#427](https://github.com/AlexTymosh/alextym.com/pull/427), branch `feat/sameplace-room-ux`, verified UX03-C HEAD `efca529eced5a79ce9f9fb6bb1edff5357543d3d`, six commits, 23 changed files, no review threads or merge conflict. UX03-B CI 49807193416 SUCCESS. Owner UX03-C report has status passed and 58/58 cases; CI 49811408980 SUCCESS. No remote mutation by assistant.
+- UX04-A: same native seek DOM for songs/live radio, disabled and accessible on live, no visible live-seek warning. Keep note background and existing seek fencing; hide misleading live progress/marker. Classic player reserves consistent title/artist/status/volume rows, no routine playing text, retain failure/pause/recovery and other messages. Radio artwork and metadata still present. Tabs Radio, star-only Favorites, list icon plus short All label, then owners; accessible names, tab keys and semantics unchanged.
+- Retro hardware assets and controls unchanged. Winamp-hosted retro caption rows and compact station artwork strip reserve geometry; legacy standalone skin mode retains its existing presentation. No transport, queue, favorite, permission, API, audio ownership or persistence changes. Existing browser test now exercises real components at desktop/mobile sizes, DOM identity, no commands on source-only fixture changes, accessible disabled live seek, and retro geometry. Full React/Chromium on owner checkout and CI required. UX04-B will introduce the shared treble clef and authoritative playing indicator; UX04-C final acceptance. Keep draft PR open.
+
 ## 0UX03C. Resume ledger (UX03-C-R01)
 
 - 2026-12-16: draft PR [#427](https://github.com/AlexTymosh/alextym.com/pull/427), branch `feat/sameplace-room-ux`, verified UX03-B HEAD `ad8696470ffb7224076563d67043ba324fb8427d`, five commits, 21 changed files, mergeable, no review threads. UX03-A CI 49805437014 SUCCESS; UX03-B CI 49807193416 pending at observation. No remote mutation by assistant.
