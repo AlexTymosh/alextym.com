@@ -29,9 +29,10 @@ handoff, not a build gate. Read the ADR and specification before changing code.
 | PFS02B3B1 | Published; CI and Owner offline/emulator passed | Offline PUT/DELETE/LIST wire validation |
 | PFS02B3B2 | Published; Owner offline and CI passed | Offline authenticated DO authority prototype |
 | PFS03A1 | Published; Owner offline and CI passed | Executable offline file lifecycle reference |
-| PFS03A2 | Published; Owner offline and backend CI passed; frontend pending | Bounded image validation and WebP processing |
-| PFS03B1 | Package ready; not pushed | Transactional metadata journal and emulator acceptance |
-| PFS03B2 | Next | Authenticated service, quota-gated lifecycle and gateway |
+| PFS03A2 | Published; Owner offline and CI passed | Bounded image validation and WebP processing |
+| PFS03B1 | Published; CI passed; Owner emulator unconfirmed | Transactional metadata journal and emulator acceptance |
+| PFS03B2A | Package ready; not pushed | Offline account upload orchestration |
+| PFS03B2B | Next | Authorized read/revoke/delete and gateway boundary |
 | PFS04 | Pending | Reconciliation, metrics, Owner controls |
 | PFS05 | Pending | Account integration and legacy compatibility |
 | PFS06 | Pending | Isolated R2 smoke, release and activation decision |
@@ -1172,3 +1173,85 @@ and bounded gateway (still disabled). Actual DO runtime, verified free-plan
 account budgets, SDK RPC/response ceilings, stop races, decoder isolation,
 rollover/recovery, reconciliation and activation remain PFS06 blockers.
 Continue the existing Draft PR #426. No new PR or merge.
+
+## PFS03B2A - 2026-12-16
+
+### Branch and control commit
+
+`feat/platform-file-storage`, Draft PR #426, observed head
+`4bf285d570aecf2fe4b4c143a770022353ffc393` (PFS03B1), 13 commits.
+Reviewed main `1fad5d0f0ee053ef072c62164e136fa7c87567bb`. PR mergeable,
+no unresolved review threads. PFS03A2 CI 49821045915 and PFS03B1 CI
+49823576442 completed successfully. Owner emulator acceptance of PFS03B1
+has not been independently confirmed. Package not pushed; resolve its
+actual SHA and CI in the next checkpoint.
+
+### Implemented changes
+
+- `offline_upload_service.py`: compose the published image processor,
+  metadata journal, quota ledger and exact MemoryStorage provider for
+  self-account uploads only. Fixed server-side scope `host/account/<uid>`,
+  injected offline identity verifier, deny shared `demo-member`, finite
+  local ingress allowance before identity verification and body loading,
+  single nonblocking upload slot per service. The loader is a trusted
+  fixture callback, not an HTTP body limit or production auth adapter.
+- Process images before metadata begin; the stable request UUID is a
+  correlation ID, never an admission permit. Every planned immutable
+  variant uses its unique attempt UUID, digest, size and scope in a
+  separate quota reservation and confirmed one-time claim. No PUT on
+  unknown claim, no retries or refunds. Each returned descriptor must
+  match the exact memory provider's stored bytes; only all confirmed
+  variants can commit STORED. Repeated confirmed requests return a minimal
+  receipt, not provider locator or UID. Lost outcomes remain charged and
+  PROCESSING/UNCERTAIN until reconciliation; stale CAS cannot overwrite a
+  confirmed STORED commit. Identity is rechecked at key steps.
+- New integration tests use the actual repository image, transactional
+  quota and metadata classes over a serializable document test double,
+  with admission, quota stop, replay, contention and lost-reply cases.
+  No new dependencies, locks, Taskfile or workflow changes; backend pytest
+  discovery includes the new test module.
+
+### Architecture decisions and limitations
+
+Split PFS03B2 into A (offline upload orchestration) and B (authorized
+read/revoke/delete and gateway boundary). `host` is the proposed internal
+account quota namespace, not a new portfolio project or a grant. No domain
+attachment, READY publication, user-facing route or runtime wiring here.
+The exact MemoryStorage type is required; do not replace it with R2. The
+injected verifier/transaction ports are trusted test contracts; they are not
+proof of actual Firebase verification or emulator isolation. The offline
+request allowance charges maximum input bytes and request count, but does not
+establish durable ingress, real auth RPC/CPU/egress bounds or global limits.
+Per-attempt quota uses synthetic transfer overhead and the existing 9-read,
+7-write logical minimum for quota transactions. Independent transaction
+admission remains mandatory for all actual journal/ledger RPC attempts and
+must partition, not duplicate, the overall production budget. No policy
+ceiling raised. The provider fence is still the earlier offline prototype;
+no live transport or production admission is introduced. Do not use this
+service as a production security boundary. No expiry/retention or physical
+release added. A failure before any PUT may still conservatively block the
+asset; recovery must verify writer quiescence and actual evidence.
+
+### Verification
+
+- GitHub status and exact source contracts inspected at the control SHA.
+- New Python modules compile. Three isolated runtime checks of the actual
+  ingress class passed (concurrency, invalid limits, byte exhaustion).
+  Twenty expected pytest integration cases (17 test functions, one with four
+  parameters) and Ruff must be executed by Owner. The package environment cannot fetch a full checkout
+  or obtain the locked dependencies. No full integration PASS is claimed.
+- Six disposable Git installer scenarios passed. Archive validation is
+  recorded in external VERIFICATION.md.
+  No cloud calls, credentials, activation, or remote writes performed.
+
+### Problems, unfinished work and next checkpoint
+
+Confirm PFS03B1 emulator results and run new PFS03B2A focused integration
+and regression tests; record actual CI. Then PFS03B2B: current identity and
+resource authorization for status/read, READY-only reads, quota-bound GET,
+revocation before deletion, exact absence evidence and bounded HTTP adapter
+with deny-by-default wiring. Do not attach or publish account media without
+the PFS05 domain CAS/legacy fallback. Real wire fence and DO runtime,
+independent total account budget, RPC and transfer measurement, decoder
+isolation, reconciliation, rollover and production activation remain gates.
+Continue one Draft PR #426. No new PR, squash or merge.
