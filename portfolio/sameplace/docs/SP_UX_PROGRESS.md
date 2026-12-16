@@ -1,5 +1,11 @@
 # SP-UX — Room Experience & Domino Realism
 
+## 0UX05B. Resume ledger (UX05B-R01)
+
+- 2026-12-16: verified PR #428 remains open, draft and mergeable; branch `feat/sameplace-domino-realism`, HEAD `c6000215c1569f7c5ffd85ff970f9cc8864be16e`, base `b46eb2b359cc41ae5c448269f4a3dc43a817c689`, five commits, nine changed files. UX05A3-R02 frontend CI 49897591651 passed; its only failure was Docker Hub HTTP 429 fetching the Python base image. No Docker change. UX05A4 commit present, CI 49899424177 in progress at inspection; wait for acceptance before applying the next checkpoint. No remote mutation by assistant.
+- Add a third opt-in Domino appearance, `realistic`, retaining `flat` and `tilt` (default and reset remain tilt). Existing TileFace branch and styles are unchanged. New local context selects a separate SVG material with deeper visible sides, bevel, enamel, recessed pips and static shadows, including ivory and concealed backs. Use the same logical bounds, hit regions, board transform as tilt, pointer targets, hand, stock, ghost and flight-clone path; no new package, external asset, timer, network request, storage, rule or AV change. Cancel only transient board flight sprites on mode changes/reset to avoid stale artwork. No claim of photographic realism.
+- Extend existing actual React browser fixture from two to three appearances in its layout matrix and add legacy round-trip markup/geometry, new material/ivory, unique IDs, concealed stock, selected draft, exact placement payload and media-node checks. Existing Taskfile gates stay unchanged. Owner must run repository hygiene, contract/ESLint, typecheck and full browser fixture before commit; CI and actual visual review remain pending. Next UX06 GamePrompt SDK after acceptance. Keep PR #428 draft.
+
 ## 0UX05A4. Resume ledger (UX05A4-R01)
 
 - 2026-12-16: owner reports UX05A3-R02 all local checks passed, committed and pushed. Verified draft PR #428, branch `feat/sameplace-domino-realism`, HEAD `5b23300f9155658b05a3d21bf2a6e8a418330d73`, base `b46eb2b359cc41ae5c448269f4a3dc43a817c689`, four commits, eight files, mergeable. PR CI 49897591651 in progress when inspected; do not treat it as passed until verified. No remote mutation by assistant.

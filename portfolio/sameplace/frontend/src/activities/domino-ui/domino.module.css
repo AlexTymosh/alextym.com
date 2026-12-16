@@ -562,6 +562,14 @@
 @media(prefers-reduced-motion:reduce){.scene .visualSwitchTrack::after{transition:none}}
 @media(forced-colors:active){.scene .visualSwitchTrack{background:Canvas;border-color:ButtonText}.scene .visualSwitchTrack::after{background:ButtonText}.scene .visualSwitch[aria-checked=true] .visualSwitchTrack{background:Highlight;border-color:Highlight}.scene .visualSwitch[aria-checked=true] .visualSwitchTrack::after{background:HighlightText}}
 
+
+/* UX05B: opt-in material, no changes to legacy flat/tilt selectors or geometry. */
+.scene .table[data-mode=realistic] .board{transform:scaleY(.90);transform-origin:center}
+.scene[data-mode=realistic] .tileIcon{filter:drop-shadow(0 1px 1px #3c2a1d85)}
+.scene[data-mode=realistic] .hand .tileButton{filter:drop-shadow(0 5px 3px #20140c85)}
+.scene[data-mode=realistic] .stock button{filter:drop-shadow(0 3px 2px #291a10a0)}
+.scene .table[data-mode=realistic] .boardViewport .board [data-ghost=false] .placedFace{filter:drop-shadow(.02px .05px .035px #201508a0) drop-shadow(.04px .09px .075px #20150870)}
+
 /* NAV01: the shared header occupies the original toolbar row. */
 /* UX02-B: preserve board padding; the shared header alone spans its parent. */
 .scene[data-seating][data-unified-room-chrome=true]{--room-header-gutter:clamp(8px,1.1vw,20px);padding-inline:var(--room-header-gutter)}
