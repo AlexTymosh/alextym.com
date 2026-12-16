@@ -1,5 +1,11 @@
 # SP-UX — Room Experience & Domino Realism
 
+## 0UX04B. Resume ledger (UX04-B-R01)
+
+- 2026-12-16: draft PR [#427](https://github.com/AlexTymosh/alextym.com/pull/427), branch `feat/sameplace-room-ux`, verified UX04-A HEAD `a5f4d934888f4593362bacf0fe0e204c72339aa7`, seven commits, 29 changed files, mergeable, no review threads. UX03-C CI 49811408980 SUCCESS. UX04-A CI 49823132769 SUCCESS; owner pushed after repairing the ambiguous status selector (`.trackStatus`). No remote mutation by assistant.
+- Shared RoomIcon music path becomes a treble clef, replacing the old note glyph throughout existing RoomIcon consumers. MusicToolbar preserves the existing authoritative playing port, accessible name and button geometry; adds an accessible state description. Remove separate navigation dot. A 3.2s smooth CSS drop-shadow animation illuminates the whole glyph; no flashing, scale or opacity changes. Reduced motion, user reduced effects and high contrast use static color; forced colors uses system Highlight, no animation. Playback and media authority remain unchanged. No new state, network, assets, storage or dependencies.
+- Existing real-component navigation acceptance adds playing/stop/resume, local mute and zero volume independence, glyph/no-dot checks, geometry stability, reduced effects and forced colors. Keep previous 154 palette/geometry cases separate; `report.musicIndicator` records seven additional states. Static contract verifies the existing confirmed playing gate. Full owner Chromium, contract, typecheck and CI required; UX04-C final integrated acceptance next. Keep PR draft.
+
 ## 0UX04A. Resume ledger (UX04-A-R01)
 
 - 2026-12-16: draft PR [#427](https://github.com/AlexTymosh/alextym.com/pull/427), branch `feat/sameplace-room-ux`, verified UX03-C HEAD `efca529eced5a79ce9f9fb6bb1edff5357543d3d`, six commits, 23 changed files, no review threads or merge conflict. UX03-B CI 49807193416 SUCCESS. Owner UX03-C report has status passed and 58/58 cases; CI 49811408980 SUCCESS. No remote mutation by assistant.

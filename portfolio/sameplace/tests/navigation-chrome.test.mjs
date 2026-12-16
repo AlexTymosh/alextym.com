@@ -74,6 +74,15 @@ test("dark navigation material for every supported theme and no global ownership
    assert.doesNotMatch(music,/musicNotesIcon|🎶/);
    assert.ok(music.indexOf('aria-label={preferences.musicMute')<music.indexOf('aria-label="\u041c\u0443\u0437\u044b\u043a\u0430"') || music.includes('data-music-playing'));
    assert.match(music,/data-music-playing/);
+   const icon=read("../frontend/src/social/RoomIcon.tsx"),winamp=read("../frontend/src/music/winamp.module.css");
+   assert.match(icon,/music:<path data-music-clef="true"/);
+   assert.match(music,/data-music-playing=\{playing\}/);
+   assert.match(music,/aria-description=\{playing\?/);
+   assert.doesNotMatch(css,/data-music-playing=true[^\n]*::after/);
+   assert.match(winamp,/roomClefGlow 3\.2s ease-in-out infinite/);
+   assert.match(winamp,/prefers-reduced-motion:reduce[^\n]*roomMusic[^\n]*animation:none/);
+   assert.match(winamp,/forced-colors:active[^\n]*roomMusic[^\n]*animation:none/);
+   assert.match(read("../frontend/src/music/SharedPlayback.ru.tsx"),/confirmedPlaying=page\?\.state\.desired==="playing"&&page\.state\.readiness==="ready"&&!page\.state\.recovering/);
    assert.match(read("../frontend/src/decor/RoomRadio.ru.tsx"),/onPlayingState=\{onPlayingState\}/);
    assert.match(css,/data-compact-group=tools/);
    assert.match(chrome,/data-room-action="memories.open" type="button" disabled/);
