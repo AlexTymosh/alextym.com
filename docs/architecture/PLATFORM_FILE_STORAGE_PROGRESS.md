@@ -24,8 +24,9 @@ handoff, not a build gate. Read the ADR and specification before changing code.
 | PFS01B | Published; CI passed | SDK lock, guarded client construction, complete metadata contract |
 | PFS02A | Published; CI passed | Strict policy, atomic offline reservation model |
 | PFS02B1 | Published; CI passed | Transactional quota ledger and emulator adapter |
-| PFS02B2 | Package ready; not pushed | Independent local admission and bounded read credits |
-| PFS02B3 | Next | Real emulator acceptance, production authority decision and wire binding |
+| PFS02B2 | Published; frontend CI pending | Independent local admission and bounded read credits |
+| PFS02B3A | Package ready; not pushed | Offline read wire fence, emulator acceptance and authority proposal |
+| PFS02B3B | Next | Real emulator run, durable production authority and remaining wire operations |
 | PFS03 | Pending | Authenticated lifecycle and secure image processing |
 | PFS04 | Pending | Reconciliation, metrics, Owner controls |
 | PFS05 | Pending | Account integration and legacy compatibility |
@@ -604,3 +605,95 @@ prove the offline SDK fence cannot be bypassed by ordinary service wiring.
 Verified rollover/reset and physical release require explicit safe recovery
 and lifecycle evidence. Then PFS03 per original specification. No provider
 activation, user-facing routes, profile migration or new PR in this package.
+
+## PFS02B3A - 2026-12-15
+
+### Branch and control commit
+
+`feat/platform-file-storage`, Draft PR #426, observed head
+`046d923ac13381d9e4732ed4f3d13c82a2070d63` (PFS02B2), 7 feature commits;
+reviewed main `1fad5d0f0ee053ef072c62164e136fa7c87567bb`. PFS02B2 was
+published with the local admission and credit-block modules and corresponding
+ledger entry. PR mergeable; no unresolved review threads at review time.
+Actions run 49654617877: backend, Docker, project and RAG passed; frontend
+still running at last observation. Do not mark full CI green before verification.
+PFS02B3A package is not yet pushed. Record the actual checkpoint SHA next time.
+
+### Implemented changes
+
+- `wire_fence.py`: offline GET/HEAD SDK before-send contract. Fingerprint binds
+  exact R2 account/jurisdiction endpoint, bucket, immutable object key, operation
+  and reserved object size. Validate scope purpose, exact SDK event, method, URL,
+  no body/range/query, allowlisted read headers, host and content length. One
+  fence per attempt, locked and PID-bound, noncopyable/nonserializable; even a
+  rejected or ambiguous attempt cannot reuse it. Independently precharge one
+  logical Firestore read before rereading current control; require active epoch
+  to match the block. Consume an existing precharged read credit only after
+  this refresh, rechecking local stop and monotonic expiry. A valid hook still
+  raises Disabled; diagnostic accepted is not an executable permit. Existing
+  `providers/sdk.py` offline fence is unmodified. No live transport path.
+- `test_platform_storage_wire_fence.py`: exact target binding, malformed and
+  repeated SDK requests, control epoch/expiry changes, failed refresh reply,
+  local stop, concurrent use, and real pinned Boto3/Botocore before-send hook
+  with an independent fake-transport tripwire. No cloud I/O.
+- `test_platform_storage_wire_emulator.py`: two additional opt-in acceptance
+  scenarios for separate spawned processes on a shared local admission file
+  with actual Firestore emulator, confirmed commit/lost reply, and SDK read
+  fence/epoch refresh. Only dedicated synthetic demo-pfs projects, explicitly
+  enabled IPv4 loopback emulator and anonymous credentials; no cloud secrets.
+- [Independent admission authority proposal](PLATFORM_STORAGE_ADMISSION_AUTHORITY.md):
+  conditional recommendation of SQLite-backed Cloudflare Durable Object on
+  verified Workers Free, explicitly not deployed. Render Free local disk and
+  free Key Value persistence are unsuitable. Realtime Database Spark remains
+  an alternative. Ledger and other Firestore operations partition one total
+  budget; no additive allowances. Keep ADR-0002 unchanged until confirmation.
+
+### Decisions and limitations
+
+This is PFS02B3A, a narrower offline acceptance increment, not completion of
+PFS02B3. The wire refresh charges one logical read in the independently
+preallocated allowance and requires at least two modeled reads per attempt
+(one for refresh, one for other work). Actual RPC, authorization, metadata and
+retry overhead require verified upper bounds; this minimum is not a measured
+cost. A fully used 16-attempt block costs 6 allocation + 16 refresh logical
+reads and 5 allocation writes, excluding other work. Existing block TTL and
+stop latch remain. A stop after refresh and before an eventual socket send
+cannot be ruled out; this module always denies actual transport. No live
+capability, write/maintenance wire path, production authority, period reset,
+physical release or user-facing route introduced. Domain authorization must
+precede any eventual read. R2 cannot guarantee zero invoice by application
+limits alone. No account or plan changes.
+
+### Verification
+
+- PFS02B2 published on GitHub; CI status as above. Prior checkpoint PFS02B1
+  passed all five jobs. Existing test discovery includes both new modules;
+  no dependency, lock, workflow or Taskfile changes.
+- 61 passed, 3 skipped in isolated Python 3.13 contract fixture: 23 new
+  wire tests plus 38 prior local admission/credit tests; three opt-in tests
+  skipped (one existing credit integration and two new emulator scenarios).
+  The SDK factory, domain.py and config.py match GitHub blob hashes
+  8effd752da05b924172db6162473ed1c48d27bce,
+  86834bd0e6021c86ff9c5c4f374e46f31cad9254 and
+  e065623f0cd181593c22c17d9f9dc5df3ed1127b, respectively. Boto3 and Botocore
+  1.43.18 are installed and actual SDK hooks executed. The remaining quota
+  model/store fixture was reconstructed from prior packages and is NOT an
+  exact full checkout. No HTTP transport was permitted. No actual emulator
+  run, real R2 call or credential access. Owner must run targeted Ruff and
+  tests in the actual branch. No full local task ci claim.
+- External installer fixture and ZIP checks: see VERIFICATION.md in package.
+  Ruff is unavailable in the package runtime. The new emulator acceptance
+  tests are pending real local execution and may reveal SDK/runtime issues.
+
+### Problems, unfinished tasks and next checkpoint
+
+First run all four explicitly opted-in local emulator tests from the actual
+locked backend (existing quota_firestore and quota_credits integration tests,
+plus the two new wire emulator scenarios), with isolated loopback Firestore.
+Record actual results and latest CI. PFS02B3B: confirm Workers Free account
+status and authority architecture, implement/test an independently durable
+bounded authority protocol (no deployment or paid activation until approved),
+finalize per-attempt handling for PUT/DELETE/LIST and any retry path, measure
+RPC overhead and budget partitions, and design verified rollover/recovery.
+Production remains disabled if the evidence is insufficient. Continue the
+same Draft PR #426; no merge until final PFS06 acceptance.
