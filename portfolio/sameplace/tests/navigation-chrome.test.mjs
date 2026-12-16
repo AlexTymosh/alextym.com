@@ -85,6 +85,20 @@ const navigator=read("../frontend/src/social/LocationNavigator.ru.tsx");
 const chats=read("../frontend/src/social/RoomChats.ru.tsx");
 const spaces=read("../frontend/src/activities/ActivitySpaces.tsx");
 const assistant=read("../frontend/src/assistant/AssistantChat.tsx");
+test("UX03-B one tool owner, scope-local panel pin, unchanged audio owner",()=>{
+  assert.match(meeting,/const chatOpen=tool==="chat",radioOpen=tool==="music"/);
+  assert.doesNotMatch(meeting,/setChatOpen|setRadioOpen/);
+  assert.match(meeting,/setTool\(old=>old===value\?"":value\)/);
+  assert.match(meeting,/RoomPanelScope.Provider value=\{JSON.stringify\(\[uid,room.id,snapshot\?\.meeting_id\?\?null,locationScope\?\.key\?\?null\]\)\}/);
+  assert.match(panel,/const boundary=open\?JSON.stringify\(\[scope,kind\]\):null/);
+  assert.match(panel,/if\(state.boundary!==boundary\)setState\(\{boundary,pinned:false\}\)/);
+  assert.match(panel,/const outside=\(e:PointerEvent\)=>\{if\(pinned\)return/);
+  assert.match(panel,/aria-pressed=\{pinned\}/);
+  const music=read("../frontend/src/decor/MusicDrawer.ru.tsx");
+  assert.match(music,/useRoomPanelPin\("music",open\)/);
+  assert.match(music,/useRoomPanelDismiss\(root,open,onClose,shown,true,pin.pinned\)/);
+  assert.match(music,/<RoomPanelPinButton pinned=\{pin.pinned\}/);
+});
 const messages=JSON.parse(read("../frontend/src/i18n/messages.ru.json"));
 test("explicit root exit and home logo share mandatory confirmation without bypassing game departure",()=>{
   assert.match(chrome,/data-room-home="true"[^>]+onClick=\{exit\}/);

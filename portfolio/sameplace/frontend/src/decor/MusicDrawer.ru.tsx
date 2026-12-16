@@ -1,5 +1,5 @@
 "use client";
-import {useRoomPanelWidth,useRoomPanelDismiss} from "../design-system/RoomSidePanel.ru";
+import {RoomPanelPinButton,useRoomPanelPin,useRoomPanelWidth,useRoomPanelDismiss} from "../design-system/RoomSidePanel.ru";
 import navigationStyles from "../design-system/navigation-chrome.module.css";
 import {useEffect,useRef,useState,type ReactNode} from "react";
 import {RoomIcon} from "../social/RoomIcon";
@@ -22,16 +22,18 @@ export function MusicDrawer({open,onClose,title,scopeKey,settings,children,winam
  useEffect(()=>{let active=true;queueMicrotask(()=>{if(active)setSelection(old=>old.key===profileKey?old:{key:profileKey,skin:readSkin(storage(),account,template)});});return()=>{active=false;};},[profileKey,account,template]);
  const skin=selection.key===profileKey?selection.skin:"universal";
  const back=useRef<HTMLButtonElement>(null),returnFocus=useRef<HTMLElement|null>(null),root=useRef<HTMLElement>(null);
- useRoomPanelDismiss(root,open,onClose,shown);
+ const pin=useRoomPanelPin("music",open);
+ useRoomPanelDismiss(root,open,onClose,shown,true,pin.pinned);
  useEffect(()=>{if(!shown)return;back.current?.focus();const escape=(event:KeyboardEvent)=>{if(event.key==="Escape"){const focused=document.activeElement;if(focused instanceof Element&&root.current?.contains(focused)&&focused.closest("[data-library-subview]"))return;event.preventDefault();event.stopPropagation();setPopup({boundary,shown:false});returnFocus.current?.focus();}};document.addEventListener("keydown",escape,true);return()=>document.removeEventListener("keydown",escape,true);},[shown,boundary]);
  function showSettings(){returnFocus.current=document.activeElement instanceof HTMLElement?document.activeElement:null;setPopup({boundary,shown:true});}
  function closeSettings(){setPopup({boundary,shown:false});returnFocus.current?.focus();}
  const resizeLabel=wide?"Сузить музыкальную панель":"Расширить музыкальную панель";
- return <section ref={root} hidden={!open} className={`${styles.drawer} ${navigationStyles.sidePanel}`} data-room-side-panel="music" data-music-drawer="true" data-winamp={winamp} data-wide={wide} role="dialog" aria-label={winamp?"Музыка":"Радио локации"}>
+ return <section ref={root} hidden={!open} className={`${styles.drawer} ${navigationStyles.sidePanel}`} data-room-side-panel="music" data-music-drawer="true" data-pinned={pin.pinned} data-winamp={winamp} data-wide={wide} role="dialog" aria-label={winamp?"Музыка":"Радио локации"}>
   <header className={styles.drawerHeader}>
    <RoomIcon name="music"/><strong>{winamp?"Музыка":title}</strong>
    {!winamp&&settings&&<MusicPopover enabled={open} scopeKey={scopeKey} label="Настройки музыки" trigger={<RoomIcon name="manage"/>} className={styles.settingsAnchor} panelClassName={styles.settingsPanel} buttonClassName={styles.iconButton}><strong>Настройки музыки</strong>{settings}</MusicPopover>}
    {winamp&&<button type="button" className={styles.iconButton} aria-label="Настройки музыки" title="Настройки музыки" aria-expanded={shown} onClick={()=>shown?closeSettings():showSettings()}><RoomIcon name="manage"/></button>}
+   <RoomPanelPinButton pinned={pin.pinned} onClick={pin.toggle} className={styles.iconButton}/>
    <button type="button" className={styles.iconButton} aria-label={resizeLabel} title={resizeLabel} aria-pressed={wide} onClick={toggleWidth}><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden="true"><path d="M3 5h18v14H3zM15 5v14"/><path d={wide?"m7 9 3 3-3 3":"m10 9-3 3 3 3"}/></svg></button>
    <button type="button" className={styles.iconButton} onClick={onClose} aria-label="Закрыть радио" title="Закрыть музыку"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
   </header>

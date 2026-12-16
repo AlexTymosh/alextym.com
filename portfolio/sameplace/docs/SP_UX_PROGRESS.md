@@ -1,5 +1,12 @@
 # SP-UX — Room Experience & Domino Realism
 
+## 0UX03B. Resume ledger (UX03-B-R01)
+
+- 2026-12-16: PR [#427](https://github.com/AlexTymosh/alextym.com/pull/427), branch `feat/sameplace-room-ux`, verified UX03-A HEAD `5b4d30e24cb58fdaf98d2eb24c40d25468835ed4`, four commits, 20 changed files, mergeable draft, no review threads. UX02-C CI 49803247891 SUCCESS; UX03-A CI 49805437014 pending at inspection. No remote mutation by assistant.
+- MeetingPanel has one tool owner; chat and music visibility derive from it. Explicit user replacement and existing automatic activity paths now share the same state. Late chat/music/locations close only their own active tool. Keep existing activity/gossip guards and mounted music/chat controllers.
+- Shared pin button for SDK panels and music drawer. Pin is local to current open panel kind and current account/meeting/location context, reset on close, replacement or scope change; no persistence, no server writes. Pinned panel ignores outside pointer dismissal; Escape and explicit close retain existing behavior, including critical dialog/busy guards. Music settings keep their existing Escape priority and overlay behavior. No audio command, media remount or skin change.
+- Extend existing chat and music Chromium fixtures with pin/unpin, outside click, close/reopen, Escape, retained draft/playlist and native spectrum checks. Source contract verifies single owner and shared pin boundary. Owner must run full tests and CI. UX03-C will cover all panel kinds, replacement and scope rotation in a shared integrated fixture. Continue same draft PR; do not merge before UX04 acceptance.
+
 ## 0UX03A. Resume ledger (UX03-A-R01)
 
 - 2026-12-16: draft PR [#427](https://github.com/AlexTymosh/alextym.com/pull/427), branch `feat/sameplace-room-ux`, verified HEAD `79025b178ce13da37669b96e77c36569da5b3cfa`, main `1fad5d0f0ee053ef072c62164e136fa7c87567bb`, three commits, no review threads or conflicts. UX02-B CI 49655336188 SUCCESS; UX02-C owner report status passed, 154 cases (78 geometry, 75 material, one forced-colors check), 46 visible game contexts, max center error 0.0078125px and max edge error 0.015625px; no collisions or overflow. CI 49803247891 pending at observation. No remote mutation by assistant.

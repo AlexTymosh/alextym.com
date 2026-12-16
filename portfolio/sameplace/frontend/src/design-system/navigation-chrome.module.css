@@ -245,6 +245,10 @@
 .panelHeader{display:flex;flex:none;align-items:center;gap:8px;min-height:44px;padding:6px 10px;border-bottom:1px solid var(--border,#708b80);box-sizing:border-box}
 .panelHeader>strong{flex:1;min-width:0;overflow-wrap:anywhere;font-size:14px}
 .sidePanel .panelButton{display:grid;place-items:center;width:34px;height:34px;min-height:34px;padding:3px;border-radius:9px;background:transparent;color:inherit;border:1px solid var(--border,#708b80);font-size:18px}
+/* UX03-B: the pin uses existing panel controls, no change to geometry or skin. */
+.sidePanel[data-room-side-panel] [data-room-panel-pin]{flex:none}
+.sidePanel[data-room-side-panel] [data-room-panel-pin][aria-pressed=true]{box-shadow:inset 0 0 0 2px currentColor;background:color-mix(in srgb,currentColor 15%,transparent)}
+.sidePanel[data-room-side-panel] [data-room-panel-pin]:focus-visible{outline:2px solid currentColor;outline-offset:2px}
 .panelBody{flex:1;min-height:0;min-width:0;overflow:auto;overscroll-behavior:contain;padding:12px;display:flex;flex-direction:column;gap:8px}
 .panelBody[data-conversation=true]{overflow:hidden}
 .panelBody[data-conversation=true]>div:not([hidden]){display:flex;flex:1 1 0;flex-direction:column;min-height:0;min-width:0}
