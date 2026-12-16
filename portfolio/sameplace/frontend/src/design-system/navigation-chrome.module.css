@@ -234,12 +234,12 @@
   [data-room-theme-source="interior"] .header[data-navigation-header=room][data-nav-reduced=false]{background:var(--nav-bg);backdrop-filter:none;}
 }
 /* SDK side-panel outer material. Module-specific content and music skin remain inside. */
-.sidePanel[data-room-side-panel]{--panel-width:360px;position:fixed!important;inset:56px 8px 8px auto!important;width:min(var(--panel-width),calc(100% - 16px))!important;height:auto!important;max-height:none!important;min-height:0;min-width:0;box-sizing:border-box;z-index:48;display:flex;flex-direction:column;gap:0;overflow:hidden;overscroll-behavior:contain;padding:0!important;margin:0!important;border:1px solid var(--border,#708b80);border-radius:16px!important;background:var(--surface,#26332e)!important;color:var(--ink,#e8eee8);box-shadow:0 8px 30px #0005}
+.sidePanel[data-room-side-panel]{--panel-width:396px;--panel-material:var(--surface,#26332e);--panel-line:var(--border,#708b80);position:fixed!important;inset:56px 0 0 auto!important;width:min(var(--panel-width),100%)!important;height:auto!important;max-height:none!important;min-height:0;min-width:0;box-sizing:border-box;z-index:48;display:flex;flex-direction:column;gap:0;overflow:hidden;overscroll-behavior:contain;padding:0!important;margin:0!important;border:1px solid var(--panel-line);border-radius:0!important;background:var(--panel-material)!important;color:var(--ink,#e8eee8);box-shadow:0 8px 30px #0005}
 .sidePanel[data-room-side-panel][data-wide=true]{--panel-width:640px}
-[data-room-panel-host=true] .sidePanel[data-room-side-panel]{position:absolute!important;inset:var(--room-panel-top,56px) 8px auto auto!important;height:var(--room-panel-height,calc(100dvh - 64px))!important;max-height:var(--room-panel-height,calc(100dvh - 64px))!important}
-@supports (background:color-mix(in srgb,#000 88%,transparent)){.sidePanel[data-room-side-panel]{background:color-mix(in srgb,var(--surface,#26332e) 88%,transparent)!important;backdrop-filter:none!important}}
-@media(prefers-reduced-transparency:reduce){.sidePanel[data-room-side-panel]{background:var(--surface,#26332e)!important;backdrop-filter:none!important}}
-[data-room-reduced=true] .sidePanel[data-room-side-panel]{background:var(--surface,#26332e)!important;backdrop-filter:none!important}
+[data-room-panel-host=true] .sidePanel[data-room-side-panel]{position:absolute!important;inset:var(--room-panel-top,0px) var(--room-panel-right,0px) auto auto!important;width:min(var(--panel-width),var(--room-panel-available-width,100%))!important;height:var(--room-panel-height,100%)!important;max-height:var(--room-panel-height,100%)!important}
+@supports (background:color-mix(in srgb,#000 88%,transparent)){.sidePanel[data-room-side-panel]{background:color-mix(in srgb,var(--panel-material) 88%,transparent)!important;backdrop-filter:none!important}}
+@media(prefers-reduced-transparency:reduce),(prefers-contrast:more),(forced-colors:active){.sidePanel[data-room-side-panel]{background:var(--panel-material)!important;backdrop-filter:none!important}}
+[data-room-reduced=true] .sidePanel[data-room-side-panel]{background:var(--panel-material)!important;backdrop-filter:none!important}
 .sidePanel[data-room-side-panel][hidden],.sidePanel [hidden]{display:none!important}
 .sidePanel[data-room-side-panel=music]{display:grid}
 .panelHeader{display:flex;flex:none;align-items:center;gap:8px;min-height:44px;padding:6px 10px;border-bottom:1px solid var(--border,#708b80);box-sizing:border-box}
@@ -270,7 +270,18 @@
 .sidePanel[data-room-side-panel]::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit;pointer-events:none}
 @supports(backdrop-filter:blur(18px)){.sidePanel[data-room-side-panel]::before{backdrop-filter:blur(18px) saturate(125%)}}
 [data-room-reduced=true] .sidePanel[data-room-side-panel]::before{backdrop-filter:none}
-@media(prefers-reduced-transparency:reduce){.sidePanel[data-room-side-panel]::before{backdrop-filter:none}}
+@media(prefers-reduced-transparency:reduce),(prefers-contrast:more),(forced-colors:active){.sidePanel[data-room-side-panel]::before{backdrop-filter:none}}
+/* UX03-A: the outer panel uses the current room material. Never retheme physical player skins. */
+[data-room-theme-source="interior"] .sidePanel[data-room-side-panel]{--panel-material:var(--room-theme-surface);--panel-line:var(--room-theme-border)}
+[data-room-theme-source="interior"] .sidePanel[data-room-side-panel]:not([data-room-side-panel=music]){
+  --surface:var(--room-theme-surface);--ink:var(--room-theme-ink);--foreground:var(--room-theme-ink);--text:var(--room-theme-ink);
+  --muted:var(--room-theme-muted);--border:var(--room-theme-border);--accent:var(--room-theme-accent);
+  --sp-panel:var(--surface);--sp-ink:var(--ink);--sp-accent:var(--accent);color-scheme:dark;
+}
+[data-room-theme-source="interior"] .sidePanel[data-room-side-panel=music]:not([data-winamp=true]){
+  --music-panel-surface:var(--room-theme-surface);--music-panel-ink:var(--room-theme-ink);--music-panel-border:var(--room-theme-border);
+  --music-panel-field:color-mix(in srgb,var(--room-theme-surface) 88%,var(--room-theme-ink));color:var(--room-theme-ink);color-scheme:dark;
+}
 @media(min-width:900px){.header[data-navigation-header=platform]{grid-template-columns:minmax(0,1fr) auto minmax(max-content,1fr)}}
 /* UX02-B: the room header measures its own available width, not the window.
    Equal side tracks make the central game group geometrically centered. */

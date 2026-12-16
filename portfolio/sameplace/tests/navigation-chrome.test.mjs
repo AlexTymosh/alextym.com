@@ -95,9 +95,9 @@ test("explicit root exit and home logo share mandatory confirmation without bypa
   assert.match(spaces,/departure\.send\("space",\{action:"leave"/);
 });
 test("NAV02 shared panel geometry, palette, width, and conversation continuity",()=>{
-  assert.match(css,/--panel-width:360px/);assert.match(css,/--panel-width:640px/);
+  assert.match(css,/--panel-width:396px/);assert.match(css,/--panel-width:640px/);
   assert.match(css,/--room-panel-top/);assert.match(css,/--room-panel-height/);
-  assert.match(css,/var\(--surface,#26332e\) 88%,transparent/);
+  assert.match(css,/var\(--panel-material\) 88%,transparent/);
   assert.match(css,/var\(--nav-bg\) 78%,transparent/);
   assert.match(css,/width:83px/);assert.match(css,/background:#ab5b49/);
   assert.match(panel,/new ResizeObserver/);assert.match(panel,/getBoundingClientRect/);

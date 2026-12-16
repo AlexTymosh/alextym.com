@@ -11,7 +11,7 @@ const {chromium,expect}=host("@playwright/test"),ts=host("typescript"),source=re
 const modules={};
 for(const [key,pkg,file] of [['react','react','react.production.js'],['react/jsx-runtime','react','react-jsx-runtime.production.js'],['react-dom','react-dom','react-dom.production.js'],['react-dom/client','react-dom','react-dom-client.production.js']])modules[key]=readFileSync(join(dirname(host.resolve(`${pkg}/package.json`)),"cjs",file),"utf8");
 const domRequire=createRequire(host.resolve("react-dom/client"));modules.scheduler=readFileSync(join(dirname(domRequire.resolve("scheduler/package.json")),"cjs","scheduler.production.js"),"utf8");
-for(const file of ["design-system/NavigationChrome.ru.tsx","design-system/RoomSidePanel.ru.tsx","social/RoomIcon.tsx"]){const result=ts.transpileModule(readFileSync(join(source,file),"utf8"),{fileName:file,compilerOptions:{target:ts.ScriptTarget.ES2020,module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX},reportDiagnostics:true});assert.equal(result.diagnostics.length,0,file);modules[file.replace(/\.tsx?$/,"")]=result.outputText;}
+for(const file of ["design-system/NavigationChrome.ru.tsx","design-system/RoomSidePanel.ru.tsx","design-system/room-panel-geometry.ts","social/RoomIcon.tsx"]){const result=ts.transpileModule(readFileSync(join(source,file),"utf8"),{fileName:file,compilerOptions:{target:ts.ScriptTarget.ES2020,module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX},reportDiagnostics:true});assert.equal(result.diagnostics.length,0,file);modules[file.replace(/\.tsx?$/,"")]=result.outputText;}
 modules["design-system/navigation-chrome.module.css"]="exports.default=new Proxy({}, {get:(_o,n)=>n});";
 modules["next/image"]='exports.default=({src,...props})=>require("react").createElement("img",{...props,src:"/mark.svg"});';
 modules["next/link"]='exports.default=props=>require("react").createElement("a",props);';
@@ -62,8 +62,22 @@ try{
  const expected=["locations.open","activities.open","assistant.open","chat.open","memories.open","music.controls","room.exit"];assert.deepEqual(await room.locator("[data-room-action]").evaluateAll(els=>els.map(e=>e.dataset.roomAction)),expected);
  await room.locator('[data-compact-group="tools"] > button').click();await room.locator('[data-room-action="chat.open"]').click();
  const side=page.locator('[data-room-side-panel=chat]');await expect(side).toBeVisible();
- await page.setViewportSize({width:1440,height:800});await expect.poll(async()=>{const a=await room.boundingBox(),b=await side.boundingBox();return !!a&&!!b&&b.y>=a.y+a.height&&Math.abs(b.width-360)<2;}).toBe(true);
+ await page.setViewportSize({width:1440,height:800});await expect.poll(async()=>{const a=await room.boundingBox(),b=await side.boundingBox();return !!a&&!!b&&b.y>=a.y+a.height&&Math.abs(b.width-396)<2;}).toBe(true);
  await side.getByRole("textbox",{name:"Draft"}).fill("retained draft");const before=await page.locator("#scene").boundingBox();await side.getByRole("button",{name:"Расширить панель"}).click();await expect.poll(async()=>Math.round((await side.boundingBox()).width)).toBe(640);assert.deepEqual(await page.locator("#scene").boundingBox(),before);await expect(side.getByRole("textbox",{name:"Draft"})).toHaveValue("retained draft");
+ // UX03-A: measure the actual panel against its stage, not the viewport alone.
+ async function panelFits(width){
+   await expect.poll(()=>side.evaluate((el,w)=>{const p=el.getBoundingClientRect(),stage=el.closest('[data-room-panel-host=true]'),s=stage.getBoundingClientRect(),h=document.querySelector('[data-navigation-header=room]').getBoundingClientRect(),z=s.width/stage.offsetWidth||1,top=Math.max(0,s.top,h.bottom),bottom=Math.min(innerHeight,s.bottom),right=Math.min(innerWidth,s.right),available=right-Math.max(0,s.left);return Math.abs(p.top-top)<=2&&Math.abs(p.bottom-bottom)<=2&&Math.abs(p.right-right)<=2&&Math.abs(p.width-Math.min(w*z,available))<=2&&getComputedStyle(el).borderRadius==="0px";},width)).toBe(true);
+ }
+ await panelFits(640);
+ await side.getByRole("button",{name:"Сузить панель"}).click();await panelFits(396);
+ for(const zoom of [0.8,1,1.4]){await page.locator("#root").evaluate((el,z)=>{el.style.width="1000px";el.style.zoom=String(z);},zoom);await panelFits(396);}
+ await page.locator("#root").evaluate(el=>{el.style.width="";el.style.zoom="";});await page.setViewportSize({width:360,height:800});await panelFits(396);
+ await page.setViewportSize({width:1440,height:800});await panelFits(396);
+ const fixtureShell=room.locator("..");await fixtureShell.evaluate(el=>{el.dataset.roomThemeSource="interior";for(const [k,v] of Object.entries({surface:"#34251a",ink:"#fff8ed",muted:"#e7e0d5",border:"#c5a16e",accent:"#f4ce91"}))el.style.setProperty(`--room-theme-${k}`,v);el.dataset.roomReduced="true";});
+ await expect.poll(()=>side.evaluate(el=>({background:getComputedStyle(el).backgroundColor,ink:getComputedStyle(el).color,filter:getComputedStyle(el,"::before").backdropFilter}))).toEqual({background:"rgb(52, 37, 26)",ink:"rgb(255, 248, 237)",filter:"none"});
+ await fixtureShell.evaluate(el=>{delete el.dataset.roomThemeSource;delete el.dataset.roomReduced;});
+ await expect(side.getByRole("textbox",{name:"Draft"})).toHaveValue("retained draft");
+ console.log("PASS UX03-A: flush panel, 396/640 widths, mobile clamp, CSS zoom, themed opaque fallback and retained draft");
  await side.getByRole("button",{name:"Закрыть панель"}).click();await expect(side).toBeHidden();await room.locator('[data-compact-group="tools"] > button').click();await room.locator('[data-room-action="chat.open"]').click();await expect(side.getByRole("textbox",{name:"Draft"})).toHaveValue("retained draft");await page.keyboard.press("Escape");await expect(side).toBeHidden();
  await room.locator('[data-room-home=true]').click();await room.locator('[data-room-action="room.exit"]').click();assert.deepEqual((await page.evaluate(()=>window.actions)).slice(-2),["exit","exit"]);await expect(room.locator('[data-room-action="memories.open"]')).toHaveAttribute("aria-disabled","true");
  assert.deepEqual(errors,[]);console.log(`NAV02 navigation component and panel: ${count} responsive platform combinations; room presentation action order and callbacks passed (synthetic host).`);

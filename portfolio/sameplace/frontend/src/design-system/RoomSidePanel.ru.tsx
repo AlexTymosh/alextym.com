@@ -1,6 +1,7 @@
 "use client";
 import {useEffect,useLayoutEffect,useRef,useState,type ReactNode,type RefObject} from "react";
 import styles from "./navigation-chrome.module.css";
+import {panelGeometry} from "./room-panel-geometry";
 
 export type RoomPanelKind="activities"|"locations"|"friends"|"chat"|"assistant"|"music";
 const storageKey=(kind:RoomPanelKind)=>`sameplace:room-panel:v1:${kind}`;
@@ -40,15 +41,24 @@ export function useRoomPanelGeometry(shell:RefObject<HTMLDivElement|null>,main:R
   useLayoutEffect(()=>{const root=shell.current,stage=main.current;if(!root||!stage)return;let frame=0;let header:HTMLElement|null=null;
     function schedule(){if(!frame)frame=requestAnimationFrame(measure);}
     const resize=new ResizeObserver(schedule);
-    function measure(){frame=0;if(!root||!stage)return;const next=Array.from(root.querySelectorAll<HTMLElement>('[data-navigation-header="room"]')).find(el=>el.getClientRects().length>0)??null;
+    function measure(){frame=0;if(!root||!stage)return;const next=Array.from(root.querySelectorAll<HTMLElement>('[data-navigation-header="room"]')).find(el=>el.getClientRects().length>0&&getComputedStyle(el).visibility!=="hidden")??null;
       if(next!==header){if(header)resize.unobserve(header);header=next;if(header)resize.observe(header);}
       const bounds=stage.getBoundingClientRect(),head=header?.getBoundingClientRect();
-      const top=Math.max(0,(head?.bottom??bounds.top)-bounds.top, -bounds.top)+8;
-      const bottom=Math.max(0,Math.min(bounds.bottom,window.innerHeight)-bounds.top-8);
-      stage.style.setProperty("--room-panel-top",`${Math.ceil(top)}px`);stage.style.setProperty("--room-panel-height",`${Math.max(0,Math.floor(bottom-top))}px`);
+      // The viewport uses screen CSS coordinates; the absolute panel uses host-local CSS coordinates.
+      const scale=stage.offsetWidth&&bounds.width>0?bounds.width/stage.offsetWidth:1;
+      const left=bounds.left+stage.clientLeft*scale,top=bounds.top+stage.clientTop*scale;
+      const viewport=window.visualViewport;
+      const viewLeft=viewport?.offsetLeft??0,viewTop=viewport?.offsetTop??0;
+      const geometry=panelGeometry({left,top,right:left+stage.clientWidth*scale,bottom:top+stage.clientHeight*scale},
+        {left:viewLeft,top:viewTop,right:viewLeft+(viewport?.width??window.innerWidth),bottom:viewTop+(viewport?.height??window.innerHeight)},head?.bottom,scale);
+      const values={"--room-panel-top":geometry.top,"--room-panel-height":geometry.height,"--room-panel-right":geometry.right,"--room-panel-available-width":geometry.width};
+      for(const [name,value] of Object.entries(values)){const css=`${value}px`;if(stage.style.getPropertyValue(name)!==css)stage.style.setProperty(name,css);}
     }
     resize.observe(root);resize.observe(stage);const mutation=new MutationObserver(schedule);mutation.observe(root,{childList:true,subtree:true,attributes:true,attributeFilter:["hidden"]});
-    window.addEventListener("resize",schedule);window.addEventListener("scroll",schedule,true);document.addEventListener("fullscreenchange",schedule);window.visualViewport?.addEventListener("resize",schedule);measure();
-    return()=>{if(frame)cancelAnimationFrame(frame);resize.disconnect();mutation.disconnect();window.removeEventListener("resize",schedule);window.removeEventListener("scroll",schedule,true);document.removeEventListener("fullscreenchange",schedule);window.visualViewport?.removeEventListener("resize",schedule);};
+    // A CSS zoom change on an ancestor can move the panel without changing its CSS box size.
+    const styleChanges=new MutationObserver(schedule);
+    for(let node:HTMLElement|null=root;node;node=node.parentElement)styleChanges.observe(node,{attributes:true,attributeFilter:["style","class"]});
+    window.addEventListener("resize",schedule);window.addEventListener("scroll",schedule,true);document.addEventListener("fullscreenchange",schedule);window.visualViewport?.addEventListener("resize",schedule);window.visualViewport?.addEventListener("scroll",schedule);measure();
+    return()=>{if(frame)cancelAnimationFrame(frame);resize.disconnect();mutation.disconnect();styleChanges.disconnect();window.removeEventListener("resize",schedule);window.removeEventListener("scroll",schedule,true);document.removeEventListener("fullscreenchange",schedule);window.visualViewport?.removeEventListener("resize",schedule);window.visualViewport?.removeEventListener("scroll",schedule);for(const name of ["--room-panel-top","--room-panel-height","--room-panel-right","--room-panel-available-width"])stage.style.removeProperty(name);};
   },[shell,main]);
 }
