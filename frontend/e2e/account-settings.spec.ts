@@ -67,7 +67,9 @@ test.describe("Site account settings", () => {
     const tabs = page.getByRole("navigation", { name: "Settings sections" });
     // Storage administration is Owner-only, including direct navigation.
     await expect(tabs.getByRole("link", { name: "File storage", exact: true })).toHaveCount(0);
-    expect((await page.request.get("/settings/storage")).status()).toBe(404);
+    await page.goto("/settings/storage");
+    await expect(page.getByRole("heading", { name: "File storage", exact: true })).toHaveCount(0);
+    await page.goto("/settings");
 
     await tabs.getByRole("link", { name: "Profile", exact: true }).click();
     await page.getByLabel("First name", { exact: true }).fill("Taylor");

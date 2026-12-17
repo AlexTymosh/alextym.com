@@ -585,8 +585,8 @@ class MetadataJournal:
 
         return self._run(READ_COST, transaction)
 
-    def _change(
-        self,
+    @staticmethod
+    def _next_entry(
         expected: JournalEntry,
         now_ms: int,
         sources: tuple[State, ...],
@@ -639,7 +639,7 @@ class MetadataJournal:
                 raise Invalid("Complete exact absence evidence required")
             variants, plans, refs = (), (), ()
         op = expected.operation
-        updated = JournalEntry(
+        return JournalEntry(
             replace(
                 r,
                 asset=replace(a, state=target, revision=a.revision + 1),
@@ -654,6 +654,32 @@ class MetadataJournal:
             expected.locator_fingerprint,
             deletion_revision,
         )
+
+    def _change(
+        self,
+        expected: JournalEntry,
+        now_ms: int,
+        sources: tuple[State, ...],
+        target: State,
+        *,
+        operation_state: OperationState | None = None,
+        active: bool = True,
+        reference: FileReference | None = None,
+        verified: tuple[FileVariant, ...] | None = None,
+        absent_keys: tuple[ObjectKey, ...] | None = None,
+    ) -> JournalEntry:
+        updated = self._next_entry(
+            expected,
+            now_ms,
+            sources,
+            target,
+            operation_state=operation_state,
+            active=active,
+            reference=reference,
+            verified=verified,
+            absent_keys=absent_keys,
+        )
+        a = expected.record.asset
 
         def transaction(tx: Transaction) -> JournalEntry:
             current = self._read_pair(tx, a.asset_id)

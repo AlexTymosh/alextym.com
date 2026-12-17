@@ -3,6 +3,7 @@ import { getFirestore } from "firebase-admin/firestore";
 import sharp from "sharp";
 import { getAccountProfile } from "../../../lib/portfolio-lab/account-profile-server";
 import { validProfileName } from "../../../lib/portfolio-lab/account-profile";
+import { retainedAvatarStorage } from "../../../lib/portfolio-lab/profile-storage-reference";
 import { getLabAdminAuth, getOwnerUid, isLabEnabled } from "../../../lib/portfolio-lab/firebase-server";
 import { currentLabSession } from "../../../lib/portfolio-lab/project-access-server";
 import { decideLabAdmission } from "../../../lib/portfolio-lab/lab-admission-server";
@@ -78,10 +79,14 @@ export async function POST(request: NextRequest) {
       if (decideLabAdmission(session, getOwnerUid(), admission.data()) !== "allowed") return 403;
       const current = stored.data();
       if ((current?.revision ?? 0) !== body.revision) return 409;
+      const storage = retainedAvatarStorage(current, source, uploaded !== null);
       transaction.set(ref, {
         first_name: firstName, last_name: lastName,
         avatar_source: source,
         avatar_data_url: source === "upload" ? (uploaded || current?.avatar_data_url || null) : null,
+        // Preserve only an existing server-owned pointer on a name-only edit.
+        // A changed/removal photo invalidates it; never accept a link from body.
+        ...(storage ? { avatar_storage: storage } : {}),
         ...(typeof current?.preferans_alias === "string" ? { preferans_alias: current.preferans_alias } : {}),
         // Preserve only the server-read administrative field; never accept it from the browser.
         ...(current && Object.hasOwn(current, "directory_organization") ? { directory_organization: current.directory_organization } : {}),

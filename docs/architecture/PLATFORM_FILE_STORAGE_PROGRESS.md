@@ -38,7 +38,7 @@ handoff, not a build gate. Read the ADR and specification before changing code.
 | PFS04B2A | Published; CI passed | Offline once-only physical-byte release reference |
 | PFS04B2B | Implemented; local acceptance pending | Coordinated stop and bounded scan continuation |
 | PFS04C | Offline API and disabled Owner UI; acceptance pending | Metrics and Owner dashboard |
-| PFS05 | Pending | Account integration and legacy compatibility |
+| PFS05 | Offline atomic profile CAS; acceptance pending | Account integration and legacy compatibility |
 | PFS06 | Pending | Isolated R2 smoke, release and activation decision |
 
 ## PFS00 — 2026-12-15
@@ -1669,3 +1669,45 @@ No actual admin routes mounted, no deployment, no remote writes. Real
 operator authentication, bounded project usage reads, durable audit retention,
 downstream budgets and live metrics remain preactivation gates.
 Next: profile atomic attachment and legacy preservation.
+
+## PFS05 - 2026-12-17
+
+Same branch and Draft PR #426. Control is the PFS04C checkpoint in this
+bundle; published baseline remains 40cedc3. Local checkpoint SHA and CI
+will be resolved after install and push.
+
+- Offline shared transaction port links a STORED host/account asset owned
+  by the verified actor to the existing portfolio_lab_profiles document,
+  using its safe-integer revision and immutable avatar_storage pointer.
+  New publication, prior reference revocation and profile CAS share one
+  transaction (at most six reads/five writes). Detach uses at most three
+  reads/three writes. All reads precede writes; no provider I/O or refund.
+- Reuse the journal's pure validated transition construction; existing CAS
+  methods retain their transaction/receipt responsibilities. Refuse stale,
+  foreign, expired, malformed, incomplete or stopped attachment targets.
+  Repeated authorized reads recheck the current domain pointer.
+- Existing Next.js profile POST preserves only a valid server-read pointer
+  on a name-only edit, not on an uploaded replacement or source change.
+  No new client field or route contract; legacy photo projection remains the
+  only deployed read path. A disappearing pointer denies future offline
+  reads even if the journal still says READY. Do not auto-delete stale media.
+- Existing profile/provider avatars, account directory and SamePlace
+  projections are unchanged; no mass migration, no public/provider URL.
+
+Verification: nine new unittest cases passed against the published transaction
+fixture, including concurrent attachment, stale CAS, ambiguous commit,
+replacement, detach, legacy invalidation and unauthorized owner. Together
+with PFS04B2B/PFS04C HTTP and PFS04B2A release, 43 unittest cases passed.
+The frontend pure contract is also in normal Playwright discovery; actual
+locked lint, TS and browser checks remain installer/CI gates.
+
+Limitations: this is an offline journal/domain reference and safe legacy
+writer bridge, NOT real Firebase authorization or a live profile upload
+replacement. Before mounting, verify all legacy/admin account writers and
+merges, actual atomic identity/admission guard and reader policy, native
+decoder limits, cross-process revoke/delete races and retention; account
+admission read may need a separate architecture decision to preserve the
+six-read ceiling. No profile reference from untrusted clients is accepted.
+Existing avatars remain used even when an offline link exists. Deployed
+legacy uploads continue to follow the current profile service.
+Next: PFS06A isolated pilot plan and preflight; real acceptance remains open.
