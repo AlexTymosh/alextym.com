@@ -93,3 +93,58 @@ any retained synthetic objects only through explicitly admitted maintenance.
 Record all results in PLATFORM_FILE_STORAGE_PROGRESS.md. Only after successful
 actual PFS06B and independent Owner review decide readiness, PR squash/merge
 and a separate production activation plan. CI green is necessary, not sufficient.
+
+## 5. PFS06B1 candidate and next acceptance boundary
+
+The control-plane code now has a dev-only Worker/DO entry point and one-attempt
+Python HTTPS exchange. The example Wrangler configuration is inactive:
+no route or preview, disabled mode, no R2 binding, no automatic deploy.
+The Python client requires deliberate construction and enablement, accepts
+only the fixed dev workers.dev hostname and has no app/CI/production wiring.
+All media SDK fences and PLATFORM_STORAGE_ENABLED=false remain in force.
+
+Before asking the Owner to deploy even a control plane, inspect the actual
+account's Workers Free plan, dedicated namespace/provisioning lifecycle,
+request/DO-read/write/CPU budget (including denial, retry, bootstrap and
+untrusted ingress), other workloads and limits. Do not rely on a budget
+alert as enforcement. Cloudflare explicitly documents budget alerts as
+notifications, not usage limits:
+https://developers.cloudflare.com/billing/manage/budget-alerts/ .
+R2 pricing and aggregation remain separate:
+https://developers.cloudflare.com/r2/pricing/ .
+Do not enable R2 if a zero-invoice boundary cannot be established under
+the approved policy. Current account evidence is unavailable.
+
+The dev client enforces certificate verification, no environment proxy,
+no redirect/retry, fixed endpoint and signed request/reply, bounded body
+processing, async exchange deadline and finite non-refundable local attempts
+including a separate emergency reserve. An OS resolver or cancellation
+cleanup may delay synchronous return; any late response is rejected.
+Limits do not prove Cloudflare-internal attempts, exact wire/header byte
+count, provider row charges, or all denied/unauthenticated ingress costs.
+Local counters are not durable across process replacement. The remote
+singleton is the authoritative ordinary admission counter. No permit is
+an R2 mutation authorization. Bootstrap has one local attempt, with a
+separate operator key and signed durable acknowledgement. No retry after
+uncertain outcomes. Never bootstrap an existing or lost/restored namespace.
+
+Next acceptance checkpoint, **control plane only**, after verified plan,
+partition and explicit approval:
+
+1. Review a fresh dedicated dev namespace and exact stable Worker binding,
+   protect ingress, select lower measured budgets and a short fixed period;
+   verify actual account free allowance, competing traffic and recovery.
+   Do not add R2 binding, R2 credentials, public media or production routes.
+2. Explicitly provision once in bootstrap mode using the separate operator
+   key, then disable bootstrap permanently and remove that key. Verify
+   durable state/marker and consistent policy fingerprint. If acknowledgement
+   is unknown, disable and inspect; never recreate the object or reset quota.
+3. In admit mode, verify signed bounded transactions from two independent
+   clients, reject replay and wrong credentials, exercise lost reply and
+   stop acknowledgement, confirm exhaustion/expiration and repeat after an
+   actual DO eviction/restart without increasing budgets. Verify actual
+   provider metrics with reporting lag and all accounting overhead against
+   the approved bounds. Return to off. No automated refill or rollover.
+4. Only after acceptance decide the R2 wire/admission integration, all
+   remaining Firestore/profile/retention/security gates and actual isolated
+   R2 smoke. No R2 calls or deployment are part of the current ZIP or CI.

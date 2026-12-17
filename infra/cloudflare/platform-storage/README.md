@@ -125,7 +125,8 @@ An authenticated bootstrap request initializes the state and separate
 provision marker in one transaction, then waits for durable acknowledgement.
 If either value already exists it refuses initialization, including on a
 policy/identity change. The normal path requires both values. It does not
-repair, reset, grant access to deleted/restored state, or roll over a period.
+repair, reset or roll over a period. Restoration of a matching older snapshot
+is not detectable by this protocol.
 If both values are lost, software cannot prove this is a new namespace;
 do not reinitialize. Owner must verify binding, account, namespace and
 non-rollback externally. Lost replies never justify a retry or refill.

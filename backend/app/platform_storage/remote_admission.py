@@ -1,6 +1,6 @@
-"""Authenticated admission protocol, offline injected transport only.
+"""Authenticated admission protocol with injected transport.
 
-No HTTP client, provider credentials, deployment or host wiring. A reply is
+No default HTTP client, provider credentials, deployment or host wiring. A reply is
 bound to a single fresh request and may not be cached or retried. This is not
 an R2 wire permit. Cloud acceptance and all account budgets remain gates.
 """
@@ -127,11 +127,11 @@ def _mono() -> int:
 
 
 class RemoteTransactionAdmission:
-    """Implements the existing admission port using an injected offline exchange.
+    """Implements the existing admission port using an injected exchange.
 
     Exchange must be single-attempt, bounded and non-caching. The prototype
-    intentionally supplies no network implementation. Invalid/missing/late
-    replies deny the caller. A server-side charge is never reclaimed.
+    uses no default network implementation. The separate dev-only HTTPS
+    adapter is not mounted in the host. Invalid/missing/late replies deny the caller. A server-side charge is never reclaimed.
     """
 
     def __init__(

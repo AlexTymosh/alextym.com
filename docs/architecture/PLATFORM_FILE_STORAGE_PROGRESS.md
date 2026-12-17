@@ -1787,3 +1787,49 @@ Cloudflare acceptance. Provider-level cost of ingress, denied/replayed
 requests, backend row/CPU overhead, and namespace/restore exclusivity are
 still unproven. No deployment, account setup or real provider operations.
 Next: one-attempt dev HTTPS adapter with strict response validation.
+
+## PFS06B1B - 2026-12-17
+
+Branch feat/platform-file-storage, Draft PR #426. Control remains published
+768da0813dae6c23c6a8c79d2d14a8c3cf67694e (GitHub CI 50173122585 green).
+PFS06B1A and this checkpoint are in one two-commit package; actual new SHA
+and remote checks must be recorded after the Owner's install/push.
+
+- Implement an opt-in, dev-only synchronous adapter to the existing
+  RemoteTransactionAdmission port via bounded async HTTPS, using the
+  already locked httpx dependency. Fixed Worker origin and path, TLS
+  verification, no environment proxy, redirect or application retry;
+  validate signed outgoing request and bound response before accepting
+  the exact request-bound, unexpired signed reply.
+- Enforce finite per-process ordinary/emergency attempt allowances, a
+  nonblocking single-call gate, process fence, an overall async timeout
+  and a monotonic final deadline. An attempted emergency stop latches local
+  ordinary admission even on lost delivery. Unknown outcomes remain spent. Bootstrap
+  uses a separate client/path/key and permits only one attempt per instance.
+  No environment wiring, general network endpoint, R2 access, or host mount.
+- Existing CI collects new backend tests; Node CI explicitly includes the
+  new Worker suite. Improve installer launcher Python executable resolution
+  and report successful publication separately from temp cleanup warnings.
+
+Verification: 11 new Python unittest checks passed using httpx MockTransport
+(available httpx 0.28.1), including existing RemoteTransactionAdmission,
+exact origin, redirect/HTTP error and framing rejection, bounded stream,
+timeout, lost reply, fork/concurrency, local budgets and bootstrap. Three
+additional disposable loopback TLS checks against a synthetic HTTPS server
+passed: default rejection of an untrusted cert, verified TLS with a test CA,
+and no redirect follow. No actual cloud network or account change. Node
+suite 18/18 passed. Locked pytest and Ruff still need the Owner installer;
+full CI and real emulator/provider tests are not claimed.
+
+Known limitations: OS DNS/cancellation cleanup can outlast the async deadline;
+late responses are rejected but a strict OS-level execution bound is not
+proved. Mock DO storage does not measure real provider costs; authenticated
+denials and unauthenticated Worker ingress may consume account capacity.
+External namespace deletion/rollback, other workloads, re-provisioning
+and true provider-side R2 spending stop are not solved. No live profile,
+Owner route, provider transport or rollover is enabled. Cloudflare budget
+alerts do not enforce a hard stop. Keep PLATFORM_STORAGE_ENABLED=false.
+Next checkpoint: PFS06B1C isolated real control-plane acceptance only after
+verified account/plan and explicit approval, as recorded in the R2 pilot
+runbook. Then PFS06B2 wire/admission, followed by live host/profile, retention,
+security and R2 acceptance. No new PR, squash or merge yet.
