@@ -737,48 +737,54 @@ class MetadataJournal:
         """
         _uuid(asset_id)
 
-        def transaction(tx: Transaction) -> JournalEntry:
-            current = self._read_pair(tx, asset_id)
-            if current.record.asset.state != State.DELETED:
-                raise Conflict("Deletion tombstone required")
-            receipt = tx.read(deletion_path(asset_id))
-            if receipt is None:
-                raise NotFound("Deletion receipt not available")
-            data = _schema(receipt.data, "asset operation")
-            historical = decode_asset(
-                data["asset"],
-                asset_id,
-                *decode_operation(data["operation"], current.operation.operation_id),
-            )
-            a, op = historical.record.asset, historical.operation
-            if a.state != State.DELETING or not historical.record.variants:
-                raise Disabled("Invalid deletion receipt state")
-            now = current.record.updated_at_ms
-            if now < historical.record.updated_at_ms:
-                raise Disabled("Invalid deletion receipt time")
-            terminal_state = (
-                OperationState.SUCCEEDED
-                if op.state == OperationState.SUCCEEDED
-                else OperationState.FAILED
-            )
-            expected = JournalEntry(
-                replace(
-                    historical.record,
-                    asset=replace(a, state=State.DELETED, revision=a.revision + 1),
-                    updated_at_ms=now,
-                    variants=(),
-                    references=(),
-                ),
-                replace(op, state=terminal_state, fence=op.fence + 1, updated_at_ms=now),
-                (),
-                historical.locator_fingerprint,
-                historical.deletion_revision,
-            )
-            if expected != current:
-                raise Disabled("Deletion receipt does not match tombstone")
-            return historical
+        return self._run(
+            DELETE_RECEIPT_READ_COST,
+            lambda tx: self.read_deletion_plan_in_transaction(tx, asset_id),
+        )
 
-        return self._run(DELETE_RECEIPT_READ_COST, transaction)
+    @staticmethod
+    def read_deletion_plan_in_transaction(tx: Transaction, asset_id: UUID) -> JournalEntry:
+        """Three reads inside an independently admitted caller transaction."""
+        _uuid(asset_id)
+        current = MetadataJournal._read_pair(tx, asset_id)
+        if current.record.asset.state != State.DELETED:
+            raise Conflict("Deletion tombstone required")
+        receipt = tx.read(deletion_path(asset_id))
+        if receipt is None:
+            raise NotFound("Deletion receipt not available")
+        data = _schema(receipt.data, "asset operation")
+        historical = decode_asset(
+            data["asset"],
+            asset_id,
+            *decode_operation(data["operation"], current.operation.operation_id),
+        )
+        a, op = historical.record.asset, historical.operation
+        if a.state != State.DELETING or not historical.record.variants:
+            raise Disabled("Invalid deletion receipt state")
+        now = current.record.updated_at_ms
+        if now < historical.record.updated_at_ms:
+            raise Disabled("Invalid deletion receipt time")
+        terminal_state = (
+            OperationState.SUCCEEDED
+            if op.state == OperationState.SUCCEEDED
+            else OperationState.FAILED
+        )
+        expected = JournalEntry(
+            replace(
+                historical.record,
+                asset=replace(a, state=State.DELETED, revision=a.revision + 1),
+                updated_at_ms=now,
+                variants=(),
+                references=(),
+            ),
+            replace(op, state=terminal_state, fence=op.fence + 1, updated_at_ms=now),
+            (),
+            historical.locator_fingerprint,
+            historical.deletion_revision,
+        )
+        if expected != current:
+            raise Disabled("Deletion receipt does not match tombstone")
+        return historical
 
     def record_verified_delete(
         self, expected: JournalEntry, now_ms: int, absent_keys: tuple[ObjectKey, ...]

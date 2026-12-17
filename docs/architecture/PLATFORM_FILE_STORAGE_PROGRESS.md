@@ -34,8 +34,9 @@ handoff, not a build gate. Read the ADR and specification before changing code.
 | PFS03B2A | Published; Owner offline and CI passed | Offline account upload orchestration |
 | PFS03B2B | Published; Owner offline and CI passed | Offline authorized read/revoke/delete and unmounted HTTP gateway |
 | PFS04A | Published; Owner offline and CI passed | Bounded offline inventory and usage diagnostics |
-| PFS04B1 | Package ready; not pushed | Atomic deletion receipts |
-| PFS04B2 | Next | Durable release protocol, stop and continuation |
+| PFS04B1 | Published; Owner offline and CI passed | Atomic deletion receipts |
+| PFS04B2A | Package ready; not pushed | Offline once-only physical-byte release reference |
+| PFS04B2B | Next | Coordinated stop and bounded scan continuation |
 | PFS04C | Pending | Metrics and Owner dashboard |
 | PFS05 | Pending | Account integration and legacy compatibility |
 | PFS06 | Pending | Isolated R2 smoke, release and activation decision |
@@ -1498,3 +1499,113 @@ transactional stop and DO authority together, before allowing admission after
 reconciliation. Add bounded scan continuation, then PFS04C metrics and UI.
 Real provider wire activation, Firebase identity, profile CAS and downstream
 budget measurements remain open. Continue the same Draft PR #426; no merge.
+
+## PFS04B2A - 2026-12-17
+
+### Branch and control commit
+
+Existing Draft PR #426, branch `feat/platform-file-storage`. Observed published
+PFS04B1 head `6713dc254ef20d37e06959a3b1969f4cdb8f8292` (18 commits),
+base `b46eb2b359cc41ae5c448269f4a3dc43a817c689`, mergeable. Owner offline
+acceptance and GitHub CI run 49896953446 passed (the prior Docker Hub
+authentication failure was recovered by CI; no Docker change is part of this
+package). No new PR, deployment or remote code write. PFS04B2A package not
+pushed; record actual head and CI at the next checkpoint. PFS03B1 optional
+emulator acceptance remains unconfirmed.
+
+### Implemented scope
+
+- Share the immutable v1 PUT request constructor between account upload and
+  release, including exact attempt UUID, owner/project/purpose scope, byte
+  count, digest, operation, transfer cost and request fingerprint.
+- Extract a three-read historical deletion-plan validator for use inside an
+  independently admitted transaction; preserve existing journal behavior and
+  entry/receipt schemas.
+- `offline_quota_release.py`: operator-only diagnostic preparation and an
+  unmounted, offline release reference. One six-read transaction checks active
+  control, current DELETED pair, historical receipt and both exact original
+  FINISHED PUT reservations, current generation/billing/daily identity, host
+  account scope, provider and complete avatar/portrait variant set. Candidate
+  bytes or a matching digest are NOT release proof. Deny missing, old-period,
+  corrupt, unsettled, unsupported or partial history.
+- An independently authorized **synthetic test verifier** must affirm
+  authenticated evidence of exact permanent absence and cross-worker no-rewrite
+  quiescence in the original exclusive namespace. No verifier is shipped or
+  enabled by default; no provider calls, user-facing route or background job.
+- A separate six-read/five-write transaction rechecks the entire control and
+  nonregressing snapshot time, then reads the immutable per-asset marker and
+  all four scope documents. Decrement only physical storage bytes in global,
+  project, user and purpose counters, using all original charge coverage and
+  underflow checks; write the four scopes and one marker atomically. Operation,
+  transfer, Firestore and maintenance counters never decrease. Marker binds
+  namespace, asset, epoch, complete evidence binding digest, opaque proof
+  digest and amount; never stores raw tokens, signatures or locators. Explicit
+  replay of the same proof returns the confirmed marker without another
+  decrement; conflicts, stopped control, uncertain replies and failures fail
+  closed. No automatic retry, refund, zero-initialization or release on LIST.
+- Both transactions use the existing independent admission port, preserving
+  the current maximum of six reads/five writes per transaction. A successful
+  logical release attempt costs 12 reads/five writes plus independently
+  budgeted operator and proof authority work. This is not a measured RPC cap
+  or an additional Firestore partition.
+
+### Safety decisions and production gates
+
+Split PFS04B2 into A (bounded atomic accounting reference and proof boundary)
+and B (coordinated stop and bounded scan continuation). The reference only
+matches the existing offline host-account MemoryStorage journal/reservations.
+It accepts synthetic proofs in tests; no real absence authority exists.
+A process-local MemoryStorage miss, terminal LIST, metadata receipt, elapsed
+permit, or FINISHED reservation alone is NOT enough to prove permanent absence
+or exclusive namespace identity. The actual provider, globally enforced
+no-rewrite writer fence, issuer authentication, proof acquisition, identity
+and independently measured budgets are still mandatory before real release.
+
+The two bounded transactions deliberately rely on immutable DELETED pairs,
+deletion receipts and FINISHED reservation records between preparation and
+commit, and no same-epoch reset/rollback. Existing application writers enforce
+these transitions. Before production, prove the invariant for all processes,
+IAM writers, migrations and recovery operations, or extend the independently
+admitted atomic transaction to reread the complete evidence and all scopes.
+Permanent release markers and referenced terminal records must not be pruned,
+overwritten, or restored inconsistently. Retention/backup/period carry-forward
+policy still needs approval; reclaiming cross-epoch storage remains blocked.
+A compromised or incorrectly wired verifier, privileged in-place mutation,
+or counter rollback is outside the offline reference guarantee. No provider
+invoice guarantee and no production release permission.
+
+The existing `TransactionalQuotaLedger.stop()` uses emergency admission before
+writing Firestore enabled=false. SQLite and remote admission latch their own
+stop independently; a lost authority reply can leave Firestore enabled, and a
+lost Firestore reply may conceal a committed stop. Do not treat either local
+latch or an ambiguous response as confirmation of both durable stop controls.
+Release checks active control at preparation and commit and consumes ordinary
+admission; it never clears stop or re-enables operations. PFS04B2B must expose
+only bounded, explicit stop status and account for emergency budget and
+in-flight permits. No automatic restart.
+
+### Verification
+
+- 18 new stdlib unittest scenarios executed using the actual published Python
+  quota, journal, image and upload/delete code and existing serializable
+  transaction fixture. The four direct published regression functions for
+  journal lifecycle, concurrent receipt finalization, concurrent begin and
+  upload integration passed. Pytest was unavailable in the preparation runtime;
+  an import-only decorator shim allowed existing fixture modules to load.
+  These results are not a run of the locked pytest suite.
+- Cases include valid synthetic release in all scopes with another asset
+  retained, same-proof replay, competing workers, missing/corrupt history,
+  wrong/missing/uncertain PUT, wrong namespace/evidence, cost denial, lost
+  prepare/commit replies, aborted commit, scope corruption/underflow, control
+  changes, operator revocation, and issuer outage. No live provider or Firebase
+  I/O. Syntax and Git patch applicability checked. Owner local Ruff, full
+  focused storage pytest and repository hygiene checks remain the next gate.
+
+### Next checkpoint
+
+PFS04B2B: bounded continuation with suffix-only coverage semantics and
+coordinated stop diagnostics/authority failure tests. PFS04C: metrics and
+unmounted Owner controls. PFS05 profile integration and PFS06 isolated provider
+acceptance remain open. Real proof authority, global quiescence, safe
+cross-period retention, roll-forward and measured budget verification are
+separate release blockers. Continue the same Draft PR #426; no merge.

@@ -15,6 +15,7 @@ from .domain import (
     MAX_OBJECT_BYTES,
     Conflict,
     Disabled,
+    FileVariant,
     Forbidden,
     Invalid,
     Purpose,
@@ -40,6 +41,21 @@ BUCKET = "offline"
 # The independently admitted journal and quota transactions still require a
 # partition of the same total Firestore budget; these numbers do not mint credit.
 TRANSFER_OVERHEAD = 16 * 1024
+
+
+def build_offline_put_request(scope: RequestScope, variant: FileVariant) -> AdmissionRequest:
+    """Canonical v1 PUT charge contract, also used to match deletion evidence."""
+    size = variant.info.size
+    return AdmissionRequest(
+        variant.key.attempt_id,
+        scope,
+        RequestCost(
+            Operation.PUT,
+            size,
+            DownstreamCost(size + TRANSFER_OVERHEAD, TRANSFER_OVERHEAD, 9, 7),
+        ),
+        sha256(f"offline-put-v1\0{variant.key.value}\0{variant.info.sha256}".encode()).hexdigest(),
+    )
 
 
 class OfflineIngressBudget:
@@ -203,23 +219,7 @@ class OfflineAccountUploadService:
                         or sha256(data).hexdigest() != variant.info.sha256
                     ):
                         raise Invalid("Prepared bytes differ from immutable plan")
-                    request = AdmissionRequest(
-                        variant.key.attempt_id,
-                        scope,
-                        RequestCost(
-                            Operation.PUT,
-                            len(data),
-                            DownstreamCost(
-                                len(data) + TRANSFER_OVERHEAD,
-                                TRANSFER_OVERHEAD,
-                                9,
-                                7,
-                            ),
-                        ),
-                        sha256(
-                            f"offline-put-v1\0{variant.key.value}\0{variant.info.sha256}".encode()
-                        ).hexdigest(),
-                    )
+                    request = build_offline_put_request(scope, variant)
                     reserved = self._ledger.reserve(request)
                     if reserved.request != request or reserved.state != ReservationState.RESERVED:
                         raise Conflict("No unused matching reservation")
