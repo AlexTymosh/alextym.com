@@ -97,3 +97,54 @@ References:
 - https://developers.cloudflare.com/durable-objects/api/sqlite-storage-api/
 - https://developers.cloudflare.com/durable-objects/platform/pricing/
 - https://developers.cloudflare.com/workers/platform/limits/
+
+## PFS06B1: disabled dev deployment candidate
+
+The earlier admission core remains usable in offline tests. The new
+`pilot_worker.mjs` exports a Worker and a SQLite DO class; its review-only
+`wrangler.pilot.example.toml` has no route, preview URL or R2 binding and
+defaults to disabled. It must not be deployed by CI. No actual Cloudflare
+account, Worker or DO namespace has been created or verified.
+
+Only an explicitly configured
+`platform-storage-admission-dev.<account-subdomain>.workers.dev` HTTPS
+origin is accepted. Configure that exact hostname as PFS_PILOT_HOST only
+after an independent Owner review. The Worker validates the complete signed
+message before using the fixed DO name `platform-storage-admission-dev-v1`.
+The object repeats authentication and binds the policy fingerprint to
+durable state. The operator-only bootstrap and normal admission modes are
+mutually exclusive:
+
+- PFS_AUTHORITY_ENABLED=false or PFS_PILOT_MODE=off: deny.
+- PFS_PILOT_MODE=bootstrap: only POST /v1/bootstrap; independently generated
+  32-byte PFS_BOOTSTRAP_SECRET, distinct from PFS_AUTHORITY_SECRET.
+- PFS_PILOT_MODE=admit: only POST /v1/admit; remove the bootstrap secret and
+  never re-enable bootstrap on that namespace.
+
+An authenticated bootstrap request initializes the state and separate
+provision marker in one transaction, then waits for durable acknowledgement.
+If either value already exists it refuses initialization, including on a
+policy/identity change. The normal path requires both values. It does not
+repair, reset, grant access to deleted/restored state, or roll over a period.
+If both values are lost, software cannot prove this is a new namespace;
+do not reinitialize. Owner must verify binding, account, namespace and
+non-rollback externally. Lost replies never justify a retry or refill.
+The dedicated bootstrap protocol uses the same canonical signed envelope:
+
+```text
+["pfs-bootstrap-v1", authority_id_hex, policy_sha256, nonce_uuid4_hex, "initialize", issued_ms]
+["pfs-bootstrap-v1", authority_id_hex, policy_sha256, nonce_uuid4_hex, "initialized", signed_request_sha256, server_now_ms, expiry_ms]
+```
+
+There are intentionally no actual deployment commands in this checkpoint.
+No production backend configuration references this candidate. No bootstrap
+endpoint in admission mode, no automatic rollover, no generic reset or
+admin API. Authentication rejects invalid requests before a DO call, not
+before Worker ingress; repeated authenticated denials still consume provider
+requests/reads. Normal admission adds one marker read to the modeled DO
+transaction. Bootstrap requires two reads, two writes and its own separately
+approved request/CPU budget. Actual billed request/row counts, provider
+retries and timing are not established by the transactional fake. Verify
+Workers Free and account-wide competing workloads before enabling even the
+control plane, independently of R2. The existing 70% share / 90% hard-stop
+rule remains unchanged for platform storage.

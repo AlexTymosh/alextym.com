@@ -2,6 +2,7 @@
 // point, binding, provisioning endpoint, deployment configuration or R2 access.
 // All authenticated requests use a fixed policy and one pre-provisioned row.
 export const STATE_KEY = "admission-v1";
+export const PROVISION_KEY = "provisioned-v1";
 const PROTOCOL = "pfs-admission-v1";
 const MAX_MESSAGE = 1024;
 const TTL = 5000;
@@ -59,10 +60,11 @@ function validateState(s, p, fingerprint) {
 
 // Called only inside transactionSync. Replay markers and counters commit
 // together; at most hard_stop(calls) distinct nonce rows per fixed interval.
-function decide(storage, p, fingerprint, request, now) {
+function decide(storage, p, fingerprint, request, now, requireProvisioned) {
   return storage.transactionSync(() => {
     const s = storage.kv.get(STATE_KEY);
     validateState(s, p, fingerprint);
+    if (requireProvisioned && storage.kv.get(PROVISION_KEY) !== fingerprint) throw Error("Missing provision marker");
     const [, , , nonce, , action, reads, writes, emergency, issued] = request;
     const marker = "nonce:" + nonce;
     if (!integer(now, p.start, p.end - 1) || now < s.last) {
@@ -93,7 +95,7 @@ function decide(storage, p, fingerprint, request, now) {
 
 // A bounded, signed exchange. Authentication and schema checks happen before
 // storage access. No allow reply escapes before storage.sync() resolves.
-export async function exchange(storage, policyValues, secret, message, clock = Date.now) {
+export async function validateAdmissionRequest(policyValues, secret, message) {
   const p = validatePolicy(policyValues);
   const fingerprint = await digest(canonical(policyValues));
   const key = await keyFor(secret);
@@ -105,8 +107,14 @@ export async function exchange(storage, policyValues, secret, message, clock = D
       !(action === "active" && reads === 0 && writes === 0 && !emergency ||
         action === "consume" && integer(reads, 1, 6) && integer(writes, 0, 5) &&
         (!emergency || reads === 1 && writes === 1))) throw Error("Invalid request");
+  return { p, fingerprint, r };
+}
+
+export async function exchange(storage, policyValues, secret, message, clock = Date.now, requireProvisioned = false) {
+  const { p, fingerprint, r } = await validateAdmissionRequest(policyValues, secret, message);
+  const [, authority, hash, nonce, , , , , , issued] = r;
   const now = clock();
-  const allowed = decide(storage, p, fingerprint, r, now);
+  const allowed = decide(storage, p, fingerprint, r, now, requireProvisioned);
   await storage.sync();
   if (!allowed) throw Error("Admission denied");
   const expiry = Math.min(issued + TTL, p.end);
@@ -115,7 +123,7 @@ export async function exchange(storage, policyValues, secret, message, clock = D
   return signMessage(secret, [PROTOCOL, authority, hash, nonce, "response", await digest(message), "allow", now, expiry]);
 }
 
-async function boundedText(request) {
+export async function boundedText(request) {
   const reader = request.body?.getReader();
   if (!reader) throw Error("Missing message");
   const chunks = [];
@@ -155,4 +163,37 @@ export class AdmissionObject {
       return new Response("Admission denied", { status: 403, headers });
     }
   }
+}
+
+// Operator bootstrap uses a different key and protocol. It never upgrades,
+// resets, rolls over or repairs an existing object. In particular it must not
+// be enabled on a previously used/deleted namespace.
+export async function validateBootstrapRequest(policyValues, secret, message, now) {
+  const p = validatePolicy(policyValues);
+  const fingerprint = await digest(canonical(policyValues));
+  const r = await parseMessage(await keyFor(secret), message);
+  if (p.environment !== "dev" || r.length !== 6 || r[0] !== "pfs-bootstrap-v1" ||
+      r[1] !== p.id || r[2] !== fingerprint || !uuid4(r[3]) || r[4] !== "initialize" ||
+      !integer(now, p.start, p.end - 1) || !integer(r[5], p.start, now) ||
+      now - r[5] >= TTL) throw Error("Invalid bootstrap request");
+  return { p, fingerprint, r };
+}
+
+export async function bootstrap(storage, policyValues, secret, message, clock = Date.now) {
+  const checked = clock();
+  const { p, fingerprint, r } = await validateBootstrapRequest(policyValues, secret, message, checked);
+  const now = clock();
+  if (!integer(now, checked, Math.min(p.end, r[5] + TTL) - 1)) throw Error("Bootstrap expired");
+  storage.transactionSync(() => {
+    if (storage.kv.get(STATE_KEY) !== undefined || storage.kv.get(PROVISION_KEY) !== undefined)
+      throw Error("Already provisioned");
+    storage.kv.put(STATE_KEY, { fingerprint, reads: 0, writes: 0, er: 0, ew: 0,
+      calls: 0, ec: 0, stopped: false, last: now });
+    storage.kv.put(PROVISION_KEY, fingerprint);
+  });
+  await storage.sync();
+  const confirmed = clock();
+  const expiry = Math.min(p.end, r[5] + TTL);
+  if (!integer(confirmed, now, expiry - 1)) throw Error("Bootstrap expired");
+  return signMessage(secret, [...r.slice(0, 4), "initialized", await digest(message), now, expiry]);
 }

@@ -1756,3 +1756,34 @@ remain intentionally unwired. Do not mark the entire storage feature as
 production-ready. Next: review the consolidated install report and remote
 CI, then continue the first unproven live admission/transport gate in this
 same Draft PR. No squash or merge yet.
+
+## PFS06B1A - 2026-12-17
+
+Branch feat/platform-file-storage, Draft PR #426. Published control commit
+768da0813dae6c23c6a8c79d2d14a8c3cf67694e; CI run 50173122585 completed
+successfully, main 2b2cd494585cb194f947322c9b1e33aae53cef3d, mergeable
+when inspected. The prior consolidated package local report recorded 563
+passed, 7 skipped, 25 subtests passed, Ruff and frontend checks passed.
+The prior installer pushed and fast-forwarded the original branch but
+reported a Windows temporary worktree cleanup failure after publication.
+
+- Add an explicit development-only Worker entry and SQLite Durable Object
+  adapter, fixed dev HTTPS origin and singleton object mapping. Authenticate
+  and bound request body before obtaining the DO stub, recheck inside the DO.
+- Separate one-time signed bootstrap (distinct operator key) and ordinary
+  admission. State and provision marker commit together before acknowledgement;
+  both must exist for admission. Mode change, replacement policy or new ID
+  cannot select another object or reset counters. No automatic initialization
+  of missing state, refill, recovery or rollover.
+- Supply a review-only Wrangler configuration with routes/previews disabled,
+  authority off, and no R2 binding. Add Node regressions to existing
+  task repo:check, which runs in task ci.
+
+Verification in preparation workspace: 18 Node checks passed (11 previous,
+7 new), including fixed namespace, separate keys, concurrent bootstrap,
+lost reply, missing state/marker, hard stop and emergency reserve. Tests use
+synthetic signatures and a transactional runtime double. Not actual
+Cloudflare acceptance. Provider-level cost of ingress, denied/replayed
+requests, backend row/CPU overhead, and namespace/restore exclusivity are
+still unproven. No deployment, account setup or real provider operations.
+Next: one-attempt dev HTTPS adapter with strict response validation.

@@ -106,3 +106,21 @@ References (review again at PFS06):
 - https://developers.cloudflare.com/workers/platform/limits/
 - https://firebase.google.com/docs/database/usage/billing
 - https://firebase.google.com/docs/database/usage/limits
+
+## PFS06B1 implementation candidate (2026-12-17)
+
+The dev-only Worker entry and SQLite DO adapter now exist, along with a
+non-active example Wrangler configuration. This is an isolated control
+plane candidate, not a new deployed service. It fixes the object name and
+Worker hostname, authenticates at ingress and again in the DO, requires a
+durable provision marker, and separates one-time bootstrap from the normal
+admission path with an independent signing key. Neither a changed policy
+nor a new authority ID selects a new object. No R2 binding, automatic
+provisioning, reset, rollover, refund, production activation or account
+change is introduced. See infra/cloudflare/platform-storage/README.md.
+
+Remaining gate: verify actual Workers Free entitlement, traffic, request and
+row cost (including unauthenticated ingress, denied/replayed requests,
+bootstrap, provider retry and clock/connection failures), namespace
+exclusivity and a non-rollback operational procedure. The signed exchange
+continues to represent only transaction admission, not a media wire permit.
