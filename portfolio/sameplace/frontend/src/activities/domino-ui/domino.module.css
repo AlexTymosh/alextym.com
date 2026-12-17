@@ -580,6 +580,11 @@
 .scene .handActions [data-game-prompt] button{overflow-wrap:anywhere;white-space:normal}
 @media(max-width:560px){.scene .handActions>[data-game-prompt-layer]{max-height:min(42dvh,240px);padding:3px}.scene .handActions [data-game-prompt=action],.scene .handActions [data-game-prompt=confirmation]{padding:5px 6px;gap:4px}}
 
+/* UX06C: the visible hint is the existing hand hit region, never a new drop target. */
+.scene .hand[data-dealing=true][data-deal-target=true]{outline:2px solid #f4d181!important;outline-offset:-2px;box-shadow:inset 0 0 17px #f3c35b55,0 0 13px #f5c76c55!important}
+.scene .hand .dealTargetHint{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:5px 12px;font-size:clamp(.75rem,1.1cqw,1rem);line-height:1.25;color:#fff3d9;text-shadow:0 1px 3px #24170e;pointer-events:none;z-index:2}
+.scene .hand[data-empty=false] .dealTargetHint{inset:2px 3px auto;display:block;font-size:clamp(.64rem,.9cqw,.82rem);padding:1px 3px;background:#342318df;border-radius:5px}
+@media(forced-colors:active){.scene .hand[data-dealing=true][data-deal-target=true]{outline:2px solid Highlight!important;box-shadow:none!important}.scene .hand .dealTargetHint{color:CanvasText;background:Canvas;text-shadow:none}}
 /* NAV01: the shared header occupies the original toolbar row. */
 /* UX02-B: preserve board padding; the shared header alone spans its parent. */
 .scene[data-seating][data-unified-room-chrome=true]{--room-header-gutter:clamp(8px,1.1vw,20px);padding-inline:var(--room-header-gutter)}

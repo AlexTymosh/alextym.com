@@ -199,8 +199,9 @@ try{
   await page.emulateMedia({reducedMotion:"no-preference"});
   await opening();
   await page.evaluate(()=>window.harness.patch({view:{revision:6,view:{board:[{tile:"1:1",parent:null,closed:false}],phase:"playing",last_player:"seat_0",turn:"seat_1",hand:[]}}}));
-  await page.waitForTimeout(850);
   const original=page.locator('.board [data-domino-tile="1:1"][data-ghost="false"]');
+  await original.waitFor({state:"visible"});
+  await page.locator('[data-domino-flight="1:1"]').waitFor({state:"detached"});
   await original.evaluate(node=>{window.__oldDomino=node;});
   await page.evaluate(()=>window.harness.patch({view:{revision:7,view:{board:[{tile:"1:1",parent:null,closed:false},{tile:"1:2",parent:"1:1/1",closed:false}],last_player:"seat_1",turn:"seat_2"}}}));
   await page.locator('[data-domino-flight="1:2"]').waitFor();
@@ -359,5 +360,16 @@ try{
   await multiFixture();await page.evaluate(()=>window.harness.patch({view:{actions:[]}}));await wait();assert.equal(await stagedCount(),0);assert.equal(await addDouble.count(),0);await page.evaluate(()=>window.harness.patch({view:{actions:[{action:'place'}]}}));await wait();assert.equal(await stagedCount(),0);assert.equal(await addDouble.count(),0);assert.equal(await requestCount(),0);report.interactionChecks++;
   await multiFixture();await page.evaluate(()=>window.harness.patch({view:{revision:6}}));await wait();assert.equal(await stagedCount(),0);assert.equal(await addDouble.count(),0);assert.equal(await requestCount(),0);report.interactionChecks++;
   console.log("PASS UX06B: add-first, direct second-double drag, hand reorder and authority fencing");
+  // UX06C: centered text shares the exact existing hand target and never steals input.
+  for(const [width,height] of [[1366,768],[390,844],[844,390]]){
+    await page.setViewportSize({width,height});await reset(4,'deal');
+    const target=page.locator('.hand[data-deal-target=true]'),hint=target.locator('.dealTargetHint');
+    await hint.waitFor();const measure=await hint.evaluate(el=>{const a=el.getBoundingClientRect(),b=el.parentElement.getBoundingClientRect();return {dx:Math.abs(a.x+a.width/2-b.x-b.width/2),dy:Math.abs(a.y+a.height/2-b.y-b.height/2),pointer:getComputedStyle(el).pointerEvents,outline:getComputedStyle(el.parentElement).outlineStyle,outlineWidth:getComputedStyle(el.parentElement).outlineWidth};});
+    assert.ok(measure.dx<=2&&measure.dy<=2&&measure.pointer==='none'&&measure.outline==='solid'&&measure.outlineWidth==='2px',JSON.stringify(measure));
+    if(width===1366){await page.emulateMedia({forcedColors:"active"});const outline=await target.evaluate(el=>({style:getComputedStyle(el).outlineStyle,width:getComputedStyle(el).outlineWidth}));assert.deepEqual(outline,{style:"solid",width:"2px"});await page.emulateMedia({forcedColors:"none"});}
+    assert.equal(await requestCount(),0);await page.evaluate(()=>window.harness.patch({fresh:false,streamed:true}));await wait();assert.equal(await hint.count(),0);assert.equal(await target.count(),0);assert.equal(await requestCount(),0);report.interactionChecks++;
+  }
+  await page.setViewportSize({width:1366,height:768});
+  console.log("PASS UX06C: centered non-interactive deal hint, real target and authority fence");
   assert.deepEqual(errors,[]);console.log(`Domino React browser fixture: ${report.layoutCases} layouts, ${report.interactionChecks} interaction groups passed.`);
 }catch(error){report.failures.push(String(error));throw error;}finally{if(output){mkdirSync(output,{recursive:true});writeFileSync(join(output,"domino-browser-report.json"),JSON.stringify({...report,pageErrors:errors},null,2));}await browser?.close();}

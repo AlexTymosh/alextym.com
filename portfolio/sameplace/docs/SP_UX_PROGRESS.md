@@ -1,5 +1,10 @@
 # SP-UX — Room Experience & Domino Realism
 
+## UX06C. Consolidated candidate
+
+- Base `9a04730d5a2e254847c9ea945772d87ab25236cc`, PR #428, owner reports UX06B local PASS. Complete the actual illuminated hand drop target; no geometry or command changes. CI 50086633043 failed at browser line 207 (prior flight visibility); replace fixed 850ms sleep with actual sprite removal and visible node check, preserve identity assertion. Cancel and clear board flights when authority is lost. Local and remote acceptance pending.
+- FINAL-R02: owner passed the earlier flight assertion, typecheck and frontend contract, but UX06C failed at line 368 (outline none). Existing empty/dealing !important rules overrode the new target styling. Scope a stronger rule to an authorized dealing target, preserve a visible forced-colors outline, and assert the 2px width and stale target removal. No gameplay or geometry changes. Remaining local gates and Linux CI pending.
+
 ## 0UX06B. Resume ledger (UX06B-R01)
 
 - 2026-12-17: owner reports UX06A-R01 local checks passed and pushed. Verified draft PR #428 HEAD `adfb1a53ce25b4b4e02b4fe8d0fc02928170cae8`, seven commits, 12 files, mergeable. CI 50083211950: backend, project, rag and docker passed; frontend in progress at inspection. UX05B exact CI 49903060084 succeeded. No remote mutation by assistant.
