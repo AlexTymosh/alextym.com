@@ -66,6 +66,9 @@ def fixture(interior="memory_wall_v11"):
         "public-guest", "Guest nickname", "initials", connections={"guest": 100.0}
     )
     hub.meetings["demo-room"] = meeting
+    # The fixture bypasses Hub.admit; initialize the same authoritative location registry.
+    with hub.lock:
+        hub.sync_local_chat(meeting)
     calls = []
 
     def answer(request):
@@ -88,18 +91,33 @@ def test_context_is_authoritative_and_names_are_consent_scoped(interior, layout)
     ask(helper, owner)
     context = json.loads(calls[-1].context)
     assert context["room"] == "Room A"
-    assert context["speaker"] == "Owner name"
+    assert context["speaker"] == "Guest"
     assert context["interior"] == interior
     assert context["scene"]["layout"] == layout
-    assert context["other_participants"] == ["Unnamed participant"]
+    assert context["other_participants"] == []
     assert "Guest name" not in calls[-1].context
+    assert "Owner name" not in calls[-1].context
+    # Legacy name-only consent cannot opt a person into presence sharing.
     helper.consent(guest, "demo-room", NameConsent(request_id=rid(), enabled=True))
     ask(helper, owner)
-    assert json.loads(calls[-1].context)["other_participants"] == ["Guest name"]
+    assert json.loads(calls[-1].context)["other_participants"] == []
+    assert "Guest name" not in calls[-1].context
+    grant_presence(helper, guest)
+    grant_presence(helper, owner)
+    helper.consent(owner, "demo-room", NameConsent(request_id=rid(), enabled=True))
+    ask(helper, owner)
+    context = json.loads(calls[-1].context)
+    assert context["speaker"] == "Owner name"
+    assert context["other_participants"] == ["Guest name"]
     helper.consent(guest, "demo-room", NameConsent(request_id=rid(), enabled=False))
     ask(helper, owner)
     assert not calls[-1].history
+    assert json.loads(calls[-1].context)["other_participants"] == ["Unnamed participant"]
     assert "Guest name" not in calls[-1].context
+    grant_presence(helper, guest, enabled=False)
+    ask(helper, owner)
+    assert not calls[-1].history
+    assert json.loads(calls[-1].context)["other_participants"] == []
 
 
 def test_last_ten_pairs_are_private_and_bounded():
@@ -111,7 +129,42 @@ def test_last_ten_pairs_are_private_and_bounded():
     assert calls[-1].history[-1].answer == "Answer 11"
     ask(helper, guest)
     assert calls[-1].history == ()
-    assert json.loads(calls[-1].context)["speaker"] == "Guest name"
+    assert json.loads(calls[-1].context)["speaker"] == "Guest"
+
+
+def grant_presence(helper, actor, enabled=True):
+    meeting_id = helper.hub.meetings["demo-room"].id
+    return helper.consent(
+        actor,
+        "demo-room",
+        NameConsent(request_id=rid(), enabled=enabled, kind="presence", meeting_id=meeting_id),
+    )
+
+
+def test_assistant_requires_location_and_excludes_private_location():
+    owner, guest, _, hub, helper, calls = fixture()
+    meeting = hub.meetings["demo-room"]
+    grant_presence(helper, guest)
+    helper.consent(guest, "demo-room", NameConsent(request_id=rid(), enabled=True))
+    ask(helper, owner)
+    assert json.loads(calls[-1].context)["other_participants"] == ["Guest name"]
+    # Simulate the same location registry synchronization as an authorized move.
+    with hub.lock:
+        meeting.people[guest.uid].location = "gossip"
+        hub.sync_local_chat(meeting)
+    ask(helper, owner)
+    assert json.loads(calls[-1].context)["other_participants"] == []
+    assert not calls[-1].history
+    before = len(calls)
+    with pytest.raises(RoomError, match="RETRY_REALTIME"):
+        ask(helper, guest)
+    assert len(calls) == before
+    # Missing authority must fail closed, not fall back to all meeting members.
+    with hub.lock:
+        meeting.local_chat.memberships.pop(owner.uid)
+    with pytest.raises(RoomError, match="RETRY_REALTIME"):
+        ask(helper, owner)
+    assert len(calls) == before
 
 
 def test_context_budget_and_missing_rules():
