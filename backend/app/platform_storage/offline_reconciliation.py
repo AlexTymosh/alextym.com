@@ -136,6 +136,10 @@ class InventoryReport:
     pending_assets: int
     scope_conflicts: int
     usage: UsageSnapshot
+    # The cursor is internal to this exact MemoryStorage namespace. Never expose
+    # it through a metrics projection or treat terminal suffix as full coverage.
+    next_cursor: str | None = None
+    coverage_from_start: bool = True
 
     @property
     def observed_above_charge(self) -> bool:
@@ -148,6 +152,7 @@ class InventoryReport:
         """Observed warning only; false never certifies complete metadata coverage."""
         return (
             not self.inventory_complete
+            or not self.coverage_from_start
             or not self.usage.active
             or any(b.blocked for b in self.usage.budgets)
             or self.observed_above_charge
@@ -305,7 +310,20 @@ class OfflineStorageAudit:
         ):
             raise Invalid("Invalid inventory continuation")
 
-    def audit(self, credential: object, selected: tuple[UUID, ...] = ()) -> InventoryReport:
+    def audit(
+        self,
+        credential: object,
+        selected: tuple[UUID, ...] = (),
+        *,
+        after: str | None = None,
+    ) -> InventoryReport:
+        """Scan at most two pages after a previously observed internal cursor.
+
+        Each invocation is a separate observation, never a snapshot across pages.
+        The caller may resume after a canonical key, not an opaque R2 token.
+        """
+        if after is not None:
+            _asset_from_key(after)
         if (
             not isinstance(selected, tuple)
             or len(selected) > MAX_SELECTED
@@ -319,7 +337,7 @@ class OfflineStorageAudit:
             self._ingress.consume()
             scope = self._actor(credential)
             observed: dict[str, int] = {}
-            cursor = None
+            cursor = after
             pages = 0
             for _ in range(MAX_PAGES):
                 page = self._page(credential, scope, cursor)
@@ -373,7 +391,7 @@ class OfflineStorageAudit:
             unobserved_pending = 0
             if complete:
                 for key, (_, state) in expected.items():
-                    if key not in observed:
+                    if key not in observed and (after is None or key > after):
                         if state in (State.STORED, State.READY):
                             missing += 1
                         else:
@@ -399,6 +417,8 @@ class OfflineStorageAudit:
                 pending_assets=pending,
                 scope_conflicts=conflicts,
                 usage=usage,
+                next_cursor=cursor,
+                coverage_from_start=after is None,
             )
         finally:
             self._slot.release()

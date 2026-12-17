@@ -7,6 +7,7 @@ provider dispatch. An unknown commit outcome never creates a usable permit.
 
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
+from enum import StrEnum
 from hashlib import sha256
 from typing import Any, Protocol, TypeVar
 from uuid import UUID
@@ -52,6 +53,14 @@ RESERVE_COST = TransactionCost(6, 5)
 CLAIM_COST = TransactionCost(2, 1)
 CLOSE_COST = TransactionCost(1, 1)
 STOP_COST = TransactionCost(1, 1, emergency=True)
+
+
+class StopConfirmation(StrEnum):
+    """Acknowledgements for one attempt, never proof of drained in-flight work."""
+
+    AUTHORITY_UNKNOWN = "authority_unknown"
+    CONTROL_UNKNOWN = "control_unknown"
+    BOTH_ACKNOWLEDGED = "both_acknowledged"
 
 
 class TransactionAdmission(Protocol):
@@ -458,10 +467,29 @@ class TransactionalQuotaLedger:
     def abandon(self, request_id: UUID) -> Reservation:
         return self._close(request_id, ReservationState.RESERVED, ReservationState.ABANDONED)
 
-    def stop(self) -> None:
+    def stop_with_confirmation(self) -> StopConfirmation:
+        """Consume one emergency admission, then disable durable control.
+
+        An uncertain authority reply must NOT authorize a Firestore attempt.
+        A lost commit response is not confirmation; no automatic retry/readback.
+        Even both acknowledgements do not prove provider writer quiescence.
+        """
+
         def transaction(tx: Transaction) -> None:
             control, _ = self._control(tx, active=False)
             if control.enabled:
                 tx.write(CONTROL, encode_control(replace(control, enabled=False)))
 
-        self._run(STOP_COST, transaction)
+        try:
+            self._admission.consume(STOP_COST)
+        except Exception:
+            return StopConfirmation.AUTHORITY_UNKNOWN
+        try:
+            self._transactions.run(transaction, STOP_COST)
+        except Exception:
+            return StopConfirmation.CONTROL_UNKNOWN
+        return StopConfirmation.BOTH_ACKNOWLEDGED
+
+    def stop(self) -> None:
+        if self.stop_with_confirmation() != StopConfirmation.BOTH_ACKNOWLEDGED:
+            raise Disabled("Quota stop confirmation unavailable")

@@ -9,7 +9,7 @@ handoff, not a build gate. Read the ADR and specification before changing code.
 - Feature branch: `feat/platform-file-storage`
 - Dedicated worktree: `alextym-platform-storage` (sibling of the primary checkout)
 - PR strategy: one Draft PR into `main`, no merge until final acceptance.
-- Latest reviewed `main`: `b46eb2b359cc41ae5c448269f4a3dc43a817c689` (#427).
+- Latest reviewed `main`: `2b2cd494585cb194f947322c9b1e33aae53cef3d` (#428).
 - Parallel PR #425: merged. Its 39 changed paths between the two main SHAs
   do not overlap PFS02A. Recheck live branch/PR status at each checkpoint.
 - Draft PR: #426, open and draft (verified at PFS02A).
@@ -35,8 +35,8 @@ handoff, not a build gate. Read the ADR and specification before changing code.
 | PFS03B2B | Published; Owner offline and CI passed | Offline authorized read/revoke/delete and unmounted HTTP gateway |
 | PFS04A | Published; Owner offline and CI passed | Bounded offline inventory and usage diagnostics |
 | PFS04B1 | Published; Owner offline and CI passed | Atomic deletion receipts |
-| PFS04B2A | Package ready; not pushed | Offline once-only physical-byte release reference |
-| PFS04B2B | Next | Coordinated stop and bounded scan continuation |
+| PFS04B2A | Published; CI passed | Offline once-only physical-byte release reference |
+| PFS04B2B | Implemented; local acceptance pending | Coordinated stop and bounded scan continuation |
 | PFS04C | Pending | Metrics and Owner dashboard |
 | PFS05 | Pending | Account integration and legacy compatibility |
 | PFS06 | Pending | Isolated R2 smoke, release and activation decision |
@@ -1609,3 +1609,32 @@ unmounted Owner controls. PFS05 profile integration and PFS06 isolated provider
 acceptance remain open. Real proof authority, global quiescence, safe
 cross-period retention, roll-forward and measured budget verification are
 separate release blockers. Continue the same Draft PR #426; no merge.
+
+
+## PFS04B2B - 2026-12-17
+
+Branch `feat/platform-file-storage`, draft PR #426. Published control commit
+`40cedc33ac6dd3e91782df7ab49d1560163b772c`, CI run 50103735078 passed.
+Owner confirmed local HEAD and origin match; only an untracked emulator
+`firestore-debug.log` prevented the previous installer. Main #428 reviewed:
+31 paths since the merge base, including Taskfile and SamePlace UX; none
+overlap this checkpoint. Synchronize current remote refs before applying.
+
+- Add explicit authority-unknown / control-unknown / both-acknowledged
+  stop results. One emergency admission then at most one control transaction;
+  neither ambiguous result grants permission. Existing stop() still fails
+  closed. Operator-only offline stop has its own finite ingress allowance.
+- Bounded inventory continuation uses only canonical internal MemoryStorage
+  key cursors, fresh reservations, and two pages per invocation. A terminal
+  suffix cannot mark earlier variants missing or certify full coverage.
+  Diagnostic cursor stays internal. No re-credit or background scan.
+- Ignore the root emulator log; do not touch tracked logs or other user files.
+
+Verification: 9 new unittest cases passed against exact source transaction
+fixtures (including actual SQLite latch and response loss); no locked pytest
+or real provider I/O. Existing CI includes backend pytest discovery.
+The installer must run Ruff, the focused storage regression suite and
+repository hygiene before publishing. No automatic restart, in-flight
+quiescence proof or real distributed admission. Acknowledged means only
+that the two contracts acknowledged; authority budget may be exhausted.
+Next: PFS04C, then PFS05 and PFS06A within the same package.
