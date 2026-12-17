@@ -1,5 +1,11 @@
 # SP-UX — Room Experience & Domino Realism
 
+## 0UX06A. Resume ledger (UX06A-R01)
+
+- 2026-12-17: owner reports UX05B-R01 all local checks passed, committed and pushed. Verified draft PR #428 open and mergeable, branch `feat/sameplace-domino-realism`, HEAD `94c57e0ba703d719f2800dacac04cdd685b54cc5`, base `b46eb2b359cc41ae5c448269f4a3dc43a817c689`, six commits, nine changed files; exact PR CI 49903060084 SUCCESS. UX05 implementation complete; subjective visual review is separate. No remote mutation by assistant.
+- UX06A extends existing GameChrome with GamePrompt and GamePromptLayer, a presentational contract for action, confirmation, hint, notification and announcement. The caller owns authorization, revision fences, focus of critical dialogs and command dispatch. Interactive prompts are non-modal groups, passive text uses status. Existing critical dialogs stay untouched. Domino moves existing double, redeal, vote, market and deal prompts into the shared layer. Keep the prior stable hand spacing as a collision buffer; the old fixed-height scrolling rail becomes a non-interactive anchor with absolute, content-sized overlay. Exceptional small-viewport overflow remains scrollable, not a fixed short rail. No action ordering, rules, draft selection, media, music, timer, API or dependency changes.
+- Extend existing browser fixture with desktop and two mobile orientations, stable board/hand/anchor geometry, pointer transparency, accessible groups, stale authority, deal and vote. Preserve existing exact placement payload tests. Full local contract/ESLint, typecheck and browser fixture plus CI required. Next UX06B: add-first order and draft-preserving multi-double pointer interactions; UX06C: illuminated deal target and integrated acceptance. Keep PR #428 draft.
+
 ## 0UX05B. Resume ledger (UX05B-R01)
 
 - 2026-12-16: verified PR #428 remains open, draft and mergeable; branch `feat/sameplace-domino-realism`, HEAD `c6000215c1569f7c5ffd85ff970f9cc8864be16e`, base `b46eb2b359cc41ae5c448269f4a3dc43a817c689`, five commits, nine changed files. UX05A3-R02 frontend CI 49897591651 passed; its only failure was Docker Hub HTTP 429 fetching the Python base image. No Docker change. UX05A4 commit present, CI 49899424177 in progress at inspection; wait for acceptance before applying the next checkpoint. No remote mutation by assistant.

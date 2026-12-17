@@ -313,5 +313,24 @@ try{
   await opening();await tile().click();assert.equal(await tile().getAttribute('aria-pressed'),'true');await switchAppearance();await wait();assert.equal(await tile().getAttribute('aria-pressed'),'true');const realisticTarget=page.locator('.board [data-ghost=true][role=button]').first();assert.equal(await realisticTarget.locator('[data-tile-realistic]').count(),1);assert.equal(await requestCount(),0);await realisticTarget.focus();await page.keyboard.press('Enter');await page.waitForFunction(()=>window.harness.requests.length===1);assert.deepEqual(await page.evaluate(()=>window.harness.requests[0].body.command.payload),{placements:[{tile:'1:1',end:null}],closed:false});report.interactionChecks++;
   await reset(4,'deal');await switchAppearance();await wait();assert.equal(await page.locator('.stock button [data-tile-realistic][data-tile-side="back"]').count(),28);assert.equal(await page.locator('.stock [data-realistic-pip]').count(),0);assert.equal(await requestCount(),0);report.interactionChecks++;
   console.log("PASS UX05B: optional material, legacy round-trip, stock privacy, geometry, draft and media identity");
+  // UX06A: prompt presentation does not resize the board/hand or submit a command.
+  for(const [width,height] of [[1366,768],[390,844],[844,390]]){
+    await page.setViewportSize({width,height});await reset(4);
+    await page.evaluate(()=>window.harness.patch({view:{actions:[{action:"place"}],view:{phase:"playing",turn:"seat_0",board:[{tile:"1:1",parent:null,closed:false},{tile:"1:2",parent:"1:1/1",closed:false},{tile:"1:3",parent:"1:1/3",closed:false}],hand:["2:2","3:3","4:6"],placements:[{tile:"2:2",end:"1:2/0"},{tile:"3:3",end:"1:3/0"}]}}}));await wait();
+    const promptGeometry=()=>page.evaluate(()=>{const rect=selector=>{const r=document.querySelector(selector).getBoundingClientRect();return [r.x+scrollX,r.y+scrollY,r.width,r.height];};return {board:rect('.boardViewport'),hand:rect('.hand'),anchor:rect('.handActions')};});
+    const before=await promptGeometry();
+    await page.locator('[data-hand-tile="2:2"]').click();await page.locator('.board [data-ghost=true][role=button]').first().click();await wait();
+    const prompt=page.locator('[data-game-prompt="action"].actionPrompt');await prompt.waitFor();assert.equal(await prompt.getAttribute('role'),'group');
+    const after=await promptGeometry();for(const key of ['board','hand','anchor'])for(let i=0;i<4;i++)assert.ok(Math.abs(after[key][i]-before[key][i])<=1,JSON.stringify({width,height,key,before,after}));
+    const layer=page.locator('[data-game-prompt-layer]');const shape=await layer.evaluate(el=>{const b=el.getBoundingClientRect(),h=document.querySelector('.hand').getBoundingClientRect(),a=document.querySelector('.handActions');return {position:getComputedStyle(el).position,pointer:getComputedStyle(el).pointerEvents,anchorOverflow:getComputedStyle(a).overflowY,above:b.bottom<=h.top+1,scroll:el.scrollHeight-el.clientHeight,horizontal:el.scrollWidth-el.clientWidth};});
+    assert.equal(shape.position,'absolute');assert.equal(shape.pointer,'none');assert.equal(shape.anchorOverflow,'visible');assert.ok(shape.above&&shape.horizontal<=2,JSON.stringify({width,height,shape}));if(width===1366)assert.ok(shape.scroll<=2,JSON.stringify(shape));
+    const controls=await prompt.getByRole('button').all();assert.ok(controls.length>=3);for(const control of controls)assert.ok(await control.isEnabled());assert.equal(await requestCount(),0);
+    if(output&&width===1366){mkdirSync(output,{recursive:true});await page.screenshot({path:join(output,'domino-game-prompt-fixture.png'),fullPage:true});}
+    await page.evaluate(()=>window.harness.patch({fresh:false,streamed:true}));await wait();assert.equal(await page.locator('[data-game-prompt-layer]').count(),0);assert.equal(await requestCount(),0);report.interactionChecks++;
+  }
+  await page.setViewportSize({width:1366,height:768});await reset(4,'deal');
+  assert.equal(await page.locator('[data-game-prompt="action"].dealHint').count(),1);
+  await reset(4);await page.evaluate(()=>window.harness.patch({view:{actions:[{action:'vote'}],view:{vote:{kind:'undo_request',actor:'seat_1'}}}}));await wait();assert.equal(await page.locator('[data-game-prompt="confirmation"].votePrompt').count(),1);assert.equal(await requestCount(),0);report.interactionChecks++;
+  console.log("PASS UX06A: anchored prompt layer, stable geometry and stale authority fence");
   assert.deepEqual(errors,[]);console.log(`Domino React browser fixture: ${report.layoutCases} layouts, ${report.interactionChecks} interaction groups passed.`);
 }catch(error){report.failures.push(String(error));throw error;}finally{if(output){mkdirSync(output,{recursive:true});writeFileSync(join(output,"domino-browser-report.json"),JSON.stringify({...report,pageErrors:errors},null,2));}await browser?.close();}

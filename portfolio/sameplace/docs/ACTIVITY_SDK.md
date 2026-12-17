@@ -2,6 +2,10 @@
 
 **Status: DESIGN / not implemented by this documentation commit.** Read [start](SP06_START_HERE.md), [plan](SP06_IMPLEMENTATION_PLAN.md), [presentation](SP06_PRESENTATION_CONTRACT.md), [persistence](STATE_COMPATIBILITY.md) and [acceptance](SP06_ACCEPTANCE_MATRIX.md). Normative product scope: canonical requirements §§4, 8–10, 12–13, 15, 17–21 and SP06 addendum. The existing `ActivityManifest` is not a loader or executable game. This is an incremental extension, not a second room/realtime framework.
 
+### Implemented presentation extension: UX06A GamePrompt
+
+`GameChrome.ru.tsx` exports `GamePrompt` (action, confirmation, hint, notification, announcement) and `GamePromptLayer`. The host supplies a positioned anchor and stacking context. These are presentation-only components: callers decide visibility from the current authorized projection, retain local draft/revision semantics, supply localized accessible labels and dispatch through existing command fences. Non-modal interactive prompts expose a group; passive text exposes status and must not contain controls. Critical dialogs retain the existing dialog implementation and focus/escape policy. Empty layer space does not intercept input; content can wrap and exceptional overflow can scroll. Domino is the first consumer; other games are not migrated by UX06A. No change to wire contracts or game engines.
+
 ## 1. Domain ownership
 
 | Concept | Owner / invariants |

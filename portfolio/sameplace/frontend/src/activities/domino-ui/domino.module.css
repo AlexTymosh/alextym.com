@@ -570,6 +570,16 @@
 .scene[data-mode=realistic] .stock button{filter:drop-shadow(0 3px 2px #291a10a0)}
 .scene .table[data-mode=realistic] .boardViewport .board [data-ghost=false] .placedFace{filter:drop-shadow(.02px .05px .035px #201508a0) drop-shadow(.04px .09px .075px #20150870)}
 
+/* UX06A: preserve the existing hand/board geometry, but anchor prompt content
+   out of flow. Only exceptional overflow scrolls, not the old short rail. */
+.scene .handArea .handActions{position:relative;bottom:auto;inset-inline:auto;overflow:visible;padding:0;pointer-events:none;scrollbar-gutter:auto;z-index:12}
+.scene .handActions>[data-game-prompt-layer]{position:absolute;bottom:0;inset-inline:0;padding:4px;align-items:flex-start;max-height:min(42dvh,280px);pointer-events:none}
+.scene .handActions>[data-game-prompt-layer]>.inline:empty,.scene .handActions>[data-game-prompt-layer]>.handTools:empty{display:none}
+.scene .handActions [data-game-prompt=action],.scene .handActions [data-game-prompt=confirmation]{padding:7px 9px;background:#342318f5!important;color:#fff1d8;border:1px solid #bd9664!important;border-radius:10px;box-shadow:0 4px 12px #1f120980!important;text-shadow:none;pointer-events:auto}
+.scene .handActions [data-game-prompt=hint]{pointer-events:none;color:#fff1d8;text-shadow:0 1px 3px #17120e}
+.scene .handActions [data-game-prompt] button{overflow-wrap:anywhere;white-space:normal}
+@media(max-width:560px){.scene .handActions>[data-game-prompt-layer]{max-height:min(42dvh,240px);padding:3px}.scene .handActions [data-game-prompt=action],.scene .handActions [data-game-prompt=confirmation]{padding:5px 6px;gap:4px}}
+
 /* NAV01: the shared header occupies the original toolbar row. */
 /* UX02-B: preserve board padding; the shared header alone spans its parent. */
 .scene[data-seating][data-unified-room-chrome=true]{--room-header-gutter:clamp(8px,1.1vw,20px);padding-inline:var(--room-header-gutter)}
