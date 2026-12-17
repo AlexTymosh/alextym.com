@@ -65,6 +65,10 @@ test.describe("Site account settings", () => {
     await expect(page).toHaveURL(site + "/settings");
     await expect(page.getByRole("status")).toContainText("No access has been assigned");
     const tabs = page.getByRole("navigation", { name: "Settings sections" });
+    // Storage administration is Owner-only, including direct navigation.
+    await expect(tabs.getByRole("link", { name: "File storage", exact: true })).toHaveCount(0);
+    expect((await page.request.get("/settings/storage")).status()).toBe(404);
+
     await tabs.getByRole("link", { name: "Profile", exact: true }).click();
     await page.getByLabel("First name", { exact: true }).fill("Taylor");
     await page.getByLabel("Last name", { exact: true }).fill("Example");

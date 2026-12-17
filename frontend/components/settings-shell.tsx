@@ -32,6 +32,7 @@ export function SettingsShell({ children, name, avatarUrl, owner }: {
           {owner && <div className={styles.navGroup}>
             <span className={styles.navCaption}>Administration</span>
             <Link href="/settings/access" aria-current={pathname === "/settings/access" ? "page" : undefined}>Access management</Link>
+            <Link href="/settings/storage" aria-current={pathname === "/settings/storage" ? "page" : undefined}>File storage</Link>
           </div>}
         </nav>
         <SignOutButton className={styles.signOut} />

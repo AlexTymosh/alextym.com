@@ -37,7 +37,7 @@ handoff, not a build gate. Read the ADR and specification before changing code.
 | PFS04B1 | Published; Owner offline and CI passed | Atomic deletion receipts |
 | PFS04B2A | Published; CI passed | Offline once-only physical-byte release reference |
 | PFS04B2B | Implemented; local acceptance pending | Coordinated stop and bounded scan continuation |
-| PFS04C | Pending | Metrics and Owner dashboard |
+| PFS04C | Offline API and disabled Owner UI; acceptance pending | Metrics and Owner dashboard |
 | PFS05 | Pending | Account integration and legacy compatibility |
 | PFS06 | Pending | Isolated R2 smoke, release and activation decision |
 
@@ -1638,3 +1638,34 @@ repository hygiene before publishing. No automatic restart, in-flight
 quiescence proof or real distributed admission. Acknowledged means only
 that the two contracts acknowledged; authority budget may be exhausted.
 Next: PFS04C, then PFS05 and PFS06A within the same package.
+
+## PFS04C - 2026-12-17
+
+Branch feat/platform-file-storage, Draft PR #426. Control is the PFS04B2B
+checkpoint in this same bundle, based on published 40cedc3. Full SHA and CI
+for this bundle are unknown until Owner install and push.
+
+- Unmounted Owner administration router exposes explicit usage, bounded
+  reconciliation dry-run and emergency stop acknowledgement. Fixed error
+  mapping, no-store responses, no continuation keys, UIDs or provider
+  locators in projections; unknown is never zero or a successful stop.
+  No reload loop, background scans, restart, or quota-increase endpoint.
+- Explicitly registered Prometheus request counter uses fixed action and
+  outcome labels, never UID, asset, key or raw error. Scrape does not run
+  transactions. No live registry wiring or cloud measurements.
+- Owner-only /settings/storage connects to the existing Settings navigation
+  and independently checks the authenticated Owner server-side. It presents
+  the disabled state and policy, not fabricated live counter values. No
+  storage network calls or interactive stop/restart in the deployed page.
+- Extend the existing emulator-only frontend test for non-Owner navigation
+  and direct access; add offline HTTP and counter regression tests.
+
+Verification: 7 new HTTP/projection unittest cases passed with actual offline
+services and available FastAPI/TestClient; Prometheus dependency and the
+locked frontend/backend suites are unavailable in this runtime. The bundle
+installer runs the locked storage tests, targeted ESLint and TypeScript
+checks. The browser identity acceptance remains separate emulator opt-in.
+No actual admin routes mounted, no deployment, no remote writes. Real
+operator authentication, bounded project usage reads, durable audit retention,
+downstream budgets and live metrics remain preactivation gates.
+Next: profile atomic attachment and legacy preservation.
