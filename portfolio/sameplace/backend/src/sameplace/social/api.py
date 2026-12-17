@@ -210,6 +210,9 @@ def make_social_router(
                 activity_context=activity_runtime.assistant_context
                 if activity_runtime is not None
                 else None,
+                available_activities=activity_runtime.assistant_available_activities
+                if activity_runtime is not None
+                else None,
             )
 
         return run(build)

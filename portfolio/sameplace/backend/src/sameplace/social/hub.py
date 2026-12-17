@@ -51,6 +51,9 @@ class Person:
     commands: dict[str, tuple[str, dict]] = field(default_factory=dict)
     transitions: TransitionLedger = field(default_factory=TransitionLedger, repr=False)
     assistant_name_consent: bool = False
+    assistant_presence_consent: bool = False
+    assistant_profile_consent: bool = False
+    assistant_experience_consent: bool = False
     quality_reports: dict[str, tuple[float, bool]] = field(default_factory=dict)
 
     @property
@@ -70,6 +73,7 @@ class Meeting:
     room_revision: int = 0
     book: dict | None = None
     activity_revision: int = 0
+    assistant_revision: int = 0
     activity_isolated: bool = False
     activity_session_active: bool = False
     activity_lobby: object | None = None
@@ -463,6 +467,11 @@ class Hub:
                 "server_now_ms": self.wall(),
                 "book": project_book(meeting),
                 "assistant_name_consent": meeting.people[uid].assistant_name_consent,
+                "assistant_revision": meeting.assistant_revision,
+                "assistant_consents": {
+                    key: getattr(meeting.people[uid], f"assistant_{key}_consent")
+                    for key in ("presence", "name", "profile", "experience")
+                },
                 "people": [
                     {
                         "id": p.public_id,
@@ -492,30 +501,60 @@ class Hub:
     def assistant_context(self, slug, uid):
         with self.lock:
             meeting = self._meeting(slug, uid)
+            memberships = meeting.local_chat.memberships
+            scope = memberships.get(uid)
+            location = meeting.people[uid].location
+            require(scope is not None and location in {"lounge", "table"}, 409, "RETRY_REALTIME")
+            local = {
+                key: person
+                for key, person in meeting.people.items()
+                if memberships.get(key, (None, None))[0] == scope[0] and person.location == location
+            }
             return {
                 "meeting_id": meeting.id,
                 "room_id": meeting.room_id,
-                "location": meeting.people[uid].location,
+                "location": location,
+                "scope": scope,
+                "assistant_revision": meeting.assistant_revision,
                 "activity": meeting.book.get("activity") if meeting.book else None,
                 "activity_space_member": bool(
-                    meeting.activity_space
+                    location == "table"
+                    and meeting.activity_space
                     and meeting.people[uid].public_id in meeting.activity_space.joined
                 ),
+                # Internal authority data only; never serialize it into the provider context.
+                "present_uids": tuple(sorted(meeting.people)),
                 "people": tuple(
                     sorted(
                         (key, person.nickname, person.assistant_name_consent)
-                        for key, person in meeting.people.items()
+                        for key, person in local.items()
                     )
                 ),
+                "consents": {
+                    key: {
+                        field: getattr(person, f"assistant_{field}_consent")
+                        for field in ("presence", "name", "profile", "experience")
+                    }
+                    for key, person in local.items()
+                },
+                "membership_ids": {key: memberships[key][1] for key in local},
             }
 
-    def assistant_consent(self, slug, uid, enabled):
+    def assistant_consent(self, slug, uid, enabled, kind="name", meeting_id=None):
+        require(kind in {"presence", "name", "profile", "experience"}, 422, "INVALID_REQUEST")
         with self.lock:
             meeting = self._meeting(slug, uid)
+            require(
+                meeting_id == meeting.id or (meeting_id is None and kind == "name"),
+                409,
+                "RETRY_REALTIME",
+            )
             person = meeting.people[uid]
-            changed = person.assistant_name_consent != enabled
-            person.assistant_name_consent = enabled
+            field = f"assistant_{kind}_consent"
+            changed = getattr(person, field) != enabled
+            setattr(person, field, enabled)
             if changed:
+                meeting.assistant_revision += 1
                 self._touch(meeting)
             return meeting.id, changed
 

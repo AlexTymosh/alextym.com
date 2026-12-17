@@ -1,6 +1,52 @@
 """Regression: the existing conversation store is isolated across users/meetings/rooms."""
 
 from sameplace.assistant.memory import Memory
+from sameplace.assistant import context as assistant_context
+
+
+def test_tamada_field_consent_defaults_and_minimal_projection(monkeypatch):
+    reads = []
+
+    def fake_profile(unit, uid):
+        reads.append(uid)
+        return {
+            "directory_name": "Private Name",
+            "questionnaire": {"hobbies": "Painting", "birthday": "Secret", "city": "Secret City"},
+            "skills": {"domino": "amateur", "unknown": "professional"},
+            "email": "secret",
+        }
+
+    monkeypatch.setattr(assistant_context, "profile", fake_profile)
+    monkeypatch.setattr(assistant_context, "member", lambda room, uid: True)
+    monkeypatch.setattr(assistant_context, "preset", lambda name: {})
+    room = {"id": "room", "name": "Room", "interior": "apartment"}
+    presence = {
+        "room_id": "room",
+        "location": "lounge",
+        "activity": None,
+        "people": (("alice", "Alice", False), ("bob", "Bob", True)),
+    }
+    rules = type("Rules", (), {"rules": lambda self, activity: None})()
+    flags = {"presence": False, "name": True, "profile": True, "experience": True}
+    presence["consents"] = {"bob": flags}
+    result = assistant_context.room_context({}, room, "alice", presence, rules)
+    assert result["other_participants"] == [] and reads == []
+    for name in (False, True):
+        for profile in (False, True):
+            for experience in (False, True):
+                presence["consents"]["bob"] = dict(
+                    presence=True, name=name, profile=profile, experience=experience
+                )
+                result = assistant_context.room_context({}, room, "alice", presence, rules)
+                row = result["participant_details"][0]
+                assert row["name"] == ("Private Name" if name else "Unnamed participant")
+                assert ("interests" in row) == profile
+                assert ("self_reported_game_experience" in row) == experience
+                if profile:
+                    assert row["interests"] == {"hobbies": "Painting"}
+                if experience:
+                    assert row["self_reported_game_experience"] == {"domino": "amateur"}
+                assert "Secret" not in str(result) and "secret" not in str(result)
 
 
 def test_assistant_memory_is_scoped_to_actor_meeting_and_room():

@@ -13,7 +13,7 @@ from sameplace.social.hub import Hub
 
 from test_activity_host import PausableModule, World
 from test_activity_sdk_contract import LOADERS, entry
-from test_sameplace_sp059 import ask, fixture
+from test_sameplace_sp059 import ask, fixture, grant_presence
 
 
 def test_actual_hub_four_guests_and_next_party():
@@ -154,7 +154,11 @@ def test_actual_assistant_service_active_context_consent_and_budget():
     assert "Guest name" not in calls[-1].context
     helper.consent(guest, slug, NameConsent(request_id=uuid4().hex, enabled=True))
     ask(helper, owner)
+    assert "Guest name" not in calls[-1].context
+    grant_presence(helper, guest)
+    ask(helper, owner)
     assert "Guest name" in calls[-1].context
+    assert json.loads(calls[-1].context)["active_game"]["activity_id"] == aid
     helper.consent(guest, slug, NameConsent(request_id=uuid4().hex, enabled=False))
     ask(helper, owner)
     assert "Guest name" not in calls[-1].context and not calls[-1].history
