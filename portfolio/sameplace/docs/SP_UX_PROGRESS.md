@@ -1,5 +1,10 @@
 # SP-UX — Room Experience & Domino Realism
 
+## UX07. Consolidated candidate
+
+- Base `9a04730d5a2e254847c9ea945772d87ab25236cc`, PR #428, owner reports UX06B local PASS. Meeting-local four-field Tamada consent, exact location, minimal questionnaire/skills and existing public activity scope. Separate settings in existing room participant settings. No missing-person inference or consent auto-opt-in. Interim truthful greeting requires explicit owner approval. Backend and frontend acceptance pending.
+- FINAL-R03: owner reports UX06C passed locally; UX07 backend ran 3775 successful tests, 4 failures, 18 skipped. Shared legacy fixture bypassed Hub.admit and never initialized local_chat membership. Align fixture with the production sync method, assert all consent defaults off, name-only consent does not reveal presence, revocation clears history, private-location isolation and missing-scope denial. No production authorization fallback or consent relaxation. Re-run full gates before push.
+
 ## UX06C. Consolidated candidate
 
 - Base `9a04730d5a2e254847c9ea945772d87ab25236cc`, PR #428, owner reports UX06B local PASS. Complete the actual illuminated hand drop target; no geometry or command changes. CI 50086633043 failed at browser line 207 (prior flight visibility); replace fixed 850ms sleep with actual sprite removal and visible node check, preserve identity assertion. Cancel and clear board flights when authority is lost. Local and remote acceptance pending.

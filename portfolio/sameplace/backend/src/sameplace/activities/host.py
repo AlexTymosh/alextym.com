@@ -2031,7 +2031,7 @@ class ActivityHost:
         """Injection port for AssistantService's existing authorized quota transaction."""
         self._epoch(unit)
         require(room["id"] == presence["room_id"], 409, "RETRY_REALTIME")
-        present = {person[0] for person in presence["people"]}
+        present = set(presence.get("present_uids", (person[0] for person in presence["people"])))
         require(uid in present, 409, "JOIN_MEETING_REQUIRED")
         return self._public_game_context(unit, room, uid, presence["meeting_id"], present)
 

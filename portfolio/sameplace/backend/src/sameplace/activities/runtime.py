@@ -128,6 +128,26 @@ class ActivityRuntime:
                 None, self.registry, self.access_for, process_id=self.process_id
             ).fence_room_change(unit, room)
 
+    def assistant_available_activities(self, unit, room, uid, presence):
+        """Existing catalogue entitlement policy, same authorized request transaction."""
+        if (
+            not self.enabled
+            or not self._registered
+            or presence.get("location") not in {"lounge", "table"}
+        ):
+            return None
+        host = ActivityHost(
+            None, self.registry, self.access_for, process_id=self.process_id, enforce_epoch=True
+        )
+        try:
+            host._epoch(unit)
+            return [
+                m.module_id
+                for m in self.registry.catalogue(lambda ref: self.access_for(unit, room, uid, ref))
+            ][:32]
+        except (ActivityError, RoomError):
+            return None
+
     def assistant_context(self, unit, room, uid, presence):
         # Same authorized UoW as the assistant's quota reservation.
         if (
