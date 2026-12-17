@@ -131,7 +131,7 @@ export default function DominoSurface({view,session,fresh,slug,connection,onRefr
   const awaitingProjection=awaitingReceiptProjection(waitingRevision,view.revision);
   useEffect(()=>{if(!awaitingProjection||waitingRevision===null)return;const timer=setTimeout(()=>setStalledReceipt(waitingRevision),6000);return()=>clearTimeout(timer);},[awaitingProjection,waitingRevision]);
   const [pointerPreview,setPointerPreview]=useState<{revision:number;tile:Tile;kind:"hand"|"branch";x:number;y:number;branch:BranchTarget|null}|null>(null);
-  const gesture=useRef<(PointerStart&{tile:Tile;kind:"hand"|"branch";moved:boolean;choices:Snap[];branches:BranchTarget[];snap:Snap|null;branch:BranchTarget|null;capture:Element})|null>(null);
+  const gesture=useRef<(PointerStart&{identity:string;tile:Tile;kind:"hand"|"branch";moved:boolean;choices:Snap[];branches:BranchTarget[];snap:Snap|null;branch:BranchTarget|null;capture:Element})|null>(null);
   const suppressClick=useRef(false),audio=useRef<AudioContext|null>(null),lastAudio=useRef<{round:string;board:BoardRow[];fish:boolean}|null>(null);
   const flightLayer=useRef<HTMLDivElement>(null),flights=useRef(new BoardFlights()),flightPrevious=useRef<BoardSnapshot|null>(null);
   const svg=useRef<SVGSVGElement>(null),busyRef=useRef(false),dispatcher=useRef(new ReliableCommandDispatcher()),abort=useRef<AbortController|null>(null),fence=useRef(commandFence(slug,connection,view,false));
@@ -142,8 +142,13 @@ export default function DominoSurface({view,session,fresh,slug,connection,onRefr
   // Error envelopes are emptied by acceptPacket; recovery never renders it.
   const stockView=safe||streamed&&!workspace?.recovering&&!!connection?view.view:{};
   const boardVisible=safe||Array.isArray(stockView.board);
-  const [localScope,setLocalScope]=useState({safe,revision:view.revision});
-  if(localScope.safe!==safe||localScope.revision!==view.revision){setLocalScope({safe,revision:view.revision});setPointerPreview(null);setHover(null);if(!safe)setDraft(emptyDraft(view.revision));}
+  const placeAuthority=safe&&view.actions.some(a=>a.action==="place");
+  const draftIdentity=JSON.stringify([slug,connection,view.activity_id,view.controller_generation,view.viewer_seat_id]);
+  const [localScope,setLocalScope]=useState({safe,revision:view.revision,identity:draftIdentity,placeAuthority});
+  if(localScope.safe!==safe||localScope.revision!==view.revision||localScope.identity!==draftIdentity||localScope.placeAuthority!==placeAuthority){
+    setLocalScope({safe,revision:view.revision,identity:draftIdentity,placeAuthority});setPointerPreview(null);setHover(null);
+    if(!safe||localScope.revision!==view.revision||localScope.identity!==draftIdentity||!placeAuthority&&draftState.group.length>0)setDraft(emptyDraft(view.revision));
+  }
   const allowed=new Set(safe&&!busy?view.actions.map(x=>x.action):[]),draft=safe&&draftState.revision===view.revision?draftState:emptyDraft(view.revision);
   // The host already fences live packets by room, meeting, connection, space and
   // activity. No cached private state may outlive that packet or its controller.
@@ -158,7 +163,9 @@ export default function DominoSurface({view,session,fresh,slug,connection,onRefr
   const stagedHints=autoAlign?{}:layout&&draft.group.length?{...actualBends(layout,topology),...Object.fromEntries(draft.group.map(g=>[g.tile,g.bend]))}:hints;
   const stagedLayout=layout&&draft.group.length?(autoAlign?layoutBoard(stagedBoard,topology):(layoutBoard(stagedBoard,topology,stagedHints,true)??layoutBoard(stagedBoard,topology,stagedHints))):layout;
   const possible=draft.group.length?remainingDoubleMoves(legal,draft.group,integer(session.config?.max_doubles,4)):legal;
-  const snaps=stagedLayout&&selected&&(!draft.prompt||draft.prompt==="select")?targets(stagedLayout,stagedBoard,selected,possible,topology):[];
+  // The offer to add a double does not lock the hand or valid placement targets.
+  const selectionOpen=draft.prompt!=="close";
+  const snaps=stagedLayout&&selected&&selectionOpen?targets(stagedLayout,stagedBoard,selected,possible,topology):[];
   const boardViewport=useRef<HTMLDivElement>(null);
   const [boardSize,setBoardSize]=useState({width:0,height:0});
   const boardAvailable=!!layout&&!parsed.error;
@@ -182,7 +189,7 @@ export default function DominoSurface({view,session,fresh,slug,connection,onRefr
   function reorderAt(tile:Tile,x:number,y:number){if(!insideRect(x,y,handRef.current?.getBoundingClientRect()))return false;const nodes=Array.from(handRef.current?.querySelectorAll<HTMLButtonElement>("[data-hand-tile]")??[]);let nearest=-1,distance=Infinity;nodes.forEach((node,i)=>{const r=node.getBoundingClientRect(),d=Math.hypot(x-(r.left+r.width/2),y-(r.top+r.height/2));if(d<distance){distance=d;nearest=i;}});if(nearest>=0)reorder(tile,nearest);return true;}
   const ownDoubles=hand.filter(tile=>values(tile)[0]===values(tile)[1]).length;
   const dealLimit=Math.max(0,integer(obj(obj(session.config?.profiles)[String(active.length)]).hand,active.length===6?4:active.length===5?5:7)-hand.length);
-  const eligibleHand=(tile:Tile)=>canPlace&&(!draft.prompt||draft.prompt==="select")&&possible.some(x=>x.tile===tile)&&!draft.group.some(x=>x.tile===tile);
+  const eligibleHand=(tile:Tile)=>canPlace&&selectionOpen&&possible.some(x=>x.tile===tile)&&!draft.group.some(x=>x.tile===tile);
   const submit=async(action:string,payload:Obj)=>{
     const controller=abort.current;
     if(!safe||busyRef.current||!allowed.has(action)||!controller||document.visibilityState==="hidden"||!view.controller_generation)return false;
@@ -227,7 +234,7 @@ export default function DominoSurface({view,session,fresh,slug,connection,onRefr
   }
   function askClose(group:Snap[]){if(group.every(g=>g.end!==null&&values(g.tile)[0]===values(g.tile)[1])&&session.config?.close_doubles!==false){setDraft({...draft,tile:null,group,prompt:"close"});}else finishGroup(group,false);}
   function choose(snap:Snap){
-    if(!safe||!allowed.has("place")||draft.prompt&&draft.prompt!=="select"||!possible.some(l=>l.tile===snap.tile&&l.end===snap.end))return;
+    if(!safe||!allowed.has("place")||!selectionOpen||!possible.some(l=>l.tile===snap.tile&&l.end===snap.end))return;
     setHover(null);const double=values(snap.tile)[0]===values(snap.tile)[1];
     if(!double||snap.end===null){if(!draft.group.length)finishGroup([snap],false);return;}
     const group=[...draft.group,snap],max=integer(session.config?.max_doubles,4);
@@ -242,7 +249,7 @@ export default function DominoSurface({view,session,fresh,slug,connection,onRefr
     const branches=kind==="branch"?branchTargets(layout,parsed.board,tile,topology):[];
     if(kind==="branch"&&!branches.length)return;
     e.currentTarget.setPointerCapture(e.pointerId);
-    gesture.current={pointer:e.pointerId,x:e.clientX,y:e.clientY,revision:view.revision,tile,kind,moved:false,choices,branches,snap:null,branch:null,capture:e.currentTarget};
+    gesture.current={pointer:e.pointerId,x:e.clientX,y:e.clientY,revision:view.revision,identity:draftIdentity,tile,kind,moved:false,choices,branches,snap:null,branch:null,capture:e.currentTarget};
   }
   function pointFor(e:PointerEvent){const matrix=svg.current?.getScreenCTM();if(!matrix)return null;try{const p=new DOMPoint(e.clientX,e.clientY).matrixTransform(matrix.inverse());return {x:p.x-.5,y:p.y-.5};}catch{return null;}}
   function insideBoard(e:PointerEvent){const element=svg.current,rect=element?.getBoundingClientRect(),clip=element?.parentElement?.getBoundingClientRect();return !!rect&&!!clip&&e.clientX>=Math.max(rect.left,clip.left)&&e.clientX<=Math.min(rect.right,clip.right)&&e.clientY>=Math.max(rect.top,clip.top)&&e.clientY<=Math.min(rect.bottom,clip.bottom);}
@@ -308,12 +315,12 @@ export default function DominoSurface({view,session,fresh,slug,connection,onRefr
       const added=parsed.board.slice(previous.board.length);playDominoSound(context,added.some(p=>p.closed)?"closed":added.some(p=>p.tile[0]===p.tile[2])?"double":"tile",animate ? .76 : 0);
     }
   },[safe,boardVisible,sound,motionRound,parsed.board,fish,phase,animate]);
-  useLayoutEffect(()=>{const g=gesture.current;if(g&&(!safe||g.revision!==view.revision)){gesture.current=null;suppressClick.current=true;if(g.capture.hasPointerCapture(g.pointer))g.capture.releasePointerCapture(g.pointer);}},[safe,view.revision]);
+  useLayoutEffect(()=>{const g=gesture.current;if(g&&(!safe||g.revision!==view.revision||g.identity!==draftIdentity||g.choices.length>0&&!placeAuthority)){gesture.current=null;suppressClick.current=true;if(g.capture.hasPointerCapture(g.pointer))g.capture.releasePointerCapture(g.pointer);}},[safe,view.revision,draftIdentity,placeAuthority]);
   const name=(id:string)=>{const seat=view.seats.find(s=>s.seat_id===id);return workspace?.people.find(p=>p.id===seat?.participant_id)?.nickname??(id.startsWith("team_")?`Команда ${id.slice(5)}`:id==="game_master"?"Ведущий":`Игрок ${seat?seat.order+1:id.replace("seat_","")}`);};
   const profileHand=integer(obj(obj(session.config?.profiles)[String(active.length)]).hand,active.length===6?4:active.length===5?5:7);
   const actionSeats=Array.isArray(stockView.action_seats)?strings(stockView.action_seats):phase==="dealing"?active.filter(id=>integer(obj(stockView.hand_counts)[id])<profileHand):["opening","playing"].includes(phase)&&typeof stockView.turn==="string"?[stockView.turn]:[];
   const mine=view.viewer_seat_id,orderedSeats=[...view.seats].sort((a,b)=>{const ai=active.indexOf(a.seat_id),bi=active.indexOf(b.seat_id);return (ai<0?99+a.order:ai)-(bi<0?99+b.order:bi);});
-  const fadeHand=handPlacementKnown({safe,ownTurn:!!mine&&actionSeats.includes(mine)&&view.lifecycle==="running"&&session.lifecycle==="running"&&!stockView.vote,phase,canPlace,legalCount:legal.length,selectionOpen:!draft.prompt||draft.prompt==="select"});
+  const fadeHand=handPlacementKnown({safe,ownTurn:!!mine&&actionSeats.includes(mine)&&view.lifecycle==="running"&&session.lifecycle==="running"&&!stockView.vote,phase,canPlace,legalCount:legal.length,selectionOpen});
   const decisionSeat=decisionHighlightSeat({safe,running:view.lifecycle==="running"&&session.lifecycle==="running",voting:!!stockView.vote,phase,turn:stockView.turn,active,actionSeats});
   const ownIndex=orderedSeats.findIndex(s=>s.seat_id===mine),opponents=(ownIndex<0?orderedSeats:[...orderedSeats.slice(ownIndex+1),...orderedSeats.slice(0,ownIndex)]),avatar=(seat:typeof view.seats[number],self=false,position?:string)=>{const p=workspace?.people.find(x=>x.id===seat.participant_id);const profile=workspace?.profiles.find(x=>x.public_id===seat.participant_id);const nickname=profile?.display_name??p?.nickname??name(seat.seat_id);const media=workspace?.media;const stream=p?.self?media?.local:p?media?.remote[p.id]:undefined;const cam=p?.self?media?.camera:media?.state?.peers.find(x=>x.id===p?.id)?.camera;const team=String(teams[seat.seat_id]??seat.seat_id),trophy=boardVisible&&strings(stockView.previous_company_losers).includes(seat.participant_id??"");return <article key={seat.seat_id} className={styles.avatar} data-position={position} data-seat={seat.seat_id} data-turn={boardVisible&&actionSeats.includes(seat.seat_id)} data-decision-active={decisionSeat===seat.seat_id} data-retired={boardVisible&&active.length>0&&!active.includes(seat.seat_id)}><div className={styles.video}><PlayerAvatarMedia stream={stream} camera={cam} photo={profile?.photo_url} name={nickname} diagnostics={workspace?.showFps?media:undefined}/><div className={styles.avatarCaption}><strong>{nickname}</strong><span className={styles.avatarScore}>{boardVisible&&stockView.first_player===seat.seat_id&&parsed.board[0]&&<span className={styles.firstTile} title="Ходил(а) первый(ая)" aria-label={`Ходил(а) первый(ая): ${parsed.board[0].tile}`}><TileIcon tile={parsed.board[0].tile} ivory={ivory} vertical/></span>}{boardVisible?`${integer(scores[team])} / ${integer(stockView.target,125)}`:"—"}</span></div>{boardVisible&&actionSeats.includes(seat.seat_id)&&<div className={styles.thinkingBadge}><ThinkingClock key={`${seat.seat_id}:${String(stockView.thinking_started_at_ms??"")}:${String(obj(stockView.counter).remaining_ms??"")}:${view.lifecycle}:${!!stockView.vote}`} ring showCounterHourglass since={typeof stockView.thinking_started_at_ms==="number"?stockView.thinking_started_at_ms:undefined} serverNow={workspace?.serverNowMs} paused={view.lifecycle!=="running"||!!stockView.vote} remaining={obj(stockView.counter).target===seat.seat_id&&typeof obj(stockView.counter).remaining_ms==="number"?Number(obj(stockView.counter).remaining_ms):undefined} charged={integer(obj(stockView.counter).charged)}/></div>}{boardVisible&&stockView.turn===seat.seat_id&&view.actions.some(a=>a.action==="counter_start"||a.action==="counter_cancel")&&<GameIconButton className={styles.counterAlarm} disabled={!safe||busy} label={view.actions.some(a=>a.action==="counter_cancel")?"Снять со счётчика":"Поставить на счётчик"} onClick={()=>send(allowed.has("counter_cancel")?"counter_cancel":"counter_start")}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6m-3 0v3m6.5 1.5 2-2" strokeLinecap="round" strokeLinejoin="round"/></svg></GameIconButton>}{trophy&&<span className={styles.goatTrophy} title="Проиграл(а) предыдущую партию в этой компании" role="img" aria-label="Проиграл(а) предыдущую партию в этой компании"/>}<div className={styles.avatarControls}>{self?(boardVisible?workspace?.controls:null):p&&media&&<AvatarMicControl person={p} view={media} onModerate={boardVisible?workspace?.moderateMic:undefined}/>}</div></div></article>;};
   const own=view.seats.find(s=>s.seat_id===mine);
@@ -348,7 +355,7 @@ export default function DominoSurface({view,session,fresh,slug,connection,onRefr
     <div className={styles.bottom}>{own?avatar(own,true):<div className={styles.viewer}> {view.role==="game_master"?"Ведущий":"Зритель"}</div>}<div className={styles.handArea} data-hand-syncing={!safe}><div className={styles.handActions}>{safe&&<GamePromptLayer>
       <div className={styles.handTools}>{allowed.has("undo_request")&&<GameIconButton className={styles.undoIcon} label="Попросить отмену последнего хода" onClick={()=>send("undo_request")}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 4 3 10l6 6M3 10h10a6 6 0 0 1 0 12h-3"/></svg></GameIconButton>}</div>
       {allowed.has("place")&&draft.group.length>0&&<GamePrompt kind={draft.prompt==="close"?"confirmation":"action"} label="Выбор дублей" className={styles.actionPrompt}><div className={styles.promptHeading}><strong>{draft.prompt==="more"?"Вы можете положить сразу несколько дублей":draft.prompt==="select"?"Выбери ещё один допустимый дубль":draft.group.length===1?"Хотите закрыть дубль?":"Закрыть выбранные дубли?"}</strong><GameIconButton className={styles.cancelChoice} label="Отменить выбор" onClick={()=>setDraft(emptyDraft(view.revision))}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></GameIconButton></div><div className={styles.promptActions}>
-        {draft.prompt==="more"&&<><GameButton onClick={()=>askClose(draft.group)}>{draft.group.length===1?"Походить одним дублем":"Завершить выбор дублей"}</GameButton><GameButton onClick={()=>setDraft({...draft,prompt:"select"})}>Добавить ещё дубль</GameButton></>}
+        {draft.prompt==="more"&&<><GameButton onClick={()=>setDraft({...draft,prompt:"select"})}>Добавить ещё дубль</GameButton><GameButton onClick={()=>askClose(draft.group)}>{draft.group.length===1?"Походить одним дублем":"Завершить выбор дублей"}</GameButton></>}
         {draft.prompt==="select"&&<GameButton onClick={()=>askClose(draft.group)}>Завершить выбор дублей</GameButton>}
         {draft.prompt==="close"&&<><GameButton onClick={()=>finishGroup(draft.group,true)}>{draft.group.length===1?"Закрыть дубль":draft.group.length===2?"Закрыть оба дубля":`Закрыть ${draft.group.length} дубля`}</GameButton><GameButton onClick={()=>finishGroup(draft.group,false)}>{draft.group.length===1?"Оставить открытым":"Оставить дубли открытыми"}</GameButton></>}
       </div></GamePrompt>}

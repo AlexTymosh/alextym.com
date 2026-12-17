@@ -1,5 +1,11 @@
 # SP-UX — Room Experience & Domino Realism
 
+## 0UX06B. Resume ledger (UX06B-R01)
+
+- 2026-12-17: owner reports UX06A-R01 local checks passed and pushed. Verified draft PR #428 HEAD `adfb1a53ce25b4b4e02b4fe8d0fc02928170cae8`, seven commits, 12 files, mergeable. CI 50083211950: backend, project, rag and docker passed; frontend in progress at inspection. UX05B exact CI 49903060084 succeeded. No remote mutation by assistant.
+- UX06B keeps the existing multi-double offer open to legal hand selection, direct pointer drop, explicit add and keyboard placement. Add action comes first. Reordering changes only local hand order, preserves staged group and does not dispatch. Confirmation still sends one existing place command. Clear staged group on loss of place authority, revision or controller identity, and cancel captured placement gesture on authority loss. Server validates distinct tiles/ends, max doubles and close rules; no backend, AV, shared music or dependencies changed.
+- Extend existing browser acceptance with add-first ordering, actual hand reorder, direct second-double drag, exact command payload and cancellation/authority/revision fences. Existing tests and CI retained. Full local contract/ESLint, typecheck and real React browser required. Next UX06C illuminated deal target and integrated acceptance. Keep PR draft.
+
 ## 0UX06A. Resume ledger (UX06A-R01)
 
 - 2026-12-17: owner reports UX05B-R01 all local checks passed, committed and pushed. Verified draft PR #428 open and mergeable, branch `feat/sameplace-domino-realism`, HEAD `94c57e0ba703d719f2800dacac04cdd685b54cc5`, base `b46eb2b359cc41ae5c448269f4a3dc43a817c689`, six commits, nine changed files; exact PR CI 49903060084 SUCCESS. UX05 implementation complete; subjective visual review is separate. No remote mutation by assistant.

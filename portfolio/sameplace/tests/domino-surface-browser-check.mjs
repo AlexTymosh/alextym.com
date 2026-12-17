@@ -332,5 +332,32 @@ try{
   assert.equal(await page.locator('[data-game-prompt="action"].dealHint').count(),1);
   await reset(4);await page.evaluate(()=>window.harness.patch({view:{actions:[{action:'vote'}],view:{vote:{kind:'undo_request',actor:'seat_1'}}}}));await wait();assert.equal(await page.locator('[data-game-prompt="confirmation"].votePrompt').count(),1);assert.equal(await requestCount(),0);report.interactionChecks++;
   console.log("PASS UX06A: anchored prompt layer, stable geometry and stale authority fence");
+  // UX06B: the add-first offer remains actionable during direct drag and hand reorder.
+  const multiFixture=async()=>{
+    await reset(4);await page.evaluate(()=>window.harness.patch({view:{actions:[{action:"place"}],view:{phase:"playing",turn:"seat_0",board:[{tile:"1:1",parent:null,closed:false},{tile:"1:2",parent:"1:1/1",closed:false},{tile:"1:3",parent:"1:1/3",closed:false}],hand:["2:2","3:3","4:6"],placements:[{tile:"2:2",end:"1:2/0"},{tile:"3:3",end:"1:3/0"}]}}}));await wait();
+    await page.locator('[data-hand-tile="2:2"]').click();await page.locator('.board [data-ghost=true][role=button]').first().click();await wait();
+  };
+  const stagedCount=()=>page.locator('[data-hand-tile][data-staged=true]').count();
+  const addDouble=button("\u0414\u043e\u0431\u0430\u0432\u0438\u0442\u044c \u0435\u0449\u0451 \u0434\u0443\u0431\u043b\u044c");
+  const secondDouble=page.locator('[data-hand-tile="3:3"]');
+  const ux06bOtherTile=page.locator('[data-hand-tile="4:6"]');
+  const handOrder=()=>page.locator('[data-hand-tile]').evaluateAll(nodes=>nodes.map(n=>n.dataset.handTile));
+  await multiFixture();assert.equal(await stagedCount(),1);assert.equal(await requestCount(),0);
+  assert.equal(await page.locator('.actionPrompt .promptActions button').first().textContent(),await addDouble.textContent());
+  assert.equal(await secondDouble.getAttribute('data-playable'),'true');assert.equal(await ux06bOtherTile.getAttribute('data-playable'),'false');
+  // Real mouse reorder, with the offer still active and no placement request.
+  await secondDouble.scrollIntoViewIfNeeded();const reorderFrom=await secondDouble.boundingBox(),reorderTo=await ux06bOtherTile.boundingBox(),oldHandOrder=await handOrder();
+  await page.mouse.move(reorderFrom.x+reorderFrom.width/2,reorderFrom.y+reorderFrom.height/2);await page.mouse.down();await page.mouse.move(reorderTo.x+reorderTo.width/2,reorderTo.y+reorderTo.height/2,{steps:8});await page.mouse.up();await wait();
+  assert.notDeepEqual(await handOrder(),oldHandOrder);assert.equal(await stagedCount(),1);assert.ok(await addDouble.isVisible());assert.equal(await requestCount(),0);
+  // Drag directly, without pressing Add another double.
+  await secondDouble.scrollIntoViewIfNeeded();const secondFrom=await secondDouble.boundingBox();await page.mouse.move(secondFrom.x+secondFrom.width/2,secondFrom.y+secondFrom.height/2);await page.mouse.down();await page.mouse.move(secondFrom.x+secondFrom.width/2,secondFrom.y+secondFrom.height/2-10);
+  const secondGhost=page.locator('.board [data-ghost=true][role=button][data-domino-tile="3:3"]').first();await secondGhost.waitFor();await page.locator('.board').scrollIntoViewIfNeeded();const secondDest=await secondGhost.locator('[data-domino-hit]').boundingBox();await page.mouse.move(secondDest.x+secondDest.width/2,secondDest.y+secondDest.height/2,{steps:8});await page.mouse.up();await wait();
+  assert.equal(await stagedCount(),2);assert.equal(await requestCount(),0);assert.equal(await addDouble.count(),0);
+  await button("\u0417\u0430\u043a\u0440\u044b\u0442\u044c \u043e\u0431\u0430 \u0434\u0443\u0431\u043b\u044f").click();await page.waitForFunction(()=>window.harness.requests.length===1);assert.deepEqual(await page.evaluate(()=>window.harness.requests[0].body.command.payload),{placements:[{tile:'2:2',end:'1:2/0'},{tile:'3:3',end:'1:3/0'}],closed:true});report.interactionChecks++;
+  // Cancellation and revocation never resurrect a staged group.
+  await multiFixture();await button("\u041e\u0442\u043c\u0435\u043d\u0438\u0442\u044c \u0432\u044b\u0431\u043e\u0440").click();assert.equal(await stagedCount(),0);assert.equal(await requestCount(),0);report.interactionChecks++;
+  await multiFixture();await page.evaluate(()=>window.harness.patch({view:{actions:[]}}));await wait();assert.equal(await stagedCount(),0);assert.equal(await addDouble.count(),0);await page.evaluate(()=>window.harness.patch({view:{actions:[{action:'place'}]}}));await wait();assert.equal(await stagedCount(),0);assert.equal(await addDouble.count(),0);assert.equal(await requestCount(),0);report.interactionChecks++;
+  await multiFixture();await page.evaluate(()=>window.harness.patch({view:{revision:6}}));await wait();assert.equal(await stagedCount(),0);assert.equal(await addDouble.count(),0);assert.equal(await requestCount(),0);report.interactionChecks++;
+  console.log("PASS UX06B: add-first, direct second-double drag, hand reorder and authority fencing");
   assert.deepEqual(errors,[]);console.log(`Domino React browser fixture: ${report.layoutCases} layouts, ${report.interactionChecks} interaction groups passed.`);
 }catch(error){report.failures.push(String(error));throw error;}finally{if(output){mkdirSync(output,{recursive:true});writeFileSync(join(output,"domino-browser-report.json"),JSON.stringify({...report,pageErrors:errors},null,2));}await browser?.close();}
