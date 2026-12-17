@@ -61,3 +61,25 @@ test("only a verified append from the previous turn is animated",()=>{
  assert.deepEqual(arrivalTiles(prev,{...next,revision:12},"seat_2"),[]);assert.deepEqual(arrivalTiles(prev,{...next,round:"1:2"},"seat_2"),[]);
  assert.deepEqual(arrivalTiles(null,next,"seat_2"),[]);
 });
+const goatSource=resolve(ui,"goat-model.ts");
+execFileSync(process.execPath,[tsc,"--strict","--target","ES2019","--lib","ES2020,DOM","--module","commonjs","--outDir",out,goatSource],{stdio:"inherit"});
+const {GoatSequence,roundedTrack,seatTrack}=createRequire(join(out,"entry.cjs"))("./domino-ui/goat-model.js");
+const baseGoat={activity:"a",scope:"s",revision:1,round:1,attempt:0,authorized:true,phase:"opening",voting:false,direction:"clockwise",active:["seat_0","seat_1","seat_2","seat_3"],turn:"seat_0",lastPlayer:null,stock:0,board:[]};
+const goatEvent=(s,kind)=>[{activity_id:s.activity,revision:s.revision,ordinal:0,kind,payload:{round_no:s.round}}];
+const firstGoat=(base,turn)=>({...base,revision:base.revision+1,phase:"playing",turn,lastPlayer:"seat_0",board:[{tile:"1:1",parent:null,closed:false}]});
+test("goat requires every other active player to pass in exact order, both directions",()=>{
+  for(let count=2;count<=6;count++)for(const direction of ["clockwise","counterclockwise"]){
+    const sequence=new GoatSequence(),active=Array.from({length:count},(_,i)=>`seat_${i}`),route=direction==="clockwise"?[...active.slice(1),active[0]]:[...active.slice(1).reverse(),active[0]],base={...baseGoat,active,direction};
+    assert.equal(sequence.accept(base,[]),null);let snapshot=firstGoat(base,route[0]);assert.equal(sequence.accept(snapshot,goatEvent(snapshot,"place")),null);
+    for(let i=1;i<route.length;i++){snapshot={...snapshot,revision:snapshot.revision+1,turn:route[i]};const events=goatEvent(snapshot,"pass"),trigger=sequence.accept(snapshot,events);assert.deepEqual(trigger,i===route.length-1?{mover:"seat_0",route}:null);assert.equal(sequence.accept(snapshot,events),null);}
+  }
+});
+test("goat fails closed on draw, gaps, stale scope, terminal round and missing event",()=>{
+  for(const [patch,kind] of [[{},"draw"],[{revision:4},"pass"],[{authorized:false},"pass"],[{scope:"new"},"pass"],[{stock:1},"pass"],[{phase:"review"},"pass"],[{voting:true},"pass"],[{},null],[{turn:"seat_3"},"pass"],[{board:[]},"pass"]]){
+    const sequence=new GoatSequence();sequence.accept(baseGoat,[]);let p=firstGoat(baseGoat,"seat_1");sequence.accept(p,goatEvent(p,"place"));p={...p,revision:3,turn:"seat_2",...patch};assert.equal(sequence.accept(p,kind?goatEvent(p,kind):[]),null);
+    p={...firstGoat(baseGoat,"seat_3"),revision:5};assert.equal(sequence.accept(p,goatEvent(p,"pass")),null);p={...p,revision:6,turn:"seat_0"};assert.equal(sequence.accept(p,goatEvent(p,"pass")),null);
+  }
+});
+test("goat geometry stays on the sampled rounded table perimeter",()=>{
+  const track=roundedTrack(20,30,500,250),path=seatTrack(track,[{x:510,y:80},{x:240,y:270},{x:10,y:80},{x:240,y:10}]);assert.equal(track.length,72);assert.ok(path.length>4&&path.every(p=>track.includes(p)&&p.x>=20&&p.x<=500&&p.y>=30&&p.y<=250));assert.deepEqual(roundedTrack(0,0,2,2),[]);
+});

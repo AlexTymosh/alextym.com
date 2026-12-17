@@ -1,5 +1,9 @@
 # SP-UX — Room Experience & Domino Realism
 
+## UX08. Consolidated candidate
+
+- Base `9a04730d5a2e254847c9ea945772d87ab25236cc`, PR #428, owner reports UX06B local PASS. Use existing committed public events and Activity AnimationRuntime to render original all-pass goat, 5.6s, nonblocking, no domain writes, cancellation and reduced-motion fallback. New pure and actual React fixture tests; full acceptance pending.
+
 ## UX07. Consolidated candidate
 
 - Base `9a04730d5a2e254847c9ea945772d87ab25236cc`, PR #428, owner reports UX06B local PASS. Meeting-local four-field Tamada consent, exact location, minimal questionnaire/skills and existing public activity scope. Separate settings in existing room participant settings. No missing-person inference or consent auto-opt-in. Interim truthful greeting requires explicit owner approval. Backend and frontend acceptance pending.
