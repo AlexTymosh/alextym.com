@@ -1,5 +1,9 @@
 # SP-UX — Room Experience & Domino Realism
 
+## UX09. Consolidated candidate
+
+- Base `9a04730d5a2e254847c9ea945772d87ab25236cc`, PR #428, owner reports UX06B local PASS. Consolidated candidate release gates and owner production acceptance checklist. One normal push after all local stage gates; no merge or live success claimed. See SP_UX_FINAL_ACCEPTANCE.md.
+
 ## UX08. Consolidated candidate
 
 - Base `9a04730d5a2e254847c9ea945772d87ab25236cc`, PR #428, owner reports UX06B local PASS. Use existing committed public events and Activity AnimationRuntime to render original all-pass goat, 5.6s, nonblocking, no domain writes, cancellation and reduced-motion fallback. New pure and actual React fixture tests; full acceptance pending.
