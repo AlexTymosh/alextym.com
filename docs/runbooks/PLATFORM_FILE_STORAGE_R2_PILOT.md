@@ -1,0 +1,95 @@
+# Platform Storage - R2 pilot acceptance and rollback
+
+Status: **offline preparation only**. Do not execute provider requests from this
+checkpoint. No actual account, credentials, budgets or deploys have been verified.
+The code deliberately rejects PLATFORM_STORAGE_ENABLED=true. Passing CI or the
+arithmetic preflight cannot change that. Continue Draft PR #426.
+
+## 1. Owner evidence (no secrets in chat, Git, reports or frontend)
+
+Record dates, verified billing windows and sanitized evidence, not raw keys.
+
+- Verify all R2 buckets, storage classes, account-wide usage and outstanding
+  requests, current free allowance, billing terms and whether the provider can
+  actually enforce a spending/usage cap. An external billing alert is not a
+  hard stop. Recheck the official current [R2 pricing](https://developers.cloudflare.com/r2/pricing/)
+  and [S3 compatibility](https://developers.cloudflare.com/r2/api/s3/api/) before
+  activation. Do not assume the whole free tier is available to this project.
+- Verify account-wide Firebase/Firestore, Render and Vercel usage and limits,
+  including unrelated projects and operation overhead. Use upper bounds for
+  competing workloads and queued/retried requests, not delayed dashboard values.
+- Use the existing 70% internal allocation ceiling and 90% hard-stop of that
+  allocation, with lower actual pilot caps. The offline preflight validates a
+  complete explicit per-metric/window proposal against remaining allowance and
+  existing internal ceilings, with a conservative 15-minute maximum age.
+  This age is a pilot proposal, not a verified provider reporting-lag bound.
+  Missing/stale evidence or insufficient remaining headroom is a blocker.
+- No paid usage, no automatic provisioning/refill or rollover. Until a
+  provider-side bound and globally exclusive admission are proven, the
+  application cannot promise a zero invoice. Obtain an explicit Owner decision
+  before any activity with residual financial risk.
+
+## 2. Pre-activation engineering gates
+
+All are independently required. Do not treat the offline reference as completed
+production storage or mount any offline router in a deployed host.
+
+1. Live durable admission authority: one globally exclusive namespace and
+   budget; authenticated bounded transport, with tested stop handshake,
+   replay/expiry/failure handling, independently bounded request costs and
+   measured provider/RPC/transfer limits. Prove writer quiescence and
+   post-stop handling of already-issued permits; no automatic restart.
+2. Production transport: one wire attempt bound to a confirmed reservation
+   or credit, exact method/host/key/bytes, no redirect/retry/bypass. Replace
+   the deliberately denying offline fence only in a separately reviewed
+   change. Bound full request/response and decoder CPU/memory/egress.
+3. Epoch and recovery: monotonic billing/daily identity, conservative
+   carry-forward, global no-rewrite and authenticated absence authority.
+   Do not use a LIST or receipt alone to release bytes. Preserve immutable
+   reservation/deletion/once-only markers across backup, restore and
+   retention. Lost outcomes remain charged.
+4. Actual host/Firebase authorization, CSRF/ingress and profile CAS integration:
+   verify all writers, account deletion/merge, revocation races, legacy
+   fallback and directory projections. The current live path remains legacy.
+   No cross-account access, direct public URLs, or shared demo identity.
+5. Measure/partition all downstream costs, including denied requests, auth,
+   metadata, independent admission emergency path and cleanup. Verify bounded
+   audit retention, Owner controls and privacy-safe monitoring. The offline
+   admin router is not currently mounted.
+6. Verify isolated emulator acceptance (including PFS03B1) and GitHub CI,
+   and check privacy/DPA/jurisdiction, access, retention, export, deletion and
+   backup policy. Prove cleanup does not exhaust reserved maintenance budget.
+
+## 3. Isolated connection and real acceptance (future PFS06B; not yet authorized)
+
+After the above gates, explicitly agree tiny per-day/period caps, evidence
+freshness and test budget, including failure/cleanup costs. Owner then creates
+one separately named dev bucket in the agreed jurisdiction, Standard class,
+with all public access denied, no public custom domain or direct presigning.
+Create a narrowly scoped dev credential (not account-wide), distinct from
+production. Store secrets only in an approved backend secret environment.
+Do not put credentials in Vercel, CI, frontend, this runbook or diagnostics.
+Keep production disabled, and verify public/anonymous requests are denied.
+
+Use a separately reviewed, bounded one-shot pilot runner only after admission
+and the transport gate are accepted. Make one synthetic image, verify exact
+content and digest, conditional create-only mutation, bounded GET, HEAD,
+single-page LIST, DELETE plus separately admitted absence verification.
+Every actual call, including failure and cleanup, counts against the pilot.
+Record observed operation and byte/rpc bounds and provider account usage
+with lag. Do not retry unknown outcomes automatically. Stop on any divergence,
+unknown outcome, unexpected cost, expired evidence or budget threshold.
+No provider operations are included in CI or this ZIP. Real smoke runner is
+not supplied because the live authority/transport gates are still closed.
+
+## 4. Rollback and decision
+
+Keep uploads/reads disabled, revoke dev credentials using the provider control
+plane if needed, keep ordinary website/legacy profile paths available.
+Stop admission, verify both durable control acknowledgements and resolve any
+in-flight permits independently. Do not reset counters, delete evidence or
+retry ambiguous mutations. Preserve journal, receipts and markers; investigate
+any retained synthetic objects only through explicitly admitted maintenance.
+Record all results in PLATFORM_FILE_STORAGE_PROGRESS.md. Only after successful
+actual PFS06B and independent Owner review decide readiness, PR squash/merge
+and a separate production activation plan. CI green is necessary, not sufficient.

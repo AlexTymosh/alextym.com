@@ -39,7 +39,8 @@ handoff, not a build gate. Read the ADR and specification before changing code.
 | PFS04B2B | Implemented; local acceptance pending | Coordinated stop and bounded scan continuation |
 | PFS04C | Offline API and disabled Owner UI; acceptance pending | Metrics and Owner dashboard |
 | PFS05 | Offline atomic profile CAS; acceptance pending | Account integration and legacy compatibility |
-| PFS06 | Pending | Isolated R2 smoke, release and activation decision |
+| PFS06A | Offline pilot preflight implemented; acceptance pending | Conservative evidence proposal and runbook |
+| PFS06B | Blocked on real authority, measured budgets and Owner acceptance | Live isolated R2 pilot, release and activation decision |
 
 ## PFS00 — 2026-12-15
 
@@ -1711,3 +1712,47 @@ six-read ceiling. No profile reference from untrusted clients is accepted.
 Existing avatars remain used even when an offline link exists. Deployed
 legacy uploads continue to follow the current profile service.
 Next: PFS06A isolated pilot plan and preflight; real acceptance remains open.
+
+## PFS06A - 2026-12-17
+
+Branch feat/platform-file-storage, Draft PR #426. Previous PFS05 checkpoint
+in this consolidated package; published baseline 40cedc3 (CI 50103735078
+passed). No new remote changes or GitHub tests have been launched here.
+Main #428 was reviewed and the installer merges current origin/main using
+ordinary Git, without force push or modifying other feature branches.
+
+- Passive pilot preflight validates complete budgets for every existing
+  metric/window, nonnegative bounded integer amounts, fresh proposal timestamps,
+  remaining allowance after other workloads, 70% allocation and 90% hard
+  stop, and existing ceilings. Rejects production, missing, duplicated,
+  expired or inadequate proposals. A consistent proposal NEVER authorizes
+  provider I/O or activation. Actual account measurements are not supplied.
+- [R2 isolated pilot runbook](../runbooks/PLATFORM_FILE_STORAGE_R2_PILOT.md)
+  records all mandatory pre-activation gates and rollback. No live client,
+  Worker deployment, actual bucket, secrets, provider calls or paid service.
+- Four logical package commits, one normal push after focused locked backend
+  tests, Ruff, frontend targeted lint/typecheck and repo hygiene. Full CI
+  on GitHub is pending. Installer preserves nonconflicting main changes,
+  isolated staging and test worktree; diagnostics stay outside repository.
+
+Verification: seven new stdlib preflight checks plus 43 earlier unittest
+scenarios passed in this preparation runtime (published fixture modules
+loaded through an import-only pytest shim). Eight pure TypeScript legacy
+pointer assertions passed on available Node.js. Locked pytest, Ruff,
+Prometheus, SDK, and host frontend dependencies are not available here; the
+installer runs tests with the project's locked dependencies. No complete
+CI or emulator acceptance claim. Twelve isolated Git installer scenarios passed (patch/checksum, nonconflicting
+main integration, conflicting main, failure, retry, local edit and remote
+advance); actual Windows launcher execution remains unverified. Details in
+external VERIFICATION.md. Control commit identifiers for the four changes
+are assigned by the actual installer; record published SHA and CI next.
+
+Unfinished: PFS06B is blocked; the runbook requires actual globally
+exclusive authority/transport, independently measured account budgets,
+Firebase identity and host mount, profile/domain writer audit, decoder
+isolation, retention/rollover/recovery, and real provider acceptance.
+PFS04C live usage/controls and PFS05 live upload/portrait serving therefore
+remain intentionally unwired. Do not mark the entire storage feature as
+production-ready. Next: review the consolidated install report and remote
+CI, then continue the first unproven live admission/transport gate in this
+same Draft PR. No squash or merge yet.
