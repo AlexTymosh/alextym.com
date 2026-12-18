@@ -183,3 +183,63 @@ transport, strict authenticated response/result handling, domain
 authorization, and safe reservation settlement. The account-level zero-paid
 usage boundary remains unresolved. Do not activate or subscribe to R2
 based on the mock test results or a green CI alone.
+
+
+## 8. Whole-scenario, inventory and local TLS review (PFS06B2B)
+
+The current code validates a proposed six-attempt, single-object scenario
+against all supplied global budget windows and separately checks the
+ordinary and emergency control-plane partitions. It counts PUT and LIST
+as Class A, the two HEAD calls and GET as Class B, and DELETE as
+maintenance/downstream work. It includes a full estimated application
+envelope, credit allocation and closure overhead, and one stop. It
+does not allow a retry or deduct bytes after DELETE. All proposed
+charges must fit before starting; this is not a durable grouped
+reservation and does not establish that cleanup can run after a stop.
+No real absence operation or live closure is authorized by this review.
+
+The published R2 pricing document, reviewed 2026-12-18, still describes
+a Standard monthly allowance of 10 GB-month, 1 million Class A and
+10 million Class B. Conditional failures after authentication, such
+as a failed create-only write, can be billable. R2 storage is based
+on daily peak usage aggregated over the billing period. Include
+previous as well as concurrent account workloads in the evidence.
+Standard storage pay-as-you-go price changes from 2027-01-01 for new
+subscriptions; review current pricing before any later activation:
+https://developers.cloudflare.com/r2/pricing/ .
+R2 implements conditional PUT and ListObjectsV2:
+https://developers.cloudflare.com/r2/api/s3/api/ .
+Cloudflare's threshold alerts do not stop usage:
+https://developers.cloudflare.com/billing/manage/budget-alerts/ .
+
+The inventory XML contract rejects nonconforming or foreign entries,
+not silently interpreting them as absence. The actual socket
+transport is confined to IPv4 loopback with a disposable TLS trust
+anchor. The real signed R2 endpoint stays uncontacted and the SDK
+transport fence always denies. This is an engineering acceptance
+test, not Cloudflare media acceptance. The local TLS tests require
+only the locked dependencies (including the transitive cryptography
+package), not an external service or provider credentials.
+
+Keep R2 disabled. To reach a real provider pilot, explicitly review
+all of the following together:
+
+- Actual account-wide R2 Standard headroom with billing-period
+  peaks, competing consumers and in-flight/uncertain operations;
+  account-wide Worker/DO ingress/row/RPC/CPU and downstream quotas
+  including unauthenticated traffic. Independently measure and
+  constrain provider charge amplification and reporting lag.
+- Confirm one exclusive authority and verified period without
+  reset; durable grouped reservation and reserved maintenance path
+  including failed/lost replies and a separately admitted absence
+  proof after all relevant writers have quiesced. No refund on
+  uncertainty or on a successful LIST response.
+- Approve a tightly scoped live media transport and observed provider
+  result contract only after evidence and zero-paid policy are
+  resolved. Separately review host authorization, account isolation,
+  runtime CAS integration, image processing bounds and rollback.
+- Provider-side zero-spend enforcement is not established. If no
+  financially safe option meets the strict policy, do not enable
+  R2, do not create a paid subscription or API token, and obtain
+  a separate decision on an alternative. No production drift
+  or automatic upgrade is acceptable.

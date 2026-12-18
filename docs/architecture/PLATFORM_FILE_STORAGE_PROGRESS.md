@@ -1914,3 +1914,84 @@ must resolve the charge model and live one-attempt transport/result contract
 before any R2 activation; the remaining PFS04C/PFS05 runtime routes, profile
 and storage rollout depend on these gates. Preserve PLATFORM_STORAGE_ENABLED
 =false and STORAGE_ALLOW_PAID_USAGE=false. No squash or merge yet.
+
+## PFS06B2B - 2026-12-18
+
+Branch feat/platform-file-storage, Draft PR #426. Published control SHA
+35a202805acf844a9c3d66f61031abc206b23eda; GitHub CI run 50200625382
+completed successfully, main 2b2cd494585cb194f947322c9b1e33aae53cef3d,
+PR open, draft and mergeable at inspection. The actual Ruff-formatted
+published source blobs were used for the new patches. Four logical
+commits are supplied in one package; their published IDs and full CI
+are pending installation.
+
+- PFS06B2B1: review a fixed one-object (up to 64 KiB), six-attempt
+  scenario (conditional create, HEAD, GET, one-page LIST, DELETE,
+  separately admitted absence check) in advance, including cleanup,
+  stop, durable credit allocation and a conservative application
+  envelope. Enforce 70% allocation and 90% internal hard stop against
+  all proposed metric/window headroom. R2 Standard free allowances
+  remain 10 GB-month, 1M Class A and 10M Class B. Model all admitted
+  attempts including conditional-write failure and negative HEAD; never
+  subtract deleted bytes from this short scenario. Also review the
+  independent authority's ordinary and emergency counters, multiplied
+  Firestore read/write costs, global partition, current fixed period,
+  evidence freshness and competing call allowance. Budget 30 ordinary
+  authority calls plus one emergency stop for the proposed schedule.
+  The absence path is conservatively costed as a full reserved operation
+  because its actual wire admission and proof still require design.
+  The arithmetic does not reserve real quotas, permit traffic or prove
+  the supplied evidence or provider billing. No preflight result enables I/O.
+- PFS06B2B2: validate the bounded S3 ListObjectsV2 response for the exact
+  bucket, purpose prefix, page size, count and opaque request cursor.
+  Reject unknown XML structure, DTD, non-UTF-8, duplicated or foreign
+  keys, invalid sizes, non-Standard objects and repeating/missing
+  continuation. A valid page is only an inventory observation, never
+  absence proof or permission to release storage. Unexpected valid
+  provider extensions or foreign objects fail closed for investigation.
+- PFS06B2B3: execute the admitted synthetic envelope over actual IPv4
+  loopback HTTPS in addition to MockTransport. Exact fixture SDK target,
+  one socket attempt, TLS peer/hostname verification with an ephemeral
+  test trust anchor, no environment proxy, redirect or retry. Only
+  127.0.0.1 can be dialled; no provider DNS or real credential/configuration
+  is used. Add locked-SDK socket tripwire tests and exercise success,
+  untrusted certificate, redirect, oversized response, other destination
+  and replay. The mandatory SDK network-deny hook and all quota-state
+  retention rules remain enabled; no real provider transport factory,
+  live settlement or host route is added.
+- PFS06B2B4: record acceptance boundaries, current pricing/accounting
+  assumptions and remaining release gates in this ledger and the runbook.
+
+Preparation checks: five new pilot-scenario unittest methods, four
+authority-partition methods, five inventory-parser methods and four local
+TLS methods passed. Existing wire-exchange methods: eight passed.
+Two actual locked-SDK tests (one existing/one new) skipped here because
+boto3/botocore and locked environment are not installed. The GitHub
+published uv.lock includes cryptography 50.0.2, used for temporary TLS
+certificates in the test. Certificate and key are generated per fixture
+in a disposable local directory and never committed. Fixture imports
+use an import-only pytest shim; installer performs real locked Ruff
+and pytest before committing/pushing. No provider requests, account
+changes, deployment, R2 subscription or production activation.
+
+Engineering boundary: local socket validation is real, but TLS
+frames, SDK/transport internal overhead, Cloudflare row/CPU/ingress
+costs, Render and Vercel accounting, independent verification of
+account-wide headroom and provider-side hard spending stop remain
+unproven. The response parser is intentionally narrow; it must be
+checked against actual provider response schemas before any live
+route. No synthetic observation can close a durable real reservation
+or release bytes. No automatic period reset or recovery. An emergency
+stop may prevent cleanup and cannot undo an already dispatched request.
+
+Next checkpoint: verify locked targeted checks and the full remote
+CI for this package. Proceed with actual host/Firebase authorization
+and profile writer/CAS audit (PFS05 runtime preparation) and the
+PFS04C runtime Owner contract without enabling any live storage routes.
+Before a real media dispatch path or isolated R2 test is accepted,
+resolve the account-wide spending boundary, lifecycle closure/absence,
+provider billing and authority evidence gates in the runbook. If
+zero paid usage is an absolute condition and no provider-side hard
+stop can be established, choose an explicitly approved free-only
+alternative or keep R2 disabled; do not treat a billing alert or
+a conservative estimate as a guarantee. Keep Draft PR #426 open.
