@@ -72,9 +72,13 @@ try{
   }
   await connected([[0,1],[1,0]]);
   assert.equal(await page.evaluate(()=>window.testMedia.views[0].local),null);
+  await page.evaluate(async()=>{const h=window.testMedia;await h.providers[1].toggle("audio");await h.providers[1].toggle("video");});
+  await verifyRtp([[0,1]]);
+  assert.equal(await page.evaluate(()=>window.testMedia.views[0].local),null);
+  console.log("PASS: inbound audio/video RTP with both local capture tracks disabled");
   await page.evaluate(async()=>{
     const h=window.testMedia;
-    for(const provider of h.providers){await provider.toggle("audio");await provider.toggle("video");}
+    for(const [i,provider] of h.providers.entries()){if(!h.views[i].microphone)await provider.toggle("audio");if(!h.views[i].camera)await provider.toggle("video");}
     h.localTracks=h.views.map(v=>v.local.getTracks());
   });
   await verifyRtp([[0,1],[1,0]]);

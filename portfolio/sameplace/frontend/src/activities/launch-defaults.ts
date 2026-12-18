@@ -1,4 +1,4 @@
-import type {ActivityManifest,JsonValue,LobbyConfiguration} from "./wire.generated";
+import type {ActivityManifest,AuthorizedView,JsonValue,LobbyConfiguration} from "./wire.generated";
 
 /** Invitations use a validated module default; never create a hidden seat or a game. */
 export function initialLaunchConfiguration(manifest:ActivityManifest,config:Record<string,JsonValue>,capacity:number,expected:number):LobbyConfiguration|null {
@@ -22,4 +22,30 @@ export function spectatorNextWish(role:string|undefined,watching:boolean,mine:bo
 /** A successful receipt can precede its stream projection. Do not issue another command. */
 export function awaitingReceiptProjection(receiptRevision:number|null,viewRevision:number):boolean {
   return receiptRevision!==null&&viewRevision<receiptRevision;
+}
+
+/** A controller projection can display a turn before its new transport owns it. */
+export function dominoTurnAuthorityMissing(view:AuthorizedView|null|undefined):boolean {
+  return !!view&&view.module.module_id==="domino"&&view.role==="player"&&view.lifecycle==="running"&&!!view.viewer_seat_id&&["opening","playing"].includes(String(view.view.phase))&&view.view.turn===view.viewer_seat_id&&!view.view.vote&&!view.actions.some(a=>["place","draw","pass"].includes(a.action));
+}
+
+/** A bounded recovery episode, not a reconnect loop. A new socket does not reset it. */
+export class ActivityRecoveryBudget {
+  private scope:string|null=null;
+  private attempts=0;
+  private lastAttempt=-Infinity;
+  private healthySince:number|null=null;
+  observe(scope:string|null,healthy:boolean,now:number){
+    if(scope&&scope!==this.scope){this.scope=scope;this.attempts=0;this.lastAttempt=-Infinity;this.healthySince=null;}
+    if(!scope||!healthy){this.healthySince=null;return;}
+    if(this.healthySince===null)this.healthySince=now;
+    if(now-this.healthySince>=20000){this.attempts=0;this.lastAttempt=-Infinity;}
+  }
+  delay(scope:string,now:number):number|null{
+    return scope!==this.scope||this.attempts>=2?null:Math.max(0,20000-(now-this.lastAttempt));
+  }
+  take(scope:string,now:number):boolean{
+    if(this.delay(scope,now)!==0)return false;
+    this.attempts++;this.lastAttempt=now;this.healthySince=null;return true;
+  }
 }

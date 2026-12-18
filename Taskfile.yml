@@ -543,6 +543,8 @@ tasks:
       - task: frontend:build
       - task: frontend:e2e:install
       - node portfolio/sameplace/tests/room-ux-acceptance.mjs
+      - node --test portfolio/sameplace/tests/sp-ux2-a-recovery.test.mjs
+      - node portfolio/sameplace/tests/media-browser-check.mjs
       - node portfolio/sameplace/tests/domino-surface-browser-check.mjs
       - task: frontend:e2e:built
 
@@ -557,6 +559,8 @@ tasks:
       - task: frontend:build
       - task: frontend:e2e:install:ci
       - node portfolio/sameplace/tests/room-ux-acceptance.mjs
+      - node --test portfolio/sameplace/tests/sp-ux2-a-recovery.test.mjs
+      - node portfolio/sameplace/tests/media-browser-check.mjs
       - node portfolio/sameplace/tests/domino-surface-browser-check.mjs
       - task: frontend:e2e:built
 

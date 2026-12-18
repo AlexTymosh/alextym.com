@@ -337,7 +337,16 @@ class ActivityRuntime:
             meeting.activity_sync_busy = True
         try:
             host = host_factory()
-            changed, state = host.maintain_activity(actor, slug, proof, spaces=self.spaces)
+            if self.spaces:
+                changed, state = host.maintain_activity(
+                    actor,
+                    slug,
+                    proof,
+                    spaces=True,
+                    confirm_presence=lambda: self.presence.verify(slug, actor.uid, proof) == proof,
+                )
+            else:
+                changed, state = host.maintain_activity(actor, slug, proof, spaces=False)
             if changed:
                 self.changed(slug, proof)
             with self.hub.lock:
