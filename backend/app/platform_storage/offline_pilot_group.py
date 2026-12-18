@@ -1,0 +1,507 @@
+"""Atomic, non-dispatchable reservation of the complete six-step pilot.
+
+The group is not an ordinary Reservation and cannot feed any SDK fence.
+It precharges all steps, cleanup and its own lifecycle overhead. No
+counter is reduced, even after authenticated synthetic closure.
+"""
+
+from dataclasses import dataclass, replace
+from enum import StrEnum
+from hashlib import sha256
+from hmac import compare_digest, digest as hmac_digest
+import json
+from re import fullmatch
+from uuid import UUID
+
+from .domain import Conflict, Disabled, Invalid, NotFound, ObjectKey
+from .pilot_budget_plan import pilot_steps
+from .quota import (
+    MAX_COUNTER,
+    MAX_PERMIT_MS,
+    AdmissionRequest,
+    RequestScope,
+    _counter,
+    _uuid4,
+    plan_charges,
+)
+from .quota_store import (
+    RESERVE_COST,
+    STOP_COST,
+    Control,
+    Transaction,
+    TransactionAdmission,
+    TransactionCost,
+    TransactionalQuotaLedger,
+    Transactions,
+    decode_scope,
+    encode_scope,
+    scope_path,
+)
+
+GROUPS = "platform_storage_offline_pilot_groups"
+GROUP_RESERVE_COST = RESERVE_COST
+GROUP_TRANSITION_COST = TransactionCost(2, 1)
+GROUP_LIFETIME_MS = 60_000
+STEP_COUNT = 6
+# Charge all normal transitions, one closure, one quarantine and emergency
+# stop in addition to the earlier per-step proposal; no hidden new budget.
+GROUP_OVERHEAD_READS = GROUP_RESERVE_COST.reads + 14 * GROUP_TRANSITION_COST.reads + STOP_COST.reads
+GROUP_OVERHEAD_WRITES = (
+    GROUP_RESERVE_COST.writes + 14 * GROUP_TRANSITION_COST.writes + STOP_COST.writes
+)
+
+
+def _hash(value: object) -> str:
+    return sha256(json.dumps(value, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+
+def group_path(group_id: UUID) -> str:
+    _uuid4(group_id)
+    return f"{GROUPS}/{group_id.hex}"
+
+
+@dataclass(frozen=True, slots=True)
+class PilotGroupPlan:
+    group_id: UUID
+    namespace: UUID
+    scope: RequestScope
+    key: ObjectKey
+    size: int
+    digest: str
+
+    def __post_init__(self) -> None:
+        _uuid4(self.group_id)
+        _uuid4(self.namespace)
+        if (
+            not isinstance(self.scope, RequestScope)
+            or not isinstance(self.key, ObjectKey)
+            or self.key.purpose != self.scope.purpose
+            or not isinstance(self.digest, str)
+            or not fullmatch(r"[0-9a-f]{64}", self.digest)
+        ):
+            raise Invalid("Invalid offline pilot binding")
+        pilot_steps(self.size)  # validated fixed bounded schedule
+
+    def requests(self) -> tuple[AdmissionRequest, ...]:
+        # The IDs are accounting-only: no ordinary reservation is written.
+        steps = pilot_steps(self.size)
+        result = []
+        for i, step in enumerate(steps):
+            cost = step.cost
+            if i == 0:
+                downstream = cost.downstream
+                cost = replace(
+                    cost,
+                    downstream=replace(
+                        downstream,
+                        firestore_reads=downstream.firestore_reads + GROUP_OVERHEAD_READS,
+                        firestore_writes=downstream.firestore_writes + GROUP_OVERHEAD_WRITES,
+                    ),
+                )
+            result.append(
+                AdmissionRequest(
+                    self.group_id,
+                    self.scope,
+                    cost,
+                    _hash(["offline-group-step-v1", self.group_id.hex, i, step.name]),
+                )
+            )
+        return tuple(result)
+
+    @property
+    def binding(self) -> str:
+        return _hash(
+            [
+                "offline-group-v1",
+                self.group_id.hex,
+                self.namespace.hex,
+                self.scope.project_id,
+                self.scope.user_id,
+                self.scope.purpose.value,
+                self.key.value,
+                self.size,
+                self.digest,
+                [
+                    [
+                        r.cost.operation.value,
+                        r.cost.object_bytes,
+                        r.cost.maintenance,
+                        sorted(
+                            (metric.value, amount) for metric, amount in r.cost.amounts().items()
+                        ),
+                    ]
+                    for r in self.requests()
+                ],
+            ]
+        )
+
+
+class GroupState(StrEnum):
+    READY = "ready"
+    CLAIMED = "claimed"
+    AWAITING_PROOF = "awaiting_proof"
+    QUARANTINED = "quarantined"
+    CLOSED = "closed"
+
+
+@dataclass(frozen=True, slots=True)
+class GroupSnapshot:
+    """Diagnostic snapshot only; no provider permit and no refundable credit."""
+
+    binding: str
+    generation: int
+    billing_id: str
+    daily_id: str
+    expires_at_ms: int
+    next_step: int
+    state: GroupState
+    claimed_until_ms: int
+    last_event_ms: int
+    proof_digest: str | None = None
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.binding, str) or not fullmatch(r"[0-9a-f]{64}", self.binding):
+            raise Invalid("Invalid group binding")
+        for n in (self.generation, self.expires_at_ms, self.claimed_until_ms, self.last_event_ms):
+            _counter(n)
+        if (
+            self.generation < 1
+            or self.expires_at_ms < 1
+            or not isinstance(self.billing_id, str)
+            or not isinstance(self.daily_id, str)
+            or not self.billing_id
+            or not self.daily_id
+            or type(self.next_step) is not int
+            or not 0 <= self.next_step <= STEP_COUNT
+            or not isinstance(self.state, GroupState)
+        ):
+            raise Invalid("Invalid group state")
+        if self.state in (GroupState.READY, GroupState.CLAIMED) and self.next_step >= STEP_COUNT:
+            raise Invalid("Invalid group cursor")
+        if (
+            self.state in (GroupState.AWAITING_PROOF, GroupState.CLOSED)
+            and self.next_step != STEP_COUNT
+        ):
+            raise Invalid("Incomplete group closure")
+        if self.state == GroupState.CLAIMED:
+            if not self.last_event_ms < self.claimed_until_ms <= self.expires_at_ms:
+                raise Invalid("Invalid group claim deadline")
+        elif self.claimed_until_ms != 0:
+            raise Invalid("Unexpected group claim deadline")
+        if self.state == GroupState.CLOSED:
+            if not isinstance(self.proof_digest, str) or not fullmatch(
+                r"[0-9a-f]{64}", self.proof_digest
+            ):
+                raise Invalid("Invalid group closure digest")
+        elif self.proof_digest is not None:
+            raise Invalid("Unexpected group closure digest")
+
+
+def _encode(record: GroupSnapshot) -> dict:
+    return {
+        "schema": 1,
+        "binding": record.binding,
+        "generation": record.generation,
+        "billing": record.billing_id,
+        "daily": record.daily_id,
+        "expires": record.expires_at_ms,
+        "next": record.next_step,
+        "state": record.state.value,
+        "claimed_until": record.claimed_until_ms,
+        "last_event": record.last_event_ms,
+        "proof_digest": record.proof_digest,
+    }
+
+
+def _decode(data: dict) -> GroupSnapshot:
+    if (
+        set(data)
+        != {
+            "schema",
+            "binding",
+            "generation",
+            "billing",
+            "daily",
+            "expires",
+            "next",
+            "state",
+            "claimed_until",
+            "last_event",
+            "proof_digest",
+        }
+        or type(data["schema"]) is not int
+        or data["schema"] != 1
+    ):
+        raise Invalid("Invalid group document")
+    try:
+        return GroupSnapshot(
+            data["binding"],
+            data["generation"],
+            data["billing"],
+            data["daily"],
+            data["expires"],
+            data["next"],
+            GroupState(data["state"]),
+            data["claimed_until"],
+            data["last_event"],
+            data["proof_digest"],
+        )
+    except (ValueError, TypeError):
+        raise Invalid("Invalid group state") from None
+
+
+@dataclass(frozen=True, slots=True)
+class OfflineAbsenceProof:
+    """A bounded test-authority attestation, not a real provider observation.
+
+    The trusted fixture issuer asserts exclusive writer quiescence and exact
+    absence after the maintenance steps. HMAC authenticates the statement,
+    not its truth. No production issuer or real credentials are supported.
+    """
+
+    writer_barrier: UUID
+    observed_at_ms: int
+    mac: bytes
+
+    def __post_init__(self) -> None:
+        _uuid4(self.writer_barrier)
+        _counter(self.observed_at_ms)
+        if type(self.mac) is not bytes or len(self.mac) != 32:
+            raise Invalid("Invalid offline proof MAC")
+
+
+def closure_message(
+    plan: PilotGroupPlan, record: GroupSnapshot, proof: OfflineAbsenceProof
+) -> bytes:
+    return json.dumps(
+        [
+            "offline-only-absence-v1",
+            plan.binding,
+            record.generation,
+            record.billing_id,
+            record.daily_id,
+            record.expires_at_ms,
+            record.last_event_ms,
+            record.next_step,
+            proof.writer_barrier.hex,
+            proof.observed_at_ms,
+            "exclusive-writers-quiescent",
+            "exact-object-absent",
+        ],
+        separators=(",", ":"),
+    ).encode()
+
+
+class OfflinePilotGroupLedger:
+    """All actions are durable diagnostic operations, never media dispatch.
+
+    The authority must separately budget each transaction, with no assumption
+    that a group hold overrides stop, authority exhaustion or expiry.
+    """
+
+    def __init__(
+        self,
+        transactions: Transactions,
+        admission: TransactionAdmission,
+        *,
+        fixture_proof_key: bytes,
+    ) -> None:
+        if type(fixture_proof_key) is not bytes or len(fixture_proof_key) != 32:
+            raise Invalid("Explicit 32-byte offline proof key required")
+        self._ledger = TransactionalQuotaLedger(transactions, admission)
+        self._key = fixture_proof_key
+
+    @staticmethod
+    def _load(tx: Transaction, plan: PilotGroupPlan, control: Control) -> GroupSnapshot:
+        doc = tx.read(group_path(plan.group_id))
+        if doc is None:
+            raise NotFound("Offline group not found")
+        record = _decode(doc.data)
+        if record.binding != plan.binding:
+            raise Conflict("Offline group binding conflict")
+        if (record.generation, record.billing_id, record.daily_id) != (
+            control.generation,
+            control.billing.identity,
+            control.daily.identity,
+        ):
+            raise Disabled("Offline group epoch changed")
+        return record
+
+    @staticmethod
+    def _live(record: GroupSnapshot, now: int) -> None:
+        if not record.last_event_ms <= now < record.expires_at_ms:
+            raise Disabled("Offline group expired or time reversed")
+
+    def reserve(self, plan: PilotGroupPlan) -> GroupSnapshot:
+        if type(plan) is not PilotGroupPlan:
+            raise Invalid("Offline group plan required")
+
+        def transaction(tx: Transaction) -> GroupSnapshot:
+            control, now = self._ledger._control(tx)
+            path = group_path(plan.group_id)
+            existing = tx.read(path)
+            if existing is not None:
+                record = _decode(existing.data)
+                if record.binding != plan.binding:
+                    raise Conflict("Offline group binding conflict")
+                if (record.generation, record.billing_id, record.daily_id) != (
+                    control.generation,
+                    control.billing.identity,
+                    control.daily.identity,
+                ):
+                    raise Disabled("Offline group epoch changed")
+                # Diagnostic recovery only. No extra charge or fresh lease.
+                return record
+            limits, used = {}, {}
+            for scope in plan.scope.scopes():
+                snapshot = tx.read(scope_path(scope))
+                if snapshot is None:
+                    raise Disabled("Offline group quota scope missing")
+                rules, counters = decode_scope(snapshot.data, scope, control)
+                limits.update(rules)
+                used.update(counters)
+            # A later step can deny the entire transaction. Nothing is written
+            # until all counters fit, including the separately costed cleanup.
+            for request in plan.requests():
+                for key, amount in plan_charges(request, limits, used):
+                    used[key] += amount
+            for scope in plan.scope.scopes():
+                selected = {key: value for key, value in limits.items() if key.scope == scope}
+                tx.write(
+                    scope_path(scope),
+                    encode_scope(
+                        scope,
+                        control,
+                        selected,
+                        {key: used[key] for key in selected},
+                    ),
+                )
+            result = GroupSnapshot(
+                plan.binding,
+                control.generation,
+                control.billing.identity,
+                control.daily.identity,
+                min(
+                    now + GROUP_LIFETIME_MS,
+                    control.verified_until_ms,
+                    control.billing.ends_ms,
+                    control.daily.ends_ms,
+                    MAX_COUNTER,
+                ),
+                0,
+                GroupState.READY,
+                0,
+                now,
+            )
+            tx.write(path, _encode(result))
+            return result
+
+        return self._ledger._run(GROUP_RESERVE_COST, transaction)
+
+    def claim(self, plan: PilotGroupPlan, step: int) -> GroupSnapshot:
+        if type(plan) is not PilotGroupPlan or type(step) is not int or not 0 <= step < STEP_COUNT:
+            raise Invalid("Invalid offline group step")
+
+        def transaction(tx: Transaction) -> GroupSnapshot:
+            control, now = self._ledger._control(tx)
+            record = self._load(tx, plan, control)
+            self._live(record, now)
+            if record.state != GroupState.READY or record.next_step != step:
+                raise Conflict("Offline group step cannot be claimed")
+            result = replace(
+                record,
+                state=GroupState.CLAIMED,
+                last_event_ms=now,
+                claimed_until_ms=min(record.expires_at_ms, now + MAX_PERMIT_MS),
+            )
+            tx.write(group_path(plan.group_id), _encode(result))
+            return result
+
+        return self._ledger._run(GROUP_TRANSITION_COST, transaction)
+
+    def finish(self, plan: PilotGroupPlan, step: int, *, confirmed: bool) -> GroupSnapshot:
+        if (
+            type(plan) is not PilotGroupPlan
+            or type(step) is not int
+            or not 0 <= step < STEP_COUNT
+            or type(confirmed) is not bool
+        ):
+            raise Invalid("Invalid offline result")
+
+        def transaction(tx: Transaction) -> GroupSnapshot:
+            control, now = self._ledger._control(tx)
+            record = self._load(tx, plan, control)
+            if record.state != GroupState.CLAIMED or record.next_step != step:
+                raise Conflict("Offline group step is not claimed")
+            if now < record.last_event_ms:
+                raise Disabled("Offline group time reversed")
+            # A late or uncertain result is quarantined, never advanced.
+            if not confirmed or now >= record.claimed_until_ms:
+                result = replace(
+                    record, state=GroupState.QUARANTINED, claimed_until_ms=0, last_event_ms=now
+                )
+            else:
+                cursor = step + 1
+                result = replace(
+                    record,
+                    next_step=cursor,
+                    claimed_until_ms=0,
+                    last_event_ms=now,
+                    state=GroupState.AWAITING_PROOF if cursor == STEP_COUNT else GroupState.READY,
+                )
+            tx.write(group_path(plan.group_id), _encode(result))
+            return result
+
+        return self._ledger._run(GROUP_TRANSITION_COST, transaction)
+
+    def quarantine(self, plan: PilotGroupPlan) -> GroupSnapshot:
+        """No further steps after a lost claim/response; never release counters."""
+        if type(plan) is not PilotGroupPlan:
+            raise Invalid("Offline group plan required")
+
+        def transaction(tx: Transaction) -> GroupSnapshot:
+            control, now = self._ledger._control(tx)
+            record = self._load(tx, plan, control)
+            if record.state == GroupState.CLOSED or now < record.last_event_ms:
+                raise Conflict("Offline group cannot be quarantined")
+            if record.state == GroupState.QUARANTINED:
+                return record
+            result = replace(
+                record, state=GroupState.QUARANTINED, claimed_until_ms=0, last_event_ms=now
+            )
+            tx.write(group_path(plan.group_id), _encode(result))
+            return result
+
+        return self._ledger._run(GROUP_TRANSITION_COST, transaction)
+
+    def seal(self, plan: PilotGroupPlan, proof: OfflineAbsenceProof) -> GroupSnapshot:
+        """Record authenticated fixture closure; retain every charged unit."""
+        if type(plan) is not PilotGroupPlan or type(proof) is not OfflineAbsenceProof:
+            raise Invalid("Offline absence proof required")
+
+        def transaction(tx: Transaction) -> GroupSnapshot:
+            control, now = self._ledger._control(tx)
+            record = self._load(tx, plan, control)
+            # Retain last_event_ms at the final step for stable replay binding.
+            if record.state not in (GroupState.AWAITING_PROOF, GroupState.CLOSED):
+                raise Conflict("Offline group is not ready for closure")
+            message = closure_message(plan, record, proof)
+            expected = hmac_digest(self._key, message, "sha256")
+            if not compare_digest(expected, proof.mac):
+                raise Disabled("Offline absence proof authentication failed")
+            receipt = sha256(message + proof.mac).hexdigest()
+            if record.state == GroupState.CLOSED:
+                if record.proof_digest != receipt:
+                    raise Conflict("Offline group closure proof differs")
+                return record
+            self._live(record, now)
+            if (
+                not record.last_event_ms <= proof.observed_at_ms <= now
+                or now - proof.observed_at_ms > MAX_PERMIT_MS
+            ):
+                raise Disabled("Offline absence proof time invalid")
+            result = replace(record, state=GroupState.CLOSED, proof_digest=receipt)
+            tx.write(group_path(plan.group_id), _encode(result))
+            return result
+
+        return self._ledger._run(GROUP_TRANSITION_COST, transaction)

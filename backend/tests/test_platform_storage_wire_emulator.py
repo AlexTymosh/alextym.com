@@ -168,3 +168,43 @@ def test_confirmed_commit_lost_reply_and_real_sdk_fence(isolated_store, monkeypa
     with pytest.raises(Disabled):
         client.get_object(Bucket=connection.bucket, Key=key.value)
     assert not rejected.accepted and not transport_calls
+
+
+def test_offline_group_reservation_competes_with_normal_ledger(isolated_store):
+    from app.platform_storage.offline_pilot_group import (
+        GroupState,
+        OfflinePilotGroupLedger,
+        group_path,
+    )
+    from test_platform_storage_offline_pilot_group import KEY, plan
+
+    project, backend, seed, path, policy, admission, cleanup = isolated_store
+    ref = seed.document(GLOBAL_PATH)
+    data = ref.get().to_dict()
+    data["used"]["class_b:daily"] = 5
+    ref.set(data)
+    first, second = plan(), plan()
+    cleanup.update((group_path(first.group_id), group_path(second.group_id)))
+    group = OfflinePilotGroupLedger(backend, admission, fixture_proof_key=KEY)
+    initial = group.reserve(first)
+    fresh = OfflinePilotGroupLedger(
+        create_emulator_transactions(project),
+        SQLiteTransactionAdmission(path, policy),
+        fixture_proof_key=KEY,
+    )
+    assert fresh.reserve(first) == initial
+    assert ref.get().to_dict()["used"]["class_b:daily"] == 8
+    with pytest.raises(QuotaExceeded):
+        fresh.reserve(second)
+    assert not seed.document(group_path(second.group_id)).get().exists
+    assert fresh.claim(first, 0).state == GroupState.CLAIMED
+    with pytest.raises(Conflict):
+        group.claim(first, 0)
+    assert fresh.quarantine(first).state == GroupState.QUARANTINED
+    normal = TransactionalQuotaLedger(backend, admission)
+    req = request()
+    cleanup.add(reservation_path(req.request_id))
+    normal.reserve(req)
+    assert ref.get().to_dict()["used"]["class_b:daily"] == 9
+    with pytest.raises(QuotaExceeded):
+        normal.reserve(request())
