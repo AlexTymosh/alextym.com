@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import {useRouter} from "next/navigation";
 import { ROOM_ROOT } from "../room-transport";
 import { roomRequest, sharedRoomRead, type Room, type RoomPerson } from "../rooms/client";
@@ -202,11 +202,19 @@ export function MeetingPanel({uid,room,profiles,onProfiles,scale,onDenied,onRoom
   const recoveryScope=liveActivity&&snapshot&&joined?JSON.stringify([snapshot.room_id,snapshot.meeting_id,joined.id,liveActivity]):null;
   const projectionGap=!!liveActivity&&!!snapshot?.activity_runtime?.live_views&&recoverableProjection(activePacket?.code)&&(!activePacket?.view||!!activePacket.code||activePacket.runtime_revision!==snapshot.activity_runtime.revision||dominoTurnAuthorityMissing(activePacket.view));
   const mayAutoRecover=!!recoveryScope&&!deniedActivity&&status==="online"&&recoverableProjection(activePacket?.code);
+  // Publish only committed policy. Both recovery timers share one stable callback;
+  // do not close over mutable projection-derived render values in useCallback.
+  const recoveryPolicy=useRef<{scope:string|null;enabled:boolean}>({scope:null,enabled:false});
+  useLayoutEffect(()=>{
+    recoveryPolicy.current={scope:recoveryScope,enabled:mayAutoRecover};
+    return()=>{recoveryPolicy.current={scope:null,enabled:false};};
+  },[recoveryScope,mayAutoRecover]);
   const recoverAutomatically=useCallback(()=>{
+    const {scope,enabled}=recoveryPolicy.current;
     const current=latestRoomSnapshot.current,space=current?.activity_runtime?.space;
-    if(!mayAutoRecover||!recoveryScope||document.visibilityState!=="visible"||explicitDominoExit.current||!current||space?.state!=="joined"||JSON.stringify([current.room_id,current.meeting_id,space.id,space.activity_id])!==recoveryScope)return;
-    if(automaticRecovery.current.take(recoveryScope,Date.now()))setGeneration(v=>v+1);
-  },[mayAutoRecover,recoveryScope]);
+    if(!enabled||!scope||document.visibilityState!=="visible"||explicitDominoExit.current||!current||space?.state!=="joined"||JSON.stringify([current.room_id,current.meeting_id,space.id,space.activity_id])!==scope)return;
+    if(automaticRecovery.current.take(scope,Date.now()))setGeneration(v=>v+1);
+  },[]);
   useEffect(()=>{
     const gate=automaticRecovery.current;
     const healthy=mayAutoRecover&&!projectionGap;
