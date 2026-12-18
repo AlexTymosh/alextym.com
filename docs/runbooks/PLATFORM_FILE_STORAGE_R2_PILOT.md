@@ -401,3 +401,43 @@ remain PFS07C prerequisites. The real pilot is explicitly not enabled.
 Before PFS07C, inspect the exact green CI head and the local installer
 report, then review those prerequisites with the Owner. If real billing
 headroom cannot be established, do not create or consume cloud resources.
+
+## 13. PFS07C1 — actual account intake and evidence contract (2026-12-18)
+
+Read-only Owner account dashboard inspection: Billing > Subscriptions showed
+one active product, Workers Free; R2 was not listed as active. The user API
+token list was empty (this does not establish the state of account API tokens).
+No payment, token, bucket, deployment, credential or cloud data request was
+performed. No account identifiers, payment details or screenshots are retained
+in the repository. Subscription status must be rechecked before later checkout.
+
+R2 S3 credentials are issued from R2 Overview > API Tokens after subscription;
+use Object Read & Write for the single dedicated private Standard dev bucket,
+not DNS Write or account-wide administration:
+https://developers.cloudflare.com/r2/api/tokens/ .
+The official free allowance and tariff must be reviewed again before activation:
+https://developers.cloudflare.com/r2/pricing/ .
+
+The proposed bucket name is `platform-storage-dev-pilot`. Use one empty private
+bucket (no public dev URL, custom domain, other writers or lifecycle automation).
+If the name is unavailable, review a separate explicit configuration change;
+do not fall back to a production bucket. Do not create it yet.
+
+`pilot_live_preflight.py` records a typed bounded *proposal*, not a signed
+provider observation. Account identity, exact plan, target binding and authority
+policy fingerprint must match. Every gate is explicitly observed, denied or
+unknown; missing/unknown/denied gates block. All checks share a fresh window
+of at most 60 seconds for an eventual real one-shot run, with timestamps
+from the same reviewed authority period. Recompute the existing full grouped
+budget and independent emergency partition; no budget from an unknown value.
+The short fixture evidence window does not establish actual provider meter
+freshness; historical peak/other workload upper bounds and an independent
+exclusive writer barrier must be conservative, even while telemetry is lagged.
+
+Keep the evidence off Git and out of logs. Do not equate asserted OBSERVED
+with proof: no provider telemetry issuer or live approval token is implemented.
+Even a consistent proposal always returns activation and provider I/O false.
+Account-wide headroom, actual scoped credentials, authority and transaction
+path, bounded ingress, amplification, quiescence and recovery remain unverified.
+The current decision is NO-GO for a real pilot. The Owner's choice of option C
+does not authorize checkout, credential creation or real resource consumption.
