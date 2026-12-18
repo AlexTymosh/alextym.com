@@ -2215,3 +2215,60 @@ installer and remote CodeQL/CI status remain pending.
 Next: verify the published checkpoint, green CI and CodeQL result,
 then resume PFS07C review. No live Cloudflare R2 operations or paid
 activation in this checkpoint.
+
+## PFS07C1 + PFS07C2 — dev activation intake and inert wire candidate (2026-12-18)
+
+Branch: `feat/platform-file-storage`, Draft PR #426. Reviewed published
+control SHA: `d67dc277c724ecd2f3835a44730650a1c7c81056`; reviewed main
+`3cdd0b89ca1999ca927034b2d35c550ae9b01ff4`. CI run 50390160968
+completed successfully; CodeQL discussion_r4982628364 was resolved and
+outdated. The previous local signed-emulator gate was part of the successful
+auto-push path; its individual local report was not independently reviewed.
+New checkpoint SHAs and local/remote results are pending at preparation;
+the installer logs both exact commits and the tested/pushed head.
+
+- PFS07C1: read-only Cloudflare Billing > Subscriptions inspection showed
+  Workers Free as the only active product. R2 subscription is not active
+  on the observed screen. A user-token list appeared empty; account-token
+  state is unverified. No checkout, subscription, bucket, credential,
+  deployment, data request or account mutation performed. No account or
+  payment identifiers persisted. The new typed evidence contract requires
+  explicit status for every gate, shares a short fresh evidence window,
+  binds the dev scope, exact group and authority, and recomputes complete
+  group and emergency budgets. Unknown is not zero or approved.
+- PFS07C2: review candidate for the canonical private development bucket
+  `platform-storage-dev-pilot`, isolated scope and fixed synthetic WebP.
+  Reuse the signed-envelope implementation, preserve the fixture target
+  and transport fences. Require exact account, bucket, credential identity,
+  jurisdiction, target/plan and reviewed authority. Prepare six offline
+  envelopes and a strict TLS/connection policy, without constructing a
+  live HTTP transport/client. The live send seam unconditionally denies.
+  No production or profile routes, settings, deployments or quotas changed.
+
+Preparation: five evidence tests and two candidate denial/TLS policy tests
+executed directly against the local reference modules with the import-only
+pytest shim. Four existing signed-pilot non-signer checks and ten group
+checks executed directly; sixteen existing budget unittest cases passed.
+The fixed WebP decoded as 2x2; Python compile, exact-blob patch application,
+eight repository checker tests and scoped Cyrillic hygiene passed. A
+disposable Git simulation with stubbed test commands verified that a
+second-stage failure does not push, a successful run creates two commits
+with one push, and an unrelated untracked log is preserved. Locked Botocore
+signer, complete pytest and Ruff are not available in the preparation workspace; the installer requires all new
+locked tests (including actual signed candidate), existing six-step
+signature/TLS, budget and group regression tests, and repository hygiene.
+No test or installer enables actual R2. The installer uses one disposable
+worktree, integrates current main, formats/tests each checkpoint, records
+two separate commits, and pushes once only if gates pass. Unrelated local
+changes are preserved. New remote CI is pending.
+
+Open blockers: actual R2 subscription, private bucket and scoped credential;
+verified account-wide and downstream resource evidence including lag and
+competing consumers; actual exclusive durable authority and transaction
+path, bounded ingress, real transport dispatch and independent quiescence/
+absence proof. The observed dashboard gives no evidence of full headroom.
+The Owner approved the offline C1/C2 preparation, not activation. Next:
+confirm published control SHA and CI; review runbook sections 13-14, obtain
+separate Owner approval for subscription/resource setup under PFS07C3, and
+do not dispatch until every independent live gate is closed. No squash or
+merge yet; managed profile integration and production remain separate.

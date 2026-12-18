@@ -1,8 +1,8 @@
 """R2 pilot request and response contract, validated on synthetic transports.
 
 A direct SigV4 request is signed without a Boto3 client or SDK send/retry
-path. Real credentials and real network transports are deliberately rejected
-until the separate PFS07C release review. No bytes are served to an end user.
+path. The fixture entry point rejects real credentials. A separate dev-only
+review module may prepare an envelope, but real transport remains denied. No bytes are served to an end user.
 """
 
 import asyncio
@@ -96,6 +96,22 @@ def prepare_fixture_step(
 ) -> PreparedStep:
     """Freeze the exact signed request and establish the allowance before claim."""
     require_fixture(connection, plan, data)
+    return _prepare_signed_step(connection, plan, data, index)
+
+
+def _prepare_signed_step(
+    connection: R2Connection, plan: PilotGroupPlan, data: bytes, index: int
+) -> PreparedStep:
+    """Pure envelope construction. Callers must establish target and payload binding."""
+    if (
+        type(connection) is not R2Connection
+        or type(plan) is not PilotGroupPlan
+        or plan.target_binding != target_binding(connection)
+        or type(data) is not bytes
+        or len(data) != plan.size
+        or sha256(data).hexdigest() != plan.digest
+    ):
+        raise Disabled("Signed step does not match group binding")
     if type(index) is not int or not 0 <= index < STEP_COUNT:
         raise Disabled("Invalid fixed pilot step")
     # The locked signer is a library operation only; no session creation,

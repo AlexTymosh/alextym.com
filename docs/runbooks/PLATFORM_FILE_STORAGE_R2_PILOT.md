@@ -441,3 +441,40 @@ Account-wide headroom, actual scoped credentials, authority and transaction
 path, bounded ingress, amplification, quiescence and recovery remain unverified.
 The current decision is NO-GO for a real pilot. The Owner's choice of option C
 does not authorize checkout, credential creation or real resource consumption.
+
+## 14. PFS07C2 — real-endpoint envelope candidate, no live transport
+
+The same direct SigV4 envelope builder is shared with PFS07B; the existing
+fixture entry point continues to reject any real credential/target. The new
+dev candidate requires the exact evidence-bound account and dedicated bucket,
+credential identity, dev authority fingerprint, unique group, gallery purpose
+and separate pilot scope. It will sign only a fixed tiny synthetic WebP with
+invented keys in CI. No user photos, URL override, environment credential
+lookup, Boto3 client, automatic retries or presigning. No key material or
+signed headers should be written to disk or a diagnostic report.
+
+The future transport policy specifies explicit bundled CA roots, hostname
+verification, TLS >= 1.2, HTTP/1.1, one connection, no keepalive pool, no
+environment/proxy, no redirect and no retry, with the existing bounded timeout.
+The constructor arguments are review material, not a constructed network
+transport. The candidate's send seam unconditionally denies. The existing
+exchange fence still admits only MockTransport and literal loopback.
+An evidence review, a signed request or a TLS configuration is not a wire
+permit. No runtime route, SDK or settings flag is enabled.
+
+PFS07C3 requires a separate explicit Owner decision. First verify current
+account terms and subscription; if separately authorized, activate only R2,
+create the private Standard dev bucket, issue a bucket-only Object Read &
+Write credential with short expiry, keep it outside Git and the browser, and
+verify that no other writers or direct public access are possible. Do not
+treat checkout consent as consent for a real data request. Record account
+headroom including prior peak and uncertain work, budgeted authority ingress
+and DO/RPC/Firestore costs, and a verified real durable transaction path.
+A fresh short-lived review alone is not protection against provider metering
+lag. Implement/review the real one-attempt dispatcher and ownership/lease
+fence, re-sign inside the reviewed live execution window, and demonstrate
+stop/quiescence and independent emergency admission without consuming real
+resources first. Only then consider a separately authorized real synthetic
+object sequence; unknown result means stop/quarantine, retain all charges,
+no retry or automatic deletion. A negative HEAD is not settlement proof.
+Keep production and managed profile activation out of this pilot.
