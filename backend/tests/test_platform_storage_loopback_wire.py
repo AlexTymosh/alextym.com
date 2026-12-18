@@ -3,6 +3,7 @@
 import asyncio
 import importlib.util
 import ipaddress
+import socket
 import ssl
 import tempfile
 import unittest
@@ -63,13 +64,10 @@ class LoopbackWireTests(unittest.TestCase):
         self.addCleanup(directory.cleanup)
         cert, key = certificate()
         self.cert = cert.decode("ascii")
-        cp = Path(directory.name) / "test-cert.pem"
-        kp = Path(directory.name) / "test-key.pem"
-        cp.write_bytes(cert)
-        kp.write_bytes(key)
-        self.context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-        self.context.load_cert_chain(cp, kp)
-        self.context.minimum_version = ssl.TLSVersion.TLSv1_2
+        self.cert_path = Path(directory.name) / "test-cert.pem"
+        self.key_path = Path(directory.name) / "test-key.pem"
+        self.cert_path.write_bytes(cert)
+        self.key_path.write_bytes(key)
         self.connections = []
 
     def factory(self, handler, *, trust=None):
@@ -118,9 +116,15 @@ class LoopbackWireTests(unittest.TestCase):
 
             do_GET = do_HEAD = do_PUT = do_DELETE = serve
 
+        # Configure the minimum protocol on the same local context that wraps
+        # the socket; never expose an unconfigured TLS context to the server.
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        context.minimum_version = ssl.TLSVersion.TLSv1_2
+        context.load_cert_chain(self.cert_path, self.key_path)
+        self.assertEqual(context.minimum_version, ssl.TLSVersion.TLSv1_2)
         server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         server.daemon_threads = True
-        server.socket = self.context.wrap_socket(server.socket, server_side=True)
+        server.socket = context.wrap_socket(server.socket, server_side=True)
         thread = Thread(target=server.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True)
         thread.start()
 
@@ -131,6 +135,20 @@ class LoopbackWireTests(unittest.TestCase):
 
         self.addCleanup(close)
         return LoopbackWireTransport(server.server_port, self.cert if trust is None else trust)
+
+    def test_fixture_accepts_tls_1_2_with_pinned_certificate(self):
+        transport = self.factory(lambda _: self.fail("Unexpected HTTP request"))
+        try:
+            client = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+            client.minimum_version = ssl.TLSVersion.TLSv1_2
+            client.maximum_version = ssl.TLSVersion.TLSv1_2
+            client.load_verify_locations(cadata=self.cert)
+            with socket.create_connection(("127.0.0.1", transport._port), timeout=3) as raw:
+                with client.wrap_socket(raw, server_hostname="127.0.0.1") as connection:
+                    self.assertEqual(connection.version(), "TLSv1.2")
+            self.assertFalse(self.connections)
+        finally:
+            asyncio.run(transport.aclose())
 
     def test_all_five_real_tls_operations_still_deny_sdk_socket(self):
         for operation in Operation:

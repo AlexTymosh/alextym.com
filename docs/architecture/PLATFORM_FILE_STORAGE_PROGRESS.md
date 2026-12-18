@@ -2181,3 +2181,37 @@ Do not merge this Draft PR or enable storage/paid usage solely because
 tests pass. Next: PFS07C review from the first incomplete live prerequisite
 after PFS07A/B acceptance. No subscription, bucket, token, Worker or
 real request without separate approval.
+
+## PFS07B-TLS — CodeQL fixture protocol clarification (2026-12-18)
+
+Branch: `feat/platform-file-storage`, Draft PR #426. Reviewed published
+control commit: `7db1f5c8bb495ee1366611d42948ac5bf8005c31`, including
+main `3cdd0b89ca1999ca927034b2d35c550ae9b01ff4` (PR #429). GitHub
+CI run 50379940979 succeeded after main integration. The previous
+run 50377053642 had 4415 backend passes and 27 skips; only its RAG checkout
+failed due to inability to connect to GitHub, before RAG tests ran.
+
+CodeQL alert #21 (`py/insecure-protocol`, discussion_r4982628364) flags
+TLS 1.0/1.1 in the loopback test server. Inspection found an existing
+explicit TLS 1.2 minimum on the instance-held server context. The likely
+issue is static analysis of the split creation/configuration/use across
+methods. Configure a fresh server context in the same local scope as
+the socket wrapper and assert its TLS 1.2 floor. Add a real loopback
+TLS 1.2 handshake with certificate pinning. This changes only the test
+fixture, not the production adapter, provider credentials, activation
+flags or quotas. No warning suppression or downgrade. The client-side
+fixture continues to use its existing explicit minimum and trust anchor.
+
+Preparation: five TLS fixture unittest methods passed using the local
+reference dependencies; one locked SDK test skipped because boto3 is
+unavailable here. Python compilation and patch checks passed. The owner
+installer requires locked Ruff and the loopback and signed-pilot pytest
+suites before one push. Re-run CodeQL on the actual published commit;
+only that scan can establish whether alert #21 has cleared. Do not
+manually dismiss the alert as fixed based on local tests. The actual
+new checkpoint SHA is recorded in the installer report. New local
+installer and remote CodeQL/CI status remain pending.
+
+Next: verify the published checkpoint, green CI and CodeQL result,
+then resume PFS07C review. No live Cloudflare R2 operations or paid
+activation in this checkpoint.
