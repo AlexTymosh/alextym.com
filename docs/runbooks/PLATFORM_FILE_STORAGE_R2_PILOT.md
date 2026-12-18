@@ -267,3 +267,61 @@ transaction, provider billing boundary and authority/absence/settlement gates.
 If a free-only hard boundary cannot be established across the relevant accounts
 and all ingress, keep the gateway off and agree a different deployment model.
 Do not enable R2 just because the code or selected tests are green.
+
+## 10. PFS06C/PFS06D — grouped offline hold and provider release decision
+
+The six-step pilot (PUT, HEAD, GET, one-page LIST, DELETE, final HEAD) is
+now reserved all-or-nothing against all four applicable quota scopes by
+`OfflinePilotGroupLedger`. It additionally charges its reserve, bounded
+transition sequence, optional quarantine and emergency-stop overhead.
+The older PFS06B2B per-step arithmetic is not the grouped admission total.
+The independent transaction authority still charges every attempt, including
+denials and read-only replays. No retry, group or proof bypasses the kill
+switch or renews an expired epoch. The group namespace is separate from
+ordinary reservation records; its snapshots are not SDK dispatch permits.
+
+Every step has at-most-once claim semantics and a short deadline, and
+changes are serialized in the same durable repository. Unknown or late
+results require quarantine; the caller must not proceed after an unknown
+commit response. The only closure attestation implemented is a synthetic
+HMAC fixture over the exact binding, epoch, completed cursor, last-event
+time, writer-barrier identity and observation time. It asserts, but cannot
+establish, real exclusive-writer quiescence or exact provider absence.
+There is no live issuer or cleanup dispatch. Closure retains all counters;
+the separate once-only quota release contract is not invoked by this group.
+
+### Financial go/no-go checkpoint — 2026-12-18
+
+**NO-GO for R2 activation under a strict zero-paid requirement.** Reviewed
+official documentation:
+
+- [Cloudflare R2 pricing](https://developers.cloudflare.com/r2/pricing/):
+  Standard storage has a free monthly allowance (10 GB-month, 1 million
+  Class A and 10 million Class B operations), with usage beyond it
+  billable. Quantization/rounding and billing-period usage matter.
+- [Cloudflare R2 setup](https://developers.cloudflare.com/r2/get-started/):
+  activation involves subscription checkout; do not perform it as part
+  of this package.
+- [Cloudflare spend management](https://developers.cloudflare.com/billing/manage/spend-management/):
+  documented spending limits cover selected services, not R2 in the
+  reviewed coverage list, and are not an exact invoice ceiling.
+  Budget alerts are notifications, not a synchronous deny mechanism.
+
+No authoritative R2 account-wide provider-enforced zero-spend ceiling has
+been verified. This is not a claim about the Owner's actual subscription or
+balance; neither was inspected by this package. Internal fail-closed
+admission, 70% allocation and the 90% stop reduce exposure but cannot
+remove provider-side in-flight work, metering lag, other account consumers,
+or unbounded financial effects outside the governor. No real credentials,
+subscription, token, buckets, provider transport, upload, activation or
+hosting configuration is created or changed. The existing disabled runtime
+configuration remains the hard code gate, and the Owner readiness page
+now explicitly reports the financial release decision without claiming
+access to the account.
+
+Before changing the decision, either establish a documented, independently
+enforced zero-spend boundary for all relevant resources or obtain separate
+Owner approval of a different provider/deployment model or changed financial
+requirement. Do not silently accept a residual billing risk. An actual
+provider verification run would additionally need exclusive authority,
+real bounded dispatch and authenticated quiescence/absence settlement.

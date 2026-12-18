@@ -2064,3 +2064,58 @@ complete durable grouped reservation and authenticated absence/closure,
 and decide whether a financially safe pilot can be run. Keep R2 and live
 storage routes disabled; if the strict no-paid condition cannot be met,
 obtain separate approval for a free-only alternative. No squash or merge yet.
+
+## PFS05I + PFS06C + PFS06D — combined acceptance and release gate
+
+Branch: `feat/platform-file-storage`, Draft PR #426. Reviewed published
+baseline: `add151a8172063252d1281fe5db8cdd822e8220d`;
+GitHub CI run 50262702896 completed successfully; reviewed main:
+`2b2cd494585cb194f947322c9b1e33aae53cef3d`. PR was draft, open and mergeable
+at inspection. New checkpoint commit IDs are determined by the installer
+after formatting and integrating current main. The installation report
+records the resulting exact head; new published head and remote CI are
+pending at package preparation.
+
+- PFS05I: strengthen the existing local Firebase emulator profile scenario.
+  Exercise concurrent same-revision updates (one success, one conflict),
+  preservation of unrelated and server-owned fields, invalid current photo
+  fallback rejection without mutation, and dormant pointer invalidation on
+  legacy photo removal. Require the explicit demo project and loopback
+  endpoints, never a live account. This does not attach a real managed asset.
+- PFS06C: add an isolated durable group reference over the existing
+  transaction repository. All six operations including maintenance and
+  extra lifecycle overhead must fit all scopes together or nothing is
+  reserved. A separate independent allowance remains mandatory for all
+  repository operations. Replay does not double charge, renew leases or
+  produce a normal provider permit. Stop, time/epoch checks, quarantine,
+  bounded claims and fixture-authenticated closure fail closed. Closure
+  never frees counters. This is not a production provider adapter.
+- PFS06D: official R2 pricing and spending-management documentation
+  reviewed on 2026-12-18. R2 zero-spend provider boundary is not verified;
+  activation is blocked. Distinguish this decision from unknown account
+  state in the pinned Owner view. Keep the existing activation denial,
+  no new public or live provider routes, no credentials and no subscription.
+  Detailed financial evidence and remaining gates are in
+  `docs/runbooks/PLATFORM_FILE_STORAGE_R2_PILOT.md`, section 10.
+
+Preparation verification: ten group test functions executed directly
+against the published serializable document fixture (pytest import shim,
+not the locked pytest suite). The installer gates the single push on
+targeted locked Ruff/pytest, frontend contract checks, lint/typecheck,
+the explicitly isolated real Firebase profile scenario (must execute and
+pass, not skip), and the new focused Firestore emulator group test.
+Dependency installation and actual emulator/browser execution were not
+available in the package preparation environment; those results and the
+new GitHub CI result remain pending. The standard CI collects the normal
+unit and frontend contract specs; the opt-in emulator proofs are mandatory
+in this local installer, not claimed as default CI execution. Nine direct
+Node readiness assertions and thirteen disposable repository installer
+scenarios (mocked test commands) passed. No real cloud account was accessed.
+
+Open: real managed-avatar attachment and joint lifecycle transaction,
+exclusive live authority, bounded production dispatch and independently
+observed real absence, provider-side financial boundary. Do not merge or
+activate solely on green tests. Next checkpoint: verify the exact published
+head and GitHub CI for this package, review the local emulator report,
+then determine a financially acceptable provider/deployment decision with
+the Owner before any live pilot. No automatic provider migration.

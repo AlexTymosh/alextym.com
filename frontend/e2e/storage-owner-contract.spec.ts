@@ -16,9 +16,10 @@ test("unknown usage and account state remain unknown, and no operation is availa
   expect(status).toMatchObject({
     policy: { internalFreeSharePercent: 70, hardStopPercent: 90, paidUsage: "forbidden" },
     usage: null, providerAccountState: "unverified",
+    releaseDecision: "blocked-no-verified-provider-hard-cap",
     operations: { usage: false, reconcile: false, stop: false, activate: false, restart: false },
   });
   expect(status?.gates.map(gate => gate.status)).toEqual([
-    "unverified", "unverified", "unverified", "legacy-only",
+    "blocked", "unverified", "unverified", "legacy-only",
   ]);
 });
