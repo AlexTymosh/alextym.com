@@ -113,6 +113,7 @@ tasks:
       - task: repo:diff-check
       - task: repo:cyrillic-check
       - task: portfolio:check
+      - node --test infra/cloudflare/platform-storage/admission.test.mjs infra/cloudflare/platform-storage/pilot_worker.test.mjs
 
   config:check:
     desc: Validate shared public project configuration.

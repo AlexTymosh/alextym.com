@@ -156,8 +156,17 @@ a valid current session and same-origin JSON. The server selects the UID from
 the session. Names are limited to 80 characters each. Uploaded PNG, JPEG and
 WebP images are decoded, stripped of metadata and resized to a 256-pixel WebP.
 The resulting image is limited to 100 KB. Each write rechecks admission and
-the profile revision in a Firestore transaction. Concurrent changes return 409.
-Profiles return `Cache-Control: no-store`.
+the profile revision in a Firestore transaction. Concurrent changes, malformed
+stored revisions, or exhausted safe-integer revisions return 409. An unchanged
+uploaded photo must have a valid stored legacy WebP fallback in that same
+transaction; otherwise supply a new image (400). Explicit provider photo choices
+are matched to the active, approved provider subject in the identity snapshot.
+The self-edit merges only profile fields, preserving administrative and other
+server-owned fields. A valid dormant storage pointer is left untouched for an
+unchanged upload; photo replacement or removal invalidates it. The client cannot
+supply an asset pointer and the read projection remains legacy-only.
+The existing Firestore quota circuit protects the save transaction; it is not
+a hard account-wide storage spending limit. Profiles return `Cache-Control: no-store`.
 The profile's `displayName` uses the available name or falls back to email.
 The browser's avatar editor accepts local JPEG, PNG and WebP files up to
 20,000,000 bytes and 64 megapixels. It respects camera orientation and scales
