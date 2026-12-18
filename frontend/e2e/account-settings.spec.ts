@@ -7,7 +7,11 @@ const emulator = "http://127.0.0.1:19099";
 const project = "demo-portfolio-lab";
 const password = "Demo123!";
 const enabled = process.env.LAB_EMULATOR_E2E === "true" &&
-  process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID === project && process.env.PLAYWRIGHT_BASE_URL === site;
+  process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID === project && process.env.PLAYWRIGHT_BASE_URL === site &&
+  process.env.FIREBASE_PROJECT_ID === project &&
+  process.env.FIREBASE_AUTH_EMULATOR_HOST === "127.0.0.1:19099" &&
+  process.env.FIRESTORE_EMULATOR_HOST === "127.0.0.1:18080" &&
+  process.env.NEXT_PUBLIC_FIREBASE_AUTH_EMULATOR_URL === emulator;
 
 async function register(page: Page) {
   const email = "account-" + randomBytes(8).toString("hex") + "@example.test";
@@ -156,18 +160,32 @@ test.describe("Site account settings", () => {
     });
     expect(seeded.ok()).toBeTruthy();
     const change = { firstName: "After", lastName: "Example", avatarSource: "upload", revision };
-    const updated = await page.request.post("/auth/profile", {
-      headers: { Origin: site }, data: { ...change, avatar_storage: { asset_id: "forged" } },
-    });
-    expect(updated.status()).toBe(200);
+    const contenders = await Promise.all(["After A", "After B"].map(firstName => page.request.post("/auth/profile", {
+      headers: { Origin: site }, data: { ...change, firstName, avatar_storage: { asset_id: "forged" } },
+    })));
+    expect(contenders.map(response => response.status()).sort()).toEqual([200, 409]);
     const after = await (await page.request.get("/auth/profile")).json();
-    expect(after.firstName).toBe("After");
+    expect(after.firstName).toBe(contenders[0].status() === 200 ? "After A" : "After B");
+    expect(after.revision).toBe(revision + 1);
     expect(after.avatarUrl).toMatch(/^data:image\/webp;base64,/);
     expect(after).not.toHaveProperty("avatar_storage");
     const read = await page.request.get(document, { headers: adminHeaders });
     expect(read.ok()).toBeTruthy();
     expect((await read.json()).fields).toMatchObject({ avatar_storage: link, storage_fixture_field: unrelated });
     expect((await page.request.post("/auth/profile", { headers: { Origin: site }, data: change })).status()).toBe(409);
+    // A stored pointer cannot justify keeping a missing legacy image.
+    const damaged = await page.request.patch(document + "?updateMask.fieldPaths=avatar_data_url", {
+      headers: adminHeaders, data: { fields: { avatar_data_url: { nullValue: null } } },
+    });
+    expect(damaged.ok()).toBeTruthy();
+    expect((await page.request.post("/auth/profile", {
+      headers: { Origin: site }, data: { ...change, revision: after.revision },
+    })).status()).toBe(400);
+    const intact = await page.request.get(document, { headers: adminHeaders });
+    expect(intact.ok()).toBeTruthy();
+    expect((await intact.json()).fields).toMatchObject({
+      avatar_storage: link, storage_fixture_field: unrelated, revision: { integerValue: String(after.revision) },
+    });
     expect((await page.request.post("/auth/profile", {
       headers: { Origin: site }, data: { ...change, avatarSource: "none", revision: after.revision },
     })).status()).toBe(200);
