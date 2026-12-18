@@ -83,3 +83,11 @@
 .skin[data-music-skin=vega-122s] .counter{background:#251b1c;color:#fa7575;text-shadow:0 0 3px #ee3030}
 .skin .transport button svg{width:18px;height:18px;vertical-align:middle}
 .skin[data-music-skin=vesna-212s4] .transport>button,.skin[data-music-skin=vega-122s] .transport>button{min-width:0}
+/* SP-UX2-B1: only the modern software player's UI follows the active room. */
+[data-room-theme] .skin .modernPlayer{--player-ink:var(--room-theme-ink);--player-muted:var(--room-theme-muted);--player-accent:var(--room-theme-accent);--player-accent-ink:var(--room-theme-surface);background:var(--room-theme-surface);border-color:var(--room-theme-border);color:var(--player-ink)}
+@supports (background:color-mix(in srgb,#000 47%,transparent)){[data-room-theme] .skin .modernPlayer{background:color-mix(in srgb,var(--room-theme-surface) var(--room-glass-opacity,47%),transparent);backdrop-filter:blur(var(--room-glass-blur,12px))}}
+[data-room-theme] .skin .sourceArt{background:color-mix(in srgb,var(--room-theme-surface) 85%,var(--room-theme-accent));border-color:var(--room-theme-border);color:var(--room-theme-ink)}
+[data-room-theme] .skin[data-music-skin=universal] .transport button{background:var(--room-theme-surface);color:var(--room-theme-ink);border-color:var(--room-theme-border)}
+[data-room-theme] .skin[data-music-skin=universal] .transport button[data-music-action=play]{background:var(--room-theme-accent);color:var(--room-theme-surface);border-color:var(--room-theme-accent)}
+[data-room-reduced=true] .skin .modernPlayer{background:var(--room-theme-surface);backdrop-filter:none}
+@media(prefers-reduced-transparency:reduce),(prefers-contrast:more),(forced-colors:active){[data-room-theme] .skin .modernPlayer{background:var(--room-theme-surface);backdrop-filter:none}}

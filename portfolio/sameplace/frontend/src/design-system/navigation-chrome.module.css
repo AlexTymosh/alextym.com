@@ -363,3 +363,27 @@
 .header[data-navigation-header=room][data-nav-density] .control[data-room-action="room.exit"]{isolation:isolate;color:#fff}
 .header[data-navigation-header=room][data-nav-density] .control[data-room-action="room.exit"]:hover:not(:disabled)::before{background:#934638}
 .header[data-navigation-header=room][data-nav-density] .control[data-room-action="room.exit"]:hover:not(:disabled){background:transparent;color:#fff}
+/* SP-UX2-B1: RoomGlass affects only surfaces, not the opacity of content.
+   Keep blur on the existing dedicated layer to avoid a new fixed containing block. */
+[data-room-theme] .sidePanel[data-room-side-panel]{
+  --panel-material:var(--room-theme-surface);--panel-line:var(--room-theme-border);
+  --surface:var(--room-theme-surface);--ink:var(--room-theme-ink);--foreground:var(--room-theme-ink);--text:var(--room-theme-ink);
+  --muted:var(--room-theme-muted);--border:var(--room-theme-border);--accent:var(--room-theme-accent);
+  --sp-panel:var(--surface);--sp-ink:var(--ink);--sp-accent:var(--accent);--sp-primary:var(--accent);--sp-primary-text:var(--surface);
+  --sp-input:var(--surface);--sp-focus:var(--accent);--sage:var(--accent);--seal:var(--accent);--sp-danger:var(--room-theme-danger);
+  --music-panel-surface:var(--surface);--music-panel-ink:var(--ink);--music-panel-border:var(--border);--music-panel-field:color-mix(in srgb,var(--surface) 88%,var(--ink));
+  color:var(--ink);color-scheme:dark;background:var(--panel-material)!important;
+}
+@supports ((background:color-mix(in srgb,#000 47%,transparent)) and (backdrop-filter:blur(12px))){
+  [data-room-theme] .sidePanel[data-room-side-panel]{background:color-mix(in srgb,var(--panel-material) var(--room-glass-opacity,47%),transparent)!important}
+  [data-room-theme] .sidePanel[data-room-side-panel]::before{backdrop-filter:blur(var(--room-glass-blur,12px))}
+}
+/* Retain contrast on interactive fields even over a bright video behind the panel. */
+[data-room-theme] .sidePanel[data-room-side-panel]:not([data-room-side-panel=music]) :is(button,input,select,textarea){--sage:var(--accent);--sp-primary:var(--accent);--sp-primary-text:var(--surface);accent-color:var(--accent)}
+[data-room-theme] .sidePanel[data-room-side-panel]:not([data-room-side-panel=music]) :is(button,summary)[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--surface)}
+[data-room-reduced=true] .sidePanel[data-room-side-panel]{background:var(--panel-material)!important}
+[data-room-reduced=true] .sidePanel[data-room-side-panel]::before{backdrop-filter:none}
+@media(prefers-reduced-transparency:reduce),(prefers-contrast:more),(forced-colors:active){
+  [data-room-theme] .sidePanel[data-room-side-panel]{background:var(--panel-material)!important}
+  [data-room-theme] .sidePanel[data-room-side-panel]::before{backdrop-filter:none}
+}

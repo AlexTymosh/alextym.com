@@ -616,3 +616,13 @@
 .scene .spectatorVideo{display:grid;place-items:center;aspect-ratio:16/9;overflow:hidden;font-size:.75rem}
 .scene .spectatorVideo video,.scene .spectatorVideo img{width:100%;height:100%;object-fit:cover}
 .scene .spectatorName{display:flex;align-items:center;gap:3px;padding:3px 5px;min-width:0;font-size:.72rem;overflow-wrap:anywhere}
+/* SP-UX2-B1: room materials and ordinary hand baseline. No changes to legal moves or lift. */
+.scene .menuSettings [data-room-switch=true]{display:flex;justify-content:space-between;align-items:center;gap:12px;text-align:left}
+.scene .tableHeader .statusPill,.scene .tableHeader .gameStatus small,.scene .boardTools button,.scene .handArea button:not(.tileButton),.scene .handActions [data-game-prompt=action],.scene .handActions [data-game-prompt=confirmation],.scene .handActions [data-game-prompt=hint]{background:var(--room-theme-surface,#34251a)!important;color:var(--room-theme-ink,#fff8ed);border-color:var(--room-theme-border,#c5a16e);backdrop-filter:none}
+@supports ((background:color-mix(in srgb,#000 47%,transparent)) and (backdrop-filter:blur(12px))){
+  .scene .tableHeader .statusPill,.scene .tableHeader .gameStatus small,.scene .boardTools button,.scene .handArea button:not(.tileButton),.scene .handActions [data-game-prompt=action],.scene .handActions [data-game-prompt=confirmation],.scene .handActions [data-game-prompt=hint]{background:color-mix(in srgb,var(--room-theme-surface,#34251a) var(--room-glass-opacity,47%),transparent)!important;backdrop-filter:blur(var(--room-glass-blur,12px));text-shadow:0 1px 2px #1c130e}
+}
+.scene .boardTools button[aria-pressed=true],.scene .handArea button[aria-pressed=true]:not(.tileButton){outline:2px solid var(--room-theme-accent,#f4ce91);outline-offset:-2px}
+@media(min-width:561px){.scene .hand{padding-bottom:0}}
+[data-room-reduced=true] .scene :is(.statusPill,.gameStatus small,.boardTools button,.handArea button:not(.tileButton),.handActions [data-game-prompt]){background:var(--room-theme-surface,#34251a)!important;backdrop-filter:none;text-shadow:none}
+@media(prefers-reduced-transparency:reduce),(prefers-contrast:more),(forced-colors:active){.scene :is(.statusPill,.gameStatus small,.boardTools button,.handArea button:not(.tileButton),.handActions [data-game-prompt]){background:var(--room-theme-surface,#34251a)!important;backdrop-filter:none;text-shadow:none}}

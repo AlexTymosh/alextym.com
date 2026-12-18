@@ -15,9 +15,15 @@ R02: publish committed recovery policy through a ref in a layout effect; stable 
 
 Candidate gates: repository hygiene, Ruff, backend suite, frontend contract/typecheck, browser and build/E2E. Full owner-local and Linux CI verification required. Production multiplayer acceptance is not implied by these checks. Verify actual 2–6 users plus spectators; force network loss before, during and after a move; confirm once-only revision, recovery without lounge exit, no active-tab takeover, no unauthorized media and continued chat/music. Confirm receive-only with camera/mic denied and browser autoplay fallback. Check 503/409, latency and transaction retries in production.
 
-## Remaining, not implemented by A
+A: merged in PR #429 (main `3cdd0b89ca1999ca927034b2d35c550ae9b01ff4`). Production multiplayer acceptance still pending.
 
-- B: Room SDK, navigation, materials (47% opacity / 12px blur), switches, invitations and responsive layout (1, 3, 4, 5, 7, 11, 12, 13, 15).
+## B1 — Room SDK materials and switches (candidate)
+
+Branch `feat/sameplace-sp-ux2-b`, base PR #429 squash. Shared overlay tokens 47% opacity / 12px blur, reduced mode 100% / 0px. Navigation header retains existing 77% / 22px for its independently verified contrast requirement pending navigation redesign. Propagate active palette to panels, dialogs, modern player and software playlist; physical retro hardware artwork remains unchanged. Add controlled accessible RoomSwitch for Domino settings and invitation selection; keep selection expanded by default and preserve permissions. Enhance confirmed playback indicator with a themed pulsing halo and reduced motion fallback. Remove bottom hand padding for desktop baseline; no changes to game rules, authority, default sound or selected tile lift. Extend existing browser assertions and unit tests. Visual contrast and full browser/CI verification remain required.
+
+## Remaining after B1 (not implemented by this checkpoint)
+
+- B2 (same branch/PR): responsive navigation and desktop labels (1, 13), unified ActivityTransitionDialog and preparation scene plus licensed real transparent Domino image (12), responsive table scale and low-height layout (15), validate B1 styling/hand alignment (5, 7, 11).
 - C: Domino geometry and animations (6, 10, 19).
 - D: Gameplay UI, settings, countdowns and round/match completion (2, 8, 14, 16, 17, 18, 20, 21, 22, 24, 25).
 - E: integrated production acceptance of all 26 requirements.
