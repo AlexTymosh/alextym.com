@@ -2297,7 +2297,57 @@ class ActivityHost:
 
         return self.store.run(execute)
 
-    def maintain_activity(self, actor, slug, proof, *, spaces):
+    def _restore_orphaned_links(self, unit, room, actor, proof, confirm_presence):
+        """Recover a dead transport, not a seat or another live browser tab.
+
+        The authorized scope and persisted grants must agree. The old controller
+        generation is retired atomically with its lock; no command is replayed.
+        """
+        if not proof.scope_id or not proof.scope_activity or not proof.live(actor.uid):
+            return False
+        record = p.activity(unit, room["id"], proof.scope_activity)
+        if (
+            record["lifecycle"] != "running"
+            or record["process_id"] != self.process_id
+            or record["meeting_id"] != proof.meeting_id
+        ):
+            return False
+        candidates = []
+        for seat in p.controllers(record):
+            links = proof.live(seat["uid"])
+            if seat["connection"] and seat["connection"] not in links and len(links) == 1:
+                candidates.append((seat, links[0]))
+        if not candidates:
+            return False
+        if p.index(unit, room["id"])["active"] != record["id"]:
+            return False
+        child = child_rooms.by_session(unit, room["id"], record["id"])
+        if not child or child["id"] != proof.scope_id:
+            return False
+        if any(
+            p.public_id(uid) not in child["grants"]
+            for uid in {actor.uid, record["organizer"], *(s["uid"] for s in p.controllers(record))}
+        ):
+            return False
+        self._require_continuity(room, record, proof, unit)
+        ref = ModuleRef.model_validate(record["module"])
+        if not self.registry.resolve_saved(ref).manifest().capabilities.reconnect:
+            return False
+        for seat, _ in candidates:
+            p.check_lock(unit, record, seat)
+        # Recheck the live roster immediately before buffering writes. Never
+        # hold Hub.lock across storage I/O. A racing transport loss will be
+        # reconciled on the next presence revision; old generations stay fenced.
+        if not confirm_presence():
+            return False
+        for seat, link in candidates:
+            seat.update(connection=link, generation=seat["generation"] + 1)
+            unit.set(p.lock_key(seat["uid"]), p.lock_value(record, seat))
+        record["revision"] += 1
+        p.save_activity(unit, record)
+        return True
+
+    def maintain_activity(self, actor, slug, proof, *, spaces, confirm_presence=None):
         """Atomic maintenance on one buffered UoW; publish only after commit."""
         now = self.now()
         recover_timing, resume_timing, deadline_timing = ((now, token_hex(32)) for _ in range(3))
@@ -2312,6 +2362,11 @@ class ActivityHost:
             changed = (
                 self.reconcile(actor, slug, proof, _unit=unit, _timing=recover_timing) is not None
             ) or changed
+            if spaces and proof.scope_activity and proof.live(actor.uid) and confirm_presence:
+                changed = (
+                    self._restore_orphaned_links(unit, room, actor, proof, confirm_presence)
+                    or changed
+                )
             if spaces and self.resume_admitted_preferans(
                 actor, slug, proof, _unit=unit, _timing=resume_timing
             ):
