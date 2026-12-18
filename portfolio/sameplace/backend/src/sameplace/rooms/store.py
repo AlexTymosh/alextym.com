@@ -3,7 +3,8 @@
 from collections.abc import Callable
 from copy import deepcopy
 from threading import RLock
-from time import perf_counter
+from random import uniform
+from time import perf_counter, sleep
 from typing import Any, Protocol, TypeVar
 
 from .game_storage_metrics import game_attribution
@@ -104,7 +105,29 @@ class FirestoreStore:
                     )
 
         try:
-            result = self.transactional(execute)(self.database.transaction(max_attempts=3))
+            try:
+                result = self.transactional(execute)(self.database.transaction(max_attempts=3))
+            except Exception as error:
+                # The SDK already retries commit conflicts. A provider ABORTED
+                # can also escape from begin/read or exhausted commit retries.
+                # Only retry a proven aborted transaction, never an ambiguous
+                # timeout, transport failure or arbitrary application exception.
+                if category not in {"activity_host", "game_projection", "recovery"}:
+                    raise
+                try:
+                    from google.api_core.exceptions import Aborted
+                except ImportError:
+                    raise error from None
+
+                aborted = isinstance(error, Aborted) or (
+                    isinstance(error, ValueError)
+                    and str(error).startswith("Failed to commit transaction in ")
+                    and isinstance(error.__cause__, Aborted)
+                )
+                if not aborted:
+                    raise
+                sleep(uniform(0.08, 0.22))
+                result = self.transactional(execute)(self.database.transaction(max_attempts=3))
         except Exception:
             storage_metrics.add(category, "transaction_failures")
             raise
