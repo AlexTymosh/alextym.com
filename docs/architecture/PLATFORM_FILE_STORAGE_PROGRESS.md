@@ -1995,3 +1995,72 @@ zero paid usage is an absolute condition and no provider-side hard
 stop can be established, choose an explicitly approved free-only
 alternative or keep R2 disabled; do not treat a billing alert or
 a conservative estimate as a guarantee. Keep Draft PR #426 open.
+
+## PFS05H / PFS04CH - 2026-12-18
+
+Branch `feat/platform-file-storage`, Draft PR #426. Published control SHA
+`bf2121f910b010536a4b7eafdde5c2cac35048e7`; GitHub CI run 50204317874
+completed successfully, main `2b2cd494585cb194f947322c9b1e33aae53cef3d`.
+PR remains open, draft and mergeable at inspection. The actual published
+host source blobs were used for this package. Four logical commits are
+prepared for one push; new published commit IDs and remote CI are pending.
+
+- PFS05H1: add an unmounted host identity adapter using the existing
+  verified Firebase token/session, revocation and durable admission checks.
+  Reject duplicate/malformed credentials and non-personal/reserved UIDs.
+  Require the configured, pinned Owner UID separately for administration:
+  the legacy `require_owner_identity` alias is admission-aware and is not
+  a strict Owner-only predicate. The new adapter is not a storage permit
+  and must follow a bounded ingress and budget gate on any future route.
+- PFS05H2: audit real writers to `portfolio_lab_profiles`. Self-profile
+  saves formerly replaced the entire document; the Owner Preferans alias
+  and directory organization writers already merge disjoint fields (the
+  latter has its own revision). Self-edit now writes a field allowlist in
+  the existing transaction, preserves unrelated and administrative fields,
+  checks current safe-integer revision and current legacy WebP fallback,
+  retains a valid dormant pointer without rewriting it and explicitly
+  deletes an invalidated pointer only when present. Reject client-supplied
+  pointers by ignoring them as before. Provider-specific photo selection
+  checks the Auth subject against the transaction's active identity record.
+  This also removes unnecessary profile pre-reads for ordinary edits and
+  applies the existing Firebase quota-error circuit to the transaction.
+  No change to the GET projection, SamePlace roster or account/photo display
+  format. Firebase Auth and Firestore do not share a cross-service transaction.
+- PFS04CH: extend the existing pinned-Owner settings page with an explicit
+  disabled release contract, policy limits, unknown usage and account state,
+  and separate release blockers. No live status call, polling, stop button,
+  activation, restart, or new storage API. Unknown is not zero.
+- PFS-H-DOCS: record the API contract, real profile writer audit, limitations
+  and next release gate in this ledger and the provider pilot runbook.
+
+Preparation verification: seven new backend unittest methods passed against
+the actual host admission policy using synthetic SDK claims/admission records.
+Eight independent Node assertions/test cases passed against the actual pure
+TypeScript profile and Owner readiness helpers. Eight repository checker
+regressions, Python compile, Git diff validation and 13 disposable Git
+installer scenarios passed (test commands mocked for installer scenarios). The new Playwright contract specs are part of the existing
+frontend E2E collection; the new backend test is collected by pytest. A
+local-demo-only Firebase emulator profile transaction scenario is added to the
+existing optional account-settings suite. The locked Python and frontend dependency installations are unavailable
+in this preparation environment;
+the installer runs those targeted locked checks before any push. The emulator
+scenario itself is not executed by the installer or by default non-emulator CI;
+run it with the existing isolated Lab emulator harness before live attachment
+integration. No provider or live Firebase calls, credential creation, hosting
+changes, R2 activation, paid subscription or production deployment.
+
+Remaining constraints: host identity is necessary, never sufficient for a
+storage action. Existing legacy profile removal does not coordinate a real asset
+journal; that joint transaction and lifecycle closure remain release blockers.
+The Owner page reports code policy, not external service state. No live
+provider usage, billing guarantees, account-safe rollover, or in-flight
+quiescence are established. The requested 90% hard stop is a policy over
+the 70% internal allocation, not an independently enforced provider ceiling.
+New commits remain in the same Draft PR after targeted and remote CI.
+
+Next checkpoint: confirm this package's remote CI and the isolated real
+profile transaction contract; then resolve provider-side financial safety,
+complete durable grouped reservation and authenticated absence/closure,
+and decide whether a financially safe pilot can be run. Keep R2 and live
+storage routes disabled; if the strict no-paid condition cannot be met,
+obtain separate approval for a free-only alternative. No squash or merge yet.

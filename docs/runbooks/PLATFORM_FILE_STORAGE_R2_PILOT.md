@@ -243,3 +243,27 @@ all of the following together:
   R2, do not create a paid subscription or API token, and obtain
   a separate decision on an alternative. No production drift
   or automatic upgrade is acceptable.
+
+## 9. Host preparation boundary (PFS05H / PFS04CH)
+
+Verified host admission and a pinned Owner are distinct from storage permission.
+The backend host identity adapter is deliberately unmounted; never wire it into
+a public route or call Firebase before a bounded ingress/admission gate. The
+legacy site profile route now merges only self-edit fields and uses the current
+transaction revision and photo fallback. No managed asset is created or served
+by this path. Once real attachments exist, replacing/removing a legacy avatar
+must coordinate pointer invalidation and metadata lifecycle in the same durable
+transaction, or be blocked during migration; deleting a dormant pointer alone
+does not authorize deleting an object, settling a reservation or releasing quota.
+
+The Owner page is a policy/readiness view, not a live status API. It cannot report
+subscription state, balances, provider usage, quiescence or stop confirmation.
+Do not display zero for unknown counters or enable control buttons before a
+real authenticated, budgeted authority exists. No new polling, metrics collection
+or provider calls were introduced by this preparation.
+
+Before a live host or provider pilot, review the actual isolated emulator profile
+transaction, provider billing boundary and authority/absence/settlement gates.
+If a free-only hard boundary cannot be established across the relevant accounts
+and all ingress, keep the gateway off and agree a different deployment model.
+Do not enable R2 just because the code or selected tests are green.
