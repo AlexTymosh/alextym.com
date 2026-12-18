@@ -14,12 +14,12 @@ test("unknown usage and account state remain unknown, and no operation is availa
   const status = storageOwnerReadiness("owner", "owner");
   expect(status).not.toBeNull();
   expect(status).toMatchObject({
-    policy: { internalFreeSharePercent: 70, hardStopPercent: 90, paidUsage: "forbidden" },
+    policy: { internalFreeSharePercent: 70, hardStopPercent: 90, paidUsage: "forbidden", residualBillingRisk: "accepted" },
     usage: null, providerAccountState: "unverified",
-    releaseDecision: "blocked-no-verified-provider-hard-cap",
+    releaseDecision: "r2-selected-pilot-pending",
     operations: { usage: false, reconcile: false, stop: false, activate: false, restart: false },
   });
   expect(status?.gates.map(gate => gate.status)).toEqual([
-    "blocked", "unverified", "unverified", "legacy-only",
+    "unverified", "unverified", "unverified", "legacy-only",
   ]);
 });

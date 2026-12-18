@@ -325,3 +325,37 @@ Owner approval of a different provider/deployment model or changed financial
 requirement. Do not silently accept a residual billing risk. An actual
 provider verification run would additionally need exclusive authority,
 real bounded dispatch and authenticated quiescence/absence settlement.
+
+## 11. PFS07A — Owner provider decision (2026-12-18)
+
+The Owner selected Cloudflare R2 as the platform storage provider, including
+the documented residual billing risk (option C). Section 10 remains the
+historical strict-zero-spend decision. The revised policy targets zero
+spend and forbids intentional paid usage, but does not promise a provider
+invoice ceiling. This selection is not approval to create a subscription,
+issue a credential, deploy a Worker, provision a bucket, or send a real
+data request. The explicit code flags remain disabled/strict.
+
+Keep all internal allocations and hard stops: at most 70% of verified
+remaining free headroom, at most 90% of that allocation for admission. For
+an otherwise unused R2 Standard free allowance, these imply ceilings of
+6.3 billion physical bytes, 630,000 Class A and 6.3 million Class B
+operations per billing period, subject to tighter daily/global/project/user
+and purpose bounds. The provider actually bills GB-month (daily peaks),
+not free instantaneous capacity or refundable deletion credits. Account
+competition, prior peaks, unconfirmed requests, lag, billing rounding
+and downstream infrastructure must still be included, not treated as zero.
+
+Official sources reviewed on 2026-12-18:
+- https://developers.cloudflare.com/r2/pricing/
+- https://developers.cloudflare.com/billing/manage/spend-management/
+- https://developers.cloudflare.com/r2/api/s3/conditional-operations/
+- https://developers.cloudflare.com/r2/reference/consistency/
+
+The selected provider does not authorize live dispatch. The separate
+PFS07C checkpoint must establish actual account status, a strictly
+scoped dev-only bucket/credential, independently budgeted durable
+authority and transaction store, bounded ingress, exclusive writers
+and a fresh evidence window, and obtain explicit activation approval.
+Production profile activation is separate. Do not change the existing
+legacy avatar path, enable public URLs, or enable paid usage.

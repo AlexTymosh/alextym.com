@@ -25,15 +25,16 @@ export default async function StorageSettingsPage() {
       <div><dt>Internal allocation policy</dt><dd>At most {readiness.policy.internalFreeSharePercent}% of verified free allowance</dd></div>
       <div><dt>Hard stop policy</dt><dd>{readiness.policy.hardStopPercent}% of internal allocation</dd></div>
       <div><dt>Charged usage</dt><dd>Unavailable (no verified snapshot)</dd></div>
-      <div><dt>Paid usage policy</dt><dd>Not permitted</dd></div>
+      <div><dt>Paid usage policy</dt><dd>Target zero; intentional paid usage not permitted</dd></div>
+      <div><dt>Provider billing risk</dt><dd>Residual risk accepted; no provider invoice cap verified</dd></div>
       <div><dt>Provider account state</dt><dd>Not verified by this page</dd></div>
     </dl>
     <h3>Release requirements</h3>
-    <p className={styles.description}>R2 release is blocked: a provider-enforced zero-spend ceiling
-      has not been established. Internal quotas and spending alerts are not a billing guarantee.</p>
+    <p className={styles.description}>R2 is selected, but the pilot and production release are not approved by this build.
+      Internal quotas and spending alerts are not a billing guarantee.</p>
     <dl className={styles.storagePolicy}>
       {readiness.gates.map(gate => <div key={gate.id}>
-        <dt>{gate.title}</dt><dd>{gate.status === "legacy-only" ? "Legacy only" : gate.status === "blocked" ? "Blocked" : "Not verified"}</dd>
+        <dt>{gate.title}</dt><dd>{gate.status === "legacy-only" ? "Legacy only" : "Not verified"}</dd>
       </div>)}
     </dl>
     <h3>Administration</h3>
