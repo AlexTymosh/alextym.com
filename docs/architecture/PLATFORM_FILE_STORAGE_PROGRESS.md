@@ -1833,3 +1833,33 @@ Next checkpoint: PFS06B1C isolated real control-plane acceptance only after
 verified account/plan and explicit approval, as recorded in the R2 pilot
 runbook. Then PFS06B2 wire/admission, followed by live host/profile, retention,
 security and R2 acceptance. No new PR, squash or merge yet.
+
+## PFS06B1C - 2026-12-18
+
+Branch feat/platform-file-storage, Draft PR #426, published control commit
+ef54047ae34a1c72bf3fba341e0c45536d17af05. GitHub CI run 50179772294 succeeded;
+main 2b2cd494585cb194f947322c9b1e33aae53cef3d at preparation.
+
+The Owner's isolated control-plane report
+platform-file-storage-pilot-20261218-005610-485.txt recorded PASS:
+Node protocol tests; Wrangler and single SQLite DO binding; signed bootstrap;
+wrong HMAC and replay denial; three ordinary writes and fourth denial;
+redeploy preserves the limit; eight ordinary reads and ninth denial;
+emergency stop and no reuse of emergency reserve. Cleanup returned the
+Worker to off, disabled its ingress and previews, and removed active keys.
+The temporary management API token was separately revoked. No R2
+activation, public binding, R2 credentials, production or paid subscription
+was added by this pilot.
+
+Dashboard inspection showed 15 Worker requests, zero Worker errors and
+P90 CPU 3 ms for the selected window. The Durable Object metrics still
+displayed zero requests/rows/duration/storage despite the successful
+functional checks: metric reporting/accounting is unresolved, not proof of
+zero usage. Redeployment is not proof of actual DO eviction and restoration.
+Provider charge ceilings, ingress including denied traffic, lost live reply
+and account-wide rollover/recovery remain unverified. The functional smoke
+is accepted, not the full financial or production acceptance. Preserve the
+disabled state and do not recreate the provisioned namespace.
+
+Next: PFS06B2A synthetic media-wire integration with the existing admission
+and reservation fences. R2 remains disabled.

@@ -113,7 +113,8 @@ https://developers.cloudflare.com/billing/manage/budget-alerts/ .
 R2 pricing and aggregation remain separate:
 https://developers.cloudflare.com/r2/pricing/ .
 Do not enable R2 if a zero-invoice boundary cannot be established under
-the approved policy. Current account evidence is unavailable.
+the approved policy. A limited account/control-plane smoke is recorded in
+section 6; provider accounting evidence is incomplete.
 
 The dev client enforces certificate verification, no environment proxy,
 no redirect/retry, fixed endpoint and signed request/reply, bounded body
@@ -148,3 +149,19 @@ partition and explicit approval:
 4. Only after acceptance decide the R2 wire/admission integration, all
    remaining Firestore/profile/retention/security gates and actual isolated
    R2 smoke. No R2 calls or deployment are part of the current ZIP or CI.
+
+
+## 6. Isolated control-plane functional smoke (PFS06B1C)
+
+The 2026-12-18 Owner report and separate dashboard inspection are recorded
+in PLATFORM_FILE_STORAGE_PROGRESS.md. A dedicated SQLite DO namespace was
+provisioned once and the signed protocol, denial, persistence across
+redeployment, and stop reserve passed the functional pilot. Worker route
+and previews were disabled, mode returned to off, active keys removed and
+the temporary management API token revoked. No R2 activation.
+
+Do not interpret blank/zero DO metrics as proof of zero cost. Real eviction,
+billing/row/ingress accounting, bounded denial overhead, and a lost live
+reply remain unproven. No new deployment or namespace bootstrap is needed
+for the synthetic integration checkpoint. The previous acceptance steps
+continue to govern any later live test.
