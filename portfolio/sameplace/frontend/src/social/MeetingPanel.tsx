@@ -29,7 +29,7 @@ import { Locations } from "./Locations";
 import {LocationNavigator,confirmRoomDeparture} from "./LocationNavigator.ru";
 import { ActivityPanel } from "../activities/ActivityPanel";
 import {ActivityWorkspace,SpaceInvitation,SpacePicker,UnfinishedTargetEntry} from "../activities/ActivitySpaces";
-import {recoverableProjection} from "../activities/launch-defaults";
+import {ActivityRecoveryBudget,dominoTurnAuthorityMissing,recoverableProjection} from "../activities/launch-defaults";
 import {parseUnfinishedHash,type UnfinishedTarget} from "../activities/unfinished-target";
 import PreferansLobby from "../activities/PreferansLobby.ru";
 import {preloadPreferansSurface} from "../activities/ActivitySurface";
@@ -196,17 +196,29 @@ export function MeetingPanel({uid,room,profiles,onProfiles,scale,onDenied,onRoom
   const joined=space?.state==="joined"?space:null;
   const activePacket=packetFor(livePacket,snapshot);
   const deniedActivity=!!space&&fatalActivityCode(activePacket?.code);
-  // One recovery attempt per activity visit after a persistent projection gap.
-  // Never reconnect on a permission failure and never replay a game command here.
-  const automaticRecovery=useRef<string|null>(null);
+  // Two bounded retries per incident. A fresh socket alone cannot reset the budget.
+  const automaticRecovery=useRef(new ActivityRecoveryBudget());
   const liveActivity=joined?.activity_id??null;
-  const projectionGap=!!liveActivity&&!!snapshot?.activity_runtime?.live_views&&recoverableProjection(activePacket?.code)&&(!activePacket?.view||!!activePacket.code||activePacket.runtime_revision!==snapshot.activity_runtime.revision);
+  const recoveryScope=liveActivity&&snapshot&&joined?JSON.stringify([snapshot.room_id,snapshot.meeting_id,joined.id,liveActivity]):null;
+  const projectionGap=!!liveActivity&&!!snapshot?.activity_runtime?.live_views&&recoverableProjection(activePacket?.code)&&(!activePacket?.view||!!activePacket.code||activePacket.runtime_revision!==snapshot.activity_runtime.revision||dominoTurnAuthorityMissing(activePacket.view));
+  const mayAutoRecover=!!recoveryScope&&!deniedActivity&&status==="online"&&recoverableProjection(activePacket?.code);
+  const recoverAutomatically=useCallback(()=>{
+    const current=latestRoomSnapshot.current,space=current?.activity_runtime?.space;
+    if(!mayAutoRecover||!recoveryScope||document.visibilityState!=="visible"||explicitDominoExit.current||!current||space?.state!=="joined"||JSON.stringify([current.room_id,current.meeting_id,space.id,space.activity_id])!==recoveryScope)return;
+    if(automaticRecovery.current.take(recoveryScope,Date.now()))setGeneration(v=>v+1);
+  },[mayAutoRecover,recoveryScope]);
   useEffect(()=>{
-    if(!liveActivity)return;
-    if(!projectionGap||deniedActivity||status!=="online"||automaticRecovery.current===liveActivity)return;
-    const timer=setTimeout(()=>{if(document.visibilityState!=="visible"||explicitDominoExit.current||latestRoomSnapshot.current?.activity_runtime?.space?.activity_id!==liveActivity)return;automaticRecovery.current=liveActivity;setGeneration(v=>v+1);},6000);
-    return()=>clearTimeout(timer);
-  },[liveActivity,projectionGap,deniedActivity,status]);
+    const gate=automaticRecovery.current;
+    const healthy=mayAutoRecover&&!projectionGap;
+    gate.observe(recoveryScope,healthy,Date.now());
+    if(!mayAutoRecover||!recoveryScope)return;
+    if(healthy){const timer=setTimeout(()=>gate.observe(recoveryScope,true,Date.now()),20050);return()=>clearTimeout(timer);}
+    const delay=gate.delay(recoveryScope,Date.now());if(delay===null)return;
+    let timer:ReturnType<typeof setTimeout>|undefined;
+    const schedule=()=>{clearTimeout(timer);if(document.visibilityState==="visible")timer=setTimeout(recoverAutomatically,Math.max(12000,gate.delay(recoveryScope,Date.now())??0));};
+    schedule();document.addEventListener("visibilitychange",schedule);
+    return()=>{clearTimeout(timer);document.removeEventListener("visibilitychange",schedule);};
+  },[recoveryScope,projectionGap,mayAutoRecover,recoverAutomatically]);
   const retained=!deniedActivity&&(!snapshot||joined||reconnectPending)?recoveryFor(recovery,waitingTable?.id??null,snapshot):null;
   const sceneRecovering=!!retained&&(!joined||!activePacket?.view||!!activePacket.code)&&!deniedActivity;
   const sceneSnapshot=sceneRecovering?(joined?snapshot:retained?.snapshot):snapshot;
@@ -297,7 +309,7 @@ export function MeetingPanel({uid,room,profiles,onProfiles,scale,onDenied,onRoom
       {!deniedActivity&&!sceneSpace&&waitingTable&&!recoveringLaunch&&<section className={spaceStyles.workspace} data-activity-workspace="true"><PreferansLobby slug={room.slug} tableColor={tableColor} connected={false} scale={scale} spaceId={waitingTable.id} people={waitingTable.people} profiles={profiles} media={media.view} seats={waitingTable.seats} controls={null} waiting statusMessage={t(status==="auth_required"?"connection.auth_required":"space.syncing")}>{null}</PreferansLobby></section>}
       {deniedActivity&&<p role="alert" className={styles.reconnect}>{t("error.ACCESS_DENIED")}</p>}
       {recoveringLaunch&&!dominoRecovery&&<p role="status" className={styles.reconnect}>{t("space.syncing")}</p>}
-      {!dominoRecovery&&!exitRestoring&&!recoveringLaunch&&sceneSnapshot&&sceneSpace&&<ActivityWorkspace renderHeader={renderHeader} inLounge={inLounge} entryChunkError={preferansChunk==="error"} retryEntryChunk={retryPreferansChunk} retryLiveEntry={()=>setGeneration(v=>v+1)} moderateMic={sceneRecovering?undefined:moderateMic} recovering={sceneRecovering} showFps={showFps} key={sceneSpace.id} tableColor={tableColor} hintSend={frame=>hintTransport.current?.(frame)??false} scale={scale} room={room} snapshot={sceneSnapshot} space={sceneSpace} livePacket={scenePacket} profiles={profiles} media={media.view} onLounge={()=>setTool("activity")} onLeaveIntent={()=>clearLeaveIntent(sceneSpace.id)} onLeaveRejected={rejectLeaveIntent} controls={<>{soundControl}<MediaPanel provider={media.provider} view={media.view} audio={media.audio} blocked={soundBlocked} retrySound={()=>{setSoundBlocked(false);soundRetry.current?.();}}/><button type="button" className={styles.deviceGear} title={t("media.settings")} aria-label={t("media.settings")} onClick={()=>toggle("audio")}><RoomIcon name="manage"/></button></>}/>}
+      {!dominoRecovery&&!exitRestoring&&!recoveringLaunch&&sceneSnapshot&&sceneSpace&&<ActivityWorkspace renderHeader={renderHeader} inLounge={inLounge} entryChunkError={preferansChunk==="error"} retryEntryChunk={retryPreferansChunk} retryLiveEntry={()=>setGeneration(v=>v+1)} recoverAutomatically={recoverAutomatically} moderateMic={sceneRecovering?undefined:moderateMic} recovering={sceneRecovering} showFps={showFps} key={sceneSpace.id} tableColor={tableColor} hintSend={frame=>hintTransport.current?.(frame)??false} scale={scale} room={room} snapshot={sceneSnapshot} space={sceneSpace} livePacket={scenePacket} profiles={profiles} media={media.view} onLounge={()=>setTool("activity")} onLeaveIntent={()=>clearLeaveIntent(sceneSpace.id)} onLeaveRejected={rejectLeaveIntent} controls={<>{soundControl}<MediaPanel provider={media.provider} view={media.view} audio={media.audio} blocked={soundBlocked} retrySound={()=>{setSoundBlocked(false);soundRetry.current?.();}}/><button type="button" className={styles.deviceGear} title={t("media.settings")} aria-label={t("media.settings")} onClick={()=>toggle("audio")}><RoomIcon name="manage"/></button></>}/>}
       {available&&snapshot&&locationScope&&<LocationNavigator snapshot={snapshot} room={room} open={locationsOpen} onClose={()=>setTool(old=>old==="locations"?"":old)} packet={activePacket?.runtime_revision===snapshot.activity_runtime?.revision&&!activePacket?.code?activePacket:null} onCatalogue={()=>setTool("activity")} onLeaveIntent={()=>clearLeaveIntent(joined?.id)} onGossipLeaveIntent={()=>gossipReentry.current?.forget()} onLeaveRejected={rejectLeaveIntent}/>}
       <RoomRadio onPlayingState={setMusicPlaying} room={room} snapshot={snapshot} mediaState={media.view.state} mediaView={media.view} mediaProvider={media.provider} online={status==="online"&&!deniedActivity&&!exitRestoring} open={radioOpen&&!dominoRecovery&&!exitRestoring&&!deniedActivity} onClose={()=>setTool(old=>old==="music"?"":old)} preferences={media.audio} speaking={media.view.speaking} updateAudio={media.updateAudio} libraryAccount={status==="auth_required"||deniedActivity?undefined:uid}/>
       <RoomChats room={room} snapshot={snapshot} online={status==="online"} me={me?.id??""} open={chatOpen&&!dominoRecovery&&!exitRestoring&&!deniedActivity} onClose={()=>setTool(old=>old==="chat"?"":old)} onLatest={chat.latest} onCommonVisible={chat.commonVisible}/>
