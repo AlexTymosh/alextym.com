@@ -11,6 +11,7 @@ from .providers.sdk import R2Connection
 from .quota import AdmissionRequest, Operation
 from .quota_credits import BlockAdmission, ReadCreditBlock
 from .quota_store import CONTROL, Transaction, TransactionCost, Transactions, decode_control
+from .wire_exchange import OfflineWireExchange, request_headers
 
 WIRE_CONTROL_COST = TransactionCost(1, 0)
 _READ_METHODS = {Operation.GET: ("GET", "GetObject"), Operation.HEAD: ("HEAD", "HeadObject")}
@@ -58,10 +59,14 @@ class OfflineReadWireFence:
         block: ReadCreditBlock,
         transactions: Transactions,
         admission: BlockAdmission,
+        *,
+        simulation: OfflineWireExchange | None = None,
     ) -> None:
         if (
             not isinstance(request, AdmissionRequest)
             or not isinstance(block, ReadCreditBlock)
+            or (simulation is not None and type(simulation) is not OfflineWireExchange)
+            or block._admission is not admission
             or request.cost.maintenance
             or not isinstance(key, ObjectKey)
             or request.scope.purpose != key.purpose
@@ -72,6 +77,9 @@ class OfflineReadWireFence:
             or request.cost.downstream.firestore_reads < 2
         ):
             raise Invalid("Read reservation does not cover wire target and control read")
+        self._connection = connection
+        self._key = key
+        self._simulation = simulation
         self._request = request
         self._block = block
         self._transactions = transactions
@@ -109,7 +117,7 @@ class OfflineReadWireFence:
             raise Disabled("SDK request does not match the reserved target")
         # Reject range/conditional/override requests, arbitrary bodies, and
         # alternate authority. The URL is exact and contains no query string.
-        headers = {name.lower(): value for name, value in request.headers.items()}
+        headers = request_headers(request.headers.items())
         allowed = {
             "user-agent",
             "x-amz-date",
@@ -122,10 +130,15 @@ class OfflineReadWireFence:
         }
         if not headers.keys() <= allowed:
             raise Disabled("Unexpected SDK read header")
-        if headers.get("host", self._host) not in (self._host, self._host.encode()):
+        if headers.get("host", self._host) != self._host:
             raise Disabled("SDK host does not match the reserved target")
-        if headers.get("content-length", "0") not in ("0", b"0", 0):
+        if headers.get("content-length", "0") != "0":
             raise Disabled("SDK read cannot carry a request body")
+        if headers.get("amz-sdk-request", "attempt=1") != "attempt=1":
+            raise Disabled("SDK retry not admitted")
+        empty = sha256(b"").hexdigest()
+        if headers.get("x-amz-content-sha256", empty) != empty:
+            raise Disabled("Unexpected signed read payload")
 
     def _refresh(self, tx: Transaction) -> None:
         doc = tx.read(CONTROL)
@@ -146,8 +159,20 @@ class OfflineReadWireFence:
                 raise Conflict("Wire attempt already consumed")
             # Invalid, rejected and ambiguous attempts cannot retry this fence.
             self._used = True
+            prepared = None
             try:
                 self._validate_request(request, event_name)
+                if self._simulation is not None:
+                    prepared = self._simulation._prepare(
+                        request,
+                        self._connection,
+                        self._request.cost.operation,
+                        self._key,
+                        self._request.cost.object_bytes,
+                        0,
+                        self._request.cost.downstream.render_bytes,
+                        lambda frozen: self._validate_request(frozen, event_name),
+                    )
                 self._admission.consume(WIRE_CONTROL_COST)
                 self._transactions.run(self._refresh, WIRE_CONTROL_COST)
                 # Checks the independent stop and monotonic expiry after the
@@ -155,6 +180,12 @@ class OfflineReadWireFence:
                 # socket send; this is an offline acceptance boundary only.
                 self._block.consume(self._request)
                 self._accepted = True
+                if self._simulation is not None:
+                    assert prepared is not None
+                    self._simulation._exchange(prepared, self._block._wire_remaining_ms)
             except Exception:
                 raise Disabled("Offline wire admission denied") from None
+            finally:
+                if self._simulation is not None and prepared is not None:
+                    self._simulation._discard(prepared)
             raise Disabled("Offline wire validated; network dispatch remains disabled")

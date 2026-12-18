@@ -128,6 +128,14 @@ class ReadCreditBlock:
             self._remaining = 0
             raise
 
+    def _wire_remaining_ms(self) -> int:
+        """Remaining lease for an in-flight synthetic exchange, never a new grant."""
+        if os.getpid() != self._pid:
+            raise Disabled("Credit block belongs to another process")
+        with self._lock:
+            self._require_time()
+            return self._deadline - self._last
+
     def consume(self, request: AdmissionRequest) -> None:
         # Check PID before acquiring a lock that may have been held at fork.
         if os.getpid() != self._pid:

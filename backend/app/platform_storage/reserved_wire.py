@@ -38,6 +38,7 @@ from .quota_store import (
     Transactions,
     decode_control,
 )
+from .wire_exchange import OfflineWireExchange, request_headers
 from .wire_fence import WIRE_CONTROL_COST
 
 _METHODS = {
@@ -180,19 +181,6 @@ def _now(clock: Callable[[], int]) -> int:
     return value
 
 
-def _headers(request: Any) -> dict[str, str]:
-    headers = {}
-    for name, value in request.headers.items():
-        if not isinstance(name, str) or name.lower() in headers:
-            raise Disabled("Invalid or duplicate wire header")
-        if isinstance(value, bytes):
-            value = value.decode("ascii")
-        if not isinstance(value, str) or "\r" in value or "\n" in value:
-            raise Disabled("Invalid wire header value")
-        headers[name.lower()] = value
-    return headers
-
-
 def _body_digest(body: Any, size: int) -> str:
     # Real pinned SDK wraps bytes in BytesIO. Do not call arbitrary read/seek
     # methods, accept a streaming iterator, or allocate from unbounded input.
@@ -221,8 +209,14 @@ class OfflineReservedWireFence:
         transactions: Transactions,
         admission: BlockAdmission,
         clock_ms: Callable[[], int] = _monotonic_ms,
+        *,
+        simulation: OfflineWireExchange | None = None,
     ) -> None:
-        if not isinstance(target, ReservedWireTarget) or not isinstance(reservation, Reservation):
+        if (
+            not isinstance(target, ReservedWireTarget)
+            or not isinstance(reservation, Reservation)
+            or (simulation is not None and type(simulation) is not OfflineWireExchange)
+        ):
             raise Invalid("Invalid reserved wire admission")
         request = reservation.request
         cost = request.cost
@@ -241,6 +235,7 @@ class OfflineReservedWireFence:
         ):
             raise Invalid("Reservation does not cover exact wire operation and overhead")
         self._target = target
+        self._simulation = simulation
         self._reservation = reservation
         self._transactions = transactions
         self._admission = admission
@@ -273,7 +268,7 @@ class OfflineReservedWireFence:
             or request.url != target.url
         ):
             raise Disabled("SDK request does not match reserved target")
-        headers = _headers(request)
+        headers = request_headers(request.headers.items())
         allowed = _COMMON_HEADERS | (_PUT_HEADERS if target.operation == Operation.PUT else set())
         if not headers.keys() <= allowed:
             raise Disabled("Unexpected SDK wire header")
@@ -341,8 +336,21 @@ class OfflineReservedWireFence:
             if self._used:
                 raise Conflict("Wire attempt already consumed")
             self._used = True
+            prepared = None
             try:
                 self._validate(request, event_name)
+                if self._simulation is not None:
+                    target = self._target
+                    prepared = self._simulation._prepare(
+                        request,
+                        target.connection,
+                        target.operation,
+                        target.key,
+                        target.object_bytes,
+                        target.minimum_list_bytes,
+                        self._reservation.request.cost.downstream.render_bytes,
+                        lambda frozen: self._validate(frozen, event_name),
+                    )
                 started = _now(self._clock)
                 self._admission.require_active()
                 # Confirmed durable claim, even across competing fence instances.
@@ -360,6 +368,22 @@ class OfflineReservedWireFence:
                 ):
                     raise Disabled("Reserved wire lease expired during claim or refresh")
                 self._accepted = True
+                if self._simulation is not None:
+                    assert prepared is not None
+                    last = ended
+
+                    def remaining_ms() -> int:
+                        nonlocal last
+                        now = _now(self._clock)
+                        if now < last or now >= started + ttl:
+                            raise Disabled("Reserved wire lease expired or clock reversed")
+                        last = now
+                        return started + ttl - now
+
+                    self._simulation._exchange(prepared, remaining_ms)
             except Exception:
                 raise Disabled("Offline reserved wire admission denied") from None
+            finally:
+                if self._simulation is not None and prepared is not None:
+                    self._simulation._discard(prepared)
             raise Disabled("Offline reserved wire validated; network dispatch remains disabled")

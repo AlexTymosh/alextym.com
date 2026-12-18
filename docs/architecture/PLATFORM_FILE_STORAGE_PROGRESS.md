@@ -1863,3 +1863,54 @@ disabled state and do not recreate the provisioned namespace.
 
 Next: PFS06B2A synthetic media-wire integration with the existing admission
 and reservation fences. R2 remains disabled.
+
+## PFS06B2A - 2026-12-18
+
+Branch feat/platform-file-storage, Draft PR #426, reviewed published control
+commit ef54047ae34a1c72bf3fba341e0c45536d17af05. The PFS06B1C evidence and
+PFS06B2A code are packaged as separate logical commits with one push only
+after local checks; actual commit IDs and remote CI are pending installation.
+
+- Add an explicitly synthetic-only bounded exchange inside the existing
+  GET/HEAD credit and PUT/DELETE/LIST durable reservation fences. The
+  fixed fixture connection and exact HTTPX MockTransport are mandatory.
+  The existing SDK deny hook still raises even on successful simulation.
+  No application entry point or real socket transport is added.
+- Snapshot and revalidate the first-attempt signed SDK envelope against
+  the exact target, body, digest, length and immutable-write constraints;
+  reserve the full estimated application envelope before any exchange.
+  Reject changed framing, compressed or prebuffered responses, redirect,
+  malformed/mismatched metadata, oversized, partial or excessive chunks.
+  Bound the overall async exchange by the remaining monotonic lease
+  and three seconds. Preserve already consumed budgets even on denial
+  or unknown response. Return diagnostics (status, sizes, digest) only;
+  never media bytes, inventory, finalization or a refund.
+- Exercise independently signed remote admission using a synthetic
+  request/reply fixture. This is not another live control-plane test.
+  Existing SDK test coverage is extended to all five operations with
+  an independent socket tripwire.
+
+Preparation verification: eight new unittest methods passed (including
+multiple parameterized fault subcases), one locked SDK method skipped
+because boto3/botocore are absent here. Eleven existing authority HTTPS
+unittest methods and eighteen Node control-plane tests passed. Fixture
+imports use the existing import-only pytest shim; no locked pytest or Ruff
+claim. Python compile and diff checks passed. The installer runs Ruff and
+the existing collected platform storage tests using the pinned dependencies
+before committing/publishing. No cloud calls, live Firestore, activation or
+production checks. Full GitHub task ci remains pending.
+
+Limitations: this exchange estimates application bytes, not TLS, network
+or provider billable bytes. The synthetic LIST envelope is not a validated
+inventory page. The mock handler is trusted local test code, not a security
+sandbox. Cancellation/OS cleanup and provider processing may exceed a
+client deadline; rejecting a late reply does not undo work. A stop may race
+an already admitted operation. There is still no live data transport,
+provider cost proof, lifecycle closure, production host/profile integration,
+account-safe rollover or deployment approval.
+
+Next: first reconcile the actual CI and locked SDK acceptance. PFS06B2B
+must resolve the charge model and live one-attempt transport/result contract
+before any R2 activation; the remaining PFS04C/PFS05 runtime routes, profile
+and storage rollout depend on these gates. Preserve PLATFORM_STORAGE_ENABLED
+=false and STORAGE_ALLOW_PAID_USAGE=false. No squash or merge yet.

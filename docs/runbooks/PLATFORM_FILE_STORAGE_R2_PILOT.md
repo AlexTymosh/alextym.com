@@ -165,3 +165,21 @@ billing/row/ingress accounting, bounded denial overhead, and a lost live
 reply remain unproven. No new deployment or namespace bootstrap is needed
 for the synthetic integration checkpoint. The previous acceptance steps
 continue to govern any later live test.
+
+
+## 7. Synthetic media-wire gate (PFS06B2A)
+
+All media SDK hooks still prohibit network dispatch. A fixture-only
+exchange tests the signed request envelope, precharged transfer bound,
+one-attempt semantics, monotonic deadline, bounded raw response and
+verified read metadata/digest. It accepts only the synthetic connection
+and an exact HTTPX MockTransport. A successful observation is not a data
+result or a permission to complete a reservation. No LIST inventory parser
+or real socket factory is provided. Tests must not use real credentials.
+
+The next gate requires accounting for actual provider operations and bytes,
+including denial/lost responses and cleanup; a reviewed single-attempt
+transport, strict authenticated response/result handling, domain
+authorization, and safe reservation settlement. The account-level zero-paid
+usage boundary remains unresolved. Do not activate or subscribe to R2
+based on the mock test results or a green CI alone.
