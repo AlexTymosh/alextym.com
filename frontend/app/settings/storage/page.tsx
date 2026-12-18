@@ -1,6 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import { currentLabSession } from "../../../lib/portfolio-lab/project-access-server";
 import { getOwnerUid, isLabEnabled } from "../../../lib/portfolio-lab/firebase-server";
+import { storageOwnerReadiness } from "../../../lib/portfolio-lab/storage-owner-readiness";
 import styles from "../../../components/settings.module.css";
 
 export const dynamic = "force-dynamic";
@@ -10,24 +11,32 @@ export default async function StorageSettingsPage() {
   if (!isLabEnabled()) notFound();
   const session = await currentLabSession().catch(() => null);
   if (!session) redirect("/sign-in");
-  const owner = getOwnerUid();
-  if (!owner || session.uid !== owner) notFound();
+  const readiness = storageOwnerReadiness(session.uid, getOwnerUid());
+  if (!readiness) notFound();
 
-  // No storage API calls, polling, or guessed quota values while the gateway
-  // is deliberately unmounted. Legacy avatars continue to work as before.
+  // No storage API calls, polling, or guessed quota values. This page reports
+  // release policy only; it cannot attest to external account configuration.
   return <section className={styles.storageSection}>
     <h2>File storage</h2>
-    <p role="status" className={styles.storageStatus}>Disabled — provider not activated</p>
+    <p role="status" className={styles.storageStatus}>Disabled — storage gateway not mounted</p>
     <p className={styles.description}>Account photos continue to use the existing profile service.
-      Storage diagnostics are unavailable until the isolated provider and budget checks are accepted.</p>
+      This build does not query the external storage account or display live billing information.</p>
     <dl className={styles.storagePolicy}>
-      <div><dt>Internal allocation</dt><dd>At most 70% of the verified free allowance</dd></div>
-      <div><dt>Hard stop</dt><dd>90% of the internal allocation</dd></div>
+      <div><dt>Internal allocation policy</dt><dd>At most {readiness.policy.internalFreeSharePercent}% of verified free allowance</dd></div>
+      <div><dt>Hard stop policy</dt><dd>{readiness.policy.hardStopPercent}% of internal allocation</dd></div>
       <div><dt>Charged usage</dt><dd>Unavailable (no verified snapshot)</dd></div>
-      <div><dt>Paid usage</dt><dd>Not permitted by policy</dd></div>
+      <div><dt>Paid usage policy</dt><dd>Not permitted</dd></div>
+      <div><dt>Provider account state</dt><dd>Not verified by this page</dd></div>
+    </dl>
+    <h3>Release requirements</h3>
+    <dl className={styles.storagePolicy}>
+      {readiness.gates.map(gate => <div key={gate.id}>
+        <dt>{gate.title}</dt><dd>{gate.status === "legacy-only" ? "Legacy only" : "Not verified"}</dd>
+      </div>)}
     </dl>
     <h3>Administration</h3>
-    <p className={styles.description}>Dry-run reconciliation and emergency stop require an approved
-      storage authority. Activation and restart are not available from this page.</p>
+    <p className={styles.description}>Usage, dry-run reconciliation and emergency stop are unavailable
+      through this page. Activation and restart remain unavailable. No quota or billing guarantee is
+      implied by the displayed policy.</p>
   </section>;
 }
