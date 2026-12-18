@@ -1,9 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getFirestore } from "firebase-admin/firestore";
+import { FieldValue, getFirestore } from "firebase-admin/firestore";
 import sharp from "sharp";
 import { getAccountProfile } from "../../../lib/portfolio-lab/account-profile-server";
-import { validProfileName } from "../../../lib/portfolio-lab/account-profile";
-import { retainedAvatarStorage } from "../../../lib/portfolio-lab/profile-storage-reference";
+import { providerPhotoUrl, validProfileName } from "../../../lib/portfolio-lab/account-profile";
+import { isProfileRevision, planLegacyProfileEdit } from "../../../lib/portfolio-lab/profile-storage-reference";
+import { isLabOAuthProvider, labOAuthBindings } from "../../../lib/portfolio-lab/admission-policy";
+import { firebaseQuota } from "../../../lib/portfolio-lab/firestore-quota";
 import { getLabAdminAuth, getOwnerUid, isLabEnabled } from "../../../lib/portfolio-lab/firebase-server";
 import { currentLabSession } from "../../../lib/portfolio-lab/project-access-server";
 import { decideLabAdmission } from "../../../lib/portfolio-lab/lab-admission-server";
@@ -51,15 +53,15 @@ export async function POST(request: NextRequest) {
     const body = await readLabJson(request, 3_000_000);
     if (body === "too_large") return reply({ error: "Image must be smaller than 2 MB" }, 413);
     if (!body || !validProfileName(body.firstName) || !validProfileName(body.lastName) ||
-        !Number.isSafeInteger(body.revision) || (body.revision as number) < 0) {
+        !isProfileRevision(body.revision)) {
       return reply({ error: "Enter names of up to 80 characters" }, 400);
     }
-    const profile = await getAccountProfile(session.uid);
+    const revision = body.revision;
     const firstName = body.firstName.trim();
     const lastName = body.lastName.trim();
     const source = body.avatarSource;
     if (source !== "account" && source !== "none" && source !== "upload" &&
-        !profile.providerPhotos.some((photo) => photo.provider === source)) {
+        !isLabOAuthProvider(source)) {
       return reply({ error: "Choose an available account photo" }, 400);
     }
     let uploaded: string | null = null;
@@ -67,35 +69,41 @@ export async function POST(request: NextRequest) {
       try { uploaded = await avatarImage(body.avatarData); }
       catch { return reply({ error: "Choose a PNG, JPEG or WebP image smaller than 2 MB" }, 400); }
     }
-    if (source === "upload" && !uploaded && profile.avatarSource !== "upload") {
-      return reply({ error: "Choose an image to upload" }, 400);
-    }
+    firebaseQuota.requireAvailable();
     const auth = await getLabAdminAuth();
+    // An explicit provider choice must still match the currently approved
+    // subject in the transaction. No profile pre-read is needed for uploads,
+    // name edits, account/default photos or removal.
+    let providerSubject: string | null = null;
+    if (isLabOAuthProvider(source)) {
+      const user = await auth.getUser(session.uid);
+      const provider = user.providerData.find((item) => item.providerId === source && providerPhotoUrl(item.photoURL));
+      if (user.disabled || !provider?.uid) return reply({ error: "Choose an available account photo" }, 400);
+      providerSubject = provider.uid;
+    }
     const db = getFirestore(auth.app);
     const ref = db.collection("portfolio_lab_profiles").doc(session.uid);
     const identity = db.collection("portfolio_lab_identities").doc(session.uid);
-    const status = await db.runTransaction(async (transaction) => {
+    const status = await firebaseQuota.run(() => db.runTransaction(async (transaction) => {
       const [stored, admission] = await transaction.getAll(ref, identity);
-      if (decideLabAdmission(session, getOwnerUid(), admission.data()) !== "allowed") return 403;
-      const current = stored.data();
-      if ((current?.revision ?? 0) !== body.revision) return 409;
-      const storage = retainedAvatarStorage(current, source, uploaded !== null);
+      const record = admission.data();
+      if (decideLabAdmission(session, getOwnerUid(), record) !== "allowed") return 403;
+      if (isLabOAuthProvider(source) && (!providerSubject || !record || record.uid !== session.uid ||
+          record.status !== "active" || labOAuthBindings(record)[source] !== providerSubject)) return 400;
+      const edit = planLegacyProfileEdit(stored.data(), { firstName, lastName, source, revision, uploaded });
+      if (edit.status !== 200) return edit.status;
+      // Merge only the self-edit fields. An explicit delete preserves the
+      // previous pointer invalidation semantics without replacing the document.
       transaction.set(ref, {
-        first_name: firstName, last_name: lastName,
-        avatar_source: source,
-        avatar_data_url: source === "upload" ? (uploaded || current?.avatar_data_url || null) : null,
-        // Preserve only an existing server-owned pointer on a name-only edit.
-        // A changed/removal photo invalidates it; never accept a link from body.
-        ...(storage ? { avatar_storage: storage } : {}),
-        ...(typeof current?.preferans_alias === "string" ? { preferans_alias: current.preferans_alias } : {}),
-        // Preserve only the server-read administrative field; never accept it from the browser.
-        ...(current && Object.hasOwn(current, "directory_organization") ? { directory_organization: current.directory_organization } : {}),
-        revision: (body.revision as number) + 1, updated_at_ms: Date.now(),
-      });
+        ...edit.fields,
+        ...(edit.removeStorage ? { avatar_storage: FieldValue.delete() } : {}),
+        updated_at_ms: Date.now(),
+      }, { merge: true });
       return 200;
-    });
-    return status === 200 ? reply({ ok: true, revision: (body.revision as number) + 1 })
-      : reply({ error: status === 409 ? "Profile changed. Reload before saving again." : "Log In again to update your profile." }, status);
+    }));
+    if (status === 200) return reply({ ok: true, revision: revision + 1 });
+    if (status === 400) return reply({ error: source === "upload" ? "Choose an image to upload" : "Choose an available account photo" }, status);
+    return reply({ error: status === 409 ? "Profile changed. Reload before saving again." : "Log In again to update your profile." }, status);
   } catch {
     return reply({ error: "Unable to save your profile. Try again." }, 503);
   }

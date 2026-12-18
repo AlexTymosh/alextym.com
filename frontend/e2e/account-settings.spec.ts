@@ -125,6 +125,59 @@ test.describe("Site account settings", () => {
     expect(other.email).not.toBe(email);
   });
 
+  test("profile CAS preserves unrelated and server-owned storage fields in the local emulator", async ({ page }) => {
+    const email = await register(page);
+    // All endpoints are fixed local demo emulators; never use a deployed project.
+    const login = await page.request.post(emulator + "/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=" + project, {
+      data: { email, password, returnSecureToken: true },
+    });
+    expect(login.ok()).toBeTruthy();
+    const { localId: uid } = await login.json();
+    expect(typeof uid).toBe("string");
+    const document = "http://127.0.0.1:18080/v1/projects/" + project +
+      "/databases/(default)/documents/portfolio_lab_profiles/" + encodeURIComponent(uid);
+    const adminHeaders = { Authorization: "Bearer owner" }; // Firestore emulator only.
+    const before = await (await page.request.get("/auth/profile")).json();
+    const image = await sharp({ create: { width: 16, height: 16, channels: 3, background: "#447799" } }).png().toBuffer();
+    const save = await page.request.post("/auth/profile", {
+      headers: { Origin: site },
+      data: { firstName: "Before", lastName: "Example", avatarSource: "upload", revision: before.revision,
+        avatarData: "data:image/png;base64," + image.toString("base64") },
+    });
+    expect(save.status()).toBe(200);
+    const { revision } = await save.json();
+    const link = { mapValue: { fields: {
+      asset_id: { stringValue: "1234567812344abc8abc123456789abc" },
+      revision: { integerValue: String(revision) },
+    } } };
+    const unrelated = { stringValue: "server-owned fixture" };
+    const seeded = await page.request.patch(document + "?updateMask.fieldPaths=avatar_storage&updateMask.fieldPaths=storage_fixture_field", {
+      headers: adminHeaders, data: { fields: { avatar_storage: link, storage_fixture_field: unrelated } },
+    });
+    expect(seeded.ok()).toBeTruthy();
+    const change = { firstName: "After", lastName: "Example", avatarSource: "upload", revision };
+    const updated = await page.request.post("/auth/profile", {
+      headers: { Origin: site }, data: { ...change, avatar_storage: { asset_id: "forged" } },
+    });
+    expect(updated.status()).toBe(200);
+    const after = await (await page.request.get("/auth/profile")).json();
+    expect(after.firstName).toBe("After");
+    expect(after.avatarUrl).toMatch(/^data:image\/webp;base64,/);
+    expect(after).not.toHaveProperty("avatar_storage");
+    const read = await page.request.get(document, { headers: adminHeaders });
+    expect(read.ok()).toBeTruthy();
+    expect((await read.json()).fields).toMatchObject({ avatar_storage: link, storage_fixture_field: unrelated });
+    expect((await page.request.post("/auth/profile", { headers: { Origin: site }, data: change })).status()).toBe(409);
+    expect((await page.request.post("/auth/profile", {
+      headers: { Origin: site }, data: { ...change, avatarSource: "none", revision: after.revision },
+    })).status()).toBe(200);
+    const removed = await page.request.get(document, { headers: adminHeaders });
+    expect(removed.ok()).toBeTruthy();
+    const fields = (await removed.json()).fields;
+    expect(fields).not.toHaveProperty("avatar_storage");
+    expect(fields.storage_fixture_field).toEqual(unrelated);
+  });
+
   test("photo selection reveals the crop or a specific error even with unreliable file types", async ({ page }) => {
     await register(page);
     await page.goto("/settings/profile");
