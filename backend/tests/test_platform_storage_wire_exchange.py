@@ -48,7 +48,9 @@ class Stream(httpx.AsyncByteStream):
 
 
 class WireExchangeTests(unittest.TestCase):
-    def setup_wire(self, operation, *, fault=None, budget=65_536, context=None):
+    def setup_wire(
+        self, operation, *, fault=None, budget=65_536, context=None, transport_factory=None
+    ):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         db, admission, clock, issuer = context or fixture(Path(temp.name))
@@ -121,7 +123,14 @@ class WireExchangeTests(unittest.TestCase):
                 chunks = [DATA[:5], DATA[5:]]
         elif operation == Operation.LIST:
             response_headers = {"content-type": "application/xml"}
-            chunks = [b"<ListBucketResult/>"]
+            chunks = [
+                (
+                    '<ListBucketResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/">'
+                    "<Name>fixture-private</Name><Prefix>gallery%2F</Prefix>"
+                    "<MaxKeys>7</MaxKeys><KeyCount>0</KeyCount><IsTruncated>false</IsTruncated>"
+                    "<EncodingType>url</EncodingType></ListBucketResult>"
+                ).encode()
+            ]
         stream = Stream(chunks)
 
         def handler(outgoing):
@@ -152,6 +161,8 @@ class WireExchangeTests(unittest.TestCase):
                 stream.chunks = [b"x"] * (MAX_CHUNKS + 1)
             elif fault == "oversize":
                 stream.chunks = [b"x" * 24_000]
+            elif fault == "inventory-invalid":
+                stream.chunks = [b"<ListBucketResult/>"]
             elif fault == "body":
                 stream.chunks = [b"x"]
             elif fault == "prebuffer":
@@ -170,7 +181,12 @@ class WireExchangeTests(unittest.TestCase):
                 return httpx.Response(result_status, headers=response_headers, stream=Slow([]))
             return httpx.Response(result_status, headers=response_headers, stream=stream)
 
-        simulation = OfflineWireExchange(httpx.MockTransport(handler), expected=expected)
+        transport = (
+            httpx.MockTransport(handler)
+            if transport_factory is None
+            else transport_factory(handler)
+        )
+        simulation = OfflineWireExchange(transport, expected=expected)
         if block is not None:
             fence = OfflineReadWireFence(
                 connection, key, req, block, db, admission, simulation=simulation
@@ -222,6 +238,10 @@ class WireExchangeTests(unittest.TestCase):
                 observation = s.simulation.observation
                 self.assertIsNotNone(observation)
                 self.assertLessEqual(observation.request_bytes + observation.response_bytes, 65_536)
+                if operation == Operation.LIST:
+                    self.assertEqual(observation.inventory.items, ())
+                else:
+                    self.assertIsNone(observation.inventory)
                 if s.block is not None:
                     self.assertEqual(s.block.remaining, 0)
                 else:
@@ -249,7 +269,12 @@ class WireExchangeTests(unittest.TestCase):
                 "lost",
                 "late",
             )
-        ] + [(Operation.LIST, "too-many"), (Operation.LIST, "oversize"), (Operation.DELETE, "body")]
+        ] + [
+            (Operation.LIST, "too-many"),
+            (Operation.LIST, "oversize"),
+            (Operation.LIST, "inventory-invalid"),
+            (Operation.DELETE, "body"),
+        ]
         for operation, fault in cases:
             with self.subTest(operation=operation, fault=fault):
                 s = self.setup_wire(operation, fault=fault)

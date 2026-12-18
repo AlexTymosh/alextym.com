@@ -1,6 +1,6 @@
 """Bounded single-attempt SDK wire simulation; no R2 socket or live factory.
 
-Only the fixed synthetic connection and an exact HTTPX MockTransport are accepted.
+Only the fixed synthetic connection and an exact mock or loopback TLS transport are accepted.
 The existing before-send deny hooks remain mandatory. No response is exposed to
 a file service, no reservation is closed, and no physical usage is refunded.
 """
@@ -17,7 +17,9 @@ from types import SimpleNamespace
 
 import httpx
 
-from .domain import Disabled, Invalid, ObjectInfo, ObjectKey
+from .domain import Disabled, Invalid, InventoryPage, ObjectInfo, ObjectKey
+from .inventory_wire import InventoryExpectation, parse_inventory
+from .loopback_wire import LoopbackWireTransport
 from .providers.sdk import R2Connection
 from .quota import Operation
 
@@ -96,6 +98,7 @@ class WireObservation:
     response_bytes: int
     payload_bytes: int
     payload_sha256: str
+    inventory: InventoryPage | None = None
 
 
 @dataclass(frozen=True, repr=False, slots=True)
@@ -109,6 +112,7 @@ class _Prepared:
     max_body: int
     render_budget: int
     expected: ObjectInfo | None
+    inventory: InventoryExpectation | None
 
 
 class OfflineWireExchange:
@@ -118,8 +122,13 @@ class OfflineWireExchange:
     raises. This is a protocol integration test seam, not a network transport.
     """
 
-    def __init__(self, transport: httpx.MockTransport, *, expected: ObjectInfo | None = None):
-        if type(transport) is not httpx.MockTransport or (
+    def __init__(
+        self,
+        transport: httpx.MockTransport | LoopbackWireTransport,
+        *,
+        expected: ObjectInfo | None = None,
+    ):
+        if type(transport) not in (httpx.MockTransport, LoopbackWireTransport) or (
             expected is not None and type(expected) is not ObjectInfo
         ):
             raise Invalid("Only synthetic wire simulation is supported")
@@ -154,6 +163,8 @@ class OfflineWireExchange:
         list_bound: int,
         render_budget: int,
         validate: Callable[[object], None],
+        *,
+        inventory: InventoryExpectation | None = None,
     ) -> _Prepared:
         # Synthetic account, credentials and bucket only. No real R2 secret can
         # reach a mock handler through this path, even if a caller misconfigures it.
@@ -207,6 +218,8 @@ class OfflineWireExchange:
                     raise Disabled("Verified synthetic read metadata required")
             elif self._expected is not None:
                 raise Disabled("Unexpected read metadata")
+            if (operation == Operation.LIST) != (type(inventory) is InventoryExpectation):
+                raise Disabled("Exact inventory expectation required")
             method, url = request.method, request.url
             # Revalidate the frozen request, not a mutable SDK object, immediately
             # before precharging. The transport-only framing headers are added after.
@@ -243,6 +256,7 @@ class OfflineWireExchange:
                 max_body,
                 render_budget,
                 self._expected,
+                inventory,
             )
             self._prepared = prepared
             return prepared
@@ -303,12 +317,16 @@ class OfflineWireExchange:
                         raise Disabled("Prebuffered response not admitted")
                     count = size = 0
                     digest = sha256()
+                    list_body = bytearray()
+                    inventory_page = None
                     async for chunk in response.aiter_raw():
                         count += 1
                         if count > MAX_CHUNKS or len(chunk) > prepared.max_body - size:
                             raise Disabled("Response stream exceeds bound")
                         size += len(chunk)
                         digest.update(chunk)
+                        if prepared.operation == Operation.LIST:
+                            list_body.extend(chunk)
                     if prepared.operation == Operation.GET:
                         if (
                             size != prepared.max_body
@@ -318,6 +336,8 @@ class OfflineWireExchange:
                     elif prepared.operation == Operation.LIST:
                         if not size or (length is not None and length != size):
                             raise Disabled("Incomplete inventory envelope")
+                        assert prepared.inventory is not None
+                        inventory_page = parse_inventory(bytes(list_body), prepared.inventory)
                     elif size:
                         raise Disabled("Unexpected response body")
                     total = header_bytes + size
@@ -329,6 +349,7 @@ class OfflineWireExchange:
                         total,
                         size,
                         digest.hexdigest(),
+                        inventory_page,
                     )
                 finally:
                     await response.aclose()

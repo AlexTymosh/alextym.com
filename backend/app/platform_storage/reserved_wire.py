@@ -25,6 +25,7 @@ from .domain import (
     Purpose,
     validate_page,
 )
+from .inventory_wire import InventoryExpectation
 from .providers.sdk import R2Connection
 from .quota import MAX_PERMIT_MS, Operation, Reservation, ReservationState, VerifiedPeriod
 from .quota_credits import BlockAdmission
@@ -350,6 +351,16 @@ class OfflineReservedWireFence:
                         target.minimum_list_bytes,
                         self._reservation.request.cost.downstream.render_bytes,
                         lambda frozen: self._validate(frozen, event_name),
+                        inventory=(
+                            InventoryExpectation(
+                                target.connection.bucket,
+                                target.purpose,
+                                target.limit,
+                                target.cursor,
+                            )
+                            if target.operation == Operation.LIST
+                            else None
+                        ),
                     )
                 started = _now(self._clock)
                 self._admission.require_active()
