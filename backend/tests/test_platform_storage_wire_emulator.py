@@ -208,3 +208,31 @@ def test_offline_group_reservation_competes_with_normal_ledger(isolated_store):
     assert ref.get().to_dict()["used"]["class_b:daily"] == 9
     with pytest.raises(QuotaExceeded):
         normal.reserve(request())
+
+
+def test_signed_pilot_group_with_emulator_transactions(isolated_store):
+    import httpx
+
+    from app.platform_storage.offline_pilot_group import GroupState, group_path
+    from app.platform_storage.pilot_r2_runner import SyntheticR2Pilot
+    from app.platform_storage.pilot_r2_wire import FIXTURE_CONNECTION
+    from test_platform_storage_r2_pilot import DATA, evidence_inputs, handlers, plan
+
+    _, backend, seed, path, existing, _, cleanup = isolated_store
+    policy = AdmissionPolicy(uuid4(), existing.period, 800, 250, 4, 4)
+    isolated_path = path.with_name("group-pilot-admission.sqlite3")
+    SQLiteTransactionAdmission.provision(isolated_path, policy)
+    admission = SQLiteTransactionAdmission(isolated_path, policy)
+    p, calls = plan(), []
+    cleanup.add(group_path(p.group_id))
+    transports = tuple(httpx.MockTransport(h) for h in handlers(p, calls))
+    pilot = SyntheticR2Pilot(backend, admission, FIXTURE_CONNECTION, p, DATA, transports)
+    now = int(datetime.now(UTC).timestamp() * 1000)
+    result = pilot.run(*evidence_inputs(policy.period, now, policy), now_ms=now)
+    assert calls == list(range(6))
+    assert result.group.state == GroupState.AWAITING_PROOF
+    assert seed.document(group_path(p.group_id)).get().to_dict()["state"] == "awaiting_proof"
+    used = seed.document(GLOBAL_PATH).get().to_dict()["used"]
+    assert used["storage_bytes:physical"] == p.size
+    assert used["class_a:daily"] == 2
+    assert used["class_b:daily"] == 3

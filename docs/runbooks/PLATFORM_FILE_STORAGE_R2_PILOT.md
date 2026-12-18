@@ -359,3 +359,45 @@ authority and transaction store, bounded ingress, exclusive writers
 and a fresh evidence window, and obtain explicit activation approval.
 Production profile activation is separate. Do not change the existing
 legacy avatar path, enable public URLs, or enable paid usage.
+
+## 12. PFS07B — grouped R2 protocol candidate (synthetic only)
+
+A dedicated six-step runner now combines the previously separate offline
+group, budget review and bounded wire mechanisms. The fixed schedule is
+conditional create, HEAD metadata, GET digest, one ListObjectsV2 page,
+DELETE and negative HEAD. It uses the locked Botocore SigV4 signer directly
+(no SDK client, background retries or environment credential resolution).
+The target identity and payload digest are bound into the durable group.
+Use only a synthetic WebP test object in the acceptance harness; never
+a user photo. The accepted credentials are fixed fake values and the only
+transport implementations admitted are an exact MockTransport or the
+already isolated TLS loopback fixture. No endpoint can reach Cloudflare
+through these implementations. This is not a live R2 adapter.
+
+Before the first request, all six operations plus group transaction
+overhead fit the global, project, purpose and user quota in one transaction.
+The earlier conservative budget review is additionally recomputed for
+group overhead, independent authority and its emergency reserve. Check
+active status, group claim, epoch and remaining lease before every send;
+the claim is refreshed without renewing its deadline. On ambiguous
+reservation, claim, network response or finish, stop. A best-effort
+quarantine may be impossible after a stop or authority outage. Do not
+automatically resume, including after process restart. No automatic
+cleanup request after an uncertain write. No retry, redirect, cursor
+continuation, raw-body serving or credit. HTTP results are narrow verified
+status/body/metadata observations, not durable proof of provider absence.
+The final state is AWAITING_PROOF; synthetic closure attestations are
+rejected for wire-bound groups. Keep every charged unit.
+
+The test plan checks real locked-SDK signatures with independent HMAC
+verification, all six signed steps over literal loopback TLS, fault
+injection per step, stopped/uncertain transaction behavior, and a complete
+signed sequence with a local Firestore emulator and independent SQLite
+admission. This does not establish actual R2 response/platform billing
+behavior. A real transport, deployed exclusive authority, verified
+provider/account evidence, and authenticated writer quiescence/absence
+remain PFS07C prerequisites. The real pilot is explicitly not enabled.
+
+Before PFS07C, inspect the exact green CI head and the local installer
+report, then review those prerequisites with the Owner. If real billing
+headroom cannot be established, do not create or consume cloud resources.

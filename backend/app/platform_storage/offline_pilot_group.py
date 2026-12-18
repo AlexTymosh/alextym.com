@@ -20,6 +20,7 @@ from .quota import (
     MAX_PERMIT_MS,
     AdmissionRequest,
     RequestScope,
+    VerifiedPeriod,
     _counter,
     _uuid4,
     plan_charges,
@@ -41,6 +42,7 @@ from .quota_store import (
 GROUPS = "platform_storage_offline_pilot_groups"
 GROUP_RESERVE_COST = RESERVE_COST
 GROUP_TRANSITION_COST = TransactionCost(2, 1)
+GROUP_REFRESH_COST = TransactionCost(2, 0)
 GROUP_LIFETIME_MS = 60_000
 STEP_COUNT = 6
 # Charge all normal transitions, one closure, one quarantine and emergency
@@ -68,6 +70,7 @@ class PilotGroupPlan:
     key: ObjectKey
     size: int
     digest: str
+    target_binding: str | None = None
 
     def __post_init__(self) -> None:
         _uuid4(self.group_id)
@@ -78,6 +81,13 @@ class PilotGroupPlan:
             or self.key.purpose != self.scope.purpose
             or not isinstance(self.digest, str)
             or not fullmatch(r"[0-9a-f]{64}", self.digest)
+            or (
+                self.target_binding is not None
+                and (
+                    not isinstance(self.target_binding, str)
+                    or not fullmatch(r"[0-9a-f]{64}", self.target_binding)
+                )
+            )
         ):
             raise Invalid("Invalid offline pilot binding")
         pilot_steps(self.size)  # validated fixed bounded schedule
@@ -94,7 +104,11 @@ class PilotGroupPlan:
                     cost,
                     downstream=replace(
                         downstream,
-                        firestore_reads=downstream.firestore_reads + GROUP_OVERHEAD_READS,
+                        firestore_reads=(
+                            downstream.firestore_reads
+                            + GROUP_OVERHEAD_READS
+                            + (STEP_COUNT * GROUP_REFRESH_COST.reads if self.target_binding else 0)
+                        ),
                         firestore_writes=downstream.firestore_writes + GROUP_OVERHEAD_WRITES,
                     ),
                 )
@@ -110,30 +124,29 @@ class PilotGroupPlan:
 
     @property
     def binding(self) -> str:
-        return _hash(
+        values = [
+            "offline-group-v1",
+            self.group_id.hex,
+            self.namespace.hex,
+            self.scope.project_id,
+            self.scope.user_id,
+            self.scope.purpose.value,
+            self.key.value,
+            self.size,
+            self.digest,
             [
-                "offline-group-v1",
-                self.group_id.hex,
-                self.namespace.hex,
-                self.scope.project_id,
-                self.scope.user_id,
-                self.scope.purpose.value,
-                self.key.value,
-                self.size,
-                self.digest,
                 [
-                    [
-                        r.cost.operation.value,
-                        r.cost.object_bytes,
-                        r.cost.maintenance,
-                        sorted(
-                            (metric.value, amount) for metric, amount in r.cost.amounts().items()
-                        ),
-                    ]
-                    for r in self.requests()
-                ],
-            ]
-        )
+                    r.cost.operation.value,
+                    r.cost.object_bytes,
+                    r.cost.maintenance,
+                    sorted((metric.value, amount) for metric, amount in r.cost.amounts().items()),
+                ]
+                for r in self.requests()
+            ],
+        ]
+        if self.target_binding is not None:
+            values.extend(("wire-bound-v1", self.target_binding))
+        return _hash(values)
 
 
 class GroupState(StrEnum):
@@ -332,8 +345,8 @@ class OfflinePilotGroupLedger:
         if not record.last_event_ms <= now < record.expires_at_ms:
             raise Disabled("Offline group expired or time reversed")
 
-    def reserve(self, plan: PilotGroupPlan) -> GroupSnapshot:
-        if type(plan) is not PilotGroupPlan:
+    def reserve(self, plan: PilotGroupPlan, *, fresh_only: bool = False) -> GroupSnapshot:
+        if type(plan) is not PilotGroupPlan or type(fresh_only) is not bool:
             raise Invalid("Offline group plan required")
 
         def transaction(tx: Transaction) -> GroupSnapshot:
@@ -341,6 +354,8 @@ class OfflinePilotGroupLedger:
             path = group_path(plan.group_id)
             existing = tx.read(path)
             if existing is not None:
+                if fresh_only:
+                    raise Conflict("Offline pilot group already exists; no automatic resume")
                 record = _decode(existing.data)
                 if record.binding != plan.binding:
                     raise Conflict("Offline group binding conflict")
@@ -419,6 +434,39 @@ class OfflinePilotGroupLedger:
 
         return self._ledger._run(GROUP_TRANSITION_COST, transaction)
 
+    def refresh_claim(
+        self, plan: PilotGroupPlan, claim: GroupSnapshot
+    ) -> tuple[int, VerifiedPeriod]:
+        """Recheck the exact claimed step immediately before synthetic I/O."""
+        if (
+            type(plan) is not PilotGroupPlan
+            or plan.target_binding is None
+            or type(claim) is not GroupSnapshot
+            or claim.state != GroupState.CLAIMED
+        ):
+            raise Invalid("Wire-bound claimed group required")
+
+        def transaction(tx: Transaction) -> tuple[int, VerifiedPeriod]:
+            control, now = self._ledger._control(tx)
+            record = self._load(tx, plan, control)
+            self._live(record, now)
+            if record != claim:
+                raise Conflict("Offline group claim changed")
+            remaining = (
+                min(
+                    record.claimed_until_ms,
+                    control.verified_until_ms,
+                    control.billing.ends_ms,
+                    control.daily.ends_ms,
+                )
+                - now
+            )
+            if not 0 < remaining <= MAX_PERMIT_MS:
+                raise Disabled("Offline group claim expired")
+            return remaining, control.daily
+
+        return self._ledger._run(GROUP_REFRESH_COST, transaction)
+
     def finish(self, plan: PilotGroupPlan, step: int, *, confirmed: bool) -> GroupSnapshot:
         if (
             type(plan) is not PilotGroupPlan
@@ -476,7 +524,11 @@ class OfflinePilotGroupLedger:
 
     def seal(self, plan: PilotGroupPlan, proof: OfflineAbsenceProof) -> GroupSnapshot:
         """Record authenticated fixture closure; retain every charged unit."""
-        if type(plan) is not PilotGroupPlan or type(proof) is not OfflineAbsenceProof:
+        if (
+            type(plan) is not PilotGroupPlan
+            or plan.target_binding is not None
+            or type(proof) is not OfflineAbsenceProof
+        ):
             raise Invalid("Offline absence proof required")
 
         def transaction(tx: Transaction) -> GroupSnapshot:

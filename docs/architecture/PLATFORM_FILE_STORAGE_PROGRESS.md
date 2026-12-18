@@ -2119,3 +2119,65 @@ activate solely on green tests. Next checkpoint: verify the exact published
 head and GitHub CI for this package, review the local emulator report,
 then determine a financially acceptable provider/deployment decision with
 the Owner before any live pilot. No automatic provider migration.
+
+## PFS07A + PFS07B — R2 decision and synthetic protocol acceptance (2026-12-18)
+
+Branch: `feat/platform-file-storage`, Draft PR #426. Published control
+commit: `f8f17696dd4c074d43dd174a77b619ac3a53e143`; GitHub Actions
+run 50332439726 succeeded, reviewed main
+`2b2cd494585cb194f947322c9b1e33aae53cef3d`.
+Incoming package checkpoints: PFS07A and PFS07B. The installer records
+the exact commit IDs after Ruff and main integration in the Downloads
+report; do not treat local preparation commits as published commits.
+
+Previous acceptance: the user's local report of 2026-12-18 records
+10 group tests, 103 regression tests, one real local Firestore group test,
+one profile CAS browser test, frontend contracts, Ruff/ESLint/typecheck,
+and eight Cyrillic checker tests passing. Final hygiene alone failed on
+Next dev's generated untracked frontend/AGENTS.md. The checked commits
+were subsequently published and remote CI was green. This checkpoint
+does not run Next dev or repeat the unrelated browser CAS scenario.
+No tracked AGENTS.md is modified; unrelated local edits/logs are preserved.
+
+- PFS07A: Owner chose R2 with explicitly accepted residual billing risk
+  (option C). The release decision and Owner readiness contract now
+  describe the selected provider rather than promising a zero invoice.
+  The target remains zero expenditure, 70% of verified remaining free
+  allowance, hard stop at 90% of that internal allocation. Both runtime
+  activation and intentional paid usage remain false. No provider account
+  access or resource creation was approved or performed.
+- PFS07B: wire-bound complete group cost review, durable one-time
+  reservation, claim refresh without extension, all-or-stop signed six-step
+  synthetic runner, bounded status/header/body/inventory validation,
+  exactly one observation per admitted step and no refund. It rejects
+  real credentials and transports, does not mount an application route,
+  does not serve a photo, and cannot seal a wire-bound group with a
+  synthetic absence proof. Existing offline group binding/closure remains
+  compatible. A missing HEAD is only a point-in-time observation.
+
+Verification during package preparation: five direct non-SDK test
+functions passed (budget review and denial, refresh/closure, strict
+response checks, wrong target/transport); ten existing group functions
+passed; nine runner fault/success cases passed when using a deliberately
+substituted fixture envelope (not an SDK-signature test). The complete six-step
+sequence also passed over actual isolated TLS with that substituted envelope.
+Ten direct TypeScript readiness assertions, eight Cyrillic checker tests,
+Python compilation and tracked diff checks passed. The complete locked SDK, pytest,
+Ruff, frontend dependencies and local Firebase emulator are unavailable
+in this preparation environment. Installer mandates the new pytest cases
+(including independent signature verification and all-six TLS acceptance),
+the targeted regression suite, frontend contract/lint/typecheck,
+one non-skipped local-demo Firestore signed-group acceptance and
+repository hygiene before a single non-force push. No live provider or
+production call has been made. New local installer/remote CI are pending.
+
+Unfinished: verify new published head and remote CI; construct and
+independently review the actual dev-only dispatch/authority deployment
+and real provider evidence (PFS07C); establish exclusive writer
+quiescence, safe absence settlement, account-wide and downstream
+billing evidence, bounded ingress and operator recovery. Live managed
+profile attachment/delivery and production release remain separate gates.
+Do not merge this Draft PR or enable storage/paid usage solely because
+tests pass. Next: PFS07C review from the first incomplete live prerequisite
+after PFS07A/B acceptance. No subscription, bucket, token, Worker or
+real request without separate approval.
