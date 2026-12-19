@@ -74,3 +74,13 @@ dialog.setupCard{max-height:calc(100dvh - 32px);width:min(420px,calc(100vw - 32p
 .workspace[data-unified-room-chrome=true]{padding:0;gap:0}
 .workspace[data-unified-room-chrome=true]>.preferansRoom{border-radius:0}
 .preferansRoom[data-unified-room-chrome=true]>[data-navigation-header=room]{margin-bottom:6px}
+
+/* Identical invitation dimensions regardless of native-modal vs nonmodal owner. */
+.invitation[data-activity-transition-dialog],dialog.invitation[data-activity-transition-dialog]{box-sizing:border-box;width:min(430px,calc(100vw - 24px));max-width:calc(100vw - 24px);max-height:min(82dvh,680px);padding:16px;margin:auto;gap:10px;border-radius:16px;background:var(--surface,#34251a);color:var(--ink,#fff4df);border-color:var(--border,#c5a16e);box-shadow:0 12px 40px #0005}
+.invitation[data-activity-transition-dialog] h2,.invitation[data-activity-transition-dialog] p{margin:0 0 6px}
+.invitation[data-activity-transition-dialog] .invitePrimary{color:var(--sp-primary-text,#34251a);background:var(--sp-primary,#f4ce91)}
+@supports ((background:color-mix(in srgb,#000 47%,transparent)) and (backdrop-filter:blur(12px))){.invitation[data-activity-transition-dialog],dialog.invitation[data-activity-transition-dialog]{background:color-mix(in srgb,var(--surface,#34251a) var(--room-glass-opacity,47%),transparent);backdrop-filter:blur(var(--room-glass-blur,12px))}}
+[data-room-reduced=true] .invitation[data-activity-transition-dialog], [data-room-reduced=true] dialog.invitation[data-activity-transition-dialog]{background:var(--surface,#34251a);backdrop-filter:none}
+@media(prefers-reduced-transparency:reduce),(prefers-contrast:more),(forced-colors:active){.invitation[data-activity-transition-dialog],dialog.invitation[data-activity-transition-dialog]{background:var(--surface,#34251a);backdrop-filter:none}}
+
+.invitationPhoto{display:block;width:min(100%,250px);height:auto;margin:0 auto 8px;object-fit:contain;filter:drop-shadow(0 3px 3px #0006)}

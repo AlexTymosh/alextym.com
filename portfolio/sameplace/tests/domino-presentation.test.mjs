@@ -83,3 +83,17 @@ test("goat fails closed on draw, gaps, stale scope, terminal round and missing e
 test("goat geometry stays on the sampled rounded table perimeter",()=>{
   const track=roundedTrack(20,30,500,250),path=seatTrack(track,[{x:510,y:80},{x:240,y:270},{x:10,y:80},{x:240,y:10}]);assert.equal(track.length,72);assert.ok(path.length>4&&path.every(p=>track.includes(p)&&p.x>=20&&p.x<=500&&p.y>=30&&p.y<=250));assert.deepEqual(roundedTrack(0,0,2,2),[]);
 });
+
+test("R05: physical viewport changes leave tile scale fixed; explicit zoom and fit share its reference",()=>{
+  const reference={width:680,height:270},expected=boardMetrics(680,270,100,reference).cell;
+  for(const [width,height] of [[500,170],[680,270],[780,340],[320,96]]){
+    const base=boardMetrics(width,height,100,reference);
+    assert.equal(base.cell,expected);
+    assert.ok(Math.abs(base.frame[2]*base.cell-width)<1e-8);
+    assert.ok(Math.abs(base.frame[3]*base.cell-height)<1e-8);
+    assert.ok(Math.abs(boardMetrics(width,height,110,reference).cell/expected-1.1)<1e-8);
+    const extent=[-19.5,-4.5,40,10];
+    const fit=fitBoardZoom(width,height,extent,100,reference);
+    assert.ok(!isBoardClipped(boardMetrics(width,height,fit,reference).frame,extent),JSON.stringify({width,height,fit}));
+  }
+});

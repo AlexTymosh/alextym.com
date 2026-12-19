@@ -12,6 +12,25 @@ export function opponentPositions(count:number):readonly string[]{
 export function activityScale(value:number|undefined):number{
   return typeof value==="number"&&Number.isFinite(value)?Math.max(70,Math.min(160,value)):100;
 }
+/** Physical table sizing is independent of board/tile zoom. */
+export function activityTableScale(value:number|undefined):number{
+  return (100+(activityScale(value)-100)/2)/100;
+}
+/** Keep a usable canvas and let the existing workspace scroll when necessary. */
+export function activityBoardHeightLimit(available:number,overhead:number):number{
+  if(!Number.isFinite(available)||!Number.isFinite(overhead))return 96;
+  return Math.max(96,Math.floor(Math.max(0,available)-Math.max(0,overhead)));
+}
+/** Undo the physical table width multiplier (including the 100% grid cap).
+ * The reference uses the same responsive width fraction as CSS; borders/padding
+ * remain unscaled. A viewport change still recalculates the baseline. */
+export function activityBoardReferenceWidth(canvasWidth:number,tableWidth:number,uiScale:number|undefined,fraction:number):number{
+  if(!Number.isFinite(canvasWidth)||canvasWidth<=0)return 1;
+  if(!Number.isFinite(tableWidth)||tableWidth<=0||!Number.isFinite(fraction)||fraction<=0||fraction>1)return canvasWidth;
+  const scaledFraction=Math.min(1,fraction*activityTableScale(uiScale));
+  const chrome=Math.max(0,tableWidth-canvasWidth);
+  return Math.max(1,tableWidth*fraction/scaledFraction-chrome);
+}
 export function insideRect(x:number,y:number,rect:{left:number;right:number;top:number;bottom:number}|undefined):boolean{
   return !!rect&&x>=rect.left&&x<=rect.right&&y>=rect.top&&y<=rect.bottom;
 }
