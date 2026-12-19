@@ -626,3 +626,18 @@
 @media(min-width:561px){.scene .hand{padding-bottom:0}}
 [data-room-reduced=true] .scene :is(.statusPill,.gameStatus small,.boardTools button,.handArea button:not(.tileButton),.handActions [data-game-prompt]){background:var(--room-theme-surface,#34251a)!important;backdrop-filter:none;text-shadow:none}
 @media(prefers-reduced-transparency:reduce),(prefers-contrast:more),(forced-colors:active){.scene :is(.statusPill,.gameStatus small,.boardTools button,.handArea button:not(.tileButton),.handActions [data-game-prompt]){background:var(--room-theme-surface,#34251a)!important;backdrop-filter:none;text-shadow:none}}
+
+/* SP-UX2-B2: half-rate physical table sizing, not board/tile zoom. The
+   measured budget removes fixed-height pressure; tiny screens may scroll. */
+.scene[data-seating]{min-height:0;--domino-table-fraction:.9;--domino-board-base:clamp(180px,46.305dvh,684px)}
+.scene[data-seating] .playStage{flex:0 1 auto;align-content:start;min-height:0}
+.scene[data-seating][data-opponent-count] .boardScroll{height:min(calc(var(--domino-board-base) * var(--domino-table-scale,1)),var(--domino-board-limit,100dvh));min-height:96px;flex:0 0 auto}
+.scene[data-seating][data-opponent-count] .table{width:min(100%,calc(100% * var(--domino-table-fraction) * var(--domino-table-scale,1)));min-height:0}
+.scene[data-seating=around][data-opponent-count] .table{width:min(100%,calc(100% * var(--domino-table-fraction) * var(--domino-table-scale,1)));min-height:0}
+@media(min-width:1051px) and (min-height:521px){.scene[data-seating=around]:is([data-opponent-count="1"],[data-opponent-count="3"],[data-opponent-count="5"],[data-opponent-count="6"]){--domino-board-base:clamp(160px,35.28dvh,502px)}}
+@media(max-width:1050px){.scene[data-seating]{--domino-board-base:clamp(150px,38.5875dvh,431px)}}
+@media(max-width:560px){.scene[data-seating]{--domino-table-fraction:1;--domino-board-base:clamp(145px,37.485dvh,420px)}.scene[data-seating][data-opponent-count] .table,.scene[data-seating=around][data-opponent-count] .table{width:min(100%,calc(100% * var(--domino-table-fraction) * var(--domino-table-scale,1)))}}
+@media(orientation:landscape) and (max-height:520px){.scene[data-seating]{--domino-board-base:clamp(96px,37.485dvh,198px)}.scene .handArea .handActions{height:clamp(36px,9dvh,64px);min-height:36px}.scene .handArea{min-height:0}}
+/* R05: an out-of-flow, invisible CSS ruler resolves the responsive 100%-UI
+   reference height, independently of the measured room height budget. */
+.scene[data-seating][data-opponent-count] .boardScroll::after{content:"";position:absolute;inset:0 auto auto 0;width:0;height:var(--domino-board-base);visibility:hidden;pointer-events:none}

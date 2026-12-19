@@ -117,8 +117,8 @@ try{
   await page.evaluate(()=>window.harness.patch({view:{view:{board:window.harness.get().view.view.board.slice(0,1)}}}));await wait();
   const initialCell=await page.evaluate(()=>Math.hypot(document.querySelector('.board').getScreenCTM().a,document.querySelector('.board').getScreenCTM().b));
   await reset(4);const expandedCell=await page.evaluate(()=>Math.hypot(document.querySelector('.board').getScreenCTM().a,document.querySelector('.board').getScreenCTM().b));
-  assert.ok(Math.abs(initialCell-expandedCell)<.5,{initialCell,expandedCell});report.interactionChecks++;
-  await reset(4);const w0=await page.evaluate(()=>window.harness.tileWidth());await page.evaluate(()=>window.harness.patch({workspace:{...window.harness.get().workspace,scale:70}}));await wait();const w70=await page.evaluate(()=>window.harness.tileWidth());await page.evaluate(()=>window.harness.patch({workspace:{...window.harness.get().workspace,scale:160}}));await wait();const w160=await page.evaluate(()=>window.harness.tileWidth());assert.ok(Math.abs(w70-w0)<2&&Math.abs(w160-w0)<2,{w0,w70,w160});report.interactionChecks++;
+  assert.ok(Math.abs(initialCell-expandedCell)<.5,JSON.stringify({initialCell,expandedCell}));report.interactionChecks++;
+  await reset(4);const w0=await page.evaluate(()=>window.harness.tileWidth());await page.evaluate(()=>window.harness.patch({workspace:{...window.harness.get().workspace,scale:70}}));await wait();const w70=await page.evaluate(()=>window.harness.tileWidth());await page.evaluate(()=>window.harness.patch({workspace:{...window.harness.get().workspace,scale:160}}));await wait();const w160=await page.evaluate(()=>window.harness.tileWidth());assert.ok(Math.abs(w70-w0)<2&&Math.abs(w160-w0)<2,JSON.stringify({w0,w70,w160}));report.interactionChecks++;
   await reset(4);const existing=page.locator('.board [data-domino-tile][data-ghost=false]').first();
   const countBefore=await page.locator('.board [data-domino-tile][data-ghost=false]').count();
   await existing.evaluate(node=>{window.__boardTile=node;window.__boardRect=node.getBoundingClientRect().toJSON();});

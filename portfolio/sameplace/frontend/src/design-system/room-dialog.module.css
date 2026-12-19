@@ -9,3 +9,16 @@
 }
 [data-room-reduced=true] .card{background:var(--surface);backdrop-filter:none}
 @media(prefers-reduced-transparency:reduce),(prefers-contrast:more),(forced-colors:active){[data-room-theme] .card{background:var(--surface);backdrop-filter:none}}
+
+/* SP-UX2-B2: one transition material for organizers, invitees and preparation.
+   Explicit room palette overrides are scoped to the frame, not the host scene. */
+.card[data-activity-transition-dialog]{--surface:var(--room-theme-surface,#34251a);--ink:var(--room-theme-ink,#fff4df);--border:var(--room-theme-border,#c5a16e);--muted:var(--room-theme-muted,#dfc49d);--accent:var(--room-theme-accent,#f4ce91);--paper:var(--surface);--sp-primary:var(--accent);--sp-primary-text:var(--surface);--sage:var(--accent);--sp-accent:var(--accent);--sp-input:var(--surface);color:var(--ink);color-scheme:dark;border-color:var(--border);background:var(--surface);box-sizing:border-box;max-width:calc(100% - 16px);overflow:auto;overscroll-behavior:contain;border-radius:16px;text-shadow:0 1px 2px #0009}
+.card[data-activity-transition-dialog=invitation]{width:min(430px,calc(100vw - 24px));max-height:min(82dvh,680px);margin:auto;padding:16px;gap:10px}
+.card[data-activity-transition-dialog=invitation] h2{margin:0;font-size:20px}
+.card[data-activity-transition-dialog=invitation] p{margin:0 0 6px}
+.card[data-activity-transition-dialog=preparation]{width:min(590px,100%);max-height:min(72dvh,680px);margin:0;padding:12px 16px;text-align:start}
+@supports ((background:color-mix(in srgb,#000 47%,transparent)) and (backdrop-filter:blur(12px))){
+ .card[data-activity-transition-dialog]{background:color-mix(in srgb,var(--surface) var(--room-glass-opacity,47%),transparent);backdrop-filter:blur(var(--room-glass-blur,12px))}
+}
+[data-room-reduced=true] .card[data-activity-transition-dialog]{background:var(--surface);backdrop-filter:none;text-shadow:none}
+@media(prefers-reduced-transparency:reduce),(prefers-contrast:more),(forced-colors:active){.card[data-activity-transition-dialog]{background:var(--surface);backdrop-filter:none;text-shadow:none}}
