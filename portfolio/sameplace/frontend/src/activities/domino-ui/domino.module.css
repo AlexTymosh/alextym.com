@@ -641,3 +641,7 @@
 /* R05: an out-of-flow, invisible CSS ruler resolves the responsive 100%-UI
    reference height, independently of the measured room height budget. */
 .scene[data-seating][data-opponent-count] .boardScroll::after{content:"";position:absolute;inset:0 auto auto 0;width:0;height:var(--domino-board-base);visibility:hidden;pointer-events:none}
+
+/* SP-UX2-C: stock transfers are decorative and never intercept input. */
+.scene [data-stock-gather-hand]{position:absolute;pointer-events:none;z-index:31;background:url('./shuffle-hand.webp') center/contain no-repeat;transform-origin:50% 50%;}
+@media(prefers-reduced-motion:reduce){.scene [data-stock-gather-hand]{display:none!important}}

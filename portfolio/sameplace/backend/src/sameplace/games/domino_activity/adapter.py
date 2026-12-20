@@ -52,6 +52,35 @@ def _pack(state, clock=None):
     return wrapped
 
 
+def presentation_payload(before, after, action, actor):
+    """Committed public visual facts, never private tiles or command payloads."""
+    payload = {"round_no": after["round"]}
+    if action in ("draw", "opening_draw", "deal_pick") and actor in after["active"]:
+        count = len(before["stock"]) - len(after["stock"])
+        if 0 < count <= 28 and before["round"] == after["round"]:
+            payload.update(stock_actor=actor, stock_taken=count, deal_attempt=after["deal_attempt"])
+    if action == "pass" and before["phase"] == after["phase"] == "playing":
+        mover = before["last_player"]
+        if (
+            mover in before["active"]
+            and actor != mover
+            and before["turn"] == actor
+            and after["turn"] == mover
+            and before["active"] == after["active"]
+            and before["board"] == after["board"]
+            and before["round"] == after["round"]
+            and before["deal_attempt"] == after["deal_attempt"]
+            and not before["stock"]
+            and not after["stock"]
+            and before["last_player"] == after["last_player"]
+            and not before["vote"]
+            and not after["vote"]
+            and all(not game.placements(after, seat) for seat in after["active"] if seat != mover)
+        ):
+            payload.update(goat_mover=mover, deal_attempt=after["deal_attempt"])
+    return payload
+
+
 class DominoActivity:
     # Optional host policies. Do not add them to the required SDK or change legacy manifests.
     requires_organizer_controller = True
@@ -173,7 +202,12 @@ class DominoActivity:
                 else None
             )
             return self._transition(
-                s, action, action == "confirm_round", clock=clock, review_remaining=review_remaining
+                s,
+                action,
+                action == "confirm_round",
+                clock=clock,
+                review_remaining=review_remaining,
+                presentation=presentation_payload(before, s, action, actor),
             )
         except (ValueError, TypeError, KeyError, AttributeError, IndexError) as exc:
             raise ActivityError("ILLEGAL_ACTION") from exc
@@ -196,7 +230,16 @@ class DominoActivity:
         except (ValueError, TypeError, KeyError) as exc:
             raise ActivityError("INVALID_DOMINO_CLOCK") from exc
 
-    def _transition(self, state, kind, settled=False, *, clock=None, review_remaining=None):
+    def _transition(
+        self,
+        state,
+        kind,
+        settled=False,
+        *,
+        clock=None,
+        review_remaining=None,
+        presentation=None,
+    ):
         pages = game.compact_journal(state)
         final = state["result"] if state["phase"] == "completed" else None
         remaining = decision_clock.remaining_ms(clock, state)
@@ -207,7 +250,7 @@ class DominoActivity:
                 remaining = 1000 if review_remaining is None else review_remaining
         return Transition(
             _pack(state, clock),
-            (SemanticEvent(kind, {"round_no": state["round"]}, "public"),),
+            (SemanticEvent(kind, presentation or {"round_no": state["round"]}, "public"),),
             round_completed=settled,
             remaining_ms=remaining,
             result=deepcopy(final),
@@ -340,7 +383,16 @@ class DominoActivity:
         return self.encode(payload)
 
     def project_result(self, result):
-        keys = {"final", "places", "statuses", "winners", "scores", "rounds", "stats", "fish_wins"}
+        keys = {
+            "final",
+            "places",
+            "statuses",
+            "winners",
+            "scores",
+            "rounds",
+            "stats",
+            "fish_wins",
+        }
         if not isinstance(result, dict) or set(result) != keys:
             raise ActivityError("INVALID_DOMINO_RESULT")
         return deepcopy(result)

@@ -17,7 +17,7 @@ test("same transition frame, no authorization or transport in shared component",
 });
 test("table scale is separate from game zoom and uses measured available space",()=>{
  const scene=read("activities/domino-ui/DominoSurface.ru.tsx"),css=read("activities/domino-ui/domino.module.css");
- assert.match(scene,/"--domino-table-scale":activityTableScale\(zoom\)/);assert.match(scene,/activityBoardHeightLimit\(available,overhead\)/);assert.match(scene,/boardMetrics\(boardSize.width\|\|640,boardSize.height\|\|360,tableZoom,boardBasis\)/);assert.match(scene,/fitBoardZoom\(boardSize.width\|\|640,boardSize.height\|\|360,extent,z,boardBasis\)/);assert.match(scene,/activityBoardReferenceWidth\(width,table.offsetWidth,zoom,fraction\)/);assert.match(css,/var\(--domino-board-limit,100dvh\)/);
+ assert.match(scene,/"--domino-table-scale":activityTableScale\(zoom\)/);assert.match(scene,/activityBoardHeightLimit\(available,overhead\)/);assert.match(scene,/expandedBoardMetrics\(boardSize\.width\|\|640,boardSize\.height\|\|360,tableZoom,boardBasis,extent,snaps\.length>0\)/);assert.match(scene,/const fitTable=\(\)=>setTableZoom\(100\)/);assert.match(scene,/onClick=\{fitTable\}/);assert.match(scene,/viewBox=\{metrics\.frame\.join\(" "\)\}/);assert.match(scene,/activityBoardReferenceWidth\(width,table.offsetWidth,zoom,fraction\)/);assert.match(css,/var\(--domino-board-limit,100dvh\)/);
 });
 
 test("local invitation photograph has both transparent and opaque pixels",async()=>{

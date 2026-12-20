@@ -7,8 +7,10 @@ from sameplace.activities.host import ActivityHost
 from sameplace.activities.module_catalog import SPECS
 from sameplace.activities.ports import ActivityError, CommandContext, Viewer
 from sameplace.activities.registry import Access, Registry, module_ref
-from sameplace.games.domino_activity.adapter import DominoActivity
-from sameplace.games.domino_activity.registration import test_registration as domino_registration
+from sameplace.games.domino_activity.adapter import DominoActivity, presentation_payload
+from sameplace.games.domino_activity.registration import (
+    test_registration as domino_registration,
+)
 from sameplace.games.registration import production_configuration
 from sameplace.rooms.service import RoomError
 
@@ -70,7 +72,11 @@ class DominoWorld(World):
             (entry,), trusted_loaders=frozenset({"domino_classic"}), test_mode=True
         )
         self.host = ActivityHost(
-            self.store, self.registry, self.access, now=lambda: self.clock, process_id="process_one"
+            self.store,
+            self.registry,
+            self.access,
+            now=lambda: self.clock,
+            process_id="process_one",
         )
 
     def create_request(self, uids=("alice", "bob"), request_id=None):
@@ -169,7 +175,9 @@ def test_domino_counter_host_deadline_replay_and_pause():
     w.clock += 40000
     assert (
         w.host.reconcile(
-            w.actor("alice"), "friday", w.proof("alice", people=("alice", "carol", "dave"))
+            w.actor("alice"),
+            "friday",
+            w.proof("alice", people=("alice", "carol", "dave")),
         )
         == aid
     )
@@ -232,7 +240,8 @@ def test_undo_feedback_is_visible_only_to_requester_and_old_state_reads():
     a = Viewer("player", "seat_1", organizer=True)
     b = Viewer("player", "seat_2")
     state = m.start(
-        m.create_state({"deal": "auto"}, ("seat_1", "seat_2"), "seed"), CommandContext(a, 1, "seed")
+        m.create_state({"deal": "auto"}, ("seat_1", "seat_2"), "seed"),
+        CommandContext(a, 1, "seed"),
     ).state
     raw = json.loads(state["domino_json"])
     raw.pop("undo_feedback", None)
@@ -246,3 +255,38 @@ def test_undo_feedback_is_visible_only_to_requester_and_old_state_reads():
     assert "undo_feedback" not in m.project(
         updated, Viewer("spectator", spectator_mode="public_board")
     )
+
+
+def test_sp_ux2_c_public_presentation_payload():
+    state = {
+        "round": 1,
+        "deal_attempt": 0,
+        "phase": "playing",
+        "active": ["seat_0", "seat_1", "seat_2"],
+        "turn": "seat_2",
+        "last_player": "seat_0",
+        "stock": {},
+        "board": [{"tile": "1:1", "parent": None, "closed": False}],
+        "vote": None,
+        "hands": {"seat_0": ["1:2"], "seat_1": ["3:3"], "seat_2": ["4:4"]},
+        "ends": {"1:1/0": 1, "1:1/1": 1},
+    }
+    after = dict(state, turn="seat_0")
+    assert presentation_payload(state, after, "pass", "seat_2") == {
+        "round_no": 1,
+        "goat_mover": "seat_0",
+        "deal_attempt": 0,
+    }
+    assert presentation_payload(state, dict(after, phase="review"), "pass", "seat_2") == {
+        "round_no": 1
+    }
+    playable = dict(after, hands={**after["hands"], "seat_1": ["1:3"]})
+    assert presentation_payload(state, playable, "pass", "seat_2") == {"round_no": 1}
+    draw = dict(state, stock={"0": "4:4", "1": "1:2"})
+    result = presentation_payload(draw, dict(after, stock={"1": "1:2"}), "draw", "seat_2")
+    assert result == {
+        "round_no": 1,
+        "stock_actor": "seat_2",
+        "stock_taken": 1,
+        "deal_attempt": 0,
+    }

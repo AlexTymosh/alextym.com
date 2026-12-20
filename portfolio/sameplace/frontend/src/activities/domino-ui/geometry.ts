@@ -6,7 +6,7 @@ export type Direction = 0|1|2|3;
 export type Bend = 0|1|-1;
 export type Placed = {row:BoardRow;near:Point;far:Point;direction:Direction;flow?:Direction;values:[number,number];rootSide?:number;depth?:number;branch?:Direction};
 export type Port = {anchor:Point;direction:Direction;value:number;centeredSide?:boolean;bendOffset?:boolean;straight?:boolean;depth?:number;branch?:Direction};
-export type Layout = {tiles:Placed[];ports:Map<string,Port>;occupied:Set<string>};
+export type Layout = {tiles:Placed[];ports:Map<string,Port>;occupied:Set<string>;expanded?:boolean};
 export const validTile=(v:unknown):v is Tile=>typeof v==="string"&&/^[0-6]:[0-6]$/.test(v)&&Number(v[0])<=Number(v[2]);
 export const values=(tile:Tile):[number,number]=>[Number(tile[0]),Number(tile[2])];
 const vector:Point[]=[{x:1,y:0},{x:0,y:1},{x:-1,y:0},{x:0,y:-1}];
@@ -34,7 +34,7 @@ function rootTile(board:BoardRow[]):Placed{
 export function earlyTurnAllowed(depth:number,branch:Direction):boolean{
   // First tile attached to the central double has depth 1. Transverse double
   // artwork does not change chain flow and is not a bend.
-  return depth>=(branch%2===1?3:5);
+  return depth>=(branch%2===1?3:4);
 }
 function newPorts(p:Placed,root:boolean,topology:string,early=true):[string,Port][]{
   const v=p.values[1];if(p.row.closed)return [];
@@ -83,9 +83,36 @@ export function returnClearance(layout:Layout,p:Placed):boolean{
     return gap>0&&gap<3&&Math.min(hi,thi)-Math.max(lo,tlo)>.001;
   });
 }
-/** Bounded backtracking. A layout-only exception can be used on an otherwise
- * impossible table, never reject an authoritative legal move for aesthetics. */
-function solve(board:BoardRow[],topology:string,hints:Readonly<Record<string,Bend>>,strict:boolean,early:boolean,clearance=true):Layout|null{
+/** The central double is zero. Work on the unlimited logical plane, not pixels.
+ * A closed branch may permit a return towards an axis; never squeeze a return
+ * leg into the two-cell clearance. Side ports of all-doubles are separate
+ * logical branches, not an ordinary bend of their parent's continuation. */
+export function axisAllowed(layout:Layout,port:Port,row:BoardRow,bend:Bend):boolean{
+  const branch=port.branch??port.direction,depth=port.depth??1;
+  const origin=port.anchor,axisHorizontal=branch%2===0;
+  if(bend===0){
+    // Six horizontal tiles at most along the root X axis. A closing double
+    // must remain transverse; the solver can turn an earlier tile instead.
+    return !(axisHorizontal&&port.direction===branch&&Math.abs(origin.y)<.01&&depth>6);
+  }
+  if(!earlyTurnAllowed(depth,branch))return false;
+  const d=turn(port.direction,bend),v=vector[d];
+  const towards=v.x!==0?origin.x*v.x<0:origin.y*v.y<0;
+  if(!towards)return true;
+  const distance=Math.abs(v.x!==0?origin.x:origin.y);
+  const side:Direction=v.x!==0?(origin.x>0?0:2):(origin.y>0?1:3);
+  return distance>=3&&layout.tiles.some(t=>t.branch===side&&t.row.closed&&t.values[0]===t.values[1]&&t.row.tile!==row.tile);
+}
+function turnPreference(port:Port,bend:Bend,stockPresent:boolean):number{
+  const branch=port.branch??port.direction;
+  if(bend===0)return 0;
+  if(port.direction!==branch)return 0;
+  const next=turn(port.direction,bend);
+  return (branch===0&&next!==3)||(stockPresent&&branch===1&&next!==2)?1:0;
+}
+/** Bounded backtracking. Compatibility routing is explicitly flagged; the
+ * authoritative board and matching values are never changed for aesthetics. */
+function solve(board:BoardRow[],topology:string,hints:Readonly<Record<string,Bend>>,strict:boolean,early:boolean,clearance=true,axes=true,stockPresent=true):Layout|null{
   const layout:Layout={tiles:[],ports:new Map(),occupied:new Set()};
   if(!board.length)return layout;
   const root=rootTile(board);
@@ -101,20 +128,35 @@ function solve(board:BoardRow[],topology:string,hints:Readonly<Record<string,Ben
       const points=layout.tiles.flatMap(p=>[p.near,p.far]);
       const minX=Math.min(...points.map(p=>p.x)),maxX=Math.max(...points.map(p=>p.x));
       const minY=Math.min(...points.map(p=>p.y)),maxY=Math.max(...points.map(p=>p.y));
-      const cost=(bend:Bend)=>{const p=candidate(port,row,bend);if(!p||!free(layout,p)||clearance&&!returnClearance(layout,p))return Infinity;
+      const cost=(bend:Bend)=>{const p=candidate(port,row,bend);if(!p||!free(layout,p)||clearance&&!returnClearance(layout,p)||axes&&!axisAllowed(layout,port,row,bend))return Infinity;
         const width=Math.max(maxX,p.near.x,p.far.x)-Math.min(minX,p.near.x,p.far.x)+1;
         const height=Math.max(maxY,p.near.y,p.far.y)-Math.min(minY,p.near.y,p.far.y)+1;
-        return Math.max((width+2)/2.5,height+2)+width*height*.012+(bend===0?0:.12);};
+        return Math.max((width+2)/2.5,height+2)+width*height*.012+(bend===0?0:.12)+(axes?turnPreference(port,bend,stockPresent):0);};
       bends.sort((a,b)=>cost(a)-cost(b));
     }
-    for(const bend of bends){const p=candidate(port,row,bend);if(!p||!free(layout,p)||clearance&&!returnClearance(layout,p))continue;
+    for(const bend of bends){const p=candidate(port,row,bend);if(!p||!free(layout,p)||clearance&&!returnClearance(layout,p)||axes&&!axisAllowed(layout,port,row,bend))continue;
       layout.ports.delete(parent);push(p);if(visit(i+1))return true;pop(p);layout.ports.set(parent,port);
     }return false;
   }
   return visit(1)?layout:null;
 }
-export function layoutBoard(board:BoardRow[],topology:string,hints:Readonly<Record<string,Bend>>={},strict=false):Layout|null{
-  return solve(board,topology,hints,strict,true)??(strict?null:solve(board,topology,hints,false,false)??solve(board,topology,hints,false,false,false));
+export function layoutBoard(board:BoardRow[],topology:string,hints:Readonly<Record<string,Bend>>={},strict=false,stockPresent=true):Layout|null{
+  const preferred=solve(board,topology,hints,strict,true,true,true,stockPresent);
+  if(preferred)return preferred;
+  if(strict){
+    // A manual hint cannot weaken rules on a board with a compliant layout.
+    if(solve(board,topology,{},false,true,true,true,stockPresent))return null;
+    const exact=solve(board,topology,hints,true,false,false,false,stockPresent);
+    return exact?{...exact,expanded:true}:null;
+  }
+  // A complex all-doubles tree or a closed-double junction can make the
+  // geometric preferences mutually impossible. Preserve legal moves and make
+  // exceptional routing observable instead of silently claiming success.
+  if(board.length>1&&board.slice(1).every(r=>Object.prototype.hasOwnProperty.call(hints,r.tile))){
+    const exact=solve(board,topology,hints,true,false,false,false,stockPresent);if(exact)return {...exact,expanded:true};
+  }
+  const compatible=solve(board,topology,hints,false,true,true,false,stockPresent)??solve(board,topology,hints,false,false,true,false,stockPresent)??solve(board,topology,hints,false,false,false,false,stockPresent);
+  return compatible?{...compatible,expanded:true}:null;
 }
 export type Snap={tile:Tile;end:string|null;bend:Bend;placed:Placed;reflow:boolean};
 /** First continuation is limited to the two equivalent horizontal root ports.
@@ -122,7 +164,7 @@ export type Snap={tile:Tile;end:string|null;bend:Bend;placed:Placed;reflow:boole
 export function openingSide(end:string|null,board:readonly BoardRow[]):boolean{
   return board.length!==1||end===null||end===`${board[0].tile}/0`||end===`${board[0].tile}/1`;
 }
-export function targets(layout:Layout,board:BoardRow[],tile:Tile,legal:{tile:Tile;end:string|null}[],topology:string):Snap[]{
+export function targets(layout:Layout,board:BoardRow[],tile:Tile,legal:{tile:Tile;end:string|null}[],topology:string,stockPresent=true):Snap[]{
   if(!validTile(tile))return [];
   const result:Snap[]=[];
   for(const entry of legal){if(entry.tile!==tile||!openingSide(entry.end,board))continue;
@@ -130,9 +172,9 @@ export function targets(layout:Layout,board:BoardRow[],tile:Tile,legal:{tile:Til
     if(entry.end===null)continue;const port=layout.ports.get(entry.end);if(!port)continue;
     const row:BoardRow={tile,parent:entry.end,closed:false};
     const direct:Snap[]=[];
-    for(const bend of BENDS){const p=candidate(port,row,bend);if(p&&free(layout,p)&&returnClearance(layout,p))direct.push({tile,end:entry.end,bend,placed:p,reflow:false});}
+    for(const bend of BENDS){const p=candidate(port,row,bend);if(p&&free(layout,p)&&returnClearance(layout,p)&&(!layout.expanded?axisAllowed(layout,port,row,bend):true))direct.push({tile,end:entry.end,bend,placed:p,reflow:false});}
     if(direct.length){result.push(...direct);continue;}
-    const reflow=layoutBoard([...board,row],topology);const next=reflow?.tiles[reflow.tiles.length-1];
+    const reflow=layoutBoard([...board,row],topology,{},false,stockPresent);const next=reflow?.tiles[reflow.tiles.length-1];
     if(reflow&&next)result.push({tile,end:entry.end,bend:actualBends(reflow,topology)[tile]??0,placed:next,reflow:true});
   }return result;
 }
@@ -159,11 +201,11 @@ export function actualBends(layout:Layout,topology:string):Record<string,Bend>{
   }return result;
 }
 export type BranchTarget={bend:Bend;layout:Layout;hints:Record<string,Bend>;placed:Placed};
-export function branchTargets(layout:Layout,board:BoardRow[],tile:Tile,topology:string):BranchTarget[]{
+export function branchTargets(layout:Layout,board:BoardRow[],tile:Tile,topology:string,stockPresent=true):BranchTarget[]{
   if(!board.some(r=>r.tile===tile&&r.parent!==null))return [];
   const current=actualBends(layout,topology),result:BranchTarget[]=[];
   for(const bend of BENDS){
-    const hints={...current,[tile]:bend},next=layoutBoard(board,topology,hints,true);
+    const hints={...current,[tile]:bend},next=layout.expanded?solve(board,topology,hints,true,false,false,false,stockPresent):solve(board,topology,hints,true,true,true,true,stockPresent);
     const placed=next?.tiles.find(p=>p.row.tile===tile);
     if(next&&placed)result.push({bend,layout:next,hints,placed});
   }return result;
