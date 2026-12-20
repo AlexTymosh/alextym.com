@@ -114,11 +114,54 @@ try{
   const widths=[[1366,768],[1920,1080],[2560,1440],[2520,1080],[844,390],[390,844]];
   for(const [width,height] of widths){await page.setViewportSize({width,height});for(let n=2;n<=6;n++){await reset(n);await page.evaluate(()=>window.harness.videoNodes());for(const seating of ["around","row"]){if(seating==="row")await cycle("\u0420\u0430\u0441\u043f\u043e\u043b\u043e\u0436\u0435\u043d\u0438\u0435 \u0438\u0433\u0440\u043e\u043a\u043e\u0432");for(const mode of ["tilt","realistic","flat"]){if(mode!=="tilt"||seating==="row")await cycle("\u0418\u0433\u0440\u043e\u0432\u043e\u0435 \u043f\u043e\u043b\u0435");await wait();const measured=await page.evaluate(()=>{const q=s=>document.querySelector(s),r=e=>e.getBoundingClientRect(),board=r(q('.boardScroll')),scene=r(q('.scene')),avatars=[...document.querySelectorAll('.avatar')];const overlap=(a,b)=>Math.min(a.right,b.right)-Math.max(a.left,b.left)>2&&Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)>2;return {overflow:document.documentElement.scrollWidth-innerWidth,avatars:avatars.length,overlap:avatars.some(a=>overlap(r(a),board)),outside:avatars.some(a=>r(a).left<scene.left-2||r(a).right>scene.right+2),boardWidth:board.width,videoStable:window.harness.sameVideos(),requests:window.harness.requests.length,mode:q('.table').dataset.mode,seating:q('.scene').dataset.seating};});assert.ok(measured.overflow<=2&&!measured.overlap&&!measured.outside&&measured.avatars===n&&measured.videoStable&&measured.requests===0&&measured.boardWidth>100&&measured.mode===mode&&measured.seating===seating,JSON.stringify({width,height,n,seating,mode,measured}));report.layoutCases++;if(output&&width===1920&&n===6&&seating==="row"&&mode==="tilt"){mkdirSync(output,{recursive:true});await page.screenshot({path:join(output,"domino-1920-fixture.png"),fullPage:true});}}}}}
   await page.setViewportSize({width:1366,height:768});await reset(4);
-  await page.evaluate(()=>window.harness.patch({view:{view:{board:window.harness.get().view.view.board.slice(0,1)}}}));await wait();
-  const initialCell=await page.evaluate(()=>Math.hypot(document.querySelector('.board').getScreenCTM().a,document.querySelector('.board').getScreenCTM().b));
-  await reset(4);const expandedCell=await page.evaluate(()=>Math.hypot(document.querySelector('.board').getScreenCTM().a,document.querySelector('.board').getScreenCTM().b));
-  assert.ok(Math.abs(initialCell-expandedCell)<.5,JSON.stringify({initialCell,expandedCell}));report.interactionChecks++;
-  await reset(4);const w0=await page.evaluate(()=>window.harness.tileWidth());await page.evaluate(()=>window.harness.patch({workspace:{...window.harness.get().workspace,scale:70}}));await wait();const w70=await page.evaluate(()=>window.harness.tileWidth());await page.evaluate(()=>window.harness.patch({workspace:{...window.harness.get().workspace,scale:160}}));await wait();const w160=await page.evaluate(()=>window.harness.tileWidth());assert.ok(Math.abs(w70-w0)<2&&Math.abs(w160-w0)<2,JSON.stringify({w0,w70,w160}));report.interactionChecks++;
+  // C-R03: the prior constant-size assertion applies only while the board fits.
+  // Verify the actual SVG frame against logical geometry, not just a smaller number.
+  const boardScaleStats=async()=>{
+    const stats=await page.evaluate(()=>{
+      const svg=document.querySelector('.board'),viewport=document.querySelector('.boardViewport');
+      const m=svg.getScreenCTM(),v=svg.viewBox.baseVal,r=viewport.getBoundingClientRect();
+      const state=window.harness.get(),data=state.view.view,g=window.testModules.geometry;
+      const extent=g.bounds(g.layoutBoard(data.board,state.session.config.topology,{},false,data.stock_count>0));
+      const frame=[v.x,v.y,v.width,v.height],eps=1e-4,screenEps=1.5;
+      // The viewport is NOT transformed. Tilt and realistic artwork compress the SVG
+      // vertically by .90; that painted height is not the logical fitting height.
+      const cell=Math.hypot(m.a,m.b),cellY=Math.hypot(m.c,m.d);
+      const mode=document.querySelector('.table').dataset.mode,artY=mode==='flat'?1:.9;
+      const screenCenter=new DOMPoint(.5,.5).matrixTransform(m);
+      const corners=[0,1].flatMap(x=>[0,1].map(y=>new DOMPoint(extent[0]+x*extent[2],extent[1]+y*extent[3]).matrixTransform(m)));
+      return {cell,cellY,width:r.width,height:r.height,paintedHeight:v.height*cellY,mode,extent,frame,
+        fits:v.x<=extent[0]+eps&&v.y<=extent[1]+eps&&v.x+v.width>=extent[0]+extent[2]-eps&&v.y+v.height>=extent[1]+extent[3]-eps,
+        centered:Math.abs(v.x+v.width/2-.5)<eps&&Math.abs(v.y+v.height/2-.5)<eps,
+        projectedCentered:Math.abs(screenCenter.x-(r.left+r.width/2))<screenEps&&Math.abs(screenCenter.y-(r.top+r.height/2))<screenEps,
+        projectedFits:corners.every(p=>p.x>=r.left-screenEps&&p.x<=r.right+screenEps&&p.y>=r.top-screenEps&&p.y<=r.bottom+screenEps),
+        projectionValid:Number.isFinite(cell)&&cell>0&&Math.abs(cellY/cell-artY)<.005&&Math.abs(cell-Math.min(r.width/v.width,r.height/v.height))<.2};
+    });
+    assert.ok(stats.projectionValid&&stats.projectedCentered&&(!stats.fits||stats.projectedFits),JSON.stringify(stats));
+    return stats;
+  };
+  const shortBoard=async()=>{await page.evaluate(()=>window.harness.patch({view:{view:{board:window.harness.get().view.view.board.slice(0,1)}}}));await wait();};
+  const applyRoomScale=async(scale)=>{await page.evaluate(scale=>window.harness.patch({workspace:{...window.harness.get().workspace,scale}}),scale);await wait();};
+  await shortBoard();const initial=await boardScaleStats();assert.ok(initial.fits&&initial.centered,JSON.stringify(initial));
+  const expectedScale=(preferred,stats)=>Math.min(preferred,stats.width/stats.extent[2],stats.height/stats.extent[3]);
+  await reset(4);const expanded=await boardScaleStats();
+  assert.ok(expanded.fits&&expanded.centered&&Math.abs(expanded.cell-expectedScale(initial.cell,expanded))<.6&&expanded.cell<initial.cell-.5,JSON.stringify({initial,expanded}));report.interactionChecks++;
+  // Room scaling leaves the preferred tile size unchanged unless actual viewport fit requires reduction.
+  for(const scale of [70,100,160]){
+    await reset(4);await applyRoomScale(scale);await shortBoard();const short=await boardScaleStats();
+    assert.ok(short.fits&&short.centered&&Math.abs(short.cell-expectedScale(initial.cell,short))<.8,JSON.stringify({scale,initial,short}));
+    await reset(4);await applyRoomScale(scale);const long=await boardScaleStats();
+    assert.ok(long.fits&&long.centered&&Math.abs(long.cell-expectedScale(initial.cell,long))<.8,JSON.stringify({scale,initial,long}));report.interactionChecks++;
+  }
+  // Exercise the same fit contract in all artwork modes, not just default tilt.
+  await reset(4);
+  for(const mode of ["tilt","realistic","flat"]){
+    if(mode!=="tilt")await cycle("\u0418\u0433\u0440\u043e\u0432\u043e\u0435 \u043f\u043e\u043b\u0435");
+    const long=await boardScaleStats();
+    assert.equal(long.mode,mode);
+    assert.ok(long.fits&&long.centered&&Math.abs(long.cell-expectedScale(initial.cell,long))<.8,JSON.stringify({mode,initial,long}));
+    report.interactionChecks++;
+  }
+  console.log("PASS C-R04: untransformed viewport fit, centered projected root, all artwork modes and independent preferred zoom");
   await reset(4);const existing=page.locator('.board [data-domino-tile][data-ghost=false]').first();
   const countBefore=await page.locator('.board [data-domino-tile][data-ghost=false]').count();
   await existing.evaluate(node=>{window.__boardTile=node;window.__boardRect=node.getBoundingClientRect().toJSON();});
@@ -131,8 +174,15 @@ try{
   await page.evaluate(()=>window.harness.patch({fresh:true}));await wait();
   assert.ok(await existing.evaluate(node=>window.__boardTile===node));
   assert.equal(await page.locator('.boardViewport').evaluate(e=>getComputedStyle(e).overflow),"hidden");
+  const beforeManualZoom=await boardScaleStats();
   await page.getByRole('button',{name:"\u0423\u0432\u0435\u043b\u0438\u0447\u0438\u0442\u044c \u0438\u0433\u0440\u043e\u0432\u043e\u0435 \u043f\u043e\u043b\u0435"}).click();await wait();
-  assert.ok(await page.evaluate(()=>window.harness.tileWidth()>window.__boardRect.width*1.06));report.interactionChecks++;
+  const afterManualZoom=await boardScaleStats();
+  assert.ok(await page.evaluate(()=>window.harness.tileWidth()>window.__boardRect.width*1.06));
+  assert.ok(afterManualZoom.centered&&Math.abs(afterManualZoom.cell/beforeManualZoom.cell-1.1)<.03,JSON.stringify({beforeManualZoom,afterManualZoom}));
+  const fitControl=page.getByRole('button',{name:"\u0412\u043c\u0435\u0441\u0442\u0438\u0442\u044c \u0432\u0441\u0435 \u043a\u043e\u0441\u0442\u044f\u0448\u043a\u0438"});
+  assert.equal(await fitControl.isEnabled(),!afterManualZoom.fits);
+  if(!afterManualZoom.fits){await fitControl.click();await wait();const fitted=await boardScaleStats();assert.ok(fitted.fits&&fitted.centered&&Math.abs(fitted.cell-beforeManualZoom.cell)<.6,JSON.stringify({beforeManualZoom,fitted}));}
+  assert.ok(await existing.evaluate(node=>window.__boardTile===node));report.interactionChecks++;
   await reset(4,"deal");
   const depth=page.locator('.stock button .tileDepth').first();
   assert.equal(await depth.evaluate(e=>getComputedStyle(e).visibility),"visible");
@@ -425,6 +475,24 @@ try{
     await page.evaluate(()=>window.harness.patch({fresh:false,streamed:true}));await effect.waitFor({state:'detached'});await page.evaluate(()=>window.harness.patch({fresh:true}));await wait();assert.equal(await effect.count(),0);assert.equal(await requestCount(),0);report.interactionChecks++;
   };
   await goatFixture(false);await goatFixture(true);
+  // SP-UX2-C: a server-confirmed final pass need not replay intermediate revisions.
+  await page.emulateMedia({reducedMotion:"no-preference"});await opening();
+  await page.evaluate(()=>{const v=window.harness.get().view;window.harness.patch({events:[{activity_id:v.activity_id,revision:9,ordinal:0,kind:"pass",payload:{round_no:1,deal_attempt:0,goat_mover:"seat_0"}}],view:{revision:9,actions:[],view:{phase:"playing",turn:"seat_0",last_player:"seat_0",board:[{tile:"1:1",parent:null,closed:false}],hand:[],stock_count:0}}});});await wait();
+  await page.locator('[data-goat-effect]').waitFor();
+  await page.evaluate(()=>window.harness.patch({events:[],view:{revision:10}}));await wait();
+  assert.equal(await page.locator('[data-goat-effect]').count(),1,"ordinary revisions do not cancel the decorative goat");
+  await page.evaluate(()=>window.harness.patch({fresh:false,streamed:true}));await page.locator('[data-goat-effect]').waitFor({state:"detached"});
+  // Confirmed stock movement is face-down and does not issue game commands.
+  await reset(4,"deal");
+  await page.evaluate(()=>{const v=window.harness.get().view,slots=Array.from({length:27},(_,i)=>String(i+1));window.harness.patch({events:[{activity_id:v.activity_id,revision:6,ordinal:0,kind:"deal_pick",payload:{round_no:1,deal_attempt:0,stock_actor:"seat_0",stock_taken:1}}],view:{revision:6,view:{stock_count:27,stock_slots:slots,stock_layout:slots}}});});await wait();
+  const stockFlight=page.locator('[data-stock-flight]');await stockFlight.first().waitFor();
+  assert.equal(await stockFlight.first().evaluate(el=>getComputedStyle(el).pointerEvents),"none");
+  assert.equal(await requestCount(),0);
+  await page.evaluate(()=>window.harness.patch({events:[],view:{revision:7,actions:[],view:{phase:"opening",stock_slots:[]}}}));await wait();
+  await page.locator('[data-stock-gather-hand]').waitFor();
+  await page.evaluate(()=>window.harness.patch({fresh:false,streamed:true}));await page.locator('[data-stock-gather-hand]').waitFor({state:"detached"});
+  assert.equal(await page.locator('[data-stock-flight]').count(),0);assert.equal(await requestCount(),0);
+  report.interactionChecks+=3;
   console.log("PASS UX08: committed all-pass, non-blocking original sprite, reduced motion and stale cancellation");
   // SP-UX2-A: no actionable-turn claim until the new controller has legal actions.
   await opening();await page.evaluate(()=>window.harness.patch({view:{actions:[]}}));await wait();

@@ -21,8 +21,14 @@ export class GoatSequence{
       this.reset();return null;
     }
     const prev=this.previous;
-    if(prev&&prev.activity===next.activity&&prev.scope===next.scope&&next.revision===prev.revision)return null;
+    if(prev&&prev.activity===next.activity&&prev.scope===next.scope&&next.revision<=prev.revision)return null;
     this.previous=next;
+    const confirmation=events.filter(e=>e.activity_id===next.activity&&e.revision===next.revision&&e.kind==='pass'&&e.payload.round_no===next.round&&e.payload.deal_attempt===next.attempt);
+    const mover=confirmation.length===1?confirmation[0].payload.goat_mover:undefined;
+    if(prev&&prev.activity===next.activity&&prev.scope===next.scope&&next.revision>prev.revision&&prev.round===next.round&&prev.attempt===next.attempt&&same(prev.active,next.active)&&prev.direction===next.direction&&next.phase==='playing'&&next.stock===0&&typeof mover==='string'&&next.turn===mover&&next.lastPlayer===mover){
+      const route=turnRoute(next,mover);this.pending=null;
+      return route.length?{mover,route}:null;
+    }
     if(!prev||prev.activity!==next.activity||prev.scope!==next.scope||next.revision!==prev.revision+1||prev.round!==next.round||prev.attempt!==next.attempt||!same(prev.active,next.active)||prev.direction!==next.direction||prev.stock!==0||next.stock!==0||next.phase!=='playing'){
       this.pending=null;return null;
     }

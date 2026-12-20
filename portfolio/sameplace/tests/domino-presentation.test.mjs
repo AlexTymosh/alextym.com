@@ -11,7 +11,7 @@ after(()=>rmSync(out,{recursive:true,force:true}));
 const host=createRequire(resolve(root,"frontend/package.json"));
 const tsc=process.env.SAMEPLACE_TEST_TSC||host.resolve("typescript/bin/tsc");
 execFileSync(process.execPath,[tsc,"--strict","--target","ES5","--lib","ES2020,DOM","--module","commonjs","--outDir",out,resolve(ui,"board-presentation.ts")],{stdio:"inherit"});
-const {boardMetrics,boardZoom,fitBoardZoom,isBoardClipped,appendedTiles,SIX_PIPS,tilePatina,shuffleOrbit,BOARD_ART_SCALE,BOARD_ART_TRANSFORM,handPlacementKnown,decisionHighlightSeat}=createRequire(join(out,"entry.cjs"))("./board-presentation.js");
+const {boardMetrics,expandedBoardMetrics,boardZoom,fitBoardZoom,isBoardClipped,appendedTiles,SIX_PIPS,tilePatina,shuffleOrbit,BOARD_ART_SCALE,BOARD_ART_TRANSFORM,handPlacementKnown,decisionHighlightSeat}=createRequire(join(out,"entry.cjs"))("./board-presentation.js");
 test("the table viewport stays fixed and the root is centered at every zoom",()=>{
  for(const [w,h] of [[900,400],[375,220],[1500,600]])for(const zoom of [15,60,100,180]){const m=boardMetrics(w,h,zoom);assert.equal(m.width,w);assert.equal(m.height,h);assert.ok(Math.abs(m.frame[0]+m.frame[2]/2-.5)<1e-8);assert.ok(Math.abs(m.frame[1]+m.frame[3]/2-.5)<1e-8);}
  assert.equal(boardZoom(0),15);assert.equal(boardZoom(900),180);assert.equal(boardZoom(NaN),100);const a=boardMetrics(900,400,100),b=boardMetrics(900,400,150);assert.ok(Math.abs(b.cell/a.cell-1.5)<1e-9);
@@ -96,4 +96,58 @@ test("R05: physical viewport changes leave tile scale fixed; explicit zoom and f
     const fit=fitBoardZoom(width,height,extent,100,reference);
     assert.ok(!isBoardClipped(boardMetrics(width,height,fit,reference).frame,extent),JSON.stringify({width,height,fit}));
   }
+});
+
+test("C: long virtual board expands symmetrically without moving the central double",()=>{
+  const ref={width:700,height:300},extent=[-59.5,-39.5,120,80];
+  for(const [w,h] of [[700,300],[300,180],[100,60]]){
+    const m=expandedBoardMetrics(w,h,100,ref,extent);
+    assert.ok(m.frame[2]+1e-9>=extent[2]);assert.ok(m.frame[3]+1e-9>=extent[3]);
+    assert.ok(Math.abs(m.frame[0]+m.frame[2]/2-.5)<1e-9);
+  }
+  const short=[-5,-3,11,7];assert.deepEqual(expandedBoardMetrics(700,300,100,ref,short),boardMetrics(700,300,100,ref));
+});
+test("C: authoritative final pass tolerates missed intermediate revisions but never replays",()=>{
+  const seq=new GoatSequence();seq.accept(baseGoat,[]);
+  const next={...firstGoat(baseGoat,"seat_0"),revision:9};
+  const event={activity_id:next.activity,revision:9,ordinal:0,kind:"pass",payload:{round_no:next.round,deal_attempt:next.attempt,goat_mover:"seat_0"}};
+  assert.deepEqual(seq.accept(next,[event]),{mover:"seat_0",route:["seat_1","seat_2","seat_3","seat_0"]});
+  assert.equal(seq.accept(next,[event]),null);
+  const newClient=new GoatSequence();assert.equal(newClient.accept(next,[event]),null);
+  const foreign=new GoatSequence();foreign.accept(baseGoat,[]);assert.equal(foreign.accept({...next,scope:"other"},[event]),null);
+});
+
+const {confirmedStockTransfer}=createRequire(join(out,"entry.cjs"))("./board-animation.js");
+test("C: stock transfers are scoped, public, adjacent and count-checked",()=>{
+  const prev={activity:"a",scope:"s",revision:5,round:1,attempt:0,phase:"playing",stock:4};
+  const next={...prev,revision:6,stock:3};
+  const event={activity_id:"a",revision:6,kind:"draw",payload:{round_no:1,deal_attempt:0,stock_actor:"seat_2",stock_taken:1}};
+  assert.deepEqual(confirmedStockTransfer(prev,next,[event]),{actor:"seat_2",count:1});
+  for(const patch of [{scope:"other"},{revision:7},{stock:2},{attempt:1}])assert.equal(confirmedStockTransfer(prev,{...next,...patch},[event]),null);
+  assert.equal(confirmedStockTransfer(null,next,[event]),null);assert.equal(confirmedStockTransfer(prev,next,[event,event]),null);
+});
+
+test("C-R03: adaptive baseline fits actual viewport; manual zoom remains reversible",()=>{
+  const reference={width:700,height:300},extent=[-16.5,-9.5,34,20];
+  for(const [w,h] of [[700,300],[420,190],[100,60]]){
+    const auto=expandedBoardMetrics(w,h,100,reference,extent);
+    const expected=Math.min(boardMetrics(w,h,100,reference).cell,w/extent[2],h/extent[3]);
+    assert.ok(Math.abs(auto.cell-expected)<1e-7);
+    assert.equal(isBoardClipped(auto.frame,extent),false);
+    for(const zoom of [15,80,100,110,180]){
+      const m=expandedBoardMetrics(w,h,zoom,reference,extent);
+      assert.ok(Math.abs(m.cell/auto.cell-zoom/100)<1e-9);
+      assert.ok(Math.abs(m.frame[0]+m.frame[2]/2-.5)<1e-9&&Math.abs(m.frame[1]+m.frame[3]/2-.5)<1e-9);
+      if(zoom<=100)assert.equal(isBoardClipped(m.frame,extent),false);
+      const selecting=expandedBoardMetrics(w,h,zoom,reference,extent,true);
+      assert.equal(isBoardClipped(selecting.frame,extent),false);
+      assert.ok(selecting.cell<=m.cell);
+    }
+    assert.deepEqual(expandedBoardMetrics(w,h,100,reference,extent),auto);
+  }
+  // Even a short board may require fitting on an unusually small physical viewport.
+  const small=[-5,-3.5,11,8];const short=expandedBoardMetrics(100,60,100,reference,small);
+  assert.equal(isBoardClipped(short.frame,small),false);
+  const ordinary=expandedBoardMetrics(700,300,100,reference,small);
+  assert.deepEqual(ordinary,boardMetrics(700,300,100,reference));
 });

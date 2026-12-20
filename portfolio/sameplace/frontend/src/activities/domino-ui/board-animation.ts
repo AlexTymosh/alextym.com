@@ -41,3 +41,58 @@ export class BoardFlights{
     });
   }
 }
+
+export type StockSnapshot={scope:string;activity:string;revision:number;round:number;attempt:number;phase:string;stock:number};
+type StockEvent={activity_id:string;revision:number;kind:string;payload:Record<string,unknown>};
+/** Public visual transfer only. No tile values, private slots or command replay. */
+export function confirmedStockTransfer(previous:StockSnapshot|null,next:StockSnapshot,events:readonly StockEvent[]){
+  if(!previous||previous.scope!==next.scope||previous.activity!==next.activity||previous.round!==next.round||previous.attempt!==next.attempt||next.revision!==previous.revision+1||previous.stock<0||next.stock<0)return null;
+  const exact=events.filter(e=>e.activity_id===next.activity&&e.revision===next.revision&&['draw','opening_draw','deal_pick'].includes(e.kind)&&e.payload.round_no===next.round&&e.payload.deal_attempt===next.attempt);
+  if(exact.length!==1)return null;
+  const {stock_actor:actor,stock_taken:count}=exact[0].payload;
+  return typeof actor==='string'&&/^seat_[0-9]+$/.test(actor)&&typeof count==='number'&&Number.isSafeInteger(count)&&count>0&&count<=28&&previous.stock-next.stock===count?{actor,count}:null;
+}
+/** Capture geometry of face-down stock from the previous committed projection. */
+export class StockFlights{
+  private previous:StockSnapshot|null=null;
+  private stock=new Map<string,DOMRect>();
+  private running=new Set<()=>void>();
+  reset(){this.cancel();this.previous=null;this.stock.clear();}
+  cancel(){for(const stop of Array.from(this.running))stop();}
+  private play(root:HTMLElement,source:DOMRect,target:DOMRect,hand=false,delay=0){
+    if(source.width<2||source.height<2||target.width<2||target.height<2)return;
+    const sprite=document.createElement('div');sprite.setAttribute('aria-hidden','true');sprite.setAttribute(hand?'data-stock-gather-hand':'data-stock-flight','true');
+    const bounds=root.getBoundingClientRect(),scaleX=bounds.width/Math.max(1,root.offsetWidth),scaleY=bounds.height/Math.max(1,root.offsetHeight);
+    if(!Number.isFinite(scaleX)||!Number.isFinite(scaleY)||scaleX<=0||scaleY<=0)return;
+    const sx=(source.left+source.width/2-bounds.left)/scaleX,sy=(source.top+source.height/2-bounds.top)/scaleY,tx=(target.left+target.width/2-bounds.left)/scaleX,ty=(target.top+target.height/2-bounds.top)/scaleY;
+    const w=hand?Math.max(80,source.width*2/scaleX):source.width/scaleX,h=hand?w*2/3:source.height/scaleY;
+    Object.assign(sprite.style,{position:'absolute',left:`${sx-w/2}px`,top:`${sy-h/2}px`,width:`${w}px`,height:`${h}px`,zIndex:'31',pointerEvents:'none',boxSizing:'border-box',...(hand?{}:{background:'linear-gradient(145deg,#554537,#261b16)',border:'2px solid #c8b9a0',borderRadius:'4px',boxShadow:'0 4px 8px #20150e88'})});
+    root.appendChild(sprite);let animation:Animation|undefined;let stopped=false;
+    const stop=()=>{if(stopped)return;stopped=true;animation?.cancel();sprite.remove();this.running.delete(stop);};
+    this.running.add(stop);
+    try{animation=sprite.animate([{transform:'translate(0px,0px) rotate(0deg)',opacity:1},{transform:`translate(${(tx-sx)*.64}px,${(ty-sy)*.64-22}px) rotate(-12deg)`,opacity:1,offset:.68},{transform:`translate(${tx-sx}px,${ty-sy}px) rotate(0deg) scale(.65)`,opacity:0}],{duration:hand?1000:620,delay,easing:'cubic-bezier(.2,.68,.25,1)',fill:'both'});void animation.finished.then(stop,stop);}catch{stop();}
+  }
+  accept(root:HTMLElement,next:StockSnapshot,events:readonly StockEvent[]){
+    if(document.visibilityState==='hidden'||window.matchMedia('(prefers-reduced-motion: reduce)').matches){this.reset();return;}
+    const current=new Map(Array.from(root.querySelectorAll<HTMLElement>('[data-stock-slot]')).map(node=>[node.dataset.stockSlot??'',node.getBoundingClientRect()]));
+    const previous=this.previous,old=this.stock;
+    if(previous&&previous.scope===next.scope&&previous.activity===next.activity&&next.revision<previous.revision)return;
+    this.previous=next;this.stock=current;
+    if(!previous||previous.scope!==next.scope||previous.activity!==next.activity||previous.round!==next.round||previous.attempt!==next.attempt){this.cancel();return;}
+    if(next.revision===previous.revision)return;
+    this.cancel();
+    const transfer=confirmedStockTransfer(previous,next,events);
+    if(transfer){
+      const avatar=Array.from(root.querySelectorAll<HTMLElement>('[data-seat]')).find(node=>node.dataset.seat===transfer.actor);
+      const sources=Array.from(old.entries()).filter(([slot])=>!current.has(slot)).map(([,rect])=>rect);
+      if(avatar&&sources.length===transfer.count){const target=avatar.getBoundingClientRect();sources.forEach((rect,i)=>this.play(root,rect,target,false,i*65));}
+    }
+    // The remaining actual pile is already docked. Animate only decorative
+    // copies and the existing hand artwork; never hide or move input targets.
+    if(next.revision===previous.revision+1&&previous.phase==='dealing'&&['opening','opening_draw','playing'].includes(next.phase)&&next.stock>0){
+      const retained=Array.from(current.entries()).filter(([slot])=>old.has(slot));
+      const first=retained[0];
+      if(first){this.play(root,old.get(first[0])!,first[1],true);retained.forEach(([slot,target],i)=>this.play(root,old.get(slot)!,target,false,Math.min(280,i*22)));}
+    }
+  }
+}

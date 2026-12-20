@@ -29,6 +29,22 @@ export function fitBoardZoom(width:number,height:number,extent:Frame,zoom:number
   const base=boardMetrics(width,height,100,reference).frame;
   return boardZoom(Math.min(zoom,Math.floor(100*Math.min(base[2]/extent[2],base[3]/extent[3]))));
 }
+/** At 100%, fit the symmetric logical extent into the actual viewport.
+ * Manual zoom is relative to that adaptive baseline, not a clamped request.
+ * A selected placement may temporarily cap the requested magnification so
+ * all legal ghost targets remain reachable. The central double never moves. */
+export function expandedBoardMetrics(width:number,height:number,zoom:number,reference:BoardReference,extent:Frame,keepTargetsVisible=false){
+  const base=boardMetrics(width,height,100,reference);
+  const requested=boardMetrics(width,height,zoom,reference);
+  // A tiny inward margin avoids floating point clipping at the fit boundary.
+  const maxCell=Math.min(base.width/extent[2],base.height/extent[3])*(1-1e-10);
+  const automatic=Math.min(base.cell,maxCell);
+  const desired=requested.cell*(automatic/base.cell);
+  const cell=keepTargetsVisible?Math.min(desired,maxCell):desired;
+  if(cell===requested.cell)return requested;
+  const vw=base.width/cell,vh=base.height/cell;
+  return {...base,cell,frame:[.5-vw/2,.5-vh/2,vw,vh] as Frame};
+}
 export function isBoardClipped(frame:Frame,extent:Frame):boolean{
   return extent[0]<frame[0]||extent[1]<frame[1]||extent[0]+extent[2]>frame[0]+frame[2]||extent[1]+extent[3]>frame[1]+frame[3];
 }
