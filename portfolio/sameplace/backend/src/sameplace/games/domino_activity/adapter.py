@@ -9,7 +9,8 @@ from ...contracts.activity import ActivityManifest
 from ..domino.domain import decision_clock, game
 from ..domino.domain.rulesets import validate
 
-ROUND_REVIEW_MS = 12000
+ROUND_REVIEW_MS = 5_000
+ROUND_HOLD_MS = 180_000
 
 
 def canonical(value):
@@ -198,13 +199,15 @@ class DominoActivity:
             clock = decision_clock.sync(clock, before, s, context.now_ms, context.remaining_ms)
             review_remaining = (
                 context.remaining_ms
-                if before["phase"] == s["phase"] and action != "score_adjust" and not before["vote"]
+                if (before["phase"] == s["phase"] or before.get("round_hold_by"))
+                and action != "hold_auto_deal"
+                and (not before["vote"] or before.get("round_hold_by"))
                 else None
             )
             return self._transition(
                 s,
                 action,
-                action == "confirm_round",
+                before["phase"] == "review" and action in ("confirm_round", "shuffle_now"),
                 clock=clock,
                 review_remaining=review_remaining,
                 presentation=presentation_payload(before, s, action, actor),
@@ -215,8 +218,8 @@ class DominoActivity:
     def on_deadline(self, state, context):
         s = _load(state)
         try:
-            if s["phase"] in ("review", "between") and not s["vote"]:
-                next_state = game.advance_automatically(s, context.seed)
+            if s["phase"] in ("review", "between") and (not s["vote"] or s.get("round_hold_by")):
+                next_state = game.advance_round(s, context.seed)
                 clock = decision_clock.sync(None, s, next_state, context.now_ms, None)
                 return self._transition(
                     next_state, "round_advanced", s["phase"] == "review", clock=clock
@@ -243,11 +246,12 @@ class DominoActivity:
         pages = game.compact_journal(state)
         final = state["result"] if state["phase"] == "completed" else None
         remaining = decision_clock.remaining_ms(clock, state)
-        if not state["vote"]:
-            if state["phase"] == "review":
-                remaining = ROUND_REVIEW_MS if review_remaining is None else review_remaining
-            elif state["phase"] == "between" and game.journal_room(state, 9, 32768):
-                remaining = 1000 if review_remaining is None else review_remaining
+        auto_round = state["phase"] == "review" or (
+            state["phase"] == "between" and game.journal_room(state, 9, 32768)
+        )
+        if auto_round and (not state["vote"] or state.get("round_hold_by")):
+            window = ROUND_HOLD_MS if state.get("round_hold_by") else ROUND_REVIEW_MS
+            remaining = window if review_remaining is None else review_remaining
         return Transition(
             _pack(state, clock),
             (SemanticEvent(kind, presentation or {"round_no": state["round"]}, "public"),),
@@ -283,6 +287,9 @@ class DominoActivity:
             "last_round": s["last_round"],
             "rules_digest": rules_digest(s["rules"]),
         }
+        if s["phase"] in ("review", "between"):
+            public["round_hold_by"] = s.get("round_hold_by")
+            public["round_auto_remaining_ms"] = viewer.remaining_ms
         if player or master or viewer.spectator_mode == "public_board":
             public.update(board=s["board"], ends=s["ends"])
             public.update(decision_clock.project(state.get("domino_clock"), viewer.remaining_ms))
