@@ -409,7 +409,7 @@
 .scene .flightLayer{position:fixed;inset:0;z-index:30;pointer-events:none;overflow:visible}
 .scene .flightLayer svg{pointer-events:none}
 .scene .board [data-magnet=true]{filter:drop-shadow(0 .025px .04px #f9e1ac80);pointer-events:none}
-.scene .avatar .goatTrophy{position:absolute;right:5px;bottom:31px;width:clamp(30px,5cqw,72px);height:clamp(38px,6cqw,86px);background:url('./goat-trophy.webp') center/contain no-repeat;filter:drop-shadow(0 2px 4px #1c1207bb);z-index:5;cursor:help}
+.scene .avatar .goatTrophy{position:absolute;left:50%;bottom:7px;transform:translateX(-50%);width:clamp(18px,2.3cqw,34px);height:clamp(21px,2.6cqw,40px);background:url('./goat-trophy.webp') center/contain no-repeat;filter:drop-shadow(0 2px 4px #1c1207bb);z-index:5;cursor:help}
 .scene .shuffleHand{animation:domino-hand-orbit 2.25s cubic-bezier(.3,.62,.4,1) both}
 .scene .shuffleHand .shuffleFingers{animation:domino-finger-flex .56s ease-in-out 4}
 @keyframes domino-hand-orbit{0%{opacity:0;transform:translate(58%,-22%) rotate(-25deg)}10%{opacity:1;transform:translate(0%,-66%) rotate(-26deg)}28%{transform:translate(-72%,-74%) rotate(3deg)}47%{transform:translate(-91%,-6%) rotate(36deg)}66%{transform:translate(-31%,39%) rotate(62deg)}82%{transform:translate(20%,-4%) rotate(8deg)}93%{opacity:1;transform:translate(-5%,-37%) rotate(-18deg)}100%{opacity:0;transform:translate(70%,25%) rotate(-22deg);visibility:hidden}}
@@ -434,7 +434,8 @@
 /* Lift the artwork, not the hit target: a real double click remains on the same button. */
 .scene .hand .tileButton[aria-pressed=true]{transform:none!important;translate:none!important}
 .scene .hand .tileButton>.tileFront,.scene .hand .tileButton>.tileBack{transition:translate .18s ease}
-.scene .hand .tileButton[aria-pressed=true]>.tileFront,.scene .hand .tileButton[aria-pressed=true]>.tileBack{translate:0 -12.5%}
+.scene .hand .tileButton[data-raised=true]>:is(.tileFront,.tileBack){translate:0 -12.5%}
+.scene .hand .tileButton[aria-pressed=true]>.tileFront{outline:2px solid var(--room-theme-accent,#f4ce91);outline-offset:1px;border-radius:4px}
 @media(max-width:800px){.scene .handArea .handActions{position:relative;bottom:auto;min-height:46px;padding:2px;z-index:8}.scene .handArea .handActions:empty{display:flex}}
 @media(prefers-reduced-motion:reduce){.scene .hand .tileButton>.tileFront,.scene .hand .tileButton>.tileBack{transition:none}}
 
@@ -470,11 +471,11 @@
 .scene .avatar[data-decision-active=true]{border-color:#ffe3a0;box-shadow:0 0 0 1px #ffd782bb,0 0 16px #efbe65aa,0 5px 18px #140c07bb}
 .scene[data-animate=true] .avatar[data-decision-active=true]{animation:domino-decision-glow 3.2s ease-in-out infinite}
 @keyframes domino-decision-glow{0%,100%{box-shadow:0 0 0 1px #ffd78288,0 0 10px #efbe6577,0 5px 18px #140c07bb}50%{box-shadow:0 0 0 2px #ffe3a0cc,0 0 23px #efbe65dd,0 5px 18px #140c07bb}}
-.scene .thinkingBadge [data-thinking-hourglass]{display:inline-block;vertical-align:-.16em;width:1em;height:1em;margin-inline-end:.24em;color:#ffe3a0;transform-origin:center;pointer-events:none}
-.scene[data-animate=true] .avatar[data-decision-active=true] [data-thinking-hourglass][data-ticking=true]{animation:domino-hourglass-turn 3s ease-in-out infinite}
+.scene .counterAlarm svg{display:block;transform-origin:center;pointer-events:none}
+.scene[data-animate=true] .avatar[data-decision-active=true] [data-counter-active=true][data-ticking=true]{animation:domino-hourglass-turn 3s ease-in-out infinite}
 @keyframes domino-hourglass-turn{0%,73%{transform:rotate(0deg)}90%,100%{transform:rotate(180deg)}}
-@media(prefers-reduced-motion:reduce),(forced-colors:active){.scene[data-animate=true] .avatar[data-decision-active=true],.scene[data-animate=true] .avatar[data-decision-active=true] [data-thinking-hourglass][data-ticking=true]{animation:none}}
-@media(forced-colors:active){.scene .avatar[data-decision-active=true]{border-color:Highlight;outline:1px solid Highlight;outline-offset:-3px;box-shadow:none}.scene .thinkingBadge [data-thinking-hourglass]{color:CanvasText}}
+@media(prefers-reduced-motion:reduce),(forced-colors:active){.scene[data-animate=true] .avatar[data-decision-active=true],.scene[data-animate=true] .avatar[data-decision-active=true] [data-counter-active=true][data-ticking=true]{animation:none}}
+@media(forced-colors:active){.scene .avatar[data-decision-active=true]{border-color:Highlight;outline:1px solid Highlight;outline-offset:-3px;box-shadow:none}.scene .counterAlarm [data-counter-active=true]{color:CanvasText}}
 .scene .avatarCaption{padding:7px!important;background:transparent!important}
 .scene .avatarCaption strong,.scene .avatarCaption .avatarScore,.scene .thinkingBadge [data-thinking-clock]{border:0;background:#241b14a3;color:#fff2d8;backdrop-filter:blur(6px);border-radius:9px;text-shadow:0 1px 3px #190f09}
 .scene .avatarCaption strong{margin:0!important;padding:5px 8px;max-width:calc(100% - 42px);font-size:clamp(.72rem,1.05cqw,1.04rem)}
@@ -505,10 +506,10 @@
 .scene .finishCard{width:min(460px,100%);max-height:85dvh;overflow:auto;display:grid;gap:12px;padding:22px;box-sizing:border-box;background:linear-gradient(150deg,#49301fec,#2c1c13f7);border:1px solid #c3995b;box-shadow:0 12px 45px #160a06b0;border-radius:21px;color:#ffedcf;text-align:center}
 .scene .finishCard h2{font-family:Georgia,serif;margin:0;color:#ffe4aa;font-size:1.35rem}.scene .finishCard p{margin:0;line-height:1.35}.scene .finishCard ol{list-style:none;margin:0;padding:0;display:grid;gap:3px}.scene .finishCard li{display:flex;justify-content:space-between;gap:10px;border-bottom:1px solid #b9915355;padding:5px 3px;font-variant-numeric:tabular-nums}.scene .finishCard button{background:#624123c9;color:#fff0d1;border-color:#b98950;border-radius:999px;padding:8px 12px;min-height:35px}.scene .finishCard button:hover:not(:disabled){background:#946435aa}.scene .finishCard button:disabled{opacity:.5}.scene .finishCard>div{display:flex;flex-wrap:wrap;justify-content:center;gap:7px}.scene .finishCard ul{padding:0;list-style:none}
 
-/* The browser top layer traps focus; no keyboard actions can reach the board behind. */
-.scene dialog.finishCard{position:fixed;inset:0;margin:auto;max-width:calc(100vw - 32px);max-height:85dvh;z-index:70}
-.scene dialog.finishCard::backdrop{background:#190f0a78;backdrop-filter:blur(5px)}
-.scene dialog.finishCard:not([open]){display:none}
+.scene .table dialog.finishCard{position:absolute;inset:0;margin:auto;width:min(460px,94%);height:fit-content;max-height:94%;z-index:14;overscroll-behavior:contain}
+.scene .table .roundCountdown{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:4px}
+.scene .roundCountdown [role=timer]{font-variant-numeric:tabular-nums}
+
 
 /* DOMINO EXPERIENCE: local game geometry only. No room or protected Preferans changes. */
 .scene[data-seating]{padding-top:0;max-width:100%;min-width:0}
@@ -645,3 +646,6 @@
 /* SP-UX2-C: stock transfers are decorative and never intercept input. */
 .scene [data-stock-gather-hand]{position:absolute;pointer-events:none;z-index:31;background:url('./shuffle-hand.webp') center/contain no-repeat;transform-origin:50% 50%;}
 @media(prefers-reduced-motion:reduce){.scene [data-stock-gather-hand]{display:none!important}}
+
+.scene .avatar .video:has(.goatTrophy) .avatarCaption strong{max-width:calc(50% - 20px)}
+.scene[data-animate=false] .hand .tileButton>:is(.tileFront,.tileBack){transition:none}
