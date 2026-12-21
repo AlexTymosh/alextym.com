@@ -772,6 +772,8 @@ def space_action(runtime, host, actor, slug, proof, body):
                     if action == "seat_roster":
                         space.predeal.select(space.joined, body.seat_roster, body.seat_revision)
                     elif action == "seat_swap_offer":
+                        if space.module.module_id == "domino" and len(space.predeal.order) == 2:
+                            raise ValueError("INVALID_ACTIVITY_PHASE")
                         space.predeal.offer(participant, body.seat_target, body.seat_revision)
                     else:
                         space.predeal.vote(participant, body.accept, body.seat_revision)
