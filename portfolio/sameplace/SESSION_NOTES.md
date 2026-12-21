@@ -1,5 +1,9 @@
 # SamePlace — Session notes and implementation roadmap
 
+## SP-UX2-D - Domino gameplay
+
+Candidate on `feat/sameplace-sp-ux2-d`, based on PR #431 (`fbca4242`). The five-second review and one 180-second hold run through the existing host deadline. Controls, in-hand prompts and table results follow the authoritative projection. See [SP-UX2 progress](docs/SP_UX2_PROGRESS.md) for all eleven requirements, verification and remaining production acceptance.
+
 ## M14 — personal playlist synchronization
 
 Candidate after PR 423: automatic scoped music-only media join; durable queue selection removal and ten-second undo; private library retained. Pending rows are not add buttons. Full local and hosted re-entry validation remain required.

@@ -56,3 +56,20 @@ R03: R02 passed owner-local backend checks and 32 frontend unit tests; the brows
 R04: owner-local R03 passed 33 unit tests. Browser failure at line 133 compared horizontal SVG scale with the already foreshortened vertical artwork height (161.9134 px / 16 instead of the untransformed viewport height approximately 179.904 px / 16). The logged geometry is contained and centered. Measure the independent boardViewport rectangle for the expected scale, verify the actual projection and centered screen coordinates, and exercise all three artwork modes. Do not change the production scaling formula, game geometry, backend or animations. All original integration gates remain required; full owner-local browser, CI and production acceptance pending.
 
 R05: R04 owner-local installation reached frontend:check after the complete Domino browser harness. Update the B2 source contract to the approved adaptive zoom call, explicit fit reset, SVG frame and unchanged room scale/height/reference checks. Update the legacy Domino flow contract to the approved fourth horizontal tile and verify real third/fourth placement choices in both directions. No production source changes; retain every original gate. CI and production acceptance pending.
+
+## D - Gameplay Experience (complete implementation candidate)
+
+Branch: `feat/sameplace-sp-ux2-d`. Source checkpoint: main `fbca424284892bff6d44f4ffbc32bfffc5b5eaab`, merged PR #431. CI run 50641011207 passed on the C head `1dc50557`. Delivery: SP-UX2-D-R01, one ZIP and one push. The installer creates three reviewable commits; the final SHA is assigned by the owner's Git.
+
+| Requirements | Implementation |
+| --- | --- |
+| 2, 8 | Sound enabled at entry and at settings reset; browser activation unlocks local game audio. Authorized playable faces rise by 12.5%, including remaining eligible doubles. Selection adds an outline and the button hitbox stays fixed. |
+| 14, 16, 17, 18, 24 | The counter control itself shows an hourglass. Confirmed active counters turn there, with static reduced effects. Ambiguous moves show a scoped five-second hand prompt. Status omits deal numbers and record verification. Undo requesters see a waiting message and separate withdrawal button. |
+| 20 | Five-second host review. An active player can shuffle immediately or request one 180-second hold. The public projection carries the holder's seat and server time remaining. Only that seat can shuffle early during the hold. |
+| 21, 22, 25 | Nonmodal results sit over the table with existing room media and controls available. Hide and reject new two-player Domino swaps in preparation and dealing. Keep existing pending proposals resolvable. Previous-match trophy sits at the bottom center of the avatar alongside the name. |
+
+The host keeps its deadline and revision checks. Shuffle and expiry use the same settlement function. Final scores complete the match instead of creating another deal. Review corrections preserve the current deadline. An undo vote during the extended window cannot extend it. Successful undo returns to play. The host's existing technical pause/resume policy still applies. Old saved rounds may omit the optional hold seat. Social-only spectators receive no game projection.
+
+Local authoring checks: 155 Python tests (Domino and room SDK), 69 Node contracts, host TypeScript, repository hygiene and the 336-blob freeze passed. The real React browser fixture passed all 180 layouts and the D controls, hitboxes, prompts, timer, trophy and video-element identity checks using Chromium 158. No production media transport was exercised. Existing frontend lint warning in MusicToolbar and the pages-directory diagnostic remain. The project's browser download was unavailable in the authoring environment; use the locked Playwright browser in owner/CI verification.
+
+Next: install D, run the focused gates, push once, review the D PR and its CI, then merge. E remains the live acceptance of all 26 requirements with real participants, especially sound after user activation, independent AV during results, and review/hold across reconnects. No D remote CI or production result at packaging time.
