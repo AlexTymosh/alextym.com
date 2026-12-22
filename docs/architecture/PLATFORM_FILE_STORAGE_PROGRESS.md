@@ -2372,3 +2372,82 @@ Keep every charge on uncertain replies; no automatic cleanup/settlement,
 no production managed attachment or delivery. Production and PR merge
 remain separately gated. See runbook section 15 for exact observed setup,
 open gates and recovery.
+
+## PFS07C4A — reviewed-group admission and isolated dev dispatch rehearsal (2026-12-22)
+
+Branch: `feat/platform-file-storage`, Draft PR #426, open and mergeable.
+Published control SHA `dd0632781e3ee4c0b95358db1bd5e1df96109980`;
+reviewed main `42d6631b899b33ef5dc873c2551b7d440d16e023`. GitHub CI run
+51184265907 completed successfully (all five jobs: Docker, Project, RAG,
+Backend, Frontend). The Owner confirmed green CI. New package SHA and
+locked local results will be recorded by the installer; new CI is pending.
+
+- C4A closes an admission consistency gap: the supplied budget proposal
+  and the actual durable global limits/counters may otherwise differ.
+  `ReviewedGroupBudget` binds the exact plan, control generation, verified
+  billing and daily periods, and fresh observation window. The same
+  transaction that reads and reserves all four quota scopes now rejects
+  any missing/mismatched global allocation/counter, wrong epoch, stale
+  evidence or replay in the reviewed path. No added transaction reads,
+  no automatic counter overwrite/reset, no weakening of legacy offline
+  group acceptance. The new group's expiry cannot exceed the reviewed
+  deadline. The 70% allocation and 90% hard stop remain unchanged.
+- Add an unmounted dev wire candidate and complete isolated rehearsal.
+  Validate the dedicated EU endpoint, bucket, fixed synthetic WebP,
+  method, exact path/query, digest, key/metadata, envelope and transfer
+  allowance. Reuse the existing strict response validator. Production
+  socket dispatch is code-disabled; the fixture public API continues to
+  deny arbitrary transports. The concrete HTTPS transport candidate
+  specifies TLS >= 1.2, bundled roots, no environment, no proxy, redirects,
+  automatic retries, HTTP/2 or connection reuse. Only exact invented
+  credentials and six distinct HTTPX MockTransports may enter the rehearsal.
+  The real socket factory branch is exercised with an intercepted factory
+  and no actual network.
+- Acquire a fresh group and a one-time durable claim before each signature,
+  refresh the exact claim without extension, recheck stop and deadline
+  before exchange and confirmation. No signature from the offline preview
+  is reused. Stop on any unknown reply or expired/reversed clock; quarantine
+  only a group whose reservation was acknowledged. Attempt the separately
+  prebudgeted emergency stop exactly once on failure after reservation
+  attempt or after a successful six-step rehearsal. The stop result
+  distinguishes authority unknown, control unknown and both acknowledged.
+  No retry, automatic deletion on failure, closure attestation or refund.
+  A successful negative HEAD still leaves AWAITING_PROOF.
+- The rehearsal uses the existing transaction and admission ports;
+  the new tests reopen the actual independent SQLite authority from disk
+  to verify stop durability. Default tests use the serializable document
+  fixture; an opt-in loopback Firestore emulator acceptance for the exact
+  new sequence additionally exercises the actual transaction adapter
+  without contacting a live Firebase project. Neither of these acceptance
+  ports is a live-provider dispatch authority.
+
+Preparation checks: 52 targeted tests/cases executed directly (16 new
+including all six wire failure positions, 36 existing), using a minimal
+pytest import/decorator/raises shim and a deliberately substituted fixture
+envelope signer where necessary; **not** locked Botocore signature
+acceptance. The SQLite admission DB is real and reopened. Python compile,
+Git diff/patch validation and repository checker tests also run during
+packaging. Full locked Ruff/pytest, exact Botocore and regression tests
+are mandatory in the installer before push. The emulator test is skipped
+unless explicitly opted into the already-running local demo emulator;
+its actual acceptance remains open if not executed. No network provider
+request, subscription mutation, credential or Worker creation, real
+Firebase I/O, deployment, production activation or merge occurred.
+
+Open/next checkpoint PFS07C4B: run the opt-in dev-emulator acceptance;
+establish and independently review the actual isolated authority and
+transaction namespace (do not restore/rebootstrap the previous stopped
+object), approved bounded ingress and per-account prior-peak/competing
+work/headroom evidence. The local/time and application-layer byte bounds
+do not independently establish DNS/TLS/HTTP parser memory, on-wire
+headers/overhead, cancellation/quiescence, provider charge amplification,
+or cloud-resource spending guarantees. Audit and suppress HTTP library
+request URL/trace logging in the approved real process; never log secrets
+or raw IDs. Keep the live code gate false until the actual admission,
+transaction, budget, writer barrier and operator release are reviewed.
+Recheck the exact green head and the local installer/emulator report.
+Only then consider PFS07C5: issue a separately approved single-bucket
+credential, check provider expiry within seven days, obtain separate
+approval for one real synthetic cycle, revoke the credential, independently
+confirm stop/quiescence and absence with charges retained. No production
+attachment/delivery or PR merge yet. See runbook section 16.

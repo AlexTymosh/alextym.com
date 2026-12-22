@@ -15,10 +15,15 @@ from uuid import UUID
 
 from .domain import Conflict, Disabled, Invalid, NotFound, ObjectKey
 from .pilot_budget_plan import pilot_steps
+from .pilot_preflight import BudgetEvidence
 from .quota import (
+    GLOBAL,
+    INTERNAL_CEILINGS,
     MAX_COUNTER,
     MAX_PERMIT_MS,
     AdmissionRequest,
+    BudgetKey,
+    BudgetLimit,
     RequestScope,
     VerifiedPeriod,
     _counter,
@@ -147,6 +152,77 @@ class PilotGroupPlan:
         if self.target_binding is not None:
             values.extend(("wire-bound-v1", self.target_binding))
         return _hash(values)
+
+
+@dataclass(frozen=True, slots=True)
+class ReviewedGroupBudget:
+    """Bind the reviewed global counters and exact periods to atomic admission.
+
+    These values are supplied evidence, not provider observations. They must
+    match the durable control and global scope before ANY counter is written.
+    """
+
+    plan_binding: str
+    generation: int
+    billing: VerifiedPeriod
+    daily: VerifiedPeriod
+    observed_at_ms: int
+    valid_until_ms: int
+    rows: tuple[BudgetEvidence, ...]
+
+    def __post_init__(self) -> None:
+        if (
+            type(self.plan_binding) is not str
+            or not fullmatch(r"[0-9a-f]{64}", self.plan_binding)
+            or type(self.billing) is not VerifiedPeriod
+            or type(self.daily) is not VerifiedPeriod
+            or type(self.rows) is not tuple
+            or len(self.rows) != len(INTERNAL_CEILINGS)
+        ):
+            raise Invalid("Invalid reviewed group budget")
+        _counter(self.generation, positive=True)
+        _counter(self.observed_at_ms)
+        _counter(self.valid_until_ms)
+        if not (
+            max(self.billing.starts_ms, self.daily.starts_ms)
+            <= self.observed_at_ms
+            < self.valid_until_ms
+            <= min(self.billing.ends_ms, self.daily.ends_ms, self.observed_at_ms + 60_000)
+        ):
+            raise Invalid("Reviewed group periods or window differ")
+        keys = set()
+        for row in self.rows:
+            if type(row) is not BudgetEvidence:
+                raise Invalid("Invalid reviewed budget row")
+            row.validate()
+            keys.add((row.metric, row.window))
+        if keys != set(INTERNAL_CEILINGS):
+            raise Invalid("Incomplete reviewed budget rows")
+
+    def require_control(self, plan: PilotGroupPlan, control: Control, now: int) -> None:
+        if (
+            plan.target_binding is None
+            or plan.binding != self.plan_binding
+            or control.generation != self.generation
+            or control.billing != self.billing
+            or control.daily != self.daily
+            or not self.observed_at_ms <= now < self.valid_until_ms <= control.verified_until_ms
+        ):
+            raise Disabled("Reviewed group control differs")
+
+    def require_global(
+        self, limits: dict[BudgetKey, BudgetLimit], used: dict[BudgetKey, int]
+    ) -> None:
+        # Do not allow even one counter or limit to drift between review and
+        # reservation. Do not overwrite usage or silently reset it to evidence.
+        for row in self.rows:
+            key = BudgetKey(GLOBAL, row.metric, row.window)
+            if (
+                key not in limits
+                or limits[key].internal != row.internal_allocation
+                or used.get(key) != row.already_charged
+            ):
+                raise Disabled("Reviewed global budget differs from durable state")
 
 
 class GroupState(StrEnum):
@@ -345,12 +421,27 @@ class OfflinePilotGroupLedger:
         if not record.last_event_ms <= now < record.expires_at_ms:
             raise Disabled("Offline group expired or time reversed")
 
-    def reserve(self, plan: PilotGroupPlan, *, fresh_only: bool = False) -> GroupSnapshot:
-        if type(plan) is not PilotGroupPlan or type(fresh_only) is not bool:
+    def reserve(
+        self,
+        plan: PilotGroupPlan,
+        *,
+        fresh_only: bool = False,
+        reviewed_budget: ReviewedGroupBudget | None = None,
+    ) -> GroupSnapshot:
+        if (
+            type(plan) is not PilotGroupPlan
+            or type(fresh_only) is not bool
+            or (
+                reviewed_budget is not None
+                and (type(reviewed_budget) is not ReviewedGroupBudget or not fresh_only)
+            )
+        ):
             raise Invalid("Offline group plan required")
 
         def transaction(tx: Transaction) -> GroupSnapshot:
             control, now = self._ledger._control(tx)
+            if reviewed_budget is not None:
+                reviewed_budget.require_control(plan, control, now)
             path = group_path(plan.group_id)
             existing = tx.read(path)
             if existing is not None:
@@ -375,6 +466,8 @@ class OfflinePilotGroupLedger:
                 rules, counters = decode_scope(snapshot.data, scope, control)
                 limits.update(rules)
                 used.update(counters)
+            if reviewed_budget is not None:
+                reviewed_budget.require_global(limits, used)
             # A later step can deny the entire transaction. Nothing is written
             # until all counters fit, including the separately costed cleanup.
             for request in plan.requests():
@@ -401,6 +494,7 @@ class OfflinePilotGroupLedger:
                     control.verified_until_ms,
                     control.billing.ends_ms,
                     control.daily.ends_ms,
+                    reviewed_budget.valid_until_ms if reviewed_budget else MAX_COUNTER,
                     MAX_COUNTER,
                 ),
                 0,

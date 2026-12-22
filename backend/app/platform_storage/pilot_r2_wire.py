@@ -99,6 +99,34 @@ def prepare_fixture_step(
     return _prepare_signed_step(connection, plan, data, index)
 
 
+def _step_url(connection: R2Connection, plan: PilotGroupPlan, index: int) -> str:
+    """Canonical fixed schedule URL; both signer and dev envelope validator use it."""
+    url = connection.endpoint + "/" + connection.bucket
+    if index == 3:
+        url += "?" + urlencode(
+            [
+                ("list-type", "2"),
+                ("prefix", plan.key.purpose.value + "/"),
+                ("max-keys", "1"),
+                ("encoding-type", "url"),
+            ],
+            quote_via=quote,
+        )
+    else:
+        url += "/" + plan.key.value
+    return url
+
+
+def _step_bounds(plan: PilotGroupPlan, index: int) -> tuple[int, int]:
+    response_bound = plan.size if index == 2 else LIST_BODY_BOUND if index == 3 else 0
+    cost = plan.requests()[index].cost
+    return response_bound, min(
+        cost.downstream.render_bytes,
+        cost.downstream.vercel_bytes,
+        cost.amounts()[Metric.GATEWAY_BYTES],
+    )
+
+
 def _prepare_signed_step(
     connection: R2Connection, plan: PilotGroupPlan, data: bytes, index: int
 ) -> PreparedStep:
@@ -121,19 +149,7 @@ def _prepare_signed_step(
     from botocore.credentials import Credentials
 
     method = METHODS[index]
-    url = connection.endpoint + "/" + connection.bucket
-    if index == 3:
-        url += "?" + urlencode(
-            [
-                ("list-type", "2"),
-                ("prefix", plan.key.purpose.value + "/"),
-                ("max-keys", "1"),
-                ("encoding-type", "url"),
-            ],
-            quote_via=quote,
-        )
-    else:
-        url += "/" + plan.key.value
+    url = _step_url(connection, plan, index)
     body = data if index == 0 else b""
     headers = {
         "host": connection.endpoint.removeprefix("https://"),
@@ -171,13 +187,7 @@ def _prepare_signed_step(
             raise Disabled("Signed pilot request changed")
         raw = tuple(frozen.headers.raw)
         request_bytes = len(method) + len(url) + 32 + _header_bytes(list(raw)) + len(body)
-        response_bound = plan.size if index == 2 else LIST_BODY_BOUND if index == 3 else 0
-        cost = plan.requests()[index].cost
-        transfer_bound = min(
-            cost.downstream.render_bytes,
-            cost.downstream.vercel_bytes,
-            cost.amounts()[Metric.GATEWAY_BYTES],
-        )
+        response_bound, transfer_bound = _step_bounds(plan, index)
         if request_bytes + MAX_HEADER_BYTES + 32 + response_bound > transfer_bound:
             raise Disabled("Grouped transfer allowance insufficient")
         return PreparedStep(
@@ -242,6 +252,13 @@ async def exchange_fixture_step(
 ) -> PilotObservation:
     """Execute one bounded synthetic exchange, with no implicit second attempt."""
     require_transport(transport)
+    return await _exchange_step(step, transport, timeout)
+
+
+async def _exchange_step(
+    step: PreparedStep, transport: httpx.AsyncBaseTransport, timeout: float
+) -> PilotObservation:
+    """Internal shared parser/exchange; caller owns the transport and claim fence."""
     if not 0 < timeout <= MAX_TIMEOUT_SECONDS:
         raise Disabled("R2 pilot lease expired")
     try:

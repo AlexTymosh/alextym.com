@@ -90,7 +90,7 @@ class DevR2Candidate:
         raise Disabled("Live dev R2 dispatch requires separate release approval")
 
 
-def prepare_dev_candidate(
+def require_dev_review(
     connection: R2Connection,
     snapshot: DevPilotEvidence,
     plan: PilotGroupPlan,
@@ -99,13 +99,8 @@ def prepare_dev_candidate(
     policy: AuthorityPolicy,
     *,
     now_ms: int,
-) -> DevR2Candidate:
-    """Prepare six exact envelopes for review, never a network permit.
-
-    Do not persist or print the returned signed headers. Real credentials are
-    not needed for this checkpoint; CI only supplies invented credentials.
-    A later real runner must re-sign under a fresh claim and lease.
-    """
+) -> None:
+    """Validate exact dev inputs without signing or granting a permit."""
     if (
         type(connection) is not R2Connection
         or type(snapshot) is not DevPilotEvidence
@@ -126,6 +121,20 @@ def prepare_dev_candidate(
         if review.credential_window_status is not CredentialWindowStatus.VALID:
             raise Disabled(f"Dev R2 credential window: {review.credential_window_status.value}")
         raise Disabled("Dev R2 provider evidence is incomplete")
+
+
+def prepare_dev_candidate(
+    connection: R2Connection,
+    snapshot: DevPilotEvidence,
+    plan: PilotGroupPlan,
+    rows: tuple[BudgetEvidence, ...],
+    authority: AuthorityEvidence,
+    policy: AuthorityPolicy,
+    *,
+    now_ms: int,
+) -> DevR2Candidate:
+    """Prepare six exact envelopes for review, never a network permit."""
+    require_dev_review(connection, snapshot, plan, rows, authority, policy, now_ms=now_ms)
     steps = tuple(
         _prepare_signed_step(connection, plan, DEV_DATA, index) for index in range(STEP_COUNT)
     )

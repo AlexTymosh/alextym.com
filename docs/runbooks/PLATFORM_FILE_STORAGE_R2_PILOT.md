@@ -561,3 +561,61 @@ create a new token to hide an uncertain outcome. Keep the entire reservation.
   user photos, consume unverified quotas, use actual S3 keys in CI, or
   merge Draft PR #426 based on subscription availability or green code
   checks alone.
+
+## 16. PFS07C4A — exact budget and claim rehearsal; live gates stay closed
+
+The previously proposed budget cannot override a durable quota document.
+Before charging all four scopes, the reviewed group path compares the exact
+control generation and billing/daily interval, the proposal's plan binding,
+validity window, and every global metric/window allocation and used counter
+inside the same transaction. A mismatch is a denial even if both separate
+calculations would admit. Reconcile the evidence independently, never
+silently overwrite a counter, use an old report, or automatically retry.
+The group expiry also cannot outlive the reviewed window. This additional
+check uses existing document reads and the existing independent allowance.
+
+The new dev sequence uses only the fixed invented connection in rehearsal.
+It signs a new exact envelope only after each claim, checks the refreshed
+lease and admission again, enforces a monotonic deadline with the verified
+wall-clock window, verifies the exact response, and advances one step only.
+A declined or ambiguous result, late claim/response, or unknown commit
+stops the whole cycle with all charges retained. A lost reservation reply
+does not grant ownership or permit quarantine of an unknown group.
+Best-effort quarantine can fail. Attempt one independently budgeted stop
+even then; if a stop reply is uncertain, do not automatically retry or
+read it as success. A successful six-step rehearsal also attempts stop.
+BOTH_ACKNOWLEDGED is not proof of drained provider work or absence.
+
+The private real socket candidate checks the exact envelope and uses the
+reviewed concrete HTTPX transport settings; the code release latch is
+false and the live entry point unconditionally denies. Tests intercept
+the transport factory, including redirect denial; no real network traffic.
+The public synthetic transport fence is unchanged. The rehearsal may
+use only the exact invented connection and distinct MockTransport objects.
+No real credential can be passed to that path. Do not wire this module
+into any public or production route. Do not flip the code latch to bypass
+the independent authority and operator decision.
+
+The optional local-demo Firestore acceptance exercises confirmed durable
+transactions with real local SQLite independent admission. Run it only
+against the explicitly isolated, already-running loopback emulator, with
+PFS_RUN_FIRESTORE_EMULATOR=1 and FIRESTORE_EMULATOR_HOST=127.0.0.1:<port>.
+It must pass (not skip) before accepting the next release gate. The usual
+pytest suite collects the new default regression tests automatically; CI
+without the explicit emulator opt-in skips only the emulator scenario.
+
+### C4B go/no-go
+
+This is a software acceptance checkpoint, not live account acceptance.
+The exact live authority identity, exclusive writer and transaction
+namespace, real budget/counter provenance, verified account-wide prior
+peaks, competing consumers, reporting lag, bounded ingress/CPU/RPC and
+charge amplification have not been established. An application envelope
+bound does not cap DNS/TLS transport or HTTP parser buffers and provider
+billing. Before any real send, review those conservative upper bounds,
+in-flight cancellation and process stop behavior, and ensure sanitized
+first-party receipts without HTTP client trace/URL logging. All previous
+public access, production, SDK and no-refund gates stay in force. Keep
+the previously stopped authority namespace stopped. No permanent token,
+automatic retry, automatic reset, R2 request, activation or merge until
+the appropriate subsequent gate is explicitly satisfied.
