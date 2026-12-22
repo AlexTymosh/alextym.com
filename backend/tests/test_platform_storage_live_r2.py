@@ -33,7 +33,7 @@ def test_dev_target_cannot_enter_fixture_or_unreviewed_signer():
         replace(CONNECTION, account_id="d" * 32),
         replace(CONNECTION, bucket="production"),
         replace(CONNECTION, access_key_id="d" * 32),
-        replace(CONNECTION, jurisdiction="eu"),
+        replace(CONNECTION, jurisdiction="default"),
     ):
         with pytest.raises(Disabled):
             prepare_dev_candidate(connection, snap, p, rows, authority, policy, now_ms=100)
@@ -84,6 +84,30 @@ def test_tls_policy_and_dispatch_remain_fail_closed():
         require_transport(object())
 
 
+def test_expired_or_missing_credential_is_denied_before_signing():
+    snap, p, rows, authority, policy = inputs()
+    window = snap.credential_window
+    assert window is not None
+    with patch(
+        "app.platform_storage.pilot_live_r2._prepare_signed_step",
+        side_effect=AssertionError("must not sign"),
+    ):
+        for changed, status in (
+            (None, "missing"),
+            (replace(window, expires_at_ms=100), "expired"),
+        ):
+            with pytest.raises(Disabled, match=f"credential window: {status}"):
+                prepare_dev_candidate(
+                    CONNECTION,
+                    replace(snap, credential_window=changed),
+                    p,
+                    rows,
+                    authority,
+                    policy,
+                    now_ms=100,
+                )
+
+
 def test_actual_endpoint_signed_candidate_is_offline_only():
     snap, p, rows, authority, policy = inputs()
     with (
@@ -92,6 +116,7 @@ def test_actual_endpoint_signed_candidate_is_offline_only():
     ):
         candidate = prepare_dev_candidate(CONNECTION, snap, p, rows, authority, policy, now_ms=100)
     assert tuple(s.method for s in candidate.steps) == METHODS
+    assert CONNECTION.endpoint.endswith(".eu.r2.cloudflarestorage.com")
     for i, step in enumerate(candidate.steps):
         request = httpx.Request(step.method, step.url, headers=step.headers, content=step.body)
         assert request.url.scheme == "https"

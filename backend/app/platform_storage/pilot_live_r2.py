@@ -16,7 +16,12 @@ import httpx
 from .domain import Disabled
 from .offline_pilot_group import STEP_COUNT, PilotGroupPlan
 from .pilot_authority_budget import AuthorityEvidence
-from .pilot_live_preflight import DEV_BUCKET, DevPilotEvidence, review_dev_pilot
+from .pilot_live_preflight import (
+    DEV_BUCKET,
+    CredentialWindowStatus,
+    DevPilotEvidence,
+    review_dev_pilot,
+)
 from .pilot_preflight import BudgetEvidence
 from .pilot_r2_wire import PreparedStep, _prepare_signed_step, target_binding
 from .providers.sdk import R2Connection
@@ -118,6 +123,8 @@ def prepare_dev_candidate(
         raise Disabled("Dev-only candidate identity or synthetic payload differs")
     review = review_dev_pilot(snapshot, plan, rows, authority, policy, now_ms=now_ms)
     if not review.evidence_consistent:
+        if review.credential_window_status is not CredentialWindowStatus.VALID:
+            raise Disabled(f"Dev R2 credential window: {review.credential_window_status.value}")
         raise Disabled("Dev R2 provider evidence is incomplete")
     steps = tuple(
         _prepare_signed_step(connection, plan, DEV_DATA, index) for index in range(STEP_COUNT)

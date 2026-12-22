@@ -478,3 +478,86 @@ resources first. Only then consider a separately authorized real synthetic
 object sequence; unknown result means stop/quarantine, retain all charges,
 no retry or automatic deletion. A negative HEAD is not settlement proof.
 Keep production and managed profile activation out of this pilot.
+
+## 15. PFS07C3 — Owner-approved subscription and dev bucket setup (2026-12-22)
+
+This section updates the historical account/setup facts in sections 13-14;
+the live data-plane prohibition remains in force.
+
+| Control | Observed or intended state |
+| --- | --- |
+| R2 activation | Active after Owner completed checkout |
+| R2 standard monthly free allowance | 10 GB-month, 1M Class A, 10M Class B |
+| Dashboard initial usage | 0 B / 0 Class A / 0 Class B / $0.00 billable |
+| Bucket | `platform-storage-dev-pilot` only |
+| Jurisdiction / SDK endpoint | EU / `https://<ACCOUNT_ID>.eu.r2.cloudflarestorage.com` |
+| Default storage class | Standard |
+| Public access / dev URL / custom domain | Disabled / disabled / none |
+| CORS / locks / notifications | None / none / not enabled |
+| Default multipart abort | Enabled, after 7 days; no multipart in pilot |
+| Provider Data Access Logs | Unavailable for jurisdictional buckets |
+| R2 Account and User API tokens | Both lists empty at inspection |
+| R2 data-plane requests / production activation | No test dispatch / disabled |
+
+The observed account usage window was December 22 to January 22; the
+new bucket page separately showed December 1 to December 22. The two
+dashboard displays do not establish an authoritative billing epoch or
+all preceding/concurrent storage peaks. Preserve the current limits:
+70% of independently verified remaining free allowance and a hard
+admission stop at 90% of that allocation. On an otherwise unused full
+monthly Standard allowance, at most 6.3 billion physical bytes,
+630,000 Class A and 6.3 million Class B operations; actual pilot caps
+must be much smaller and include all independent downstream work.
+Never use the physical limit as a provider GB-month accounting substitute.
+The R2 checkout had $0 base fee and monthly overage authorization.
+No provider-side zero-spend hard cap is established. No Workers Paid
+upgrade was made. Recheck plan, usage, all writers and terms before use.
+
+### Credential provisioning (deferred until PFS07C4 gate)
+
+Do not issue a key just because R2 is now active. At the ready checkpoint
+explicitly authorize a new dev-only User API token (or independently
+review an equivalent short-lived account credential), Object Read &
+Write, restricted exclusively to the named EU bucket. Require at most
+seven days of provider-issued validity; use a shorter duration if practical.
+No Admin permission, all-bucket grant, IP bypass, production credential
+or automatic rotation. Review the provider's actual scope and expiration
+controls and record only sanitized state, never secret or raw IDs.
+Store credentials outside Git and the browser in the approved dev-only
+secret environment; no CI secrets or public URLs. Revoke after the test
+or when the gate stops, then verify actual revocation independently.
+
+The inert review now requires that the credential's reported issuance
+and expiry bind to the same hashed target/key identity. They must cover
+the entire review interval and a conservative 60-second expiry margin,
+within the maximum 7-day validity. The current EU bucket must match the
+dev evidence; server/SDK general configuration remains unchanged.
+The diagnostic `credential_window_status` distinguishes missing, invalid,
+wrong target, not yet valid, expired, expires too soon and valid windows.
+Even valid timing does not prove a token is active or limited to the bucket.
+A revoked, incorrectly scoped or unavailable token denies the gate.
+If a later request returns an authentication error, first reconcile
+expiry, actual provider token status, scope, exact EU endpoint and clock
+without replaying the request or logging an authorization header. Do not
+create a new token to hide an uncertain outcome. Keep the entire reservation.
+
+### Independent gates still open
+
+- Demonstrate exclusive actual durable authority/transaction namespace,
+  bounded ingress and failure/stop/quiescence before any media dispatch.
+  Do not bootstrap or reset the previously stopped control-plane object.
+- Review actual provider/transport limits, account-wide prior peaks and
+  competing workloads, metering lag, all downstream allowances and
+  emergency partition. Require a fresh verified evidence window; UI
+  counters alone are not evidence of full headroom.
+- Decide bounded first-party audit/receipts and independently attested
+  absence without R2 Data Access Logs. No cross-jurisdiction fallback.
+- Implement and review a real, one-attempt, dev-only dispatcher bound
+  to a fresh durable claim, exact target/key/bytes and lease. Authentication
+  failure is not permission to retry; unknown outcomes stop/quarantine.
+  Keep existing SDK/live route fences until reviewed. Real synthetic
+  PUT/HEAD/GET/LIST/DELETE/HEAD cycle needs separate permission.
+- Do not turn on `PLATFORM_STORAGE_ENABLED`, mount public routes, serve
+  user photos, consume unverified quotas, use actual S3 keys in CI, or
+  merge Draft PR #426 based on subscription availability or green code
+  checks alone.

@@ -2272,3 +2272,103 @@ confirm published control SHA and CI; review runbook sections 13-14, obtain
 separate Owner approval for subscription/resource setup under PFS07C3, and
 do not dispatch until every independent live gate is closed. No squash or
 merge yet; managed profile integration and production remain separate.
+
+## PFS07C3 — R2 subscription and private EU dev bucket (2026-12-22)
+
+Branch: `feat/platform-file-storage`, Draft PR #426. Published control SHA
+`02adccc5d4834ddb077bb01f779134ebf7c6ad14`; GitHub CI run 50394020653
+completed successfully (Docker, Frontend, Backend, Project and RAG).
+Reviewed current main `42d6631b899b33ef5dc873c2551b7d440d16e023`;
+branch is behind main and mergeable at inspection. Merge current main
+in the isolated storage worktree before applying this checkpoint and
+running locked checks. The previous C1/C2 local installer report has
+not been independently inspected. The new control SHA is determined
+by installation and push, not the preparation workspace.
+
+### Observed account setup
+
+- The Owner separately authorized R2 subscription activation while retaining
+  the free-tier target and expressly accepted the prior residual billing
+  risk. The Owner completed checkout; the account R2 Overview on 2026-12-22
+  showed an active R2 service, no buckets, 0 B storage, zero Class A and
+  Class B operations, and $0.00 billable usage for the displayed current
+  period. The displayed account usage period was December 22 to January 22.
+  These are dashboard observations, not independently verified limits,
+  historical peaks or real-time accounting. Do not hardcode period dates
+  from this snapshot. Workers Free was the only subscription before R2
+  addition; no Workers Paid upgrade or other plan change was performed.
+- Created only the dedicated empty `platform-storage-dev-pilot` bucket,
+  Standard storage, jurisdiction European Union (EU). The jurisdiction
+  choice is deliberately pinned for the dev pilot; no actual user photos.
+  Bucket Objects/Settings showed 0 B and public access Disabled, no
+  custom domain, public development URL disabled, no CORS policy, no
+  bucket locks. The provider's default 7-day incomplete multipart abort
+  rule remains enabled; it is unrelated to token expiry and cannot delete
+  a completed object from the fixed single-PUT pilot. Multipart is forbidden.
+  Event notifications require Workers Paid and are not enabled.
+  The EU jurisdiction disables Cloudflare R2 Data Access Logs; plan
+  first-party bounded audit events and external evidence, not provider
+  access logs as a prerequisite that cannot be satisfied.
+- R2 Account API Tokens and User API Tokens lists both showed no tokens.
+  No R2 S3 token issued and no prior token was refreshed or reused. This
+  does not prove the absence of every account-level management capability.
+  The previous control-plane management token was reported revoked in
+  PFS06B1C; no access error specific to a current R2 token has occurred.
+  The user requested a seven-day key lifetime and expiry diagnosis.
+  Defer token issuance until the live gate is ready, to avoid expiry
+  before use. No secret, raw key ID, account or payment identifier stored
+  in this repository. No S3 test send, file upload, provider object
+  deletion, Worker deployment, production activation or profile change.
+
+### PFS07C3 preparation: credential window contract
+
+- Pin only the dev pilot evidence to jurisdiction `eu` and its exact
+  target binding; do not change the general R2 adapter or production
+  location configuration. Require a typed credential window with matching
+  target binding, issuance and expiry milliseconds, maximum 7-day
+  lifetime, issuance before/equal to evidence capture and expiry at
+  least 60 seconds after the evidence deadline. An absent, malformed,
+  wrong-target, not-yet-valid, expired or near-expiry window blocks the
+  scoped credential gate even if asserted OBSERVED. A valid window does
+  not supersede UNKNOWN scope evidence. The reported window status is
+  non-secret diagnostic information, not a live issuer attestation.
+- The inert signer candidate denies before signing when the window is
+  invalid, with a safe reason. It still cannot dispatch. No route,
+  SDK fence, quota, actual account setting or enable flag is changed by
+  the package. The application must not infer that a 401/403 only means
+  expiry; check provider token state, scope/endpoint and signed clock
+  before considering a separately approved new key, never auto-retry
+  or auto-rotate a key for an uncertain operation.
+
+Preparation verification: 26 existing/new test functions ran directly with
+the actual published storage reference modules and a minimal pytest
+raises/decorator shim, including three new preflight methods, one new
+pre-sign denial test and existing no-I/O/TLS and grouped accounting tests.
+16 existing stdlib unittest budget/authority tests passed. Eight
+repository hygiene tests, Python compilation and Git diff/apply checks
+are part of package validation. Complete locked pytest, real Botocore
+signer, Ruff and remote CI for this change remain pending; the local
+installation commands require the affected locked suites before push.
+No real provider data request or live Firebase action was executed.
+
+### Next checkpoint and remaining release gates
+
+PFS07C3 infrastructure is provisioned, not a passed live-pilot acceptance.
+First finish the code gate and verify the new published head/CI. Then
+prepare and independently test the real one-attempt dev dispatcher and
+durable authorization/claim/stop path (PFS07C4), including fresh per-wire
+signature only within the exact admitted lease, no retries/redirects,
+bounded response/ingress, grouped reservations and independently budgeted
+emergency control. Revalidate all account-wide R2, Worker/DO, Firestore,
+Render and Vercel evidence with conservative metering-lag and prior-peak
+upper bounds. Dashboard figures alone cannot close headroom, exclusivity
+or meter gates. Only at the ready checkpoint, obtain approval for the
+short-lived, bucket-only Object Read & Write credential, verify actual
+provider scope/expiry/revocation and keep it only in the approved private
+dev process secret store. Exclude secrets from Git, CI, chat, frontend,
+logs and installation artifacts. Do not create a permanent key now.
+No new request without separate real-synthetic-cycle approval (PFS07C5).
+Keep every charge on uncertain replies; no automatic cleanup/settlement,
+no production managed attachment or delivery. Production and PR merge
+remain separately gated. See runbook section 15 for exact observed setup,
+open gates and recovery.

@@ -13,7 +13,10 @@ from .quota import MAX_COUNTER, RequestScope
 from .remote_admission import AuthorityPolicy
 
 DEV_BUCKET = "platform-storage-dev-pilot"
+DEV_JURISDICTION = "eu"
 DEV_SCOPE = RequestScope("platform_storage", "pfs-dev-pilot", Purpose.GALLERY)
+MAX_CREDENTIAL_TTL_MS = 7 * 24 * 60 * 60 * 1000
+CREDENTIAL_EXPIRY_MARGIN_MS = 60_000
 
 
 class EvidenceState(StrEnum):
@@ -35,6 +38,29 @@ class LiveGate(StrEnum):
     METERING = "provider_amplification_rounding_and_metering_lag_review"
 
 
+class CredentialWindowStatus(StrEnum):
+    MISSING = "missing"
+    INVALID = "invalid"
+    WRONG_TARGET = "wrong_target"
+    NOT_YET_VALID = "not_yet_valid"
+    EXPIRED = "expired"
+    EXPIRES_TOO_SOON = "expires_too_soon"
+    VALID = "valid"
+
+
+@dataclass(frozen=True, slots=True, repr=False)
+class DevCredentialWindow:
+    """Operator-verified token dates, bound to the exact dev target and key ID.
+
+    This is not provider authentication, revocation evidence or a dispatch grant.
+    Never put the secret or the raw key ID in an evidence record.
+    """
+
+    target_binding: str
+    issued_at_ms: int
+    expires_at_ms: int
+
+
 @dataclass(frozen=True, slots=True)
 class GateEvidence:
     gate: LiveGate
@@ -53,12 +79,14 @@ class DevPilotEvidence:
     checks: tuple[GateEvidence, ...]
     observed_at_ms: int
     valid_until_ms: int
+    credential_window: DevCredentialWindow | None = None
 
 
 @dataclass(frozen=True, slots=True)
 class DevPilotReview:
     blockers: tuple[LiveGate, ...]
     budget: AuthorityBudgetReview | None
+    credential_window_status: CredentialWindowStatus
 
     @property
     def evidence_consistent(self) -> bool:
@@ -71,6 +99,28 @@ class DevPilotReview:
     @property
     def provider_io_enabled(self) -> bool:
         return False
+
+
+def _credential_window_status(snapshot: DevPilotEvidence, now_ms: int) -> CredentialWindowStatus:
+    window = snapshot.credential_window
+    if window is None:
+        return CredentialWindowStatus.MISSING
+    if type(window) is not DevCredentialWindow or any(
+        type(value) is not int or not 0 <= value <= MAX_COUNTER
+        for value in (window.issued_at_ms, window.expires_at_ms)
+    ):
+        return CredentialWindowStatus.INVALID
+    if not 0 < window.expires_at_ms - window.issued_at_ms <= MAX_CREDENTIAL_TTL_MS:
+        return CredentialWindowStatus.INVALID
+    if type(window.target_binding) is not str or window.target_binding != snapshot.target_binding:
+        return CredentialWindowStatus.WRONG_TARGET
+    if window.issued_at_ms > snapshot.observed_at_ms:
+        return CredentialWindowStatus.NOT_YET_VALID
+    if now_ms >= window.expires_at_ms:
+        return CredentialWindowStatus.EXPIRED
+    if window.expires_at_ms < snapshot.valid_until_ms + CREDENTIAL_EXPIRY_MARGIN_MS:
+        return CredentialWindowStatus.EXPIRES_TOO_SOON
+    return CredentialWindowStatus.VALID
 
 
 def review_dev_pilot(
@@ -97,7 +147,7 @@ def review_dev_pilot(
         or not fullmatch(r"[0-9a-f]{32}", snapshot.account_id)
         or snapshot.account_id == "0" * 32
         or snapshot.bucket != DEV_BUCKET
-        or snapshot.jurisdiction not in ("default", "eu", "us")
+        or snapshot.jurisdiction != DEV_JURISDICTION
         or policy.environment != "dev"
         or plan.scope != DEV_SCOPE
         or plan.key.variant != "display"
@@ -134,8 +184,17 @@ def review_dev_pilot(
         ):
             raise Invalid("Invalid, duplicate or stale dev pilot gate")
         seen[check.gate] = check.state
-    blockers = tuple(gate for gate in LiveGate if seen.get(gate) is not EvidenceState.OBSERVED)
+    credential_status = _credential_window_status(snapshot, now_ms)
+    blockers = tuple(
+        gate
+        for gate in LiveGate
+        if seen.get(gate) is not EvidenceState.OBSERVED
+        or (
+            gate is LiveGate.SCOPED_CREDENTIAL
+            and credential_status is not CredentialWindowStatus.VALID
+        )
+    )
     if blockers:
-        return DevPilotReview(blockers, None)
+        return DevPilotReview(blockers, None, credential_status)
     budget = review_grouped_pilot(plan, rows, authority, policy, now_ms=now_ms)
-    return DevPilotReview((), budget)
+    return DevPilotReview((), budget, credential_status)

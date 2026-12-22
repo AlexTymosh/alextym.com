@@ -5,8 +5,13 @@ import pytest
 
 from app.platform_storage.domain import Disabled, Invalid
 from app.platform_storage.pilot_live_preflight import (
+    CREDENTIAL_EXPIRY_MARGIN_MS,
     DEV_BUCKET,
+    DEV_JURISDICTION,
     DEV_SCOPE,
+    MAX_CREDENTIAL_TTL_MS,
+    CredentialWindowStatus,
+    DevCredentialWindow,
     DevPilotEvidence,
     EvidenceState,
     GateEvidence,
@@ -18,7 +23,7 @@ from app.platform_storage.providers.sdk import R2Connection
 from test_platform_storage_r2_pilot import DATA, evidence_inputs, plan
 
 # Non-secret, invented identifiers. Never read real account variables.
-CONNECTION = R2Connection("a" * 32, DEV_BUCKET, "default", "b" * 32, "c" * 64)
+CONNECTION = R2Connection("a" * 32, DEV_BUCKET, DEV_JURISDICTION, "b" * 32, "c" * 64)
 
 
 def inputs():
@@ -34,6 +39,7 @@ def inputs():
         tuple(GateEvidence(g, EvidenceState.OBSERVED, 100) for g in LiveGate),
         100,
         authority.valid_until_ms,
+        DevCredentialWindow(p.target_binding, 0, MAX_CREDENTIAL_TTL_MS),
     )
     assert p.digest == sha256(DATA).hexdigest()
     return snap, p, rows, authority, policy
@@ -46,6 +52,7 @@ def review(snap, p, rows, authority, policy, *, now=100):
 def test_complete_assertions_are_not_activation():
     result = review(*inputs())
     assert result.evidence_consistent
+    assert result.credential_window_status is CredentialWindowStatus.VALID
     assert not result.provider_io_enabled
     assert not result.activation_permitted
 
@@ -104,3 +111,68 @@ def test_budget_and_emergency_review_cannot_be_bypassed():
     denied = (replace(rows[0], already_charged=rows[0].hard_stop), *rows[1:])
     with pytest.raises(Disabled):
         review(snap, p, denied, authority, policy)
+
+
+def test_dev_credential_window_blocks_missing_expired_and_wrong_target():
+    snap, *args = inputs()
+    window = snap.credential_window
+    assert window is not None
+    cases = (
+        (None, CredentialWindowStatus.MISSING),
+        (object(), CredentialWindowStatus.INVALID),
+        (replace(window, issued_at_ms=False), CredentialWindowStatus.INVALID),
+        (replace(window, expires_at_ms=0), CredentialWindowStatus.INVALID),
+        (
+            replace(window, expires_at_ms=MAX_CREDENTIAL_TTL_MS + 1),
+            CredentialWindowStatus.INVALID,
+        ),
+        (replace(window, target_binding="0" * 64), CredentialWindowStatus.WRONG_TARGET),
+        (replace(window, issued_at_ms=101), CredentialWindowStatus.NOT_YET_VALID),
+        (replace(window, expires_at_ms=100), CredentialWindowStatus.EXPIRED),
+        (
+            replace(window, expires_at_ms=snap.valid_until_ms + CREDENTIAL_EXPIRY_MARGIN_MS - 1),
+            CredentialWindowStatus.EXPIRES_TOO_SOON,
+        ),
+    )
+    for changed, expected in cases:
+        outcome = review(replace(snap, credential_window=changed), *args)
+        assert outcome.credential_window_status is expected
+        assert outcome.blockers == (LiveGate.SCOPED_CREDENTIAL,)
+        assert outcome.budget is None
+        assert not outcome.provider_io_enabled
+        assert not outcome.activation_permitted
+
+
+def test_dev_credential_window_boundary_never_overrides_scope_evidence():
+    snap, *args = inputs()
+    window = snap.credential_window
+    assert window is not None
+    bound = replace(window, expires_at_ms=snap.valid_until_ms + CREDENTIAL_EXPIRY_MARGIN_MS)
+    valid = replace(snap, credential_window=bound)
+    assert review(valid, *args).evidence_consistent
+    checks = tuple(
+        replace(c, state=EvidenceState.UNKNOWN) if c.gate is LiveGate.SCOPED_CREDENTIAL else c
+        for c in snap.checks
+    )
+    outcome = review(replace(valid, checks=checks), *args)
+    assert outcome.credential_window_status is CredentialWindowStatus.VALID
+    assert outcome.blockers == (LiveGate.SCOPED_CREDENTIAL,)
+    assert outcome.budget is None
+
+
+def test_non_eu_target_rejected_even_with_consistent_bindings():
+    snap, p, rows, authority, policy = inputs()
+    window = snap.credential_window
+    assert window is not None
+    for jurisdiction in ("default", "us"):
+        binding = target_binding(replace(CONNECTION, jurisdiction=jurisdiction))
+        changed = replace(p, target_binding=binding)
+        wrong_region = replace(
+            snap,
+            jurisdiction=jurisdiction,
+            target_binding=binding,
+            plan_binding=changed.binding,
+            credential_window=replace(window, target_binding=binding),
+        )
+        with pytest.raises(Disabled):
+            review(wrong_region, changed, rows, authority, policy)
