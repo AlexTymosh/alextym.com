@@ -48,7 +48,7 @@ test("visible presentation prioritizes recovery, game and lounge correctly",()=>
 });
 test("reduced effects and CSS token boundary are explicit",()=>{
   const a=pick("activity",{moduleId:"domino",reduced:true}),b=pick("activity",{moduleId:"domino"});assert.equal(a.tokens.glass,"100%");assert.equal(a.tokens.blur,"0px");assert.equal(b.tokens.glass,"77%");assert.equal(b.tokens.blur,"22px");assert.equal(a.tokens.ink,b.tokens.ink);
-  const style=roomThemeStyle(a);assert.equal(Object.keys(style).length,9);assert.equal(style["--room-theme-surface"],a.tokens.surface);assert.ok(Object.keys(style).every(k=>k.startsWith("--room-theme-")));
+  const style=roomThemeStyle(a);assert.equal(Object.keys(style).length,11);assert.equal(style["--room-theme-surface"],a.tokens.surface);assert.ok(Object.keys(style).every(k=>k.startsWith("--room-theme-")||k.startsWith("--room-glass-")));assert.equal(style["--room-glass-opacity"],"100%");assert.equal(style["--room-glass-blur"],"0px");assert.equal(roomThemeStyle(b)["--room-glass-opacity"],"47%");assert.equal(roomThemeStyle(b)["--room-glass-blur"],"12px");
 });
 const rgb=s=>s.slice(1).match(/../g).map(x=>parseInt(x,16)/255);
 const luminance=colors=>colors.map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4).reduce((s,v,i)=>s+v*[.2126,.7152,.0722][i],0);

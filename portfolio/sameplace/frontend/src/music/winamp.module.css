@@ -112,8 +112,19 @@
 [data-winamp-hardware=true]>.radioStationStrip .radioArtwork>svg{width:16px;height:16px}
 /* UX04-B: a whole-glyph indicator, independent of local volume and mute. */
 .roomMusic>button[data-music-playing=true]>svg{overflow:visible;animation:roomClefGlow 3.2s ease-in-out infinite}
-.roomMusic>button[data-music-playing=true] [data-music-clef]{stroke:#a6f2c7}
-@keyframes roomClefGlow{0%,100%{filter:drop-shadow(0 0 1px #a6f2c780)}50%{filter:drop-shadow(0 0 3px #a6f2c7d9)}}
+.roomMusic>button[data-music-playing=true] [data-music-clef]{stroke:var(--room-theme-accent,#a6f2c7)}
+@keyframes roomClefGlow{0%,100%{filter:drop-shadow(0 0 1px var(--room-theme-accent,#a6f2c7))}50%{filter:drop-shadow(0 0 5px var(--room-theme-accent,#a6f2c7))}}
 [data-room-reduced=true] .roomMusic>button[data-music-playing=true]>svg,[data-nav-reduced=true] .roomMusic>button[data-music-playing=true]>svg{animation:none;filter:none}
 @media(prefers-reduced-motion:reduce),(prefers-contrast:more){.roomMusic>button[data-music-playing=true]>svg{animation:none;filter:none}}
 @media(forced-colors:active){.roomMusic>button[data-music-playing=true]>svg{animation:none;filter:none}.roomMusic>button[data-music-playing=true] [data-music-clef]{stroke:Highlight;forced-color-adjust:none}}
+/* SP-UX2-B1: a visible ring, not a second status dot; no geometry change. */
+.roomMusic>button[data-music-playing=true]{position:relative;border-radius:50%;animation:roomPlaybackHalo 2.2s ease-in-out infinite;outline:1px solid var(--room-theme-accent,#a6f2c7);outline-offset:-3px}
+@keyframes roomPlaybackHalo{0%,100%{box-shadow:0 0 2px var(--room-theme-accent,#a6f2c7)}50%{box-shadow:0 0 5px var(--room-theme-accent,#a6f2c7),0 0 15px var(--room-theme-accent,#a6f2c7)}}
+[data-room-reduced=true] .roomMusic>button[data-music-playing=true],[data-nav-reduced=true] .roomMusic>button[data-music-playing=true]{animation:none;box-shadow:none}
+@media(prefers-reduced-motion:reduce),(prefers-contrast:more),(forced-colors:active){.roomMusic>button[data-music-playing=true]{animation:none;box-shadow:none}}
+@media(forced-colors:active){.roomMusic>button[data-music-playing=true]{outline-color:Highlight}}
+[data-room-theme] .panel{--wa-text:var(--room-theme-ink);--wa-muted:var(--room-theme-muted);--wa-green:var(--room-theme-accent);--wa-line:var(--room-theme-border);--wa-surface:var(--room-theme-surface)}
+[data-room-theme] .panel:not([data-winamp-hardware=true]) :is(.player,.clockBox,.search,.scroll){background:var(--wa-surface);border-color:var(--wa-line)}
+[data-room-theme] .panel :is(.songRow[data-selected=true],.songRow[data-active=true],.radioRow[aria-current=true],.tabs button[aria-pressed=true]){background:color-mix(in srgb,var(--wa-surface) 78%,var(--wa-green));border-color:var(--wa-green);color:var(--wa-text)}
+[data-room-theme] .panel .spectrum i{background:repeating-linear-gradient(0deg,transparent 0 1px,var(--wa-green) 1px 5px)}
+[data-room-theme] .panel .primary{background:var(--wa-green);border-color:var(--wa-green);color:var(--wa-surface)}

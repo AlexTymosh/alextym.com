@@ -91,11 +91,14 @@ export function useDominoGoat(root:RefObject<HTMLElement|null>,snapshot:GoatSnap
   },[root,audio]);
   useEffect(()=>{
     const state=instance.current;if(!state)return;
-    if(!snapshot.authorized||snapshot.voting||!enabled||document.visibilityState==='hidden'){
+    if(!snapshot.authorized||snapshot.voting||!enabled||!['opening','playing'].includes(snapshot.phase)||document.visibilityState==='hidden'){
       state.sequence.reset();state.runtime.reset(null);return;
     }
-    if(state.scope!==snapshot.scope){state.scope=snapshot.scope;state.sequence.reset();state.runtime.reset(null);}
+    const scope=JSON.stringify([snapshot.scope,snapshot.round,snapshot.attempt]);
+    if(state.scope!==scope){state.scope=scope;state.sequence.reset();state.runtime.reset(null);}
     const trigger=state.sequence.accept(snapshot,events);
-    state.runtime.accept(snapshot.activity,snapshot.revision,trigger?[{activity_id:snapshot.activity,revision:snapshot.revision,ordinal:0,kind:'domino_goat',payload:{mover:trigger.mover,route:trigger.route}}]:[]);
+    if(!trigger)return;
+    state.runtime.reset(snapshot.activity,snapshot.revision-1);
+    state.runtime.accept(snapshot.activity,snapshot.revision,[{activity_id:snapshot.activity,revision:snapshot.revision,ordinal:0,kind:'domino_goat',payload:{mover:trigger.mover,route:trigger.route}}]);
   },[snapshot,events,enabled]);
 }

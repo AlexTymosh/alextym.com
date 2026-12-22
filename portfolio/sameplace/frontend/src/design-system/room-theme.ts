@@ -30,6 +30,8 @@ const sceneMaterials = Object.freeze({
 const activityMaterials = Object.freeze({domino:"amber",preferans:"felt"} satisfies Record<string,keyof typeof materials>);
 const siteSurfaces = Object.freeze({warm:"#263128",cool:"#1d2b3c",dark:"#192b24",neutral:"#27282b",green:"#1b3027",blue:"#1b2b40",turquoise:"#163333",lime:"#2b3420"} satisfies Record<SiteTheme,string>);
 export const ROOM_THEME_SCENES = Object.freeze(Object.keys(sceneMaterials));
+/** Shared overlay material; header has a stronger contrast requirement. */
+export const ROOM_GLASS=Object.freeze({opacity:"47%",blur:"12px"});
 function own<T extends object>(record:T,key:unknown):T[keyof T]|undefined {
   return typeof key==="string"&&Object.prototype.hasOwnProperty.call(record,key)?record[key as keyof T]:undefined;
 }
@@ -61,7 +63,7 @@ export function roomPresentation(input:{blocked:boolean;dominoRecovery:boolean;w
   return input.locationId==="lounge"||input.locationId==="table"||input.locationId==="gossip"?input.locationId:"unknown";
 }
 /** Only validated fixed tokens cross the CSS boundary; no user-provided style. */
-export function roomThemeStyle(value:RoomTheme):Record<`--room-theme-${keyof RoomThemeTokens}`,string> {
+export function roomThemeStyle(value:RoomTheme):Record<`--room-theme-${keyof RoomThemeTokens}`|"--room-glass-opacity"|"--room-glass-blur",string> {
   const t=value.tokens;
-  return {"--room-theme-surface":t.surface,"--room-theme-glass":t.glass,"--room-theme-accent":t.accent,"--room-theme-ink":t.ink,"--room-theme-muted":t.muted,"--room-theme-border":t.border,"--room-theme-glow":t.glow,"--room-theme-danger":t.danger,"--room-theme-blur":t.blur};
+  return {"--room-theme-surface":t.surface,"--room-theme-glass":t.glass,"--room-theme-accent":t.accent,"--room-theme-ink":t.ink,"--room-theme-muted":t.muted,"--room-theme-border":t.border,"--room-theme-glow":t.glow,"--room-theme-danger":t.danger,"--room-theme-blur":t.blur,"--room-glass-opacity":value.reduced?"100%":ROOM_GLASS.opacity,"--room-glass-blur":value.reduced?"0px":ROOM_GLASS.blur};
 }

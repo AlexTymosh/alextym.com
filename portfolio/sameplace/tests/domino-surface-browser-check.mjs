@@ -40,6 +40,7 @@ define("helpers",`exports.failure=e=>String(e?.message??e);`);
 for(const name of ["geometry","pointer-model","sound","scene-layout","rules-model","board-presentation"])source(name,join(ui,name+".ts"),{});
 source("dispatcher",join(src,"reliable-command.ts"),{});
 source("launch-defaults",join(src,"launch-defaults.ts"),{});
+source("room-switch",join(src,"../design-system/RoomSwitch.tsx"),{});
 define("room-icon",`exports.RoomIcon=()=>null;`);
 define("media-i18n",`exports.createTranslator=()=>key=>key;`);
 source("media-entry",join(src,"../media/MediaEntry.tsx"),{"../i18n/messages":"media-i18n","../social/RoomIcon":"room-icon","./media.module.css":"css"});
@@ -56,7 +57,7 @@ source("board-animation",join(ui,"board-animation.ts"),{"./board-presentation":"
 source("animation-runtime",join(src,"animation-runtime.ts"),{});
 source("goat-model",join(ui,"goat-model.ts"),{"./board-presentation":"board-presentation"});
 source("goat-scene",join(ui,"goat-scene.ts"),{"../animation-runtime":"animation-runtime","./goat-model":"goat-model","./sound":"sound"});
-source("surface",join(ui,"DominoSurface.ru.tsx"),{"../../media/MediaPanel":"media","../../rooms/client":"transport","../../social/helpers":"helpers","../reliable-command":"dispatcher","../launch-defaults":"launch-defaults","./geometry":"geometry","./pointer-model":"pointer-model","./sound":"sound","./scene-layout":"scene-layout","./board-presentation":"board-presentation","./board-animation":"board-animation","./goat-scene":"goat-scene","./use-auto-deal":"auto-deal","./DominoRules.ru":"rules","../GameChrome.ru":"chrome","../game-chrome.module.css":"css","../../social/RoomIcon":"room-icon","next/link":"link","../preferans-ui/paper-lift":"paper-lift","../ui/PlayerAvatarMedia":"avatar-media","../ui/ThinkingClock.ru":"thinking-clock","./domino.module.css":"css"});
+source("surface",join(ui,"DominoSurface.ru.tsx"),{"../../media/MediaPanel":"media","../../design-system/RoomSwitch":"room-switch","../../rooms/client":"transport","../../social/helpers":"helpers","../reliable-command":"dispatcher","../launch-defaults":"launch-defaults","./geometry":"geometry","./pointer-model":"pointer-model","./sound":"sound","./scene-layout":"scene-layout","./board-presentation":"board-presentation","./board-animation":"board-animation","./goat-scene":"goat-scene","./use-auto-deal":"auto-deal","./DominoRules.ru":"rules","../GameChrome.ru":"chrome","../game-chrome.module.css":"css","../../social/RoomIcon":"room-icon","next/link":"link","../preferans-ui/paper-lift":"paper-lift","../ui/PlayerAvatarMedia":"avatar-media","../ui/ThinkingClock.ru":"thinking-clock","./domino.module.css":"css"});
 // The trusted checkout's CJS bodies are parsed and wrapped as native ES modules.
 // IDs, dependency mappings, CSS classes and test data travel as data, never code.
 const factory=ts.factory,printer=ts.createPrinter();
@@ -107,16 +108,60 @@ try{
   const wait=()=>page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
   const reset=async(n,kind)=>{await page.evaluate(([n,kind])=>window.harness.reset(n,kind),[n,kind]);await wait();};
   const button=name=>page.getByRole("button",{name,exact:true});
+  const roomSwitch=name=>page.getByRole("switch",{name,exact:true});
   const settings=()=>button("\u0412\u0438\u0437\u0443\u0430\u043b\u0438\u0437\u0430\u0446\u0438\u044f");
   const cycle=async label=>{await settings().click();await button(label+": \u0441\u043b\u0435\u0434\u0443\u044e\u0449\u0438\u0439 \u0432\u0430\u0440\u0438\u0430\u043d\u0442").click();await settings().click();};
   const widths=[[1366,768],[1920,1080],[2560,1440],[2520,1080],[844,390],[390,844]];
   for(const [width,height] of widths){await page.setViewportSize({width,height});for(let n=2;n<=6;n++){await reset(n);await page.evaluate(()=>window.harness.videoNodes());for(const seating of ["around","row"]){if(seating==="row")await cycle("\u0420\u0430\u0441\u043f\u043e\u043b\u043e\u0436\u0435\u043d\u0438\u0435 \u0438\u0433\u0440\u043e\u043a\u043e\u0432");for(const mode of ["tilt","realistic","flat"]){if(mode!=="tilt"||seating==="row")await cycle("\u0418\u0433\u0440\u043e\u0432\u043e\u0435 \u043f\u043e\u043b\u0435");await wait();const measured=await page.evaluate(()=>{const q=s=>document.querySelector(s),r=e=>e.getBoundingClientRect(),board=r(q('.boardScroll')),scene=r(q('.scene')),avatars=[...document.querySelectorAll('.avatar')];const overlap=(a,b)=>Math.min(a.right,b.right)-Math.max(a.left,b.left)>2&&Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)>2;return {overflow:document.documentElement.scrollWidth-innerWidth,avatars:avatars.length,overlap:avatars.some(a=>overlap(r(a),board)),outside:avatars.some(a=>r(a).left<scene.left-2||r(a).right>scene.right+2),boardWidth:board.width,videoStable:window.harness.sameVideos(),requests:window.harness.requests.length,mode:q('.table').dataset.mode,seating:q('.scene').dataset.seating};});assert.ok(measured.overflow<=2&&!measured.overlap&&!measured.outside&&measured.avatars===n&&measured.videoStable&&measured.requests===0&&measured.boardWidth>100&&measured.mode===mode&&measured.seating===seating,JSON.stringify({width,height,n,seating,mode,measured}));report.layoutCases++;if(output&&width===1920&&n===6&&seating==="row"&&mode==="tilt"){mkdirSync(output,{recursive:true});await page.screenshot({path:join(output,"domino-1920-fixture.png"),fullPage:true});}}}}}
   await page.setViewportSize({width:1366,height:768});await reset(4);
-  await page.evaluate(()=>window.harness.patch({view:{view:{board:window.harness.get().view.view.board.slice(0,1)}}}));await wait();
-  const initialCell=await page.evaluate(()=>Math.hypot(document.querySelector('.board').getScreenCTM().a,document.querySelector('.board').getScreenCTM().b));
-  await reset(4);const expandedCell=await page.evaluate(()=>Math.hypot(document.querySelector('.board').getScreenCTM().a,document.querySelector('.board').getScreenCTM().b));
-  assert.ok(Math.abs(initialCell-expandedCell)<.5,{initialCell,expandedCell});report.interactionChecks++;
-  await reset(4);const w0=await page.evaluate(()=>window.harness.tileWidth());await page.evaluate(()=>window.harness.patch({workspace:{...window.harness.get().workspace,scale:70}}));await wait();const w70=await page.evaluate(()=>window.harness.tileWidth());await page.evaluate(()=>window.harness.patch({workspace:{...window.harness.get().workspace,scale:160}}));await wait();const w160=await page.evaluate(()=>window.harness.tileWidth());assert.ok(Math.abs(w70-w0)<2&&Math.abs(w160-w0)<2,{w0,w70,w160});report.interactionChecks++;
+  // C-R03: the prior constant-size assertion applies only while the board fits.
+  // Verify the actual SVG frame against logical geometry, not just a smaller number.
+  const boardScaleStats=async()=>{
+    const stats=await page.evaluate(()=>{
+      const svg=document.querySelector('.board'),viewport=document.querySelector('.boardViewport');
+      const m=svg.getScreenCTM(),v=svg.viewBox.baseVal,r=viewport.getBoundingClientRect();
+      const state=window.harness.get(),data=state.view.view,g=window.testModules.geometry;
+      const extent=g.bounds(g.layoutBoard(data.board,state.session.config.topology,{},false,data.stock_count>0));
+      const frame=[v.x,v.y,v.width,v.height],eps=1e-4,screenEps=1.5;
+      // The viewport is NOT transformed. Tilt and realistic artwork compress the SVG
+      // vertically by .90; that painted height is not the logical fitting height.
+      const cell=Math.hypot(m.a,m.b),cellY=Math.hypot(m.c,m.d);
+      const mode=document.querySelector('.table').dataset.mode,artY=mode==='flat'?1:.9;
+      const screenCenter=new DOMPoint(.5,.5).matrixTransform(m);
+      const corners=[0,1].flatMap(x=>[0,1].map(y=>new DOMPoint(extent[0]+x*extent[2],extent[1]+y*extent[3]).matrixTransform(m)));
+      return {cell,cellY,width:r.width,height:r.height,paintedHeight:v.height*cellY,mode,extent,frame,
+        fits:v.x<=extent[0]+eps&&v.y<=extent[1]+eps&&v.x+v.width>=extent[0]+extent[2]-eps&&v.y+v.height>=extent[1]+extent[3]-eps,
+        centered:Math.abs(v.x+v.width/2-.5)<eps&&Math.abs(v.y+v.height/2-.5)<eps,
+        projectedCentered:Math.abs(screenCenter.x-(r.left+r.width/2))<screenEps&&Math.abs(screenCenter.y-(r.top+r.height/2))<screenEps,
+        projectedFits:corners.every(p=>p.x>=r.left-screenEps&&p.x<=r.right+screenEps&&p.y>=r.top-screenEps&&p.y<=r.bottom+screenEps),
+        projectionValid:Number.isFinite(cell)&&cell>0&&Math.abs(cellY/cell-artY)<.005&&Math.abs(cell-Math.min(r.width/v.width,r.height/v.height))<.2};
+    });
+    assert.ok(stats.projectionValid&&stats.projectedCentered&&(!stats.fits||stats.projectedFits),JSON.stringify(stats));
+    return stats;
+  };
+  const shortBoard=async()=>{await page.evaluate(()=>window.harness.patch({view:{view:{board:window.harness.get().view.view.board.slice(0,1)}}}));await wait();};
+  const applyRoomScale=async(scale)=>{await page.evaluate(scale=>window.harness.patch({workspace:{...window.harness.get().workspace,scale}}),scale);await wait();};
+  await shortBoard();const initial=await boardScaleStats();assert.ok(initial.fits&&initial.centered,JSON.stringify(initial));
+  const expectedScale=(preferred,stats)=>Math.min(preferred,stats.width/stats.extent[2],stats.height/stats.extent[3]);
+  await reset(4);const expanded=await boardScaleStats();
+  assert.ok(expanded.fits&&expanded.centered&&Math.abs(expanded.cell-expectedScale(initial.cell,expanded))<.6&&expanded.cell<initial.cell-.5,JSON.stringify({initial,expanded}));report.interactionChecks++;
+  // Room scaling leaves the preferred tile size unchanged unless actual viewport fit requires reduction.
+  for(const scale of [70,100,160]){
+    await reset(4);await applyRoomScale(scale);await shortBoard();const short=await boardScaleStats();
+    assert.ok(short.fits&&short.centered&&Math.abs(short.cell-expectedScale(initial.cell,short))<.8,JSON.stringify({scale,initial,short}));
+    await reset(4);await applyRoomScale(scale);const long=await boardScaleStats();
+    assert.ok(long.fits&&long.centered&&Math.abs(long.cell-expectedScale(initial.cell,long))<.8,JSON.stringify({scale,initial,long}));report.interactionChecks++;
+  }
+  // Exercise the same fit contract in all artwork modes, not just default tilt.
+  await reset(4);
+  for(const mode of ["tilt","realistic","flat"]){
+    if(mode!=="tilt")await cycle("\u0418\u0433\u0440\u043e\u0432\u043e\u0435 \u043f\u043e\u043b\u0435");
+    const long=await boardScaleStats();
+    assert.equal(long.mode,mode);
+    assert.ok(long.fits&&long.centered&&Math.abs(long.cell-expectedScale(initial.cell,long))<.8,JSON.stringify({mode,initial,long}));
+    report.interactionChecks++;
+  }
+  console.log("PASS C-R04: untransformed viewport fit, centered projected root, all artwork modes and independent preferred zoom");
   await reset(4);const existing=page.locator('.board [data-domino-tile][data-ghost=false]').first();
   const countBefore=await page.locator('.board [data-domino-tile][data-ghost=false]').count();
   await existing.evaluate(node=>{window.__boardTile=node;window.__boardRect=node.getBoundingClientRect().toJSON();});
@@ -129,8 +174,15 @@ try{
   await page.evaluate(()=>window.harness.patch({fresh:true}));await wait();
   assert.ok(await existing.evaluate(node=>window.__boardTile===node));
   assert.equal(await page.locator('.boardViewport').evaluate(e=>getComputedStyle(e).overflow),"hidden");
+  const beforeManualZoom=await boardScaleStats();
   await page.getByRole('button',{name:"\u0423\u0432\u0435\u043b\u0438\u0447\u0438\u0442\u044c \u0438\u0433\u0440\u043e\u0432\u043e\u0435 \u043f\u043e\u043b\u0435"}).click();await wait();
-  assert.ok(await page.evaluate(()=>window.harness.tileWidth()>window.__boardRect.width*1.06));report.interactionChecks++;
+  const afterManualZoom=await boardScaleStats();
+  assert.ok(await page.evaluate(()=>window.harness.tileWidth()>window.__boardRect.width*1.06));
+  assert.ok(afterManualZoom.centered&&Math.abs(afterManualZoom.cell/beforeManualZoom.cell-1.1)<.03,JSON.stringify({beforeManualZoom,afterManualZoom}));
+  const fitControl=page.getByRole('button',{name:"\u0412\u043c\u0435\u0441\u0442\u0438\u0442\u044c \u0432\u0441\u0435 \u043a\u043e\u0441\u0442\u044f\u0448\u043a\u0438"});
+  assert.equal(await fitControl.isEnabled(),!afterManualZoom.fits);
+  if(!afterManualZoom.fits){await fitControl.click();await wait();const fitted=await boardScaleStats();assert.ok(fitted.fits&&fitted.centered&&Math.abs(fitted.cell-beforeManualZoom.cell)<.6,JSON.stringify({beforeManualZoom,fitted}));}
+  assert.ok(await existing.evaluate(node=>window.__boardTile===node));report.interactionChecks++;
   await reset(4,"deal");
   const depth=page.locator('.stock button .tileDepth').first();
   assert.equal(await depth.evaluate(e=>getComputedStyle(e).visibility),"visible");
@@ -155,10 +207,14 @@ try{
   await legalTile.click();await wait();
   const afterLift=await measureHandTile();
   for(const key of ["x","y","width","height"])assert.ok(Math.abs(afterLift.button[key]-beforeLift.button[key])<=1,JSON.stringify({key,beforeLift,afterLift}));
-  assert.ok(Math.abs(afterLift.art.top-beforeLift.art.top+beforeLift.art.height*.125)<1.5,JSON.stringify({beforeLift,afterLift}));
+  const resting=await otherTile.evaluate(el=>el.querySelector('.tileFront').getBoundingClientRect().top-el.getBoundingClientRect().top);
+  assert.ok(Math.abs(beforeLift.art.top-resting+beforeLift.art.height*.125)<1.5,JSON.stringify({resting,beforeLift}));
+  assert.ok(Math.abs(afterLift.art.top-beforeLift.art.top)<1.5);
+  assert.equal(await legalTile.locator('.tileFront').evaluate(el=>getComputedStyle(el).outlineStyle),'solid');
   assert.equal(await requestCount(),0);
   await page.evaluate(()=>window.harness.patch({view:{actions:[],view:{turn:"seat_1"}}}));await wait();
   assert.equal(await otherTile.getAttribute("data-dimmed"),"false");
+  assert.ok(Math.abs((await measureHandTile()).art.top-resting)<1.5);
   await opening();await page.evaluate(()=>window.harness.patch({streamed:true,fresh:false}));await wait();
   assert.equal(await otherTile.getAttribute("data-dimmed"),"false");assert.equal(await otherTile.isDisabled(),true);
   await reset(4);
@@ -177,7 +233,7 @@ try{
   await page.setViewportSize({width:1366,height:768});
   await page.emulateMedia({reducedMotion:"no-preference"});
   await opening();
-  const focusedSeat=page.locator('.avatar[data-decision-active=true]'),hourglass=page.locator('[data-thinking-hourglass=true]');
+  const focusedSeat=page.locator('.avatar[data-decision-active=true]'),hourglass=page.locator('.counterAlarm [data-counter-active=true]');
   const motionName=el=>el.evaluate(node=>getComputedStyle(node).animationName);
   const counterFixture=()=>page.evaluate(()=>window.harness.patch({view:{view:{counter:{target:"seat_0",initiator:"seat_1",remaining_ms:120000,charged:10},thinking_started_at_ms:Date.now()-1000}}}));
   assert.equal(await focusedSeat.count(),1);assert.equal(await focusedSeat.getAttribute("data-seat"),"seat_0");
@@ -188,9 +244,9 @@ try{
   assert.match(await focusedSeat.locator('[data-thinking-clock]').textContent(),/\u0428\u0442\u0440\u0430\u0444 \u0447\u0435\u0440\u0435\u0437 \d{2}:\d{2}.*\+10/);
   await page.emulateMedia({reducedMotion:"reduce"});assert.equal(await motionName(focusedSeat),"none");assert.equal(await motionName(hourglass),"none");assert.equal(await hourglass.count(),1);
   await page.emulateMedia({reducedMotion:"no-preference"});
-  await settings().click();await button("\u0410\u043d\u0438\u043c\u0430\u0446\u0438\u044f").click();await settings().click();await wait();
+  await settings().click();await roomSwitch("\u0410\u043d\u0438\u043c\u0430\u0446\u0438\u044f").click();await settings().click();await wait();
   assert.equal(await page.locator('.scene').getAttribute('data-animate'),"false");assert.equal(await motionName(focusedSeat),"none");assert.equal(await motionName(hourglass),"none");
-  await settings().click();await button("\u0410\u043d\u0438\u043c\u0430\u0446\u0438\u044f").click();await settings().click();await wait();
+  await settings().click();await roomSwitch("\u0410\u043d\u0438\u043c\u0430\u0446\u0438\u044f").click();await settings().click();await wait();
   assert.equal(await motionName(hourglass),"domino-hourglass-turn");
   // Paused lifecycle and stale projection retain information without animation.
   await page.evaluate(()=>window.harness.patch({view:{lifecycle:"paused"}}));await wait();assert.equal(await focusedSeat.count(),0);assert.equal(await motionName(hourglass),"none");assert.equal(await hourglass.getAttribute('data-ticking'),"false");
@@ -235,7 +291,8 @@ try{
   await reset(4);await page.evaluate(()=>window.harness.patch({view:{actions:[{action:'place'}],view:{board:[{tile:'1:1',parent:null,closed:false},{tile:'1:2',parent:'1:1/0',closed:false},{tile:'2:3',parent:'1:2/0',closed:false},{tile:'1:3',parent:'2:3/0',closed:false}],hand:['1:6'],ends:{'1:1/1':1,'1:1/2':1,'1:1/3':1,'1:3/0':1},placements:[{tile:'1:6',end:'1:1/1'},{tile:'1:6',end:'1:1/2'},{tile:'1:6',end:'1:1/3'},{tile:'1:6',end:'1:3/0'}]}}}));await wait();
   await page.locator('[data-hand-tile="1:6"]').dblclick();await page.waitForFunction(()=>window.harness.requests.length===1);assert.equal(await page.evaluate(()=>window.harness.requests[0].body.command.payload.placements[0].tile),'1:6');
   await reset(4);await page.evaluate(()=>window.harness.patch({view:{actions:[{action:'place'}],view:{board:[{tile:'1:1',parent:null,closed:false},{tile:'1:2',parent:'1:1/0',closed:false},{tile:'1:5',parent:'1:1/1',closed:false}],hand:['2:5'],ends:{'1:2/0':2,'1:5/0':5},placements:[{tile:'2:5',end:'1:2/0'},{tile:'2:5',end:'1:5/0'}]}}}));await wait();
-  await page.locator('[data-hand-tile="2:5"]').dblclick();await wait();assert.equal(await requestCount(),0);assert.equal(await page.locator('.gameStatus [role=alert]').count(),1);report.interactionChecks++;
+  await page.locator('[data-hand-tile="2:5"]').dblclick();await wait();assert.equal(await requestCount(),0);assert.equal(await page.locator('.gameStatus [role=alert]').count(),0);
+  const tailHint=page.locator('.handActions [data-game-prompt=hint]');await tailHint.waitFor();await tailHint.waitFor({state:'detached',timeout:6000});assert.equal(await requestCount(),0);report.interactionChecks++;
   await opening();await startDrag();await dragToBoard();assert.equal(await requestCount(),0);assert.equal(await page.locator('.board [data-magnet="true"]').count(),1);await page.mouse.up();await page.waitForFunction(()=>window.harness.requests.length===1);const sent=await page.evaluate(()=>window.harness.requests[0].body.command);assert.deepEqual(sent.payload,{placements:[{tile:"1:1",end:null}],closed:false});assert.equal(sent.expected_revision,5);assert.equal(sent.controller_generation,1);assert.equal(sent.action,"place");report.interactionChecks++;
   await opening();await tile().focus();await page.keyboard.press("Enter");await wait();await page.locator('.board [data-ghost=true][role=button]').first().click();await page.waitForFunction(()=>window.harness.requests.length===1);report.interactionChecks++;
   await page.emulateMedia({reducedMotion:"no-preference"});
@@ -305,7 +362,7 @@ try{
   await page.evaluate(()=>window.harness.patch({view:{revision:7,actions:[],view:{vote:null,undo_feedback:{actor:'seat_0',approved:true,at_ms:12345}}}}));await wait();
   assert.equal(await page.locator('.undoFeedback').count(),1);
   await page.evaluate(()=>window.harness.patch({view:{revision:8,view:{phase:'completed',result:{final:true,winners:['seat_0'],places:{seat_0:1,seat_1:2}}}}}));await wait();
-  assert.equal(await page.locator('dialog.finishCard[open]').count(),1);assert.equal(await page.locator('.bottom .round').count(),0);report.interactionChecks++;
+  assert.equal(await page.locator('.table dialog.finishCard[open]:not(:modal)').count(),1);assert.equal(await page.locator('.bottom .round').count(),0);report.interactionChecks++;
   await reset(6);await page.evaluate(()=>window.harness.patch({view:{role:'spectator',viewer_seat_id:null,controller_generation:null,actions:[],view:{hand:[],notebook:[],active:['seat_0','seat_1','seat_2','seat_3','seat_4','seat_5']}}}));await wait();assert.equal(await page.locator('.hand button').count(),0);assert.ok(await button("\u041e\u0442\u043a\u0440\u044b\u0442\u044c \u043b\u0438\u0441\u0442\u043e\u043a \u0441\u0447\u0451\u0442\u0430").isDisabled());assert.equal(await page.locator('.notebook').count(),0);assert.equal(await requestCount(),0);report.interactionChecks++;
   await reset(6);await page.evaluate(()=>window.harness.patch({view:{view:{active:['seat_0','seat_2','seat_4']}}}));await wait();assert.equal(await page.locator('.avatar').count(),3);report.interactionChecks++;
   // Real Chromium touch pointer capture and cancellation, not dispatchEvent simulation.
@@ -315,21 +372,49 @@ try{
   await opening();await touchStart();await touch("touchCancel");assert.equal(await requestCount(),0);report.interactionChecks++;
   await opening();await touchStart();const dest=await page.evaluate(()=>window.harness.openingPoint());assert.ok(dest.y>=0&&dest.y<640,JSON.stringify(dest));await touch("touchMove",[dest]);await touch("touchEnd");await page.waitForFunction(()=>window.harness.requests.length===1);assert.deepEqual(await page.evaluate(()=>window.harness.requests[0].body.command.payload),{placements:[{tile:"1:1",end:null}],closed:false});report.interactionChecks++;await cdp.detach();
   await page.setViewportSize({width:1366,height:768});await reset(4);await button("\u0420\u0430\u0437\u043c\u043e\u0442\u0430\u0442\u044c \u0432\u0435\u0442\u0432\u044c").click();await page.evaluate(()=>window.harness.patch({view:{view:{board:[{tile:"1:1",parent:null,closed:false},{tile:"1:2",parent:"1:1/1",closed:false},{tile:"2:3",parent:"1:2/0",closed:false},{tile:"3:4",parent:"2:3/0",closed:false},{tile:"4:5",parent:"3:4/0",closed:false},{tile:"5:6",parent:"4:5/0",closed:false}]}}}));await wait();const movable=await page.evaluate(()=>{const {geometry}=window.testModules,board=window.harness.get().view.view.board,layout=geometry.layoutBoard(board,"central_four");return board.find(r=>geometry.branchTargets(layout,board,r.tile,"central_four").some(c=>c.placed.direction!==layout.tiles.find(p=>p.row.tile===r.tile).direction))?.tile;});assert.ok(movable);const placed=page.locator(`[data-domino-tile="${movable}"][data-ghost=false]`),before=await placed.getAttribute("transform");await placed.focus();await page.keyboard.press("Enter");await wait();assert.notEqual(await placed.getAttribute("transform"),before);assert.equal(await requestCount(),0);report.interactionChecks++;
-  await reset(4);await settings().click();await button("\u0417\u0432\u0443\u043a\u0438 \u0438\u0433\u0440\u044b").click();await page.waitForFunction(()=>[...document.querySelectorAll('.menuSettings button')].some(b=>b.textContent==="\u0417\u0432\u0443\u043a\u0438 \u0438\u0433\u0440\u044b"&&b.getAttribute("aria-pressed")==="true"));await settings().click();await page.evaluate(()=>window.harness.patch({view:{revision:6,actions:[],view:{phase:"review",last_round:{round:1,reason:"fish",fish:"seat_1",winners:["seat_2"],residuals:{seat_0:5,seat_1:7,seat_2:1,seat_3:8}},result:{final:true,winners:["seat_2"],places:{seat_2:1,seat_0:2,seat_1:3,seat_3:4}}}}}));await page.locator('.gameStatus').getByText(/\u0420\u044b\u0431\u0430!/).waitFor();assert.equal(await page.locator('dialog.finishCard[open]').count(),0);
+  await reset(4);await settings().click();await roomSwitch("\u0417\u0432\u0443\u043a\u0438 \u0438\u0433\u0440\u044b").click();await page.waitForFunction(()=>[...document.querySelectorAll('.menuSettings button')].some(b=>b.textContent==="\u0417\u0432\u0443\u043a\u0438 \u0438\u0433\u0440\u044b"&&b.getAttribute("aria-checked")==="false"));await settings().click();await page.evaluate(()=>window.harness.patch({view:{revision:6,actions:[],view:{phase:"review",last_round:{round:1,reason:"fish",fish:"seat_1",winners:["seat_2"],residuals:{seat_0:5,seat_1:7,seat_2:1,seat_3:8}},result:{final:true,winners:["seat_2"],places:{seat_2:1,seat_0:2,seat_1:3,seat_3:4}}}}}));await page.locator('.gameStatus').getByText(/\u0420\u044b\u0431\u0430!/).waitFor();assert.equal(await page.locator('dialog.finishCard[open]').count(),0);
   await page.evaluate(()=>window.harness.patch({view:{revision:7,view:{phase:"completed"}}}));
   await page.getByRole('dialog',{name:"\u0420\u0435\u0437\u0443\u043b\u044c\u0442\u0430\u0442 \u043f\u0430\u0440\u0442\u0438\u0438"}).waitFor();assert.equal(await requestCount(),0);report.interactionChecks++;
   await reset(4);await page.evaluate(()=>window.harness.patch({view:{actions:[{action:"place"}],view:{phase:"playing",turn:"seat_0",board:[{tile:"1:1",parent:null,closed:false},{tile:"1:2",parent:"1:1/1",closed:false},{tile:"1:3",parent:"1:1/3",closed:false}],hand:["2:2","3:3","4:6"],placements:[{tile:"2:2",end:"1:2/0"},{tile:"3:3",end:"1:3/0"}]}}}));await wait();
   await page.locator('[data-hand-tile="2:2"]').click();await page.locator('.board [data-ghost=true][role=button]').first().click();assert.equal(await requestCount(),0);
   await button("\u0414\u043e\u0431\u0430\u0432\u0438\u0442\u044c \u0435\u0449\u0451 \u0434\u0443\u0431\u043b\u044c").click();await page.locator('[data-hand-tile="3:3"]').click();await page.locator('.board [data-ghost=true][role=button]').first().click();assert.equal(await requestCount(),0);
   await button("\u0417\u0430\u043a\u0440\u044b\u0442\u044c \u043e\u0431\u0430 \u0434\u0443\u0431\u043b\u044f").click();await page.waitForFunction(()=>window.harness.requests.length===1);assert.deepEqual(await page.evaluate(()=>window.harness.requests[0].body.command.payload),{placements:[{tile:"2:2",end:"1:2/0"},{tile:"3:3",end:"1:3/0"}],closed:true});report.interactionChecks++;
+  await reset(2,"opening");await page.evaluate(()=>window.harness.patch({view:{view:{previous_company_losers:["p0"]}}}));await wait();
+  assert.equal((await page.locator(".statusPill").innerText()).trim(),"\u0412\u0430\u0448 \u0445\u043e\u0434");
+  const trophyGeometry=await page.locator(".goatTrophy").evaluate(el=>{
+    const trophy=el.getBoundingClientRect(),video=el.parentElement.getBoundingClientRect(),name=el.parentElement.querySelector(".avatarCaption strong").getBoundingClientRect();
+    return {center:trophy.left+trophy.width/2-video.left-video.width/2,bottom:trophy.bottom-name.bottom};
+  });
+  assert.ok(Math.abs(trophyGeometry.center)<=1&&Math.abs(trophyGeometry.bottom)<=2,JSON.stringify(trophyGeometry));
+  await page.evaluate(()=>window.harness.patch({view:{actions:[],view:{turn:"seat_1"}}}));await wait();
+  assert.match((await page.locator(".statusPill").innerText()).trim(),/^\u0425\u043e\u0434\u0438\u0442: VeryLongParticipant/);
+  await reset(2,"deal");await page.evaluate(()=>window.harness.patch({view:{actions:[{action:"swap_request"},{action:"shuffle_seats"}]}}));await wait();
+  assert.equal(await page.getByRole("combobox",{name:"\u041e\u0431\u043c\u0435\u043d \u043c\u0435\u0441\u0442\u0430\u043c\u0438"}).count(),0);
+  // SP-UX2-D: the server offers controls, clients only display the remaining time.
+  await reset(2);await page.evaluate(()=>{window.harness.videoNodes();window.harness.patch({view:{revision:8,actions:[{action:"hold_auto_deal"},{action:"shuffle_now"}],view:{phase:"review",turn:null,round_auto_remaining_ms:5000}}});});await wait();
+  assert.equal(await page.locator(".roundCountdown button").count(),2);
+  await page.waitForFunction(()=>Number(document.querySelector('[role=timer]')?.textContent)<5);
+  await button("\u041e\u0442\u043c\u0435\u043d\u0430 \u0430\u0432\u0442\u043e\u0440\u0430\u0437\u0434\u0430\u0447\u0438").click();await page.waitForFunction(()=>window.harness.requests.length===1);
+  assert.equal(await page.evaluate(()=>window.harness.requests[0].body.command.action),"hold_auto_deal");
+  await page.evaluate(()=>window.harness.patch({view:{revision:9,actions:[],view:{round_auto_remaining_ms:180000,round_hold_by:"seat_1"}}}));await wait();
+  assert.equal(await page.locator(".roundCountdown button").count(),0);assert.match(await page.locator(".roundCountdown").innerText(),/VeryLongParticipantName/);
+  await page.evaluate(()=>window.harness.patch({view:{revision:10,actions:[{action:"shuffle_now"}],view:{round_hold_by:"seat_0"}}}));await wait();
+  assert.equal(await page.locator(".roundCountdown button").count(),1);await button("\u0420\u0430\u0437\u043c\u0435\u0448\u0430\u0442\u044c \u043a\u043e\u0441\u0442\u044f\u0448\u043a\u0438").click();await page.waitForFunction(()=>window.harness.requests.length===2);
+  assert.equal(await page.evaluate(()=>window.harness.requests[1].body.command.action),"shuffle_now");
+  await page.evaluate(()=>window.harness.patch({view:{revision:11,lifecycle:"completed",actions:[],view:{phase:"completed",result:{final:true,winners:["seat_0"],places:{seat_0:1,seat_1:2}}}}}));await wait();
+  assert.ok(await page.evaluate(()=>window.harness.sameVideos()));assert.equal(await page.locator(".table dialog[open]:not(:modal)").count(),1);
+  await reset(3);await page.evaluate(()=>window.harness.patch({view:{revision:7,actions:[{action:"cancel_vote"}],view:{vote:{kind:"undo_request",actor:"seat_0"}}}}));await wait();
+  assert.equal(await page.getByText("\u0412\u044b \u043f\u043e\u043f\u0440\u043e\u0441\u0438\u043b\u0438 \u043f\u0435\u0440\u0435\u0445\u043e\u0434\u0438\u0442\u044c. \u0416\u0434\u0438\u0442\u0435 \u043e\u0442\u0432\u0435\u0442 \u043e\u0442 \u0441\u043e\u043f\u0435\u0440\u043d\u0438\u043a\u043e\u0432",{exact:true}).count(),1);
+  await button("\u041e\u0442\u043e\u0437\u0432\u0430\u0442\u044c \u043f\u0440\u043e\u0441\u044c\u0431\u0443 \u043f\u0435\u0440\u0435\u0445\u043e\u0434\u0438\u0442\u044c").click();await page.waitForFunction(()=>window.harness.requests.length===1);assert.equal(await page.evaluate(()=>window.harness.requests[0].body.command.action),"cancel_vote");
+  console.log("PASS SP-UX2-D: shared review controls, undo requester and nonmodal result with live videos");
   // UX05A4: local defaults, switch semantics, retained draft/media, and keyboard placement.
   await opening();await page.evaluate(()=>window.harness.patch({view:{view:{hand:['1:1','0:5','3:3']}}}));await wait();
-  const settingsSnapshot=()=>page.evaluate(()=>{const scene=document.querySelector('.scene'),table=document.querySelector('.table'),menu=document.querySelector('.menuSettings');return {mode:scene.dataset.mode,seating:scene.dataset.seating,compact:scene.dataset.concentrate,animate:scene.dataset.animate,surface:table.dataset.surface,zoom:document.querySelector('[data-board-zoom-value]').textContent,vars:['--kitchen-dim','--table-opacity','--table-dim'].map(k=>scene.style.getPropertyValue(k)),hand:[...document.querySelectorAll('[data-hand-tile]')].map(n=>n.dataset.handTile),cycles:[...menu.querySelectorAll('[aria-live="polite"]')].map(n=>n.textContent),toggles:[...menu.querySelectorAll('[aria-pressed]')].map(n=>n.getAttribute('aria-pressed')),ranges:[...menu.querySelectorAll('input[type="range"]')].map(n=>n.value),doubles:menu.querySelector('[role="switch"]').getAttribute('aria-checked')};});
+  const settingsSnapshot=()=>page.evaluate(()=>{const scene=document.querySelector('.scene'),table=document.querySelector('.table'),menu=document.querySelector('.menuSettings');return {mode:scene.dataset.mode,seating:scene.dataset.seating,compact:scene.dataset.concentrate,animate:scene.dataset.animate,surface:table.dataset.surface,zoom:document.querySelector('[data-board-zoom-value]').textContent,vars:['--kitchen-dim','--table-opacity','--table-dim'].map(k=>scene.style.getPropertyValue(k)),hand:[...document.querySelectorAll('[data-hand-tile]')].map(n=>n.dataset.handTile),cycles:[...menu.querySelectorAll('[aria-live="polite"]')].map(n=>n.textContent),toggles:[...menu.querySelectorAll('[role="switch"]')].map(n=>n.getAttribute('aria-checked')),ranges:[...menu.querySelectorAll('input[type="range"]')].map(n=>n.value)};});
   await page.evaluate(()=>window.harness.videoNodes());await settings().click();const initialVisualization=await settingsSnapshot();
   assert.equal(await page.getByRole('button',{name:'\u0412\u044b\u0431\u043e\u0440 \u0445\u043e\u0434\u0430 \u0441 \u043a\u043b\u0430\u0432\u0438\u0430\u0442\u0443\u0440\u044b',exact:true}).count(),0);
   const doublesSwitch=page.getByRole('switch',{name:'\u0414\u0443\u0431\u043b\u0438 \u043f\u0435\u0440\u0432\u044b\u0435',exact:true});assert.equal(await doublesSwitch.getAttribute('aria-checked'),'false');await doublesSwitch.focus();await page.keyboard.press('Space');assert.equal(await doublesSwitch.getAttribute('aria-checked'),'true');
   for(const label of ['\u0418\u0433\u0440\u043e\u0432\u043e\u0435 \u043f\u043e\u043b\u0435','\u0420\u0430\u0441\u043f\u043e\u043b\u043e\u0436\u0435\u043d\u0438\u0435 \u0438\u0433\u0440\u043e\u043a\u043e\u0432','\u0426\u0432\u0435\u0442 \u043a\u043e\u0441\u0442\u044f\u0448\u0435\u043a','\u0421\u043e\u0440\u0442\u0438\u0440\u043e\u0432\u043a\u0430','\u0421\u0442\u0430\u0440\u0448\u0430\u044f \u043f\u043e\u043b\u043e\u0432\u0438\u043d\u0430','\u041f\u043e\u0432\u0435\u0440\u0445\u043d\u043e\u0441\u0442\u044c \u0441\u0442\u043e\u043b\u0430'])await button(label+': \u0441\u043b\u0435\u0434\u0443\u044e\u0449\u0438\u0439 \u0432\u0430\u0440\u0438\u0430\u043d\u0442').click();
-  await button('\u041a\u043e\u043c\u043f\u0430\u043a\u0442\u043d\u044b\u0435 \u0430\u0432\u0430\u0442\u0430\u0440\u044b').click();await button('\u0410\u043d\u0438\u043c\u0430\u0446\u0438\u044f').click();await button('\u0417\u0432\u0443\u043a\u0438 \u0438\u0433\u0440\u044b').click();await page.waitForFunction(()=>[...document.querySelectorAll('.menuSettings button')].some(b=>b.textContent==='\u0417\u0432\u0443\u043a\u0438 \u0438\u0433\u0440\u044b'&&b.getAttribute('aria-pressed')==='true'));
+  await roomSwitch('\u041a\u043e\u043c\u043f\u0430\u043a\u0442\u043d\u044b\u0435 \u0430\u0432\u0430\u0442\u0430\u0440\u044b').click();await roomSwitch('\u0410\u043d\u0438\u043c\u0430\u0446\u0438\u044f').click();await roomSwitch('\u0417\u0432\u0443\u043a\u0438 \u0438\u0433\u0440\u044b').click();await page.waitForFunction(()=>[...document.querySelectorAll('.menuSettings button')].some(b=>b.textContent==='\u0417\u0432\u0443\u043a\u0438 \u0438\u0433\u0440\u044b'&&b.getAttribute('aria-checked')==='false'));
   for(const range of await page.locator('.menuSettings input[type="range"]').all()){await range.focus();await page.keyboard.press('End');}
   assert.notDeepEqual(await settingsSnapshot(),initialVisualization);await settings().click();
   await button('\u0423\u0432\u0435\u043b\u0438\u0447\u0438\u0442\u044c \u0438\u0433\u0440\u043e\u0432\u043e\u0435 \u043f\u043e\u043b\u0435').click();await button('\u0420\u0430\u0437\u043c\u043e\u0442\u0430\u0442\u044c \u0432\u0435\u0442\u0432\u044c').click();
@@ -387,7 +472,7 @@ try{
   const handOrder=()=>page.locator('[data-hand-tile]').evaluateAll(nodes=>nodes.map(n=>n.dataset.handTile));
   await multiFixture();assert.equal(await stagedCount(),1);assert.equal(await requestCount(),0);
   assert.equal(await page.locator('.actionPrompt .promptActions button').first().textContent(),await addDouble.textContent());
-  assert.equal(await secondDouble.getAttribute('data-playable'),'true');assert.equal(await ux06bOtherTile.getAttribute('data-playable'),'false');
+  assert.equal(await secondDouble.getAttribute('data-raised'),'true');assert.equal(await secondDouble.getAttribute('data-playable'),'true');assert.equal(await ux06bOtherTile.getAttribute('data-playable'),'false');
   // Real mouse reorder, with the offer still active and no placement request.
   await secondDouble.scrollIntoViewIfNeeded();const reorderFrom=await secondDouble.boundingBox(),reorderTo=await ux06bOtherTile.boundingBox(),oldHandOrder=await handOrder();
   await page.mouse.move(reorderFrom.x+reorderFrom.width/2,reorderFrom.y+reorderFrom.height/2);await page.mouse.down();await page.mouse.move(reorderTo.x+reorderTo.width/2,reorderTo.y+reorderTo.height/2,{steps:8});await page.mouse.up();await wait();
@@ -423,6 +508,24 @@ try{
     await page.evaluate(()=>window.harness.patch({fresh:false,streamed:true}));await effect.waitFor({state:'detached'});await page.evaluate(()=>window.harness.patch({fresh:true}));await wait();assert.equal(await effect.count(),0);assert.equal(await requestCount(),0);report.interactionChecks++;
   };
   await goatFixture(false);await goatFixture(true);
+  // SP-UX2-C: a server-confirmed final pass need not replay intermediate revisions.
+  await page.emulateMedia({reducedMotion:"no-preference"});await opening();
+  await page.evaluate(()=>{const v=window.harness.get().view;window.harness.patch({events:[{activity_id:v.activity_id,revision:9,ordinal:0,kind:"pass",payload:{round_no:1,deal_attempt:0,goat_mover:"seat_0"}}],view:{revision:9,actions:[],view:{phase:"playing",turn:"seat_0",last_player:"seat_0",board:[{tile:"1:1",parent:null,closed:false}],hand:[],stock_count:0}}});});await wait();
+  await page.locator('[data-goat-effect]').waitFor();
+  await page.evaluate(()=>window.harness.patch({events:[],view:{revision:10}}));await wait();
+  assert.equal(await page.locator('[data-goat-effect]').count(),1,"ordinary revisions do not cancel the decorative goat");
+  await page.evaluate(()=>window.harness.patch({fresh:false,streamed:true}));await page.locator('[data-goat-effect]').waitFor({state:"detached"});
+  // Confirmed stock movement is face-down and does not issue game commands.
+  await reset(4,"deal");
+  await page.evaluate(()=>{const v=window.harness.get().view,slots=Array.from({length:27},(_,i)=>String(i+1));window.harness.patch({events:[{activity_id:v.activity_id,revision:6,ordinal:0,kind:"deal_pick",payload:{round_no:1,deal_attempt:0,stock_actor:"seat_0",stock_taken:1}}],view:{revision:6,view:{stock_count:27,stock_slots:slots,stock_layout:slots}}});});await wait();
+  const stockFlight=page.locator('[data-stock-flight]');await stockFlight.first().waitFor();
+  assert.equal(await stockFlight.first().evaluate(el=>getComputedStyle(el).pointerEvents),"none");
+  assert.equal(await requestCount(),0);
+  await page.evaluate(()=>window.harness.patch({events:[],view:{revision:7,actions:[],view:{phase:"opening",stock_slots:[]}}}));await wait();
+  await page.locator('[data-stock-gather-hand]').waitFor();
+  await page.evaluate(()=>window.harness.patch({fresh:false,streamed:true}));await page.locator('[data-stock-gather-hand]').waitFor({state:"detached"});
+  assert.equal(await page.locator('[data-stock-flight]').count(),0);assert.equal(await requestCount(),0);
+  report.interactionChecks+=3;
   console.log("PASS UX08: committed all-pass, non-blocking original sprite, reduced motion and stale cancellation");
   // SP-UX2-A: no actionable-turn claim until the new controller has legal actions.
   await opening();await page.evaluate(()=>window.harness.patch({view:{actions:[]}}));await wait();

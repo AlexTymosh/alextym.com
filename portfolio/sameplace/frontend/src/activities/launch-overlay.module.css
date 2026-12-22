@@ -28,3 +28,13 @@
 .preparationScene[data-kind=domino] .preparationOverlay{position:relative;inset:auto;grid-row:2;align-self:stretch;min-height:0;min-width:0;padding:4px;display:grid;place-items:center;overflow:hidden}
 .preparationScene[data-kind=domino] .preparationOverlay>section{max-height:min(100%,58dvh);min-width:0;overscroll-behavior:contain}
 @media(max-width:650px){.preparationScene[data-kind=domino]{min-height:560px;padding:6px;gap:5px}.preparationScene[data-kind=domino] .avatar{width:clamp(74px,30%,140px)}.preparationScene[data-kind=domino] .previewTable{inset:26% 3% 6%}.preparationScene[data-kind=domino] .preparationOverlay>section{max-height:48dvh}}
+
+/* Organizer stays nonmodal, but occupies the same centered visual frame. */
+.organizerInvite[data-activity-transition-dialog=invitation]{position:absolute!important;inset:50% auto auto 50%!important;transform:translate(-50%,-50%);width:min(430px,calc(100% - 24px))!important;max-height:min(82dvh,calc(100% - 24px));margin:0!important}
+.preparationScene[data-kind=domino]{background:#302118}
+.preparationScene[data-kind=domino]::before{content:"";position:absolute;inset:0;z-index:-2;pointer-events:none;background:linear-gradient(rgb(0 0 0 / .75),rgb(0 0 0 / .75)),#4f3826 url('./domino-ui/kitchen.webp') center/cover no-repeat;filter:blur(3px)}
+.preparationScene[data-kind=domino] .previewTable{background:linear-gradient(120deg,#eec18b18,#6d351c12),url('./preferans-ui/materials/pine.jpg') center/75% auto repeat;box-shadow:inset 0 0 0 1px #daa16c88,inset 0 -4px 0 #52331caa,inset 0 0 22px #26170d40,0 12px 24px #170d0788}
+.preparationOverlay>section[data-activity-transition-dialog]{background:var(--surface,#34251a);border-color:var(--border,#c5a16e);color:var(--ink,#fff4df)}
+@supports ((background:color-mix(in srgb,#000 47%,transparent)) and (backdrop-filter:blur(12px))){.preparationOverlay>section[data-activity-transition-dialog]{background:color-mix(in srgb,var(--surface,#34251a) var(--room-glass-opacity,47%),transparent);backdrop-filter:blur(var(--room-glass-blur,12px))}}
+[data-room-reduced=true] .preparationOverlay>section[data-activity-transition-dialog]{background:var(--surface,#34251a);backdrop-filter:none}
+@media(prefers-reduced-transparency:reduce),(prefers-contrast:more),(forced-colors:active){.preparationOverlay>section[data-activity-transition-dialog]{background:var(--surface,#34251a);backdrop-filter:none}}

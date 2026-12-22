@@ -363,3 +363,78 @@
 .header[data-navigation-header=room][data-nav-density] .control[data-room-action="room.exit"]{isolation:isolate;color:#fff}
 .header[data-navigation-header=room][data-nav-density] .control[data-room-action="room.exit"]:hover:not(:disabled)::before{background:#934638}
 .header[data-navigation-header=room][data-nav-density] .control[data-room-action="room.exit"]:hover:not(:disabled){background:transparent;color:#fff}
+/* SP-UX2-B1: RoomGlass affects only surfaces, not the opacity of content.
+   Keep blur on the existing dedicated layer to avoid a new fixed containing block. */
+[data-room-theme] .sidePanel[data-room-side-panel]{
+  --panel-material:var(--room-theme-surface);--panel-line:var(--room-theme-border);
+  --surface:var(--room-theme-surface);--ink:var(--room-theme-ink);--foreground:var(--room-theme-ink);--text:var(--room-theme-ink);
+  --muted:var(--room-theme-muted);--border:var(--room-theme-border);--accent:var(--room-theme-accent);
+  --sp-panel:var(--surface);--sp-ink:var(--ink);--sp-accent:var(--accent);--sp-primary:var(--accent);--sp-primary-text:var(--surface);
+  --sp-input:var(--surface);--sp-focus:var(--accent);--sage:var(--accent);--seal:var(--accent);--sp-danger:var(--room-theme-danger);
+  --music-panel-surface:var(--surface);--music-panel-ink:var(--ink);--music-panel-border:var(--border);--music-panel-field:color-mix(in srgb,var(--surface) 88%,var(--ink));
+  color:var(--ink);color-scheme:dark;background:var(--panel-material)!important;
+}
+@supports ((background:color-mix(in srgb,#000 47%,transparent)) and (backdrop-filter:blur(12px))){
+  [data-room-theme] .sidePanel[data-room-side-panel]{background:color-mix(in srgb,var(--panel-material) var(--room-glass-opacity,47%),transparent)!important}
+  [data-room-theme] .sidePanel[data-room-side-panel]::before{backdrop-filter:blur(var(--room-glass-blur,12px))}
+}
+/* Retain contrast on interactive fields even over a bright video behind the panel. */
+[data-room-theme] .sidePanel[data-room-side-panel]:not([data-room-side-panel=music]) :is(button,input,select,textarea){--sage:var(--accent);--sp-primary:var(--accent);--sp-primary-text:var(--surface);accent-color:var(--accent)}
+[data-room-theme] .sidePanel[data-room-side-panel]:not([data-room-side-panel=music]) :is(button,summary)[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--surface)}
+[data-room-reduced=true] .sidePanel[data-room-side-panel]{background:var(--panel-material)!important}
+[data-room-reduced=true] .sidePanel[data-room-side-panel]::before{backdrop-filter:none}
+@media(prefers-reduced-transparency:reduce),(prefers-contrast:more),(forced-colors:active){
+  [data-room-theme] .sidePanel[data-room-side-panel]{background:var(--panel-material)!important}
+  [data-room-theme] .sidePanel[data-room-side-panel]::before{backdrop-filter:none}
+}
+
+/* SP-UX2-B2: visible game controls on a dedicated compact row; the common
+   tools disclosure is distinct from Activities. No duplicated controls. */
+.header[data-navigation-header=room][data-nav-density]:is([data-nav-density=narrow],[data-nav-density=compact],[data-nav-density=standard]){
+  grid-template-columns:minmax(0,1fr) auto;row-gap:2px;
+}
+.header[data-navigation-header=room][data-nav-density]:is([data-nav-density=narrow],[data-nav-density=compact],[data-nav-density=standard])>.context{grid-column:1/-1;grid-row:2;width:100%;justify-self:center}
+.header[data-navigation-header=room][data-nav-density]:is([data-nav-density=narrow],[data-nav-density=compact],[data-nav-density=standard])>.common{grid-column:2;grid-row:1}
+.header[data-navigation-header=room][data-nav-density]:is([data-nav-density=narrow],[data-nav-density=compact],[data-nav-density=standard]) .roomTitle{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.header[data-navigation-header=room][data-nav-density][data-nav-social=false]:has(>.context:not(:empty)):is([data-nav-density=medium],[data-nav-density=wide]){grid-template-columns:minmax(0,1fr) minmax(0,40%) minmax(0,1fr)}
+.header[data-navigation-header=room][data-nav-density=wide][data-nav-social=false]:has(>.context:not(:empty)){grid-template-columns:minmax(0,1fr) minmax(0,32%) minmax(0,1fr)}
+.header[data-navigation-header=room][data-nav-density][data-nav-social=false]>.context{width:100%}
+.header[data-navigation-header=room][data-nav-density][data-nav-social=false] [data-compact-group=context]{width:100%;justify-content:center}
+.header[data-navigation-header=room][data-nav-density][data-nav-social=false] [data-compact-group=context]>.compactTrigger{display:none}
+.header[data-navigation-header=room][data-nav-density][data-nav-social=false] [data-compact-group=context]>.compactContent,
+.header[data-navigation-header=room][data-nav-density][data-nav-social=false] [data-compact-group=context][data-open=true]>.compactContent{
+  display:flex;align-items:center;justify-content:center;position:static;inset:auto;transform:none;width:100%;max-width:100%;max-height:none;overflow:visible;gap:3px;padding:0;background:transparent;border:0;box-shadow:none;
+}
+.header[data-navigation-header=room][data-nav-density][data-nav-social=false] [data-compact-group=context] [data-game-menu]{display:flex;align-items:center;justify-content:center;flex-wrap:nowrap;width:auto;max-width:100%;min-width:0;gap:3px}
+.header[data-navigation-header=room][data-nav-density][data-nav-social=false] [data-compact-group=context] [data-game-menu]>div{flex:0 1 auto;min-width:36px;max-width:150px}
+.header[data-navigation-header=room][data-nav-density][data-nav-social=false] [data-compact-group=context] [data-game-menu]>div>button{width:100%;max-width:150px;min-width:36px;white-space:nowrap;justify-content:center;font-size:12px;padding-inline:5px}
+.header[data-navigation-header=room][data-nav-density][data-nav-social=false] [data-compact-group=context] [data-game-menu]>div>button>[data-game-label]{display:inline!important;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.header[data-navigation-header=room][data-nav-density][data-nav-social=false] [data-compact-group=context] [data-game-menu]>button{display:block;flex:0 1 122px;min-width:36px;max-width:122px;width:auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding-inline:5px}
+.header[data-navigation-header=room][data-nav-density][data-nav-social=false] [data-compact-group=context] [data-game-menu]>button svg{display:inline-block;vertical-align:middle}
+.header[data-navigation-header=room][data-nav-density][data-nav-social=false] [data-compact-group=context] :is([data-game-drawer],[data-nav-context-panel=true],.contextPopup){position:absolute;inset:100% auto auto 50%;transform:translateX(-50%);width:min(420px,calc(100% - 12px));max-height:65dvh;overflow:auto;box-shadow:0 8px 28px #0006}
+.header[data-navigation-header=room][data-nav-density][data-nav-density=narrow][data-nav-social=false] [data-compact-group=context] [data-game-menu]>div>button>[data-game-label]{display:none!important}
+.header[data-navigation-header=room][data-nav-density][data-nav-density=narrow][data-nav-social=false] [data-compact-group=context] [data-game-menu]>div{flex:0 0 38px;max-width:38px}
+.header[data-navigation-header=room][data-nav-density][data-nav-density=narrow][data-nav-social=false] [data-compact-group=context] [data-game-menu]>button{flex:0 1 85px;max-width:85px}
+/* Fit all primary buttons even on narrow hosts; original labels remain in ARIA/title. */
+.header[data-navigation-header=room][data-nav-density=narrow] .identity .roomTitle{font-size:11px}
+/* SP-UX2-B2-R02: reserve space for music, zoom and EXIT on wide game headers.
+   The measured host width, not the viewport, controls the existing density.
+   Room tools stay in one disclosure while the labelled game menu is visible. */
+.header[data-navigation-header=room][data-nav-density=wide][data-nav-social=false]:has([data-game-menu]){
+  grid-template-columns:minmax(0,1fr) minmax(0,min(32%,560px)) minmax(0,1fr);
+}
+.header[data-navigation-header=room][data-nav-density=wide][data-nav-social=false]:has([data-game-menu]) [data-compact-group=tools]>.compactTrigger{display:inline-flex}
+.header[data-navigation-header=room][data-nav-density=wide][data-nav-social=false]:has([data-game-menu]) [data-compact-group=tools]>.compactContent{display:none}
+.header[data-navigation-header=room][data-nav-density=wide][data-nav-social=false]:has([data-game-menu]) [data-compact-group=tools][data-open=true]>.compactContent{
+  display:flex;position:absolute;inset:100% 6px auto auto;transform:none;z-index:42;
+  flex-wrap:wrap;gap:4px;width:max-content;max-width:calc(100% - 12px);max-height:65dvh;overflow:auto;box-sizing:border-box;
+  padding:6px;background:var(--nav-bg);color:var(--nav-ink);border:1px solid var(--nav-border);border-radius:12px;box-shadow:0 8px 28px #0006;
+}
+.header[data-navigation-header=room][data-nav-density=wide][data-nav-social=false]:has([data-game-menu]) [data-compact-group=tools][data-open=true] :is(.roomActionLabel,[data-room-action-label=true]){display:inline}
+/* SP-UX2-B2-R04: allocate the right rail before sizing the centered game menu.
+   The equal left rail maintains exact centering. The 480px budget includes
+   the compact tools trigger, music controls, zoom, fullscreen, EXIT and gaps.
+   Long menu labels retain their accessible full names and may elide visually. */
+.header[data-navigation-header=room][data-nav-density][data-nav-social=false]:has(>.context:not(:empty)):is([data-nav-density=medium],[data-nav-density=wide]):has([data-game-menu]){
+  grid-template-columns:minmax(0,1fr) minmax(0,min(560px,calc(100% - 960px))) minmax(0,1fr);
+}
