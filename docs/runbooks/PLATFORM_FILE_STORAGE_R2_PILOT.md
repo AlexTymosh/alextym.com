@@ -619,3 +619,83 @@ public access, production, SDK and no-refund gates stay in force. Keep
 the previously stopped authority namespace stopped. No permanent token,
 automatic retry, automatic reset, R2 request, activation or merge until
 the appropriate subsequent gate is explicitly satisfied.
+
+## 17. PFS07C4B — local-only proposed smoke-test authority
+
+This section splits the first synthetic smoke-test path from the future
+distributed authority acceptance in section 16. The existing live gate,
+production restrictions and cloud emulator acceptance are unchanged.
+Do not treat this local alternative as approval of real network I/O.
+
+The private local journal has two files, under an explicitly prepared,
+exclusive local directory: journal.sqlite stores control, scope/group
+documents and a one-use latch; admission.sqlite contains the independent
+finite transaction/stop allowance. Use private filesystem ACLs and a
+dedicated non-public single process. Never put these files in Git, on a
+synced directory, an ephemeral deployment disk, a shared cluster or on a
+network drive. Never copy or restore them to rerun a pilot. New directory
+creation is explicit and must not follow an unknown result. Missing files
+must not be recreated. Partially initialized directories are retained for
+investigation. Do not place any real key in the journal. The local
+rehearsal API accepts invented credentials only.
+
+The new journal commits its consumed bit before any execution port
+escapes. One SQLite transaction serializes competing opens. The
+transaction port restricts keys to the bound control, four quota scopes
+and one planned group, enforces one callback/transaction, read-before-
+write and declared costs, commits synchronously, and stops on expiry or
+clock reversal. Emergency control writes have a separately admitted
+allowance and cannot access the group/scope documents. Failure rolls
+back only the current document transaction; independent previously
+charged transaction counts are not refunded. A successful mock cycle
+retains the full group reservation and disables the authority. A later
+application/process crash cannot re-acquire this same journal. A trusted
+operator can bypass local guards with backups or alternate directories:
+this is not a cloud authorization boundary.
+
+### Account-wide R2 readiness checklist (independent of code CI)
+
+Dashboard observation dated 2026-12-23: active R2, dedicated private EU
+Standard bucket empty, no R2 account/user tokens listed; displayed
+Dec 22–Jan 22, Class A 11, Class B 5, current storage 0 B, $0 billable.
+Provider/dashboard management traffic may contribute; origin is not
+verified. Record only these observations; the remaining values below
+must be actually bounded before release.
+
+1. Confirm Standard free-tier billing window and all account R2 consumers,
+   including dashboard activity, other API credentials, Workers bindings,
+   public domains, imports, lifecycle/multipart work and any competing
+   activity. Freeze competing writes; no public bucket or other clients.
+2. Establish full-account upper bounds on historical daily storage peaks
+   and metering lag (including unknown/in-flight activity and rounding).
+   Use the full-period operation counts plus unobserved upper bounds also
+   for proposed daily rows. Current empty-bucket bytes are not evidence
+   of past peaks. Unknown evidence blocks, not zero.
+3. Review provider amplification/rounding, TLS and network safety,
+   operator audit receipts, failure/revocation and independent absence
+   procedure. No automatic retries or cleanup following uncertain results.
+4. The local proposed allocation is capped at 64 KiB, 16 attempted Class A
+   and 32 attempted Class B; use the smaller amount if the 70% residual
+   limit requires it. At 90%, reject further admissions. The nominal
+   fixed schedule is one synthetic PUT, HEAD, GET, bounded LIST, DELETE
+   and final HEAD (2 Class A, 3 Class B, 1 deletion). Reserves are
+   not refunds; do not plan additional calls.
+5. Recheck the fresh reviewed evidence at release. Real scope must be
+   the single private bucket, Object Read & Write, not account admin;
+   verify actual provider expiry within seven days and enough validity for
+   the bounded cycle. Secure local credential delivery and prompt
+   revocation need a separate approval. A 403/expiry is a stop, not a
+   retry or a reason to silently create a replacement key.
+
+Cloudflare references checked 2026-12-23:
+- https://developers.cloudflare.com/r2/pricing/ (Standard free allowance,
+  storage GB-month based on average daily peak, operation rounding).
+- https://developers.cloudflare.com/r2/api/tokens/ (scope and EU endpoint).
+- https://developers.cloudflare.com/billing/ (billing tools do not imply
+  a guaranteed R2 spending cap; review actual account feature availability).
+
+The local journal and proposal review cannot prove Cloudflare usage,
+revocation, provider quiescence or billing. The first real network release
+is separately gated; any SDK-based cloud/production release still needs
+the independent emulator/authority tests and account review. Leave the
+draft unmerged and all application feature gates unchanged.

@@ -2451,3 +2451,79 @@ credential, check provider expiry within seven days, obtain separate
 approval for one real synthetic cycle, revoke the credential, independently
 confirm stop/quiescence and absence with charges retained. No production
 attachment/delivery or PR merge yet. See runbook section 16.
+
+## PFS07C4B — single-use local dev journal and actual account review (2026-12-23)
+
+Branch: `feat/platform-file-storage`, Draft PR #426 remains open.
+Reviewed published head `44c30b960fd05060220f92673568fae2b074fab5`,
+base main `42d6631b899b33ef5dc873c2551b7d440d16e023`.
+GitHub CI run 51203158185 completed successfully (Docker, RAG, Project,
+Backend, Frontend); mergeable at review.
+New package commit/locked test results will be recorded by the installer
+and its transcript; new remote CI pending.
+
+Read-only account review: R2 subscription active, one dedicated private
+Standard EU bucket `platform-storage-dev-pilot`, zero objects and zero
+current bytes. The dashboard displayed Dec 22–Jan 22, 11 Class A and 5
+Class B operations, billable usage $0.00. No R2 account/user API tokens
+were listed. The cause of those operations and the actual historical
+daily peaks, reporting lag upper bound, competing usage and provider
+amplification remain unverified. Do NOT interpret today's zero bytes or
+$0.00 as a complete account-wide headroom attestation. No subscription
+change, credential issuance, R2 data-plane send or public route occurred.
+
+Architecture decision for review: use a short-lived, single-machine,
+operator-controlled process for the first real **synthetic** R2 smoke
+test, instead of adding live Worker, Durable Object, Firestore, Render or
+Vercel usage to that test. This does not replace the planned distributed
+production architecture. No local-emulator result may mark a cloud gate
+OBSERVED. The distributed authority and new opt-in emulator acceptance
+remain pending for the later cloud release.
+
+- Add explicit exclusive provisioning of a private local journal and
+  independent admission file. Bind both to the exact plan, policy,
+  generation, evidence windows and reviewed scope counters. Use SQLite
+  BEGIN IMMEDIATE and synchronous=FULL; acquisition atomically burns the
+  single-use journal before returning the process-local transaction port.
+  No startup provisioning, retry, reset, restore, refill or refund.
+  Missing/tampered incompatible state, unknown acquisition, elapsed
+  evidence, clock reversal and outside-namespace operations deny.
+- Reuse the existing six-step mock-only dev dispatcher, reviewed quota
+  ledger, refreshed claim, emergency stop and all-charge retention. The
+  local adapter persists quota documents (including the group/control)
+  with bounded reads and writes and rollback on failed callbacks. The
+  harness does not accept real credentials, and run_live still denies.
+- Require fresh full-account R2 bounds for the exact billing period:
+  historical peak upper bound (not just current bytes), observed counts,
+  conservative provider lag/in-flight and competing usage bounds. Unknown
+  means deny, never implicitly zero. Local internal allocation caps:
+  64 KiB storage, 16 Class A, 32 Class B; respective 90% stops are
+  58,982 bytes, 14 and 28, or lower when available quota requires it.
+  Existing 70% residual allocation and 90% hard stop rules are retained.
+  These are proposed local caps, not provider-wide hard spending caps.
+- SQLite relies on a private trusted local disk (including ACLs on
+  Windows). File copies, rollback from backups, privileged modifications,
+  an operator creating another directory or copying a credential can
+  bypass local limits. The journal is not a provider-enforced spending
+  ceiling. No claiming exactly-once remote delivery or absence by receipt.
+
+Preparation checks: 11 new tests passed directly using real SQLite,
+including Windows-compatible spawn-based independent-process contention,
+reopen denial, missing file denial, transaction rollback, fresh evidence,
+six mock HTTP exchanges and stop on wire failure. The available Python
+environment lacks locked pytest, Ruff and Botocore; direct tests use a
+minimal pytest import/decorator shim and substitute non-cryptographic
+fixture envelope signing for the two mocked wire tests. No actual locked
+signature acceptance or live Firestore/emulator run is claimed. Locked
+Ruff/pytest, real SDK signing, repository hygiene and staged manifest
+checks are mandatory before installer push. New CI and review pending.
+
+Next checkpoint PFS07C5: review the local-only design and updated green
+head, then obtain separate approval for a bucket-only short-lived R2
+credential and a bounded single real synthetic cycle, after the complete
+account-wide evidence, exclusivity, token expiry/revocation and transport
+safety review. Preserve all previously stopped authorities and secrets
+outside code, CI, logs and chat. No actual credential or real request yet;
+the live code gate remains false. Continue the separate distributed
+emulator/authority acceptance before any cloud deployment or storage
+activation. Do not merge the draft. See runbook section 17.
