@@ -766,3 +766,66 @@ does not independently establish metering-lag upper bound. Before
 issuing an actual token, verify the remaining whole-account and transport
 gates. This checkpoint does not open the network path, change quota,
 activate storage, or merge the draft.
+
+## 19. PFS07C5B — execute the approved single local microtest
+
+This narrowly supersedes section 18's execution denial ONLY for
+`--microtest`. The generic `--execute`, provider SDK, normal
+application and distributed live path still deny. On 2026-12-23 the
+Owner explicitly accepted the additional half-free-tier estimate for
+one synthetic cycle despite the unavailable absolute provider bounds.
+No paid use, repeat, user media, new storage or production activation
+approved. No key created by the package itself.
+
+Before issuing the token, confirm the latest CI and account view:
+one private empty Standard EU `platform-storage-dev-pilot` bucket,
+0 B, $0.00 billable, no existing R2 tokens, no outside use/Workers
+bindings, migration, public endpoint, competing writes or lifecycle
+activity. Confirm period Dec 22–Jan 22; if it changed or any fact is
+unknown/contradicted, stop. Freeze other clients; no concurrent
+console mutations. The half-free allowance reserve is a conservative
+operator estimate in addition to fresh dashboard counts, not a Cloudflare
+attestation or proof of no billing. Do not proceed with new uncertainty.
+
+Use a private normal terminal, not a transcript, remote terminal, CI,
+shared or synced machine. In the local Cloudflare dashboard create only
+one temporary **User API token**, **Object Read & Write**, **specific
+bucket** `platform-storage-dev-pilot`, shortest TTL available, maximum
+7 days, and verify actual selected permissions and expiration. Record
+the UTC time just before issuance (conservative lower bound) and the
+verified UTC expiry; a conservative earlier expiry bound is acceptable
+only if the actual TTL has separately been verified within seven days.
+Never send credentials in chat or store them in a project file, shell
+arguments, clipboard history, CI, screenshots or output logs. If
+credential expiry or scope is uncertain, revoke rather than testing.
+
+From the updated dedicated branch's backend directory:
+
+```powershell
+uv run --locked python -m app.platform_storage.pilot_local_release --microtest
+```
+
+The command prompts for account ID, masked Access Key ID and Secret,
+UTC ISO dates/times of the issuance/expiry lower bounds (include +00:00),
+and the scope confirmation `VERIFIED BUCKET ONLY TOKEN`. Supply the
+displayed billing dates in ISO YYYY-MM-DD. With the fresh account
+dashboard available, supply the exact displayed A/B counts and enter
+`VERIFIED PRIVATE EMPTY STANDARD EU AND EXCLUSIVE` only after checking
+all account, local filesystem and recovery prerequisites. Enter
+`APPROVE ESTIMATED HEADROOM AND RUN ONCE` within 60 seconds of the
+fresh review. A nonzero current storage, nonzero billable usage, another
+consumer, invalid credential, insufficient headroom, boundary date,
+unknown count or uncertain gate means abort. Do not substitute zero
+for a missing field. Do not copy/restore/delete the single-use journal
+or repeat after an error.
+
+Expected sanitized result: steps [200, 200, 200, 200, 204, 404],
+stop both acknowledged, closure_proven false, revoke_credential true.
+Immediately revoke the token on the local Cloudflare panel, verify it
+is no longer listed, and independently check bucket empty. On error
+or uncertainty revoke immediately and do not retry or automatically
+delete; preserve journal and report the failure. Copy only the sanitized
+JSON/result, not credentials or screenshots containing them. Record
+later dashboard usage after metering catches up; zero billable usage at
+a single instant is not a guarantee. Continue the Draft PR without
+merging; distributed authority acceptance is still required.

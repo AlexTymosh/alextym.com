@@ -2615,3 +2615,77 @@ provider-side status/absence. Do not send real files, extend TTL, perform
 automatic cleanup after unknown result, or merge the draft. Distributed
 authority/Firestore emulator acceptance remains separate and required
 before production. See runbook section 18.
+
+## PFS07C5B — approved single real local synthetic microtest (2026-12-23)
+
+Branch `feat/platform-file-storage`, Draft PR #426. Reviewed remote head
+`708bef0e5f02f6c02a9a2382265424d5dbab4b9c`, main
+`42d6631b899b33ef5dc873c2551b7d440d16e023`, CI run 51373789060 passed.
+Owner's PFS07C5A installer report confirmed tested/published head and all
+local checks passed. Detailed native test stdout was not included in
+that transcript. This package's new head and locked CI remain pending.
+
+Read-only R2 dashboard check: period displayed Dec 22, 2026–Jan 22,
+2027; Class A 20, Class B 5, total storage 0 B, no billable usage
+($0.00); one EU pilot bucket listed, no R2 Account or User API tokens
+listed. The prior check established an empty private Standard bucket.
+Metrics can lag and do not constitute a historical daily-peak bound.
+Owner reconfirmed no R2 consumers outside this development and expressly
+approved a conservative reserve of half the entire free allowance
+(5,000,000,000 bytes of peak-equivalent storage, 500,000 Class A and
+5,000,000 Class B) in lieu of unavailable provider-guaranteed bounds,
+ONLY for one synthetic microtest, then revoke the temporary bucket-only
+credential. This is an operator risk acceptance, not a spending guarantee,
+not a relaxation of general account or production evidence, and not
+authorization for paid operations or additional cycles.
+
+- Preserve generic live socket latch false; public run_live and SDK
+  dispatch remain denied. The new local-only gate and private
+  process/plan/sequential-step permit enable the approved fixed cycle
+  only after durable local admission and claims. No real-transport
+  injection, retry, redirect, application route, distributed resource,
+  new bucket or production activation.
+- The new interactive `--microtest` path requires the exact risk and scope
+  confirmations, fresh account-wide displayed counts, zero storage and
+  billable usage, exclusive access with no other bindings or imports,
+  private Standard EU bucket, verified token dates, and a non-synced
+  private home journal. Explicit OPERATOR_ESTIMATE for the two uncertain
+  gates is accepted only locally and never as distributed OBSERVED
+  evidence. The reserve is fixed, non-reusable, in addition to observed
+  operation counts; the smaller of the local caps and the 70% residual
+  allocation applies, with the existing 90% hard stop. The storage
+  estimate represents a conservative historical/delayed usage reserve
+  (not observed historical peak). The command uses explicitly provided
+  billing dates with a full-day margin at each edge and the local UTC
+  day with no rollover, rather than inferring exact provider boundaries.
+  Evidence lasts at most 60 seconds. Credentials remain in the private
+  interactive process. No token issuing or provider mutation in package
+  installation, tests or CI.
+- The sole allowed schedule is 38-byte synthetic WebP: PUT, HEAD, GET,
+  one bounded LIST, DELETE, final HEAD; 2 Class A, 3 Class B, 1 free
+  deletion. Test receipt contains status codes and local stop state,
+  not signed headers, credential IDs or secrets. Failure consumes the
+  journal if provisioned and no retry is allowed. Revoke immediately
+  whatever outcome; independent bucket absence, revocation and delayed
+  billing observations must be recorded before closing the pilot.
+  No automatic cleanup after ambiguous failure.
+
+Preparation: 25 direct unittest checks passed (14 release tests,
+11 local authority tests), with actual HTTPX MockTransport and SQLite;
+the environment lacks locked pytest, Ruff and Botocore. Minimal
+pytest import/decorator shim and non-cryptographic fixture signer used
+for direct tests; the installer runs real locked pytest, SDK signatures,
+Ruff and repository hygiene, checks the staged allowlist, and pushes
+only after success. No actual cloud call or Windows installer execution
+in preparation environment. New remote CI not yet run.
+
+Next checkpoint: after package installation and green Draft CI, perform
+the one approved cycle on the private Windows machine (runbook section
+19, no secrets shared). Create one User API token restricted to the
+private Standard EU dev bucket, Object Read & Write, shortest available
+TTL <=7 days. Revoke immediately after success or stop, independently
+review bucket and delayed account metrics; share only sanitized receipt
+and revocation/absence status. No further code-release checkpoint before
+that test. If any admission or operator prerequisite cannot be met, do
+not run or repeat; record the blocker. Production/distributed emulator
+and authority acceptance remains separate. Keep the Draft PR unmerged.

@@ -24,6 +24,7 @@ class EvidenceState(StrEnum):
     DENIED = "denied"
     OBSERVED = "observed"
     LOCAL_ONLY = "local_only"
+    OPERATOR_ESTIMATE = "operator_estimate"
 
 
 class LiveGate(StrEnum):
@@ -192,14 +193,17 @@ def review_dev_pilot(
     # inapplicable. The existing distributed review never treats them as
     # observed or skips them.
     local_gates = {LiveGate.AUTHORITY_HEADROOM, LiveGate.DOWNSTREAM_HEADROOM}
+    estimated_gates = {LiveGate.ACCOUNT_HEADROOM, LiveGate.METERING}
     blockers = tuple(
         gate
         for gate in LiveGate
         if seen.get(gate)
-        is not (
-            EvidenceState.LOCAL_ONLY
+        not in (
+            {EvidenceState.LOCAL_ONLY}
             if local_only and gate in local_gates
-            else EvidenceState.OBSERVED
+            else {EvidenceState.OBSERVED, EvidenceState.OPERATOR_ESTIMATE}
+            if local_only and gate in estimated_gates
+            else {EvidenceState.OBSERVED}
         )
         or (
             gate is LiveGate.SCOPED_CREDENTIAL

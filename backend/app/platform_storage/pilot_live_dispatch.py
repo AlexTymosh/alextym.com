@@ -1,6 +1,7 @@
 """PFS07C4: one-shot dev wire and reviewed durable-claim rehearsal.
 
-The real socket candidate remains code-disabled. Only exact MockTransport
+The generic real socket candidate remains code-disabled. The approved local
+microtest has a separate scoped, single-use dispatch path. Only exact MockTransport
 instances can run the rehearsal; no fixture grants a provider permit. No
 host route, automatic credential lookup, cleanup, refund or restart exists.
 """
@@ -26,7 +27,15 @@ from .offline_pilot_group import (
     ReviewedGroupBudget,
 )
 from .pilot_authority_budget import AuthorityEvidence
-from .pilot_live_preflight import DEV_BUCKET, DEV_JURISDICTION, DEV_SCOPE, DevPilotEvidence
+from .pilot_budget_plan import FREE_CEILINGS
+from .pilot_live_preflight import (
+    DEV_BUCKET,
+    DEV_JURISDICTION,
+    DEV_SCOPE,
+    DevPilotEvidence,
+    EvidenceState,
+    LiveGate,
+)
 from .pilot_live_r2 import DEV_DATA, DevR2WirePolicy, require_dev_review
 from .pilot_preflight import BudgetEvidence
 from .pilot_r2_wire import (
@@ -49,6 +58,33 @@ from .wire_exchange import MAX_HEADER_BYTES, MAX_TIMEOUT_SECONDS, _header_bytes
 # A code review and separately approved real authority are required to change
 # this gate. No environment variable or caller "enabled" switch can open it.
 _LIVE_DEV_SOCKET_RELEASED = False
+# Owner-approved PFS07C5B only. Not a distributed or generic socket release.
+_LOCAL_MICROTEST_RELEASED = True
+
+
+def require_microtest_release() -> None:
+    if not _LOCAL_MICROTEST_RELEASED:
+        raise Disabled("Local microtest release is not approved")
+
+
+class _MicrotestPermit:
+    """Process/target/sequence bound; constructed after local review and claim."""
+
+    def __init__(self, plan: PilotGroupPlan) -> None:
+        self.binding = plan.binding
+        self.pid = os.getpid()
+        self.next_index = 0
+
+    def consume(self, plan: PilotGroupPlan, step: PreparedStep) -> None:
+        require_microtest_release()
+        if (
+            self.pid != os.getpid()
+            or self.binding != plan.binding
+            or self.next_index >= STEP_COUNT
+            or self.next_index != step.index
+        ):
+            raise Disabled("Microtest permit cannot be reused")
+        self.next_index += 1
 
 
 def require_local_socket_release() -> None:
@@ -127,10 +163,14 @@ async def _exchange_dev_step(
     deadline: float,
     *,
     fixture: httpx.MockTransport | None,
+    microtest_permit: _MicrotestPermit | None = None,
 ) -> PilotObservation:
     """Internal one-attempt transport candidate, never a public send capability."""
     if fixture is None and not _LIVE_DEV_SOCKET_RELEASED:
-        raise Disabled("Real dev socket release is not approved")
+        if type(microtest_permit) is not _MicrotestPermit:
+            raise Disabled("Real dev socket release is not approved")
+    elif microtest_permit is not None:
+        raise Disabled("Microtest permit cannot be used with another transport")
     if fixture is not None and (
         type(fixture) is not httpx.MockTransport or connection != REHEARSAL_CONNECTION
     ):
@@ -138,6 +178,8 @@ async def _exchange_dev_step(
     if not 0 < deadline - monotonic() <= MAX_TIMEOUT_SECONDS:
         raise Disabled("Dev claim expired")
     _validate_step(connection, plan, step)
+    if microtest_permit is not None:
+        microtest_permit.consume(plan, step)
     transport = fixture
     if transport is None:
         # No arbitrary URL, proxy, CA override, retry, redirect or pool reuse.
@@ -172,8 +214,8 @@ class DevRehearsalResult:
 class DevPilotExecution:
     """Durable-claim rehearsal with the exact dev target and real signer.
 
-    The repository/admission ports are still acceptance ports; neither a
-    locally supplied proof nor an OBSERVED assertion can enable real I/O.
+    The generic repository/admission ports are still acceptance ports.
+    Only the explicit local microtest path can use the scoped real socket.
     """
 
     def __init__(
@@ -227,12 +269,45 @@ class DevPilotExecution:
         authority: AuthorityEvidence,
         policy: AuthorityPolicy,
         billing: VerifiedPeriod,
+        *,
+        microtest: bool = False,
     ) -> DevRehearsalResult:
         """Private socket candidate; the local entry must burn its journal first."""
+        self._require_local_context(snapshot, rows, policy, billing, microtest=microtest)
+        return self._execute(
+            snapshot,
+            rows,
+            authority,
+            policy,
+            billing,
+            (None,) * STEP_COUNT,
+            clock_ms=_wall_ms,
+            local_only=True,
+            microtest=microtest,
+        )
+
+    def _require_local_context(
+        self,
+        snapshot: DevPilotEvidence,
+        rows: tuple[BudgetEvidence, ...],
+        policy: AuthorityPolicy,
+        billing: VerifiedPeriod,
+        *,
+        microtest: bool,
+    ) -> None:
         from .pilot_local_authority import _LocalPilotTransactions
         from .quota_admission import SQLiteTransactionAdmission
 
-        require_local_socket_release()
+        if microtest:
+            require_microtest_release()
+            if {
+                check.gate
+                for check in snapshot.checks
+                if check.state is EvidenceState.OPERATOR_ESTIMATE
+            } != {LiveGate.ACCOUNT_HEADROOM, LiveGate.METERING}:
+                raise Disabled("Explicit microtest estimates required")
+        else:
+            require_local_socket_release()
         if (
             type(self._transactions) is not _LocalPilotTransactions
             or type(self._admission) is not SQLiteTransactionAdmission
@@ -248,16 +323,18 @@ class DevPilotExecution:
         # Python library logging to avoid emitting signed URLs or headers.
         if logging.root.manager.disable < logging.CRITICAL:
             raise Disabled("Live dev process logging must be disabled")
-        return self._execute(
-            snapshot,
-            rows,
-            authority,
-            policy,
-            billing,
-            (None,) * STEP_COUNT,
-            clock_ms=_wall_ms,
-            local_only=True,
-        )
+        if microtest:
+            from .pilot_local_headroom import LOCAL_CAPS
+
+            if any(
+                row.verified_allowance != FREE_CEILINGS[row.metric]
+                or row.other_work_upper_bound < FREE_CEILINGS[row.metric] // 2
+                or row.internal_allocation > LOCAL_CAPS[row.metric]
+                or row.already_charged != 0
+                for row in rows
+                if row.metric in LOCAL_CAPS
+            ):
+                raise Disabled("Microtest reserve or allocation differs")
 
     def _execute(
         self,
@@ -270,9 +347,12 @@ class DevPilotExecution:
         *,
         clock_ms: Callable[[], int],
         local_only: bool = False,
+        microtest: bool = False,
     ) -> DevRehearsalResult:
+        if microtest and not local_only:
+            raise Disabled("Microtest is local only")
         if local_only:
-            require_local_socket_release()
+            self._require_local_context(snapshot, rows, policy, billing, microtest=microtest)
             if transports != (None,) * STEP_COUNT:
                 raise Disabled("Real transport injection is forbidden")
         elif (
@@ -354,6 +434,7 @@ class DevPilotExecution:
             record = self._group.reserve(self._plan, fresh_only=True, reviewed_budget=budget)
             reserved = True
             require_record(record, GroupState.READY, 0)
+            permit = _MicrotestPermit(self._plan) if microtest else None
             for index, transport in enumerate(transports):
                 check_time()
                 self._admission.require_active(period)
@@ -383,7 +464,12 @@ class DevPilotExecution:
                 wire_deadline = min(step_deadline, monotonic() + MAX_TIMEOUT_SECONDS)
                 observation = asyncio.run(
                     _exchange_dev_step(
-                        self._connection, self._plan, step, wire_deadline, fixture=transport
+                        self._connection,
+                        self._plan,
+                        step,
+                        wire_deadline,
+                        fixture=transport,
+                        microtest_permit=permit,
                     )
                 )
                 check_time()
