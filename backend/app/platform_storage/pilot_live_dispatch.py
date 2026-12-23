@@ -6,6 +6,7 @@ host route, automatic credential lookup, cleanup, refund or restart exists.
 """
 
 import asyncio
+import logging
 import os
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -48,6 +49,13 @@ from .wire_exchange import MAX_HEADER_BYTES, MAX_TIMEOUT_SECONDS, _header_bytes
 # A code review and separately approved real authority are required to change
 # this gate. No environment variable or caller "enabled" switch can open it.
 _LIVE_DEV_SOCKET_RELEASED = False
+
+
+def require_local_socket_release() -> None:
+    if not _LIVE_DEV_SOCKET_RELEASED:
+        raise Disabled("Real dev socket release is not approved")
+
+
 REHEARSAL_CONNECTION = R2Connection("a" * 32, DEV_BUCKET, DEV_JURISDICTION, "b" * 32, "c" * 64)
 
 
@@ -158,6 +166,7 @@ class DevRehearsalResult:
     closure_proven: bool = False
     provider_io_enabled: bool = False
     activation_permitted: bool = False
+    used_live_socket_path: bool = False
 
 
 class DevPilotExecution:
@@ -174,6 +183,7 @@ class DevPilotExecution:
         connection: R2Connection,
         plan: PilotGroupPlan,
     ) -> None:
+        self._transactions = transactions
         self._group = OfflinePilotGroupLedger(transactions, admission, fixture_proof_key=bytes(32))
         self._control = TransactionalQuotaLedger(transactions, admission)
         self._admission = admission
@@ -206,8 +216,73 @@ class DevPilotExecution:
             or len({id(transport) for transport in transports}) != STEP_COUNT
         ):
             raise Disabled("Exactly six distinct isolated mock transports required")
+        return self._execute(
+            snapshot, rows, authority, policy, billing, transports, clock_ms=clock_ms
+        )
+
+    def _run_local_reviewed(
+        self,
+        snapshot: DevPilotEvidence,
+        rows: tuple[BudgetEvidence, ...],
+        authority: AuthorityEvidence,
+        policy: AuthorityPolicy,
+        billing: VerifiedPeriod,
+    ) -> DevRehearsalResult:
+        """Private socket candidate; the local entry must burn its journal first."""
+        from .pilot_local_authority import _LocalPilotTransactions
+        from .quota_admission import SQLiteTransactionAdmission
+
+        require_local_socket_release()
+        if (
+            type(self._transactions) is not _LocalPilotTransactions
+            or type(self._admission) is not SQLiteTransactionAdmission
+            or self._transactions._spec.plan != self._plan
+            or self._transactions._spec.policy != policy
+            or self._transactions._spec.budget.rows != rows
+            or self._transactions._spec.budget.billing != billing
+        ):
+            raise Disabled("Live candidate requires the exact local transaction ports")
+        if self._connection.account_id == REHEARSAL_CONNECTION.account_id:
+            raise Disabled("Real dev credential cannot be the rehearsal credential")
+        # Called only by the dedicated single-process command; suppress all
+        # Python library logging to avoid emitting signed URLs or headers.
+        if logging.root.manager.disable < logging.CRITICAL:
+            raise Disabled("Live dev process logging must be disabled")
+        return self._execute(
+            snapshot,
+            rows,
+            authority,
+            policy,
+            billing,
+            (None,) * STEP_COUNT,
+            clock_ms=_wall_ms,
+            local_only=True,
+        )
+
+    def _execute(
+        self,
+        snapshot: DevPilotEvidence,
+        rows: tuple[BudgetEvidence, ...],
+        authority: AuthorityEvidence,
+        policy: AuthorityPolicy,
+        billing: VerifiedPeriod,
+        transports: tuple[httpx.MockTransport | None, ...],
+        *,
+        clock_ms: Callable[[], int],
+        local_only: bool = False,
+    ) -> DevRehearsalResult:
+        if local_only:
+            require_local_socket_release()
+            if transports != (None,) * STEP_COUNT:
+                raise Disabled("Real transport injection is forbidden")
+        elif (
+            len(transports) != STEP_COUNT
+            or any(type(t) is not httpx.MockTransport for t in transports)
+            or self._connection != REHEARSAL_CONNECTION
+        ):
+            raise Disabled("Only the isolated mock path is permitted")
         if os.getpid() != self._pid:
-            raise Disabled("Dev rehearsal belongs to another process")
+            raise Disabled("Dev execution belongs to another process")
         with self._lock:
             if self._used:
                 raise Disabled("Dev rehearsal already consumed")
@@ -221,7 +296,14 @@ class DevPilotExecution:
         started = monotonic()
         now = clock_ms()
         require_dev_review(
-            self._connection, snapshot, self._plan, rows, authority, policy, now_ms=now
+            self._connection,
+            snapshot,
+            self._plan,
+            rows,
+            authority,
+            policy,
+            now_ms=now,
+            local_only=local_only,
         )
         period = policy.admission.period
         budget = ReviewedGroupBudget(
@@ -319,7 +401,7 @@ class DevPilotExecution:
                 )
                 check_time()
                 observations.append(observation)
-        except Exception:
+        except (Exception, KeyboardInterrupt):
             if reserved:
                 try:
                     self._group.quarantine(self._plan)
@@ -334,4 +416,6 @@ class DevPilotExecution:
         stop = self._control.stop_with_confirmation()
         if stop is not StopConfirmation.BOTH_ACKNOWLEDGED:
             raise DevPilotInterrupted(stop)
-        return DevRehearsalResult(tuple(observations), record, stop)
+        return DevRehearsalResult(
+            tuple(observations), record, stop, used_live_socket_path=local_only
+        )

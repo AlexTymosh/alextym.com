@@ -23,6 +23,7 @@ class EvidenceState(StrEnum):
     UNKNOWN = "unknown"
     DENIED = "denied"
     OBSERVED = "observed"
+    LOCAL_ONLY = "local_only"
 
 
 class LiveGate(StrEnum):
@@ -131,6 +132,7 @@ def review_dev_pilot(
     policy: AuthorityPolicy,
     *,
     now_ms: int,
+    local_only: bool = False,
 ) -> DevPilotReview:
     """Validate supplied facts and budgets for exactly one dev plan.
 
@@ -139,7 +141,8 @@ def review_dev_pilot(
     Missing, unknown and denied gates cannot be interpreted as headroom.
     """
     if (
-        type(snapshot) is not DevPilotEvidence
+        type(local_only) is not bool
+        or type(snapshot) is not DevPilotEvidence
         or type(plan) is not PilotGroupPlan
         or type(authority) is not AuthorityEvidence
         or type(policy) is not AuthorityPolicy
@@ -185,10 +188,19 @@ def review_dev_pilot(
             raise Invalid("Invalid, duplicate or stale dev pilot gate")
         seen[check.gate] = check.state
     credential_status = _credential_window_status(snapshot, now_ms)
+    # Only the isolated SQLite path may declare the two cloud-only gates
+    # inapplicable. The existing distributed review never treats them as
+    # observed or skips them.
+    local_gates = {LiveGate.AUTHORITY_HEADROOM, LiveGate.DOWNSTREAM_HEADROOM}
     blockers = tuple(
         gate
         for gate in LiveGate
-        if seen.get(gate) is not EvidenceState.OBSERVED
+        if seen.get(gate)
+        is not (
+            EvidenceState.LOCAL_ONLY
+            if local_only and gate in local_gates
+            else EvidenceState.OBSERVED
+        )
         or (
             gate is LiveGate.SCOPED_CREDENTIAL
             and credential_status is not CredentialWindowStatus.VALID

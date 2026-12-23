@@ -699,3 +699,70 @@ revocation, provider quiescence or billing. The first real network release
 is separately gated; any SDK-based cloud/production release still needs
 the independent emulator/authority tests and account review. Leave the
 draft unmerged and all application feature gates unchanged.
+
+## 18. PFS07C5A — bounded interactive local command candidate
+
+The Owner authorized the future conditional token and single synthetic cycle
+on 2026-12-23; no token was created or provider request sent. The new
+operator-only candidate is `python -m app.platform_storage.pilot_local_release`
+from the backend environment. It is never invoked by the web server or CI
+against real credentials. The default invocation takes only a non-secret
+JSON account review file and validates its structure, freshness and proposed
+R2 allowance; it does not fetch or certify provider telemetry. The optional
+execution mode is deliberately still code-disabled in this checkpoint,
+before even reading credentials, touching the journal or opening sockets.
+Never override that release latch locally. In particular no local fixture
+or assertion of OBSERVED may release cloud access.
+
+Use the packaged evidence template **outside the repository**. Leave
+unknown facts null/false; the command must reject them. Account binding is
+SHA-256 of the exact 32-character account ID (no raw ID in the review).
+Billing/daily start and end and evidence capture/deadline are explicitly
+verified UTC epoch milliseconds, not guessed dates. The complete review
+is valid for at most 60 seconds. Do not automatically refresh its
+timestamp without a genuinely fresh account review. For each metric
+supply the complete account-period usage bounds; storage means historical
+daily peak upper bound (not current empty size); counts include recorded
+operations plus separately bounded metering lag and competing work.
+The same full-period operation bound also feeds the conservative daily
+restriction. All seven applicable account/recovery checks must be
+supported by independently reviewed facts. The two distributed gates
+are marked LOCAL_ONLY, never OBSERVED: the local command has no Worker,
+DO, Firebase, Render or Vercel network I/O.
+
+Once separately released, start only from a private interactive terminal,
+using the dedicated non-synced, access-controlled directory under the
+operator's home `.pfs07c5-single-use`. Ensure Windows ACLs/private disk
+before use, and no prior run or other copy. The candidate requires explicit
+scope/expiry verification in Cloudflare and a typed cycle confirmation,
+does not read key/secret from shell arguments or environment, suppresses
+library logging and refuses echo fallback for secret prompts. The key
+still exists in process memory and may be exposed by privileged debugging
+or crash dumps: use a trusted machine, not cloud CI or a shared terminal.
+No seed file, local journal, Git history, test fixture, screenshot or
+chat may contain the raw credentials. The independent local admission
+and transaction journal is consumed before the first possible send.
+
+Success is the six expected statuses 200, 200, 200, 200, 204, 404 plus
+BOTH_ACKNOWLEDGED stop. A 403, expired or unverified token, timeout,
+unknown reply, interruption or unexpected body does not permit another
+attempt; revoke the token and preserve the journal. Even the exact
+successful sequence only gives a point-in-time negative HEAD and local
+stop; independently confirm credential revocation and bucket absence,
+do not refund charges or claim provider quiescence from local receipt.
+If an object persists, a separately reviewed and authorized recovery
+procedure is necessary. No auto-cleanup or repeated negative HEADs.
+The provider's no-cost allowance is not a hard spend ceiling; pricing
+update reviewed 2026-12-23: existing R2 Standard PAYG subscriptions move
+from $0.015 to $0.0185/GB-month on March 15, 2027; free allowance unchanged.
+See https://developers.cloudflare.com/changelog/post/2026-12-08-r2-pricing-update/
+and https://developers.cloudflare.com/r2/pricing/ .
+
+Account observations as of 2026-12-23: 0 objects, 0 B, Class A 14,
+Class B 5, $0.00 billable, no listed R2 tokens. Dashboard bandwidth
+only counts >=100 KiB and is unsuitable as proof of prior peaks. Owner
+confirms no outside use; this narrows the competing workload risk but
+does not independently establish metering-lag upper bound. Before
+issuing an actual token, verify the remaining whole-account and transport
+gates. This checkpoint does not open the network path, change quota,
+activate storage, or merge the draft.

@@ -2527,3 +2527,91 @@ outside code, CI, logs and chat. No actual credential or real request yet;
 the live code gate remains false. Continue the separate distributed
 emulator/authority acceptance before any cloud deployment or storage
 activation. Do not merge the draft. See runbook section 17.
+
+## PFS07C5A — operator-only real-cycle candidate (2026-12-23)
+
+Branch `feat/platform-file-storage`, Draft PR #426 open and mergeable.
+Control head `b51a3fce72cb21860c2a615fdcf15e43338d0b6a`, main
+`42d6631b899b33ef5dc873c2551b7d440d16e023`, CI run 51365641617
+completed successfully (RAG, Project, Backend, Frontend, Docker).
+New package SHA and locked local checks are pending installer execution;
+do not claim subsequent CI is green in advance.
+
+Read-only provider review: private EU dev bucket remains empty (0
+objects, 0 B), R2 active, period displayed Dec 22–Jan 22, Class A 14,
+Class B 5, billable usage $0.00. No Account API or User API R2 tokens
+listed. Account metrics reported no bandwidth data for the last 24 hours
+and explicitly exclude objects below 100 KiB; that graph cannot establish
+historical peak storage or zero prior activity. Owner confirms no R2
+use outside this development. No additional bucket, token, scope,
+subscription, public interface or paid service changed.
+
+The Owner separately authorizes one temporary User API Token with Object
+Read & Write only to the dedicated EU dev bucket, for at most seven days,
+and exactly one synthetic test cycle **only after all limitations have
+been checked**, followed by revocation. Credentials are to be entered
+locally without chat, Git, CI or log disclosure. This is conditional
+authorization, not evidence or instruction to bypass a remaining gate.
+No token issued in this checkpoint, no actual S3 request.
+
+- Add the operator-only local command candidate, separate from all app
+  and production startup. Use the existing durable group, local SQLite
+  admission and the single-attempt direct HTTPS candidate, not an
+  additional cloud Worker/DO/Firestore path. Explicit LOCAL_ONLY evidence
+  for the two distributed resource gates is accepted only in the
+  dedicated local review, and is rejected by the normal distributed
+  review. The other account, operator, recovery and metering gates must
+  remain explicit; no missing values or implicit zero assumptions.
+- Require an exact non-secret, fresh account review bound to the
+  account-ID digest and verified billing/day periods, historical peak
+  bound, operation counts, lag/in-flight and competing workload bounds.
+  A bounded strict JSON reader denies unknown/duplicate fields.
+  Local accounting placeholders are finite logical units, not provider
+  headroom. R2 caps never exceed 64 KiB, 16 Class A, 32 Class B; lower
+  limits apply as residual allowance shrinks, with 70% allocation and
+  90% hard stop. The review command only calculates/validates supplied
+  evidence; it cannot authenticate account facts.
+- The execution candidate denies before credentials, network or journal
+  mutation while the explicitly reviewed socket release latch is false.
+  An actual future approved execution requires an interactive terminal,
+  no echoed key or secret, explicit token-scope confirmation, verified
+  issued/expiry timestamps, exact account binding, fixed one-use private
+  directory, explicit cycle confirmation, six fresh durable claims, no
+  injectable real transport, no automatic retry, and disabled library
+  logging. A failure or Ctrl-C after reservation enters stop/quarantine
+  best effort; process/host loss is still uncertain. A receipt contains
+  only status codes and stop state, no credential or signed URL. Do not
+  restore or delete the consumed local journal to repeat. A negative
+  HEAD or successful stop is not closure proof. Revocation is external
+  and must be confirmed independently.
+- Current code retains `_LIVE_DEV_SOCKET_RELEASED = False`; retain the
+  public run_live denial, all SDK and application gates, no production
+  routes, no cloud spending modifications. The local candidate's
+  direct socket branch is test-intercepted only. No manual switch or
+  monkeypatch outside tests is permitted to bypass independent release.
+
+Preparation: 9 new unit tests and 11 existing local authority tests
+passed directly, including real SQLite persistence, account binding,
+missing/denied limits, credential expiry/TTL, cloud-vs-local gate
+separation, intercepted real transport factory for six responses and
+interrupted 403 with no second exchange, replay denial. The preparation
+environment lacks locked pytest, Ruff and Botocore; a minimal pytest
+import/decorator shim and non-cryptographic fixture signer were used
+for direct tests. The locked installer requires real Botocore signature
+and affected pytest suites, Ruff, repository checker and exact manifest
+before push. No PowerShell execution in preparation workspace.
+8 repository checker tests and raw Cyrillic check passed.
+
+Remaining PFS07C5 release checkpoint: independently bound historical
+daily peaks and reporting lag/charge amplification, confirm account-wide
+exclusivity, verified periods, the precise token scope and expiry,
+transport-level limits/quiescence and secure local filesystem/credential
+handling; review the new green head. The dashboard's current storage and
+usage cannot close these gates by themselves. Only when those are
+actually accepted, release the one-time real path in the draft, issue
+the authorized temporary token (at-action confirmation as required),
+run one cycle on the private local machine, revoke promptly and confirm
+provider-side status/absence. Do not send real files, extend TTL, perform
+automatic cleanup after unknown result, or merge the draft. Distributed
+authority/Firestore emulator acceptance remains separate and required
+before production. See runbook section 18.
