@@ -3,7 +3,7 @@
 # Owner must verify Workers Free, independent account allowance, stable namespace
 # and provisioning plan before creating a reviewed isolated configuration.
 name = "platform-storage-admission-dev"
-main = "pilot_worker.mjs"
+main = "pilot_worker_entry.mjs"
 compatibility_date = "2026-12-15"
 workers_dev = false
 preview_urls = false

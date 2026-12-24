@@ -2789,3 +2789,127 @@ deployment or long-lived credential remains a separate approved
 release decision. Review delayed R2 billing separately without
 reopening the consumed journal. Do not upload real user photos or
 merge the draft until the release criteria have been resolved.
+
+## PFS07D1 — review of cloud authority costs and SQLite runtime (2026-12-24)
+
+Branch `feat/platform-file-storage`; existing Draft PR #426 remains open,
+draft and unmerged. Verified control head
+`c1bec744cff228dcd34db3bebae1b943ba7e6cbe`; Actions run 51646386302 completed
+successfully. Reviewed main `5cb725bba7b3c074916caab04ff0f7a8cb802d6c`;
+GitHub reported mergeable. The attached local acceptance transcript
+PFS07C6-20261224-184806.txt confirms 9/9 real Firestore Emulator tests,
+no skips, on exactly c1bec744. PFS07C6 is accepted. The R2 microtest is
+retired; previous token revocation and empty bucket remain recorded above.
+No new provider operations, credentials, spending or storage uploads.
+
+### Implemented
+
+- Review-only six-dimension Workers Free / SQLite DO account cost
+  calculation: account scope, exact policy fingerprint, UTC day, fresh
+  evidence expiry, competing and unmetered usage reserves, 70% allocation
+  and 90% hard stop, independent total storage occupancy. Include rejected
+  Worker ingress and all forwarded attempts, replay, emergency, bootstrap,
+  provider amplification, duration and growth. It does not certify or
+  enforce supplied estimates. The separate Firestore and R2 partitions
+  remain required; no duplicate allocation.
+- Closed code-level live HTTPS release latch, independent of configuration;
+  existing mocked transport tests explicitly override it. No actual Worker
+  deployment, no live bootstrap, no host/application wiring.
+- Opt-in single local workerd test with two synthetic SQLite cases and fixed
+  namespace across disposal/recreation: one-time provisioning, concurrent
+  hard stop, fresh replay, signed response binding, emergency reserve,
+  early stop with unused quota, persistent refusal and no re-provision.
+  Standard Node CI discovers the test; the external installer separately
+  requires real local execution and a validated no-skip acceptance report
+  before commit/push. Uses an isolated pinned Miniflare package outside repo.
+
+### Checks, limitations, next
+
+Preparation: 18 direct Python unittest checks passed (six cloud budget,
+12 mock HTTP transport); 18 existing Node checks passed. New opt-in runtime
+test parses and is discovered (skipped in preparation because Miniflare
+and workerd are unavailable here). Python compile/Git patch checks and
+targeted locked pytest/Ruff are distinct: the latter must run in installer
+on full source. No provider billing, account usage or new cloud namespace
+was verified in this checkpoint. Standalone arithmetic is not an ingress
+limiter; an unsigned flood can still consume Worker capacity. Local
+durability is not proof against cloud snapshot restoration.
+
+Next checkpoint: require local workerd acceptance report and green new CI
+on exact published commit. Review whether an actual Workers Free authority
+can meet bounded ingress, plan, request/row/duration/physical-storage
+bounds and operator kill switch; verify actual account/namespace before
+seeking a separate release authorization. If no credible bound exists,
+keep live control-plane disabled and choose safer architecture. Confirm
+delayed R2 billing without reopening journal. Friends Notebook Premium and
+other real-photo clients remain pending; do not merge Draft PR or enable
+live storage.
+
+### PFS07D1 r02 — Windows runtime harness correction (2026-12-24)
+
+The first r01 installer stopped before commit/push. The detailed local
+diagnostic PFS07D1-diagnostic-20261224-204242-727.txt confirmed Node v24.16.0,
+npm 11.13.0 and Miniflare 5.20261217.1 installed. Node tests 1–18 passed;
+test 19 failed at Miniflare construction with ERR_VALIDATION (flat
+v4-style options supplied to a v5 constructor requiring a workers array).
+No SQLite scenario ran and no JSON acceptance receipt was created.
+The existing Draft PR head remains c1bec744cff228dcd34db3bebae1b943ba7e6cbe,
+GitHub run 51646386302 is green for that prior commit only.
+
+The corrected local harness uses the official exported
+convertV4MiniflareOptions from the exact pinned release
+(miniflare@5.20261217.1, packages/miniflare/src/config/v4-convert.ts and
+src/config/schema.ts). Explicitly list both ESM source files; the
+converter's modules:true path includes only the entrypoint. Assert the
+converted manifest, stable SQLite namespace, loopback host, persistence
+root, no registry or telemetry, and blocked outbound service before
+constructing the runtime. The two acceptance scenarios, quotas, signed
+responses and no-replay assertions remain unchanged. The r02 installer
+captures native stdout/stderr in its diagnostic log even when Node fails.
+No cloud credentials, provider operations, activation, or replacement of
+the runtime with a mock. Local real workerd acceptance still pending;
+run the corrected installer and confirm the new CI before continuing.
+
+### PFS07D1 r03 — native workerd entrypoint correction (2026-12-24)
+
+The r02 installer reached the real workerd startup, proving the pinned
+Miniflare v5 settings conversion no longer fails validation. The detailed
+PFS07D1-r02-20261224-210858-696.txt report confirms locked Ruff passed;
+46 pytest tests and 61 subtests passed (one unrelated Starlette deprecation
+warning); 18/19 Node tests passed. Test 19 failed before any SQLite
+scenario with ERR_RUNTIME_FAILURE. Workerd rejected the main module's
+string export OBJECT_NAME and did not recognize its plain
+PilotAdmissionObject class as a native Durable Object. No acceptance
+receipt, commit, push, or provider requests. The Draft PR head remains
+c1bec744cff228dcd34db3bebae1b943ba7e6cbe, main 5cb725bba7b3c074916caab04ff0f7a8cb802d6c.
+
+The r03 real entrypoint is a distinct thin module, with exactly default
+fetch handler and native DurableObject subclass exports. The class
+holds the portable admission adapter in a private field and delegates
+fetch using the real ctx.storage; no duplicate domain logic, extra RPC
+or quota changes. The existing in-memory tests continue exercising the
+same adapter. The disabled review-only Wrangler template and runtime
+test both use the new entrypoint with the same class name, namespace and
+SQLite selection. The runtime manifest explicitly contains all three ESM
+files. The official Cloudflare base-class and SQLite API documents were
+reviewed. No change to authorization, bootstrap, stop, non-replay,
+signature, allocation or provider-release gates. Installer runs the
+actual local runtime first to avoid repeating Python checks when workerd
+fails at startup; it still requires all checks and receipt before push.
+
+Preparation checks: Node syntax and 18 ordinary tests; 18 direct Python
+unittest, Git patch and disabled sample configuration checks. The native
+entrypoint is not executable in plain Node, and the preparation
+environment cannot install the actual pinned workerd package. The
+missing real-runtime acceptance remains a hard publication gate. Do
+not mark PFS07D1 complete until local two-scenario JSON and green CI on
+the new head have been verified.
+
+### PFS07D1 r03 â€” local acceptance
+- Branch: feat/platform-file-storage; input head: c1bec744cff228dcd34db3bebae1b943ba7e6cbe; merged main: 5cb725bba7b3c074916caab04ff0f7a8cb802d6c.
+- Verified official local Miniflare 5.20261217.1: 19/19 Node tests,
+  both SQLite persistence scenarios, no skips and validated synthetic receipt.
+- Locked targeted pytest, Ruff check and format passed.
+- No provider I/O; live cloud activation remains disabled.
+- Remote CI on the new commit pending; do not merge Draft PR #426.
+- Next: review remote checks, then continue the first outstanding checkpoint.

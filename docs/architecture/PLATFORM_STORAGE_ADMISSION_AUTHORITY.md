@@ -124,3 +124,56 @@ row cost (including unauthenticated ingress, denied/replayed requests,
 bootstrap, provider retry and clock/connection failures), namespace
 exclusivity and a non-rollback operational procedure. The signed exchange
 continues to represent only transaction admission, not a media wire permit.
+
+## PFS07D1 — Workers Free review and local SQLite acceptance
+
+The cloud authority budget is independent of the R2 and Firestore budgets.
+Use `authority_cloud_budget.review_cloud_authority` for a review only. Bind
+the proposal to one account scope, existing policy fingerprint, current UTC
+day and fresh evidence (maximum 15 minutes; expiry within period). One row
+per metric; unknown or duplicate evidence is invalid. The reviewed Free
+ceilings are Workers requests 100,000/day, DO requests 100,000/day, DO
+duration 13,000 GB-s/day, SQLite reads 5,000,000/day, writes 100,000/day,
+total SQLite storage 5,000,000,000 bytes (conservative decimal cap). Account
+entitlement and all competing/lagged usage must be reviewed independently;
+these are ceilings, not a grant, a statement of observed usage, or a quota
+monitor. See the Cloudflare pricing/limits references above, reviewed
+2026-12-24.
+
+For each resource subtract independently bounded competing and unmetered
+usage, allocate at most floor(70% of residual), then stop at floor(90% of
+allocation), including previously charged project usage. Total storage
+retains its prior occupied bytes across UTC days; it is not reset daily.
+Count all ingress (even malformed requests) and separately all forwarded
+attempts (including replay, denial, bootstrap, and emergency). Include
+multipliers for delivery, billing rows and full active duration. Each
+forwarded attempt is conservatively costed as three logical reads and
+two logical writes before multipliers. Storage growth includes a positive
+conservative review floor of 64 KiB plus 4 KiB per possible DO delivery,
+not a measured SQLite or WAL upper bound. Use a higher externally
+established upper bound if needed. Do not treat a future traffic estimate,
+internal call limit, or HMAC validation as enforcement of account usage.
+Unknown amplification, external ingress or duration prevents release even
+if arithmetic fits. No automated cloud polling or paid plan is added.
+
+The existing HTTPS client now has a code-level closed release latch before
+any attempted network call, including direct invocation of its private
+HTTP method. Mock-only tests can override the latch within test scope.
+A planning result never opens this latch. The new optional Miniflare/real
+workerd test starts local loopback workers with a single fixed SQLite
+namespace per synthetic scenario, no R2 binding, no remote resources,
+no Cloudflare CF fetch, no cross-process registry, and external outbound
+fetch blocked. It checks concurrent one-time provision, signed response
+binding, fresh same-nonce replay, quota across runtime disposal/recreation,
+independent emergency reserve and durable stop even with remaining ordinary
+headroom. A second synthetic DB verifies the latter independently. No
+external Cloudflare endpoint is invoked. A local result is not provider
+metering, real namespace acceptance or account-wide ingress enforcement.
+
+Before any deployment, decide how to physically bound ingress and maintain
+a verified global kill switch without duplicating budgets or relying on
+polling lag. Confirm Workers Free and its account-wide fail-closed limits,
+storage occupancy, provider delivery and duration measurements, and
+Firestore budget evidence. Namespace non-rollback must remain externally
+enforced. No paid service, key creation or live authority activation in
+PFS07D1.

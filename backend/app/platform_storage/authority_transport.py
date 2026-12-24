@@ -31,6 +31,8 @@ _HOST = re.compile(
 )
 _TIMEOUT = 3.0
 _BOOTSTRAP = "pfs-bootstrap-v1"
+# PFS07D1 is rehearsal only. Configuration cannot open a live socket.
+_LIVE_AUTHORITY_SOCKET_RELEASED = False
 
 
 def _wall() -> int:
@@ -146,6 +148,8 @@ class DevAuthorityHTTPSExchange:
             self._ordinary_remaining -= 1
 
     async def _post(self, message: bytes) -> bytes:
+        if not _LIVE_AUTHORITY_SOCKET_RELEASED:
+            raise Disabled("Live authority transport not released")
         # Explicit transport blocks proxy/CA environment overrides, redirects,
         # HTTP/2 multiplexing and application retries. TLS verification stays on.
         # Cancellation is checked over the whole async exchange, not only each
@@ -204,7 +208,7 @@ class DevAuthorityHTTPSExchange:
                     return bytes(body)
 
     def _exchange(self, message: bytes) -> bytes:
-        if not self._enabled or os.getpid() != self._pid:
+        if not _LIVE_AUTHORITY_SOCKET_RELEASED or not self._enabled or os.getpid() != self._pid:
             raise Disabled("Dev authority transport disabled")
         try:
             asyncio.get_running_loop()

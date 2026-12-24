@@ -91,6 +91,9 @@ def reply(request):
 
 class TestDevAuthorityHTTPSExchange(unittest.TestCase):
     def setUp(self):
+        release = patch(MODULE + "._LIVE_AUTHORITY_SOCKET_RELEASED", True)
+        release.start()
+        self.addCleanup(release.stop)
         self.p = policy()
         self.requests = []
         self.options = []
@@ -122,6 +125,21 @@ class TestDevAuthorityHTTPSExchange(unittest.TestCase):
 
     def client(self, **kwargs):
         return DevAuthorityHTTPSExchange(self.p, KEY, HOST, enabled=True, **kwargs)
+
+    def test_release_latch_blocks_configured_admission_and_bootstrap(self):
+        with patch(MODULE + "._LIVE_AUTHORITY_SOCKET_RELEASED", False):
+            a = self.client()
+            b = self.client(bootstrap=True)
+            with self.assertRaises(Disabled):
+                a(message(self.p))
+            with self.assertRaises(Disabled):
+                b.initialize()
+            with self.assertRaises(Disabled):
+                asyncio.run(a._post(message(self.p)))
+            self.assertEqual(a._ordinary_remaining, 7)
+            self.assertEqual(b._bootstrap_remaining, 1)
+            self.assertEqual(self.options, [])
+            self.assertEqual(self.requests, [])
 
     def test_remote_admission_end_to_end_and_transport_options(self):
         transport = self.client()

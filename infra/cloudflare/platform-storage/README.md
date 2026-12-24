@@ -101,7 +101,7 @@ References:
 ## PFS06B1: disabled dev deployment candidate
 
 The earlier admission core remains usable in offline tests. The new
-`pilot_worker.mjs` exports a Worker and a SQLite DO class; its review-only
+`pilot_worker.mjs` provides the portable Worker and SQLite DO adapter; its review-only
 `wrangler.pilot.example.toml` has no route, preview URL or R2 binding and
 defaults to disabled. It must not be deployed by CI. No actual Cloudflare
 account, Worker or DO namespace has been created or verified.
@@ -149,3 +149,43 @@ retries and timing are not established by the transactional fake. Verify
 Workers Free and account-wide competing workloads before enabling even the
 control plane, independently of R2. The existing 70% share / 90% hard-stop
 rule remains unchanged for platform storage.
+
+## PFS07D1: explicitly local SQLite runtime test
+
+The cloud budget review and HTTPS release latch remain closed to provider
+IO. Normal repository CI runs both fast Node suites and discovers
+`pilot_worker_runtime.test.mjs`; the latter skips unless explicitly opted
+in. The external checkpoint installer provisions Miniflare 5.20261217.1
+in an isolated temporary npm directory (Node >=22.19), no changes to the
+project lockfiles or dependencies, and runs this runtime test before
+publishing. It sets PFS_RUN_LOCAL_DO=1, PFS_MINIFLARE_PREFIX and
+PFS_LOCAL_DO_REPORT to private local paths. All fixtures are synthetic,
+loopback-only, with external fetch disabled and no Cloudflare credentials.
+A report is emitted only after both SQLite scenarios complete and cleanup
+succeeds. No `wrangler deploy`, dev proxy, remote mode, binding or R2 call.
+See the architecture document for the separate six-resource account review.
+
+The actual runtime package must be available locally; missing package,
+runtime failure, skipped test or absent report is not acceptance. Local
+SQLite persistence is not proof of provider billing or cloud operability.
+
+PFS07D1 r02: Miniflare 5.20261217.1 requires its v5 option schema.
+The test uses the release's official convertV4MiniflareOptions adapter
+with both local ES modules declared explicitly (no automatic dependency
+discovery assumption). Converted settings must preserve SQLite, local
+persistence, loopback-only ingress, disabled registry/telemetry and the
+outbound blocker before any workerd startup. Installer output is captured
+even when the runtime fails.
+
+PFS07D1 r03: the review template and actual workerd test both select
+`pilot_worker_entry.mjs`, which exports only the default fetch handler and
+the real `PilotAdmissionObject` extending the built-in `DurableObject` from
+`cloudflare:workers`. The private adapter delegates to the existing
+portable module (which remains importable by Node tests); constants and
+other helper exports are never exposed as Workerd entrypoints. All three
+ES modules are declared explicitly. The template remains disabled, no
+preview/public route, R2 binding, or deployment. The runtime test asserts
+the disabled template and same class/entrypoint before any startup.
+
+See https://developers.cloudflare.com/durable-objects/api/base/ and
+https://developers.cloudflare.com/durable-objects/api/sqlite-storage-api/.
