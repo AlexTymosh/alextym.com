@@ -58,8 +58,9 @@ from .wire_exchange import MAX_HEADER_BYTES, MAX_TIMEOUT_SECONDS, _header_bytes
 # A code review and separately approved real authority are required to change
 # this gate. No environment variable or caller "enabled" switch can open it.
 _LIVE_DEV_SOCKET_RELEASED = False
-# Owner-approved PFS07C5B only. Not a distributed or generic socket release.
-_LOCAL_MICROTEST_RELEASED = True
+# PFS07C5B was consumed and its temporary credential revoked. The historical
+# one-shot path remains testable with intercepted transports only.
+_LOCAL_MICROTEST_RELEASED = False
 
 
 def require_microtest_release() -> None:
@@ -215,7 +216,7 @@ class DevPilotExecution:
     """Durable-claim rehearsal with the exact dev target and real signer.
 
     The generic repository/admission ports are still acceptance ports.
-    Only the explicit local microtest path can use the scoped real socket.
+    The historical local microtest path is now closed to real sockets.
     """
 
     def __init__(

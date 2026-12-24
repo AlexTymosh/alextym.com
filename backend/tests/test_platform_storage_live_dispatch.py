@@ -361,7 +361,8 @@ def test_stop_while_request_in_flight_never_sends_next(tmp_path):
     os.getenv("PFS_RUN_FIRESTORE_EMULATOR") != "1",
     reason="Requires explicitly opted-in isolated loopback Firestore emulator",
 )
-def test_dev_rehearsal_with_emulator_transactions(tmp_path):
+@pytest.mark.parametrize("fail_at", [None, 3], ids=["complete", "wire-denial"])
+def test_dev_rehearsal_with_emulator_transactions(tmp_path, fail_at):
     # Like the existing opt-in acceptance, this is a fresh demo namespace,
     # localhost only. Never provision or contact a live Firebase account.
     from app.platform_storage.quota_firestore import create_emulator_transactions
@@ -396,6 +397,8 @@ def test_dev_rehearsal_with_emulator_transactions(tmp_path):
         def send(request):
             assert request.method == METHODS[index]
             calls.append(index)
+            if index == fail_at:
+                return httpx.Response(403, stream=Stream(b""))
             return dev_response(p, index)
 
         return send
@@ -414,22 +417,46 @@ def test_dev_rehearsal_with_emulator_transactions(tmp_path):
             credential_window=DevCredentialWindow(p.target_binding, now, now + 600_000),
         )
         execution = DevPilotExecution(backend, admission, REHEARSAL_CONNECTION, p)
-        result = execution.rehearse(
-            snap,
-            rows,
-            authority,
-            policy,
-            billing,
-            tuple(httpx.MockTransport(handler(i)) for i in range(6)),
-        )
-        assert calls == list(range(6))
-        assert result.stop_confirmation is StopConfirmation.BOTH_ACKNOWLEDGED
-        assert seed.document(group_path(p.group_id)).get().to_dict()["state"] == "awaiting_proof"
+
+        def rehearse(candidate):
+            return candidate.rehearse(
+                snap,
+                rows,
+                authority,
+                policy,
+                billing,
+                tuple(httpx.MockTransport(handler(i)) for i in range(6)),
+            )
+
+        if fail_at is None:
+            result = rehearse(execution)
+            assert result.stop_confirmation is StopConfirmation.BOTH_ACKNOWLEDGED
+            assert not result.closure_proven and not result.provider_io_enabled
+            expected_steps = list(range(6))
+            expected_state = "awaiting_proof"
+        else:
+            with pytest.raises(DevPilotInterrupted) as error:
+                rehearse(execution)
+            assert error.value.stop_confirmation is StopConfirmation.BOTH_ACKNOWLEDGED
+            expected_steps = list(range(fail_at + 1))
+            expected_state = "quarantined"
+        assert calls == expected_steps
+        assert seed.document(group_path(p.group_id)).get().to_dict()["state"] == expected_state
         assert not seed.document(CONTROL).get().to_dict()["enabled"]
-        assert (
-            seed.document(GLOBAL_PATH).get().to_dict()["used"]["storage_bytes:physical"] == p.size
-        )
-        assert SQLiteTransactionAdmission(path, policy.admission).usage().stopped
+        used = seed.document(GLOBAL_PATH).get().to_dict()["used"]
+        assert used["storage_bytes:physical"] == p.size
+        assert used["class_a:daily"] == 2
+        assert used["class_b:daily"] == 3
+        # Recreate both ports, not merely another process-local execution flag.
+        reopened = SQLiteTransactionAdmission(path, policy.admission)
+        assert reopened.usage().stopped
+        with pytest.raises(Disabled):
+            rehearse(
+                DevPilotExecution(
+                    create_emulator_transactions(project), reopened, REHEARSAL_CONNECTION, p
+                )
+            )
+        assert calls == expected_steps
     finally:
         for document in cleanup:
             seed.document(document).delete()

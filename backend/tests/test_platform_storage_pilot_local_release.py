@@ -35,6 +35,7 @@ from app.platform_storage.pilot_local_release import (
     _execute_once,
     _operator_microtest_review,
     _prepare,
+    main,
 )
 from app.platform_storage.pilot_r2_wire import METHODS
 from app.platform_storage.providers.sdk import R2Connection
@@ -338,7 +339,7 @@ class TestOwnerMicrotest(TestCase):
             scope_verified=True,
         )
 
-    def test_released_microtest_exact_six_without_generic_latch(self):
+    def test_intercepted_microtest_exact_six_without_generic_latch(self):
         review = self.review()
         prepared = _prepare(
             review,
@@ -364,6 +365,7 @@ class TestOwnerMicrotest(TestCase):
             return httpx.MockTransport(send)
 
         with (
+            patch("app.platform_storage.pilot_live_dispatch._LOCAL_MICROTEST_RELEASED", True),
             patch("app.platform_storage.pilot_local_release._prepare", return_value=prepared),
             patch("httpx.AsyncHTTPTransport", side_effect=factory),
         ):
@@ -386,7 +388,10 @@ class TestOwnerMicrotest(TestCase):
 
             return httpx.MockTransport(send)
 
-        with patch("httpx.AsyncHTTPTransport", side_effect=factory):
+        with (
+            patch("app.platform_storage.pilot_live_dispatch._LOCAL_MICROTEST_RELEASED", True),
+            patch("httpx.AsyncHTTPTransport", side_effect=factory),
+        ):
             with self.assertRaises(DevPilotInterrupted):
                 self.run_cycle(review)
             with self.assertRaises(Disabled):
@@ -394,10 +399,35 @@ class TestOwnerMicrotest(TestCase):
         self.assertEqual(calls, ["PUT"])
 
     def test_microtest_release_gate_before_journal(self):
+        # Check the actual shipped gate, not a monkeypatched denial.
         with (
-            patch("app.platform_storage.pilot_live_dispatch._LOCAL_MICROTEST_RELEASED", False),
-            patch("httpx.AsyncHTTPTransport", side_effect=AssertionError("unexpected socket")),
+            patch(
+                "httpx.AsyncHTTPTransport", side_effect=AssertionError("unexpected socket")
+            ) as wire,
+            patch("app.platform_storage.pilot_local_release.provision_local_pilot") as provision,
         ):
-            with self.assertRaises(Disabled):
+            with self.assertRaisesRegex(Disabled, "microtest release is not approved"):
                 self.run_cycle(self.review())
+            provision.assert_not_called()
+            wire.assert_not_called()
             self.assertFalse(self.directory.exists())
+
+    def test_retired_cli_denies_before_credentials_or_files(self):
+        for argv in (
+            ["pilot", "--microtest"],
+            ["pilot", "dummy.json", "--execute"],
+        ):
+            with (
+                self.subTest(argv=argv),
+                patch("sys.argv", argv),
+                patch("builtins.input", side_effect=AssertionError("unexpected input")) as prompt,
+                patch("app.platform_storage.pilot_local_release.getpass") as secret,
+                patch("app.platform_storage.pilot_local_release._read_evidence") as evidence_reader,
+                patch(
+                    "app.platform_storage.pilot_local_release.provision_local_pilot"
+                ) as provision,
+                patch("httpx.AsyncHTTPTransport") as wire,
+            ):
+                self.assertEqual(main(), 1)
+                for mocked in (prompt, secret, evidence_reader, provision, wire):
+                    mocked.assert_not_called()

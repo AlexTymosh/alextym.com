@@ -1,9 +1,9 @@
 """PFS07C5: operator-only local synthetic R2 release candidate.
 
 Not imported by the application. No account discovery, environment
-credential lookup, automatic retries, refund or cleanup. The code release
-generic release latch stays closed. PFS07C5B permits only the separately
-approved, operator-estimated synthetic microtest.
+credential lookup, automatic retries, refund or cleanup. PFS07C5B is
+historical: its one-shot release has been consumed and both live gates
+are closed. The review-only entry remains available.
 """
 
 import argparse

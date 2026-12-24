@@ -769,6 +769,9 @@ activate storage, or merge the draft.
 
 ## 19. PFS07C5B — execute the approved single local microtest
 
+**Historical instructions — completed and retired on 2026-12-24.**
+Do not create another token or run this command again. See section 20.
+
 This narrowly supersedes section 18's execution denial ONLY for
 `--microtest`. The generic `--execute`, provider SDK, normal
 application and distributed live path still deny. On 2026-12-23 the
@@ -829,3 +832,39 @@ JSON/result, not credentials or screenshots containing them. Record
 later dashboard usage after metering catches up; zero billable usage at
 a single instant is not a guarantee. Continue the Draft PR without
 merging; distributed authority acceptance is still required.
+
+
+## 20. PFS07C6 — retire the local pilot and continue offline acceptance
+
+PFS07C5B completed with expected statuses 200, 200, 200, 200, 204,
+404 and both stop acknowledgements; closure_proven remains false.
+The pilot bucket was independently observed empty, and after the
+Owner revoked the temporary scoped token both token lists were
+empty. The local release is closed. Keep the consumed journal private
+and unchanged; do not delete, copy, restore, reissue or retry. The
+generic socket and normal provider/application routes still deny.
+Point-in-time billing displayed $0.00; delayed or final provider
+charges are not certified by this observation.
+
+The next acceptance is local only. With the previously installed
+Firestore emulator running on a trusted private loopback port, run
+only the explicit test selection below from the backend directory.
+The external installer can run this selection automatically when
+given the verified loopback host. The adapter independently requires
+the explicit opt-in, literal 127.0.0.1 host and fresh demo-pfs-* test
+namespace with anonymous credentials. Never use a live Firebase
+project. Do not enable the opt-in in deployed/runtime environments.
+
+```powershell
+$env:FIRESTORE_EMULATOR_HOST = "127.0.0.1:8080"
+$env:PFS_RUN_FIRESTORE_EMULATOR = "1"
+uv run --locked python -m pytest -q tests/test_platform_storage_wire_emulator.py tests/test_platform_storage_quota_firestore.py::test_real_local_emulator_restart_and_single_claim tests/test_platform_storage_metadata_journal.py::test_local_emulator_metadata_journal tests/test_platform_storage_metadata_journal.py::test_local_emulator_lost_claim_reply tests/test_platform_storage_live_dispatch.py::test_dev_rehearsal_with_emulator_transactions
+Remove-Item Env:PFS_RUN_FIRESTORE_EMULATOR,Env:FIRESTORE_EMULATOR_HOST -ErrorAction SilentlyContinue
+```
+
+The expected result is nine passing cases with no skip, xfail or
+unexpected failure. If a local emulator is not running, start the
+previously approved local emulator, not a deployed Firebase service.
+Normal CI intentionally does not contact an emulator. Emulator
+acceptance is a prerequisite for the next distributed-authority
+review, not authorization to deploy or a guarantee of no spending.

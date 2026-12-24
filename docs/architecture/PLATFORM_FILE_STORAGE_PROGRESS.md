@@ -9,11 +9,12 @@ handoff, not a build gate. Read the ADR and specification before changing code.
 - Feature branch: `feat/platform-file-storage`
 - Dedicated worktree: `alextym-platform-storage` (sibling of the primary checkout)
 - PR strategy: one Draft PR into `main`, no merge until final acceptance.
-- Latest reviewed `main`: `2b2cd494585cb194f947322c9b1e33aae53cef3d` (#428).
+- Latest reviewed `main`: `5cb725bba7b3c074916caab04ff0f7a8cb802d6c` (#331).
 - Parallel PR #425: merged. Its 39 changed paths between the two main SHAs
   do not overlap PFS02A. Recheck live branch/PR status at each checkpoint.
 - Draft PR: #426, open and draft (verified at PFS02A).
-- Storage activation: **DISABLED / not provisioned by this work**.
+- Production storage activation: **DISABLED**. A private EU dev bucket exists;
+  the single approved synthetic microtest was consumed and its credential revoked.
 
 ## Checkpoint index
 
@@ -40,7 +41,10 @@ handoff, not a build gate. Read the ADR and specification before changing code.
 | PFS04C | Offline API and disabled Owner UI; acceptance pending | Metrics and Owner dashboard |
 | PFS05 | Offline atomic profile CAS; acceptance pending | Account integration and legacy compatibility |
 | PFS06A | Offline pilot preflight implemented; acceptance pending | Conservative evidence proposal and runbook |
-| PFS06B | Blocked on real authority, measured budgets and Owner acceptance | Live isolated R2 pilot, release and activation decision |
+| PFS06B | Distributed live activation blocked | Independent authority, measured budgets and activation decision |
+| PFS07C3 | Completed | Private Standard EU dev bucket; no public endpoint |
+| PFS07C5B | Real microtest completed; credential revoked | Fixed six-operation synthetic cycle, no replay |
+| PFS07C6 | Prepared; installation and emulator acceptance pending | Retire one-shot release; verify stopped state and retained counters |
 
 ## PFS00 — 2026-12-15
 
@@ -2689,3 +2693,99 @@ and revocation/absence status. No further code-release checkpoint before
 that test. If any admission or operator prerequisite cannot be met, do
 not run or repeat; record the blocker. Production/distributed emulator
 and authority acceptance remains separate. Keep the Draft PR unmerged.
+
+
+## PFS07C6 — one-shot retirement and distributed transaction acceptance (2026-12-24)
+
+Branch: `feat/platform-file-storage`; Draft PR #426 open and draft.
+Reviewed published head `e58fb6fa7f43d3bc038ceece3e03c088add89c34`;
+GitHub Actions run 51378955669 completed successfully. Current main
+`5cb725bba7b3c074916caab04ff0f7a8cb802d6c` includes changes only to
+frontend package manifests since the previously reviewed main. No
+overlap with this increment or the PR file list was observed; the
+connector returned mergeable=false, so actual integration in the
+dedicated worktree must succeed before publishing. New checkpoint SHA,
+locked checks, local acceptance and new CI remain to be recorded.
+
+### Real microtest acceptance (PFS07C5B)
+
+The initial invocation returned "Invalid R2 credentials" before
+execution/provisioning; no successful dispatch receipt was produced.
+A simplified external local runner then validated both credential
+field formats and executed exactly one accepted synthetic cycle on
+the Owner's private Windows machine. Sanitized receipt provided by
+Owner (2026-12-24; no raw credentials, headers or object IDs):
+
+```json
+{"steps":[200,200,200,200,204,404],"operator_estimated_headroom":true,"stop":"both_acknowledged","closure_proven":false,"revoke_credential":true}
+```
+
+The 38-byte synthetic object was PUT, HEAD, GET, bounded LIST, DELETE
+and final negative HEAD. The local admission and control stop were
+both acknowledged. Retain all charges and the consumed private
+journal. A negative HEAD and local stop do NOT establish provider
+quiescence, historical metering bounds or a basis to release quota.
+No refund, reuse, automatic retry or additional testing credential.
+
+Read-only independent dashboard observations after the run:
+the single private EU Standard pilot bucket had zero objects / 0 B;
+account Class A 43, Class B 6, displayed $0.00 billable usage.
+The account period displayed Dec 22, 2026–Jan 22, 2027. Before the
+accepted cycle the Owner supplied 35 Class A and 5 Class B.
+Do not attribute every counter change to the six planned calls;
+console activity and delayed reporting can also contribute. These
+are point-in-time readings, not a final invoice or proof of an
+upper bound. Owner confirmed deletion of the temporary token;
+after refreshing the R2 API Tokens page on 2026-12-24, both Account
+and User API token lists independently showed no tokens. Leave
+the private empty bucket and subscription unchanged. No further
+provider requests were made in this checkpoint.
+
+### Changes and architectural decision
+
+- Close the one-shot local release latch by default; keep the generic
+  real dev socket latch false. Both CLI execution modes deny before
+  any credentials, evidence-file read, journal mutation or wire.
+  Historical intercepted tests explicitly enable the local latch only
+  in mocked test scope. Review-only workflow remains available.
+- Expand the existing opt-in real loopback emulator rehearsal into
+  successful and mid-cycle 403 cases. Verify exact request counts,
+  retained physical/Class A/Class B charges, persisted disabled
+  control, awaiting-proof or quarantine state, durable independent
+  stop, and refusal after recreating transaction and SQLite ports.
+  This exercises the actual emulator adapter when executed, not a
+  production Cloudflare authority or provider closure.
+- Existing cloud and application gates remain closed. The external
+  installer runs locked targeted Python/Ruff checks and the existing
+  Node authority/Worker tests; an optional explicit local emulator
+  acceptance run selects only nine opt-in cases (including prior
+  metadata, quota, cross-process and new dev scenarios) and requires
+  all nine to execute successfully without skips. No cloud project,
+  real token, R2 or deployment is needed for this emulator run.
+  The normal backend CI already discovers the changed test modules;
+  no change to Taskfile, dependencies, deployment or other projects.
+
+### Verification and next checkpoint
+
+Preparation: 15 direct unittest checks and 16 direct offline dispatch
+cases passed using real SQLite and HTTPX MockTransport. Locked pytest,
+Ruff and Botocore were not available in the preparation environment;
+a minimal pytest compatibility shim and synthetic envelope signer
+were used strictly for offline direct checks. 18 existing Node
+authority/Worker tests passed with actual Node. Python compile and
+Git diff/patch checks performed. No actual Firestore emulator is
+available in this environment; do not mark the emulator proof passed
+without a no-skip local report. No new provider operations, credential
+issuance, paid services, merge or production activation.
+
+Next: install and publish the retirement changes to this Draft PR;
+run the focused, local-only emulator suite and record the exact
+results and new green CI. Then review the real independent,
+single-namespace distributed authority, Workers Free and Firebase
+budget partitions, traffic/failure cost bounds, secure ingress and
+non-rollback/stop operations. These are not established by the
+one-shot local R2 success or by emulators. Any real authority
+deployment or long-lived credential remains a separate approved
+release decision. Review delayed R2 billing separately without
+reopening the consumed journal. Do not upload real user photos or
+merge the draft until the release criteria have been resolved.
