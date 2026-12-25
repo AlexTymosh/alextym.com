@@ -56,3 +56,11 @@
 @media (max-width: 420px) {
   .names { grid-template-columns: 1fr; }
 }
+
+.storageSection { max-width: 680px; display: grid; gap: 16px; }
+.storageStatus { padding: 12px 16px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-strong); font-weight: 650; }
+.storagePolicy { display: grid; gap: 0; border: 1px solid var(--border); border-radius: 12px; }
+.storagePolicy div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 20px; padding: 12px 16px; }
+.storagePolicy div + div { border-top: 1px solid var(--border); }
+.storagePolicy dt { color: var(--muted); }
+.storagePolicy dd { font-weight: 600; }
