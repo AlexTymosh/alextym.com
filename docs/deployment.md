@@ -970,3 +970,13 @@ OpenAI:
 ## Website release acceptance (Stage 17)
 
 The evidence matrix and non-destructive verification runbook are in `docs/architecture/site-release-audit-2026-11-09.md` and `docs/runbooks/site-release-verification.md`. Verify the actual Render service and frontend rewrite separately, and record all required external gates before declaring the release done. A Vercel READY state is build/deployment evidence only.
+
+### Conditional managed platform storage
+
+All existing deployments remain disabled by default. The separate managed
+Owner pilot uses a single EU Durable Object and isolated private R2 binding.
+Its provider evidence, Worker secret, Render-only settings, Vercel UI flag,
+scope, exact commands and emergency stop are documented in
+[the activation runbook](runbooks/PLATFORM_FILE_STORAGE_ACTIVATION.md).
+Do not add keys to frontend variables, create S3 credentials, or enable
+any gate simply because CI succeeds.

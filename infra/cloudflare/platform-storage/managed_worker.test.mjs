@@ -1,0 +1,194 @@
+import assert from "node:assert/strict";
+import { randomUUID, webcrypto } from "node:crypto";
+import { test } from "node:test";
+import worker, { ManagedController, ManagedObjectAdapter } from "./managed_worker.mjs";
+import { NAME, policy, sign } from "./managed_protocol.mjs";
+if (!globalThis.crypto) Object.defineProperty(globalThis, "crypto", { value: webcrypto });
+
+const id = () => randomUUID().replaceAll("-", "");
+const fixture = "UklGRjoAAABXRUJQVlA4IC4AAACQAQCdASoCAAIAAUAmJaACdLoAA5gA/vtV4/+lwf/S4P/pcH/pcH8bss4bpAAA";
+const variants = { avatar: fixture, portrait: fixture };
+const owner = "ab".repeat(32);
+const other = "cd".repeat(32);
+const host = "platform-storage-managed.synthetic.workers.dev";
+export const samplePolicy = () => {
+  const now = Date.now();
+  return {
+    v: 1, epoch: id(), account_scope: "ef".repeat(32), observed_ms: now - 1000,
+    expires_ms: now + 300_000, allocation: { r2_bytes: 500_000, r2_a: 3, r2_b: 2, calls: 100 },
+    stop: { r2_bytes: 450_000, r2_a: 2, r2_b: 1, calls: 90 }, a_multiplier: 1, b_multiplier: 1,
+  };
+};
+class Storage {
+  data = new Map();
+  syncs = 0;
+  kv = { get: k => structuredClone(this.data.get(k)), put: (k, v) => this.data.set(k, structuredClone(v)) };
+  transactionSync(fn) {
+    const backup = structuredClone(this.data);
+    try { return fn(); } catch (err) { this.data = backup; throw err; }
+  }
+  async sync() { this.syncs++; }
+}
+class Bucket {
+  data = new Map();
+  attempts = [];
+  fail = false;
+  constructor(storage) { this.storage = storage; }
+  async put(k, bytes, options) {
+    assert.ok(this.storage.syncs > 0);
+    assert.ok(this.storage.data.get("state").usage.r2_a >= 2);
+    this.attempts.push("put");
+    if (this.fail) throw Error("Lost provider response");
+    if (this.data.has(k)) return null;
+    assert.equal(options.onlyIf.get("if-none-match"), "*");
+    this.data.set(k, { bytes, ...options });
+    return { size: bytes.length };
+  }
+  async get(k) {
+    this.attempts.push("get");
+    const value = this.data.get(k);
+    return value && { size: value.bytes.length, body: new Response(value.bytes).body,
+      customMetadata: value.customMetadata, httpMetadata: value.httpMetadata };
+  }
+  async delete(k) { this.attempts.push("delete"); this.data.delete(k); }
+}
+function harness(p = samplePolicy()) {
+  const storage = new Storage(), bucket = new Bucket(storage);
+  const invoke = (msg, nonce = id()) => new ManagedController(storage, bucket).execute({
+    p, nonce, now: Date.now(), msg: { epoch: p.epoch, ...msg },
+  });
+  async function call(action, fields = {}, actor = owner) {
+    const a = await invoke({ action: "admit", operation: action });
+    if (a.status !== 200) return a;
+    const { ticket } = await a.json();
+    return invoke({ action, ticket, owner: actor, ...fields });
+  }
+  return { p, storage, bucket, invoke, call };
+}
+test("managed policy rejects inflated or forged hard stop", () => {
+  const p = samplePolicy();
+  assert.deepEqual(policy({ PFS_MANAGED_PLAN: JSON.stringify(p) }), p);
+  p.stop.r2_a++;
+  assert.throws(() => policy({ PFS_MANAGED_PLAN: JSON.stringify(p) }));
+});
+test("no virgin auto-provision; bootstrap exactly once; no provider requests", async () => {
+  const h = harness();
+  assert.equal((await h.call("upload", { asset: id(), variants })).status, 403);
+  assert.equal((await h.invoke({ action: "bootstrap" })).status, 200);
+  assert.equal((await h.invoke({ action: "bootstrap" })).status, 403);
+  assert.equal(h.bucket.attempts.length, 0);
+});
+test("strict budget and durable stop survive adapter recreation; emergency within 90", async () => {
+  const h = harness(), asset = id();
+  await h.invoke({ action: "bootstrap" });
+  assert.equal((await h.call("upload", { asset, variants })).status, 201);
+  assert.deepEqual(h.bucket.attempts, ["put", "put"]);
+  assert.equal(h.storage.data.get("state").usage.r2_a, 2);
+  assert.equal((await h.call("upload", { asset: id(), variants })).status, 429);
+  assert.equal((await h.call("stop")).status, 200);
+  const usage = await h.call("usage");
+  assert.equal(usage.status, 200);
+  assert.equal((await usage.json()).stopped, true);
+  assert.equal((await h.call("stop")).status, 429);
+  assert.deepEqual(h.bucket.attempts, ["put", "put"]);
+});
+function roomy() {
+  const p = samplePolicy();
+  p.allocation.r2_a = 20; p.stop.r2_a = 18;
+  p.allocation.r2_b = 20; p.stop.r2_b = 18;
+  return p;
+}
+test("private lifecycle, ownership, duplicate upload and ticket replay", async () => {
+  const h = harness(roomy()), asset = id(), nonce = id();
+  await h.invoke({ action: "bootstrap" });
+  const a = await h.invoke({ action: "admit", operation: "upload" }, nonce);
+  assert.equal(a.status, 200);
+  assert.equal((await h.invoke({ action: "admit", operation: "upload" }, nonce)).status, 403);
+  const upload = { action: "upload", ticket: nonce, owner, asset, variants };
+  assert.equal((await h.invoke(upload)).status, 201);
+  assert.equal((await h.invoke(upload)).status, 403);
+  assert.equal((await h.call("upload", { asset, variants })).status, 409);
+  assert.equal((await h.call("read", { asset, variant: "portrait" }, other)).status, 404);
+  assert.equal(h.bucket.attempts.length, 2);
+  const read = await h.call("read", { asset, variant: "portrait" });
+  assert.equal(read.status, 200);
+  assert.equal(Buffer.from(await read.arrayBuffer()).toString("base64"), fixture);
+  const reserved = h.storage.data.get("state").usage.r2_bytes;
+  assert.equal((await h.call("delete", { asset })).status, 200);
+  assert.equal((await h.call("read", { asset, variant: "portrait" })).status, 404);
+  assert.equal(h.storage.data.get("state").usage.r2_bytes, reserved);
+  assert.equal(h.bucket.data.size, 0);
+  assert.deepEqual(h.bucket.attempts, ["put", "put", "get", "delete", "delete"]);
+});
+test("ambiguous PUT burns full reservation and stops; no repeated call", async () => {
+  const h = harness(roomy()), asset = id();
+  await h.invoke({ action: "bootstrap" });
+  h.bucket.fail = true;
+  assert.equal((await h.call("upload", { asset, variants })).status, 503);
+  assert.equal(h.storage.data.get("asset:" + asset).state, "uncertain");
+  assert.equal(h.storage.data.get("state").usage.r2_a, 2);
+  assert.equal((await h.call("upload", { asset, variants })).status, 429);
+  assert.deepEqual(h.bucket.attempts, ["put"]);
+});
+test("forged ingress never creates DO stub", async () => {
+  const p = roomy();
+  let calls = 0;
+  const env = { PFS_MANAGED_HOST: host, PFS_MANAGED_MODE: "serve", PFS_MANAGED_PLAN: JSON.stringify(p),
+    PFS_MANAGED_KEY: "aa".repeat(32), PFS_MANAGED_DO: { jurisdiction() { calls++; throw Error("Unexpected"); } } };
+  const body = new TextEncoder().encode(JSON.stringify({ epoch: p.epoch, action: "admit", operation: "upload" }));
+  const nonce = id(), timestamp = String(Date.now());
+  const sig = await sign("bb".repeat(32), timestamp, nonce, body);
+  const response = await worker.fetch(new Request("https://" + host + "/v1/managed", { method: "POST",
+    headers: { "content-type": "application/json", "x-pfs-time": timestamp, "x-pfs-nonce": nonce, "x-pfs-signature": sig }, body }), env);
+  assert.equal(response.status, 403); assert.equal(calls, 0);
+});
+test("88 ordinary plus two emergency tickets: no 91st admission", async () => {
+  const h = harness(roomy());
+  await h.invoke({ action: "bootstrap" });
+  for (let i = 0; i < 88; i++) assert.equal((await h.invoke({ action: "admit", operation: "status" })).status, 200);
+  assert.equal((await h.invoke({ action: "admit", operation: "status" })).status, 429);
+  for (let i = 0; i < 2; i++) assert.equal((await h.invoke({ action: "admit", operation: "stop" })).status, 200);
+  assert.equal((await h.invoke({ action: "admit", operation: "stop" })).status, 429);
+  assert.equal(h.storage.data.get("state").usage.calls + h.storage.data.get("state").emergency, 90);
+});
+test("review extension retains charges and refuses rollback to old review", async () => {
+  const h = harness(roomy()), asset = id();
+  await h.invoke({ action: "bootstrap" });
+  assert.equal((await h.call("upload", { asset, variants })).status, 201);
+  const old = structuredClone(h.p);
+  h.p.observed_ms += 1;
+  h.p.expires_ms += 1000;
+  assert.equal((await h.call("usage")).status, 200);
+  assert.equal(h.storage.data.get("state").usage.r2_a, 2);
+  const rollback = await new ManagedController(h.storage, h.bucket).execute({
+    p: old, nonce: id(), now: Date.now(), msg: { epoch: old.epoch, action: "admit", operation: "usage" },
+  });
+  assert.equal(rollback.status, 403);
+});
+
+test("production adapter requires both EU jurisdiction and fixed namespace identity", async () => {
+  const p = roomy(), storage = new Storage();
+  const fixed = { name: NAME };
+  const env = { PFS_MANAGED_HOST: host, PFS_MANAGED_MODE: "bootstrap", PFS_MANAGED_PLAN: JSON.stringify(p),
+    PFS_MANAGED_KEY: "aa".repeat(32), PFS_MANAGED_BOOTSTRAP_KEY: "bb".repeat(32),
+    PFS_MANAGED_DO: { jurisdiction(region) {
+      assert.equal(region, "eu");
+      return { idFromName(name) { assert.equal(name, NAME); return fixed; } };
+    } } };
+  async function attempt(jurisdiction, match) {
+    const body = new TextEncoder().encode(JSON.stringify({ epoch: p.epoch, action: "bootstrap" }));
+    const nonce = id(), timestamp = String(Date.now());
+    const sig = await sign(env.PFS_MANAGED_BOOTSTRAP_KEY, timestamp, nonce, body);
+    const ctx = { storage, id: { jurisdiction, equals: value => match && value === fixed } };
+    return new ManagedObjectAdapter(ctx, env).fetch(new Request("https://managed.invalid/v1/managed", {
+      method: "POST", headers: { "content-type": "application/json", "x-pfs-time": timestamp,
+        "x-pfs-nonce": nonce, "x-pfs-signature": sig }, body,
+    }));
+  }
+  assert.equal((await attempt(undefined, true)).status, 403);
+  assert.equal((await attempt("us", true)).status, 403);
+  assert.equal((await attempt("eu", false)).status, 403);
+  assert.equal(storage.data.size, 0);
+  assert.equal((await attempt("eu", true)).status, 200);
+  assert.equal((await attempt("eu", true)).status, 403);
+});

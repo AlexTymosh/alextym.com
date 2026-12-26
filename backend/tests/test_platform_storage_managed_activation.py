@@ -1,0 +1,227 @@
+import hashlib
+import hmac
+import time
+import unittest
+from io import BytesIO
+from uuid import uuid4
+
+import httpx
+from fastapi import FastAPI, HTTPException
+from fastapi.testclient import TestClient
+from PIL import Image
+
+from app.platform_storage.activation_operator import config, template
+from app.platform_storage.activation_review import CEILINGS, GATES, compile_review
+from app.platform_storage.domain import Disabled, Invalid
+from app.platform_storage.managed_client import ManagedClient, ManagedReply, ManagedSettings
+from app.platform_storage.managed_gateway import build_managed_router, isolated_images
+
+
+def evidence():
+    now = int(time.time() * 1000)
+    bounds = {
+        "worker_requests": 1000,
+        "do_requests": 1000,
+        "do_duration_gb_s": 1000,
+        "do_rows_read": 5000,
+        "do_rows_written": 5000,
+        "do_storage_bytes": 10_000_000,
+        "firestore_reads": 1000,
+        "firestore_writes": 1000,
+        "firestore_storage_bytes": 1_000_000,
+        "firestore_egress_bytes": 10_000_000,
+        "firebase_auth_attempts": 1000,
+        "render_egress_bytes": 1_000_000_000,
+        "vercel_transfer_bytes": 1_000_000_000,
+        "vercel_function_invocations": 1000,
+    }
+    return {
+        "epoch": uuid4().hex,
+        "account_scope": "ab" * 32,
+        "observed_ms": now,
+        "expires_ms": now + 600_000,
+        "gates": dict.fromkeys(GATES, True),
+        "rows": {
+            k: {
+                "allowance": v,
+                "used_upper": 100,
+                "competing_upper": 100,
+                "unmetered_upper": 100,
+                "period_end_ms": now + 3_600_000,
+            }
+            for k, v in CEILINGS.items()
+        },
+        "r2_a_multiplier": 2,
+        "r2_b_multiplier": 2,
+        "cost_bounds": bounds,
+    }
+
+
+class ReviewTests(unittest.TestCase):
+    def test_exact_budget_and_unknown_denied(self):
+        e = evidence()
+        p = compile_review(e, now_ms=e["observed_ms"])
+        self.assertEqual(p["stop"]["calls"], 90)
+        self.assertEqual(p["stop"]["r2_a"], 180)
+        self.assertEqual(p["stop"]["r2_bytes"], p["allocation"]["r2_bytes"] * 90 // 100)
+        e["gates"]["account_history_and_lag_bounded"] = False
+        with self.assertRaises(Disabled):
+            compile_review(e, now_ms=e["observed_ms"])
+
+    def test_missing_dimension_and_lag(self):
+        e = evidence()
+        e["rows"].pop("firestore_reads")
+        with self.assertRaises(Invalid):
+            compile_review(e, now_ms=e["observed_ms"])
+        e = evidence()
+        e["rows"]["r2_a"]["unmetered_upper"] = 1_000_000
+        with self.assertRaises(Disabled):
+            compile_review(e, now_ms=e["observed_ms"])
+
+    def test_crossing_period_and_unbounded_ingress(self):
+        e = evidence()
+        e["rows"]["do_duration_gb_s"]["period_end_ms"] = e["expires_ms"] - 1
+        with self.assertRaises(Disabled):
+            compile_review(e, now_ms=e["observed_ms"])
+        e = evidence()
+        e["cost_bounds"]["do_rows_written"] = 100_000
+        with self.assertRaises(Disabled):
+            compile_review(e, now_ms=e["observed_ms"])
+
+    def test_lease_extension_never_changes_caps_or_identity(self):
+        e = evidence()
+        p = compile_review(e, now_ms=e["observed_ms"])
+        e["observed_ms"] += 1000
+        e["expires_ms"] += 1000
+        renewed = compile_review(e, now_ms=e["observed_ms"], previous=p)
+        self.assertEqual(renewed["stop"], p["stop"])
+        self.assertEqual(renewed["allocation"], p["allocation"])
+        e["epoch"] = uuid4().hex
+        with self.assertRaises(Disabled):
+            compile_review(e, now_ms=e["observed_ms"], previous=p)
+
+    def test_config_is_disabled_and_serve_requires_matching_bootstrap(self):
+        account = "ab" * 16
+        origin = "https://platform-storage-managed.fixture.workers.dev"
+        t = template(account)
+        self.assertTrue(all(value is False for value in t["gates"].values()))
+        self.assertTrue(all(row["allowance"] is None for row in t["rows"].values()))
+        off = config(account, origin, "off")
+        self.assertFalse(off["workers_dev"])
+        self.assertNotIn("r2_buckets", off)
+        e = evidence()
+        e["account_scope"] = t["account_scope"]
+        p = compile_review(e, now_ms=e["observed_ms"])
+        self.assertNotIn("r2_buckets", config(account, origin, "bootstrap", p))
+        with self.assertRaises(Disabled):
+            config(account, origin, "serve", p)
+        receipt = {
+            "result": "initialized",
+            "epoch": p["epoch"],
+            "account_scope": p["account_scope"],
+            "origin": origin,
+        }
+        serve = config(account, origin, "serve", p, receipt)
+        self.assertEqual(serve["r2_buckets"][0]["jurisdiction"], "eu")
+        self.assertFalse(serve["r2_buckets"][0]["remote"])
+        self.assertFalse(serve["preview_urls"])
+
+    def test_disabled_default_and_missing_approval(self):
+        self.assertIsNone(ManagedSettings.from_env({}))
+        with self.assertRaises(Disabled):
+            ManagedSettings.from_env({"PLATFORM_STORAGE_MANAGED_ENABLED": "true"})
+        e = {
+            "PLATFORM_STORAGE_MANAGED_ENABLED": "true",
+            "PFS_MANAGED_RELEASE_APPROVAL": "OWNER_PILOT_VERIFIED_BOUNDS",
+            "PORTFOLIO_LAB_ENABLED": "true",
+            "PORTFOLIO_LAB_OWNER_UID": "owner",
+            "PFS_MANAGED_WORKER_ORIGIN": "https://platform-storage-managed.fixture.workers.dev",
+            "PFS_MANAGED_KEY": "ab" * 32,
+            "PFS_MANAGED_EPOCH": uuid4().hex,
+            "PFS_MANAGED_EXPIRES_MS": str(int(time.time() * 1000) + 60_000),
+        }
+        self.assertNotIn(e["PFS_MANAGED_KEY"], repr(ManagedSettings.from_env(e)))
+        e["PFS_MANAGED_WORKER_ORIGIN"] += "/redirect"
+        with self.assertRaises(Invalid):
+            ManagedSettings.from_env(e)
+
+
+class TransportTests(unittest.TestCase):
+    def test_signed_request_once_and_no_redirect(self):
+        secret = "ab" * 32
+        config = ManagedSettings(
+            "https://platform-storage-managed.fixture.workers.dev",
+            secret,
+            uuid4().hex,
+            int(time.time() * 1000) + 60_000,
+        )
+        seen = []
+
+        def handle(request):
+            seen.append(request)
+            signed = f"pfs-managed-v1\n{request.headers['x-pfs-time']}\n{request.headers['x-pfs-nonce']}\n{hashlib.sha256(request.content).hexdigest()}".encode()
+            self.assertEqual(
+                request.headers["x-pfs-signature"],
+                hmac.new(bytes.fromhex(secret), signed, hashlib.sha256).hexdigest(),
+            )
+            return httpx.Response(302, headers={"Location": "https://invalid.example"})
+
+        client = ManagedClient(config, transport=httpx.MockTransport(handle))
+        with self.assertRaises(Disabled):
+            client.request("usage")
+        self.assertEqual(len(seen), 1)
+
+    def test_image_subprocess_produces_real_variants(self):
+        buffer = BytesIO()
+        Image.new("RGB", (32, 24), "blue").save(buffer, "PNG")
+        result = isolated_images(buffer.getvalue())
+        self.assertEqual(set(result), {"avatar", "portrait"})
+        with self.assertRaises(Invalid):
+            isolated_images(b"invalid")
+
+
+class GatewayTests(unittest.TestCase):
+    def test_precharge_before_auth_and_denial(self):
+        events = []
+        ticket = uuid4().hex
+
+        class Client:
+            def admit(self, action):
+                events.append("admit:" + action)
+                return ticket
+
+            def owner(self, uid):
+                return "ab" * 32
+
+            def request(self, action, **fields):
+                events.append("wire:" + action)
+                self.fields = fields
+                return ManagedReply(200, b'{"state":"ready"}', "application/json")
+
+        def verify(request):
+            events.append("auth")
+            if request.headers["authorization"] != "Bearer owner":
+                raise HTTPException(404)
+            return "owner"
+
+        client = Client()
+        app = FastAPI()
+        app.include_router(build_managed_router(client, verify))
+        with TestClient(app) as http:
+            status = "/api/platform/files/v1/assets/" + uuid4().hex
+            self.assertEqual(http.get(status).status_code, 401)
+            self.assertEqual(events, [])
+            self.assertEqual(
+                http.get(status, headers={"Authorization": "Bearer member"}).status_code, 404
+            )
+            self.assertEqual(events, ["admit:status", "auth"])
+            events.clear()
+            self.assertEqual(
+                http.get(status, headers={"Authorization": "Bearer owner"}).status_code, 200
+            )
+            self.assertEqual(events, ["admit:status", "auth", "wire:status"])
+            self.assertEqual(client.fields["ticket"], ticket)
+
+
+if __name__ == "__main__":
+    unittest.main()

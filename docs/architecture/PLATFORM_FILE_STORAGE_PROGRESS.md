@@ -2913,3 +2913,107 @@ the new head have been verified.
 - No provider I/O; live cloud activation remains disabled.
 - Remote CI on the new commit pending; do not merge Draft PR #426.
 - Next: review remote checks, then continue the first outstanding checkpoint.
+
+## PFS07D2–PFS10 combined activation candidate (2026-12-26)
+
+- Foundation PR #426 merged 2026-12-25; main squash
+  `1b21d0ccd71ce25d82cddd4896e52242bb230618`, CI run 51866376766 succeeded.
+  Previous tested head `03cf5d45c918a9da2ca34e7745feda4ba7a2f65e`.
+- New branch `feat/platform-file-storage-activation`; one ZIP and one PR
+  approach. Actual new PR/head and CI pending installation. Historical
+  instructions to keep #426 unmerged are superseded by the approved
+  foundation/activation split; the original provider-release gates remain.
+- New architecture: private R2 binding accessible only by a single EU
+  managed SQLite DO, no permanent R2 S3 token. A finite, non-resettable
+  Owner pilot, existing Firebase identity admission, bounded child-process
+  image decoding, authenticated ticket before identity work, avatar and
+  portrait variants, precharge/conditional PUT, digest-verified GET,
+  revoke-before-delete, no refund or automatic retry, durable stop.
+  Review extensions retain exact immutable caps, counters and namespace.
+  Old offline contracts, one-shot and live transport latches unchanged.
+- Separate account-wide R2, Workers/DO, Firebase, Render and Vercel
+  review partitions. Missing evidence remains a blocker; the compiler
+  and internal limits do not establish provider billing or ingress bounds.
+- New conditional host gateway and Owner panel are disabled by default.
+  Existing avatars continue unchanged. No live project/user attachment,
+  cross-project ACL, public storage or production activation asserted.
+- Preparation verification: 9 direct Python unittest tests; 8 new
+  portable Node tests plus 18 existing authority tests; image processing
+  uses installed Pillow and actual child process. Native workerd and
+  locked repository dependencies unavailable in the preparation environment.
+  Targeted locked Ruff/pytest, frontend lint/typecheck, repository hygiene
+  and no-skip local native SQLite/R2 acceptance are publication gates in
+  the external installer. No cloud operations performed.
+- Remaining actual acceptance: review the exact new published commit/CI,
+  real account entitlement and upper bounds, jurisdiction, deployment
+  scope and emergency kill switch. Do not turn unknowns into estimates
+  without a separate risk decision. Only then authorize a bounded Owner
+  release and independently test the actual managed route. General
+  production media, managed-profile attachment, other consumers and
+  safe lifecycle reconciliation/rollover remain pending.
+- Runbook: `docs/runbooks/PLATFORM_FILE_STORAGE_ACTIVATION.md`.
+
+### Activation r02 — native local jurisdiction compatibility (2026-12-26)
+
+- Branch remains `feat/platform-file-storage-activation`; base
+  `1b21d0ccd71ce25d82cddd4896e52242bb230618`. The r01 Windows
+  installer stopped before any commit or push (26/27 Node tests passed).
+- Reproduced the same 403 on pinned Miniflare 5.20261217.1: the native
+  runtime explicitly throws "Jurisdiction restrictions are not implemented
+  in workerd." This is a local runtime limitation, not a reason to relax
+  the deployed geographic guard.
+- The deploy entrypoint still requires the EU subnamespace and now verifies
+  the exact fixed EU object ID with the runtime's equals method. It uses a
+  zero-retry stub. No environment flag permits unconstrained deployment.
+- An isolated synthetic-only local fixture substitutes only namespace
+  selection and identity; it runs the same authentication, storage
+  controller, SQLite/R2 lifecycle, counters and stop on real local workerd.
+  The native test first proves that the actual deploy entrypoint fails
+  closed when the jurisdiction feature is unavailable. Bootstrap has no
+  R2 binding. No production deployment config imports the fixture.
+- Verified in preparation: 28/28 Node tests on actual local pinned workerd
+  and portable runtime, zero skips; 75 targeted pytest cases (71 subtests)
+  with available non-locked dependencies; Ruff 0.15.20 check and format
+  passed on all seven changed Python files after formatting.
+- Native receipt explicitly records deployment_fails_closed=true,
+  jurisdiction_verified=false, provider_io_enabled=false. EU residency
+  remains a live provider acceptance gate, not something inferred from
+  local simulation.
+- Pending: Windows installer locked tests, frontend checks, actual new
+  branch head and CI, verified cloud release gates. No cloud operations
+  performed; keep new PR in Draft. Next: verify exact published head and
+  green CI, then separately review actual account and deployment scope.
+
+### Activation r03 — locked development extra (2026-12-26)
+
+- Branch `feat/platform-file-storage-activation`; input/main
+  `1b21d0ccd71ce25d82cddd4896e52242bb230618`. Windows r02 report
+  PFS-activation-20261226-160807-252 confirms clean patch application,
+  28/28 Node tests (zero skips), all seven Python files passed locked
+  Ruff check/format, and no provider I/O. No commit or push occurred.
+- Targeted pytest could not start: the fresh uv environment was created
+  without the project's `dev` optional dependency extra. The project
+  declares both Ruff and pytest in `[project.optional-dependencies].dev`.
+  The installer now uses `uv run --locked --extra dev` consistently,
+  and checks pytest availability inside that exact environment before
+  running targeted tests. No lockfile or application dependencies changed.
+- All prior tests remain required, no skipped acceptance gates and no
+  change to cloud scope, quota, authentication, stop, or EU restrictions.
+- Next: finish the Windows locked checks and frontend verification, push
+  the same feature branch, verify Draft PR CI, then separately review
+  cloud account prerequisites. No live cloud activation approved.
+
+Additional preparation checks for r03: npm ci succeeded using the exact
+main frontend lockfile; the three changed frontend files passed TypeScript
+(with original compiler settings, real imported source modules and a minimal
+generated-catalog fixture) and targeted ESLint. Repository Cyrillic checker:
+8/8 tests passed, and the checker passed on the available source subset.
+Whole-project frontend typecheck and locked Python execution still require
+the user's full checkout.
+
+### Activation r03 - local publication acceptance
+- Branch: feat/platform-file-storage-activation; input head: 1b21d0ccd71ce25d82cddd4896e52242bb230618; integrated main: 1b21d0ccd71ce25d82cddd4896e52242bb230618.
+- Locked targeted pytest, Ruff, repository hygiene, frontend typecheck and targeted ESLint passed.
+- Pinned local workerd: 28/28 Node cases (zero skips); managed local SQLite/R2 lifecycle, authorization and durable stop verified. Deploy entrypoint fails closed without EU support; actual jurisdiction remains unverified.
+- Provider I/O disabled; no cloud release approval inferred.
+- Next: verify exact published commit and Draft PR CI, then separately review live account/activation gates.
