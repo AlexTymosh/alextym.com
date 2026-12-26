@@ -177,3 +177,15 @@ storage occupancy, provider delivery and duration measurements, and
 Firestore budget evidence. Namespace non-rollback must remain externally
 enforced. No paid service, key creation or live authority activation in
 PFS07D1.
+
+## Managed finite Owner runtime (activation candidate)
+
+The activation PR introduces a separate single-name EU SQLite DO data plane
+with an exclusive R2 binding; the previous local/Firestore wire-fenced
+authority remains closed. Its metadata and precharged R2 attempts share
+the same durable transaction, preventing a second metadata budget or
+per-file Firestore writes. The host authenticates only after spending a
+durable admission ticket; tickets and immutable policy caps persist.
+The runtime uses the existing bounded image transformation and host Owner
+identity. See the activation runbook for independent cost review, strict
+allocation, stop, no-refund semantics and remaining release blockers.
