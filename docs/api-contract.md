@@ -1056,10 +1056,24 @@ credential and a fixed allowlist of operations.
 | --- | --- |
 | POST /uploads | Raw JPEG, PNG, or WebP <= 4 MiB; one UUIDv4 Idempotency-Key; 201 private asset receipt |
 | GET /assets/{asset_id} | State and revision |
-| GET /assets/{asset_id}/variants/{variant} | Private WebP (avatar or portrait) |
+| POST /assets/{asset_id}/variants/{variant}/delivery | Single-use signed JSON read permit, no host media response |
 | DELETE /assets/{asset_id} | Revoked/deleted state; no quota refund |
 | GET /admin/usage | Reserved internal counters, hard stops and lease expiry, not provider billing |
 | POST /admin/stop | Durable irreversible stop for this release |
+
+The v2 delivery boundary accepts the exact four-field envelope (body,
+time, nonce, signature) at POST /v2/delivery on the dedicated protected
+storage hostname. A matching provider-authenticated Access audience and
+pinned Owner Access identity, the exact site Origin, the HMAC and the
+durably admitted read ticket are all required. The signature is valid
+for at most 30 seconds of clock skew; the underlying ticket expires
+within 120 seconds and is consumed at most once. A successful response
+is the bounded digest-verified WebP with private no-store and credentialed
+CORS for the exact site origin. GET /v2/session checks Access without
+touching the DO or R2; the off/probe modes cannot deliver files.
+The service path /v1/managed only returns JSON; the previous managed
+variant GET is no longer mounted. Upload remains host-validated and
+re-encoded before the private R2 write.
 
 No public URLs, automatic replay, arbitrary paths, raw provider errors or
 automatic profile attachment. Unknown outcomes are not proof of absence.

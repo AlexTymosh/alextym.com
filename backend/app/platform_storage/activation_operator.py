@@ -13,9 +13,19 @@ import warnings
 from pathlib import Path
 from uuid import uuid4
 
+import httpx
+
 from .activation_review import CEILINGS, GATES, MAX_REVIEW_AGE_MS
 from .domain import Disabled, Invalid, StorageError
-from .managed_client import HEX64, HOST, UUID4, ManagedClient, ManagedSettings
+from .managed_client import (
+    ACCESS_ID,
+    ACCESS_SECRET,
+    HEX64,
+    UUID4,
+    ManagedClient,
+    ManagedSettings,
+    valid_origin,
+)
 
 ROOT = Path(__file__).resolve().parents[3]
 BUCKET = "platform-storage-dev-pilot"
@@ -94,7 +104,7 @@ def _plan(path: Path, *, fresh: bool = True) -> dict:
     now = int(time.time() * 1000)
     if (
         set(p) != PLAN_KEYS
-        or p["v"] != 1
+        or p["v"] != 2
         or not isinstance(p["epoch"], str)
         or not UUID4.fullmatch(p["epoch"])
         or not isinstance(p["account_scope"], str)
@@ -126,17 +136,26 @@ def _plan(path: Path, *, fresh: bool = True) -> dict:
 
 
 def config(
-    account: str, origin: str, mode: str, p: dict | None = None, receipt: dict | None = None
+    account: str,
+    origin: str,
+    mode: str,
+    p: dict | None = None,
+    receipt: dict | None = None,
+    *,
+    site_origin: str,
+    access_aud: str = "",
+    owner_email_hash: str = "",
 ) -> dict:
     scope = _account(account)
-    if not HOST.fullmatch(origin) or mode not in {"off", "bootstrap", "serve"}:
+    if not valid_origin(origin, site_origin) or mode not in {"off", "probe", "bootstrap", "serve"}:
         raise Invalid("Invalid Worker origin or mode")
     result = {
         "name": "platform-storage-managed",
         "main": (ROOT / "infra/cloudflare/platform-storage/managed_worker_entry.mjs").as_posix(),
         "account_id": account,
         "compatibility_date": "2026-12-15",
-        "workers_dev": mode != "off",
+        "workers_dev": False,
+        "routes": [],
         "preview_urls": False,
         "vars": {"PFS_MANAGED_MODE": mode, "PFS_MANAGED_HOST": origin.removeprefix("https://")},
         "durable_objects": {
@@ -145,7 +164,18 @@ def config(
         "migrations": [{"tag": "v1", "new_sqlite_classes": ["ManagedStorageObject"]}],
     }
     if mode != "off":
-        if not p or p["account_scope"] != scope:
+        if not HEX64.fullmatch(access_aud) or not HEX64.fullmatch(owner_email_hash):
+            raise Invalid("Verified Access audience and Owner email hash required")
+        result["routes"] = [{"pattern": origin.removeprefix("https://"), "custom_domain": True}]
+        result["vars"].update(
+            {
+                "PFS_SITE_ORIGIN": site_origin,
+                "PFS_ACCESS_AUD": access_aud,
+                "PFS_ACCESS_OWNER_EMAIL_HASH": owner_email_hash,
+            }
+        )
+    if mode in {"bootstrap", "serve"}:
+        if not p or p.get("v") != 2 or p["account_scope"] != scope:
             raise Disabled("Plan does not match target account")
         result["vars"]["PFS_MANAGED_PLAN"] = json.dumps(p, separators=(",", ":"), sort_keys=True)
     if mode == "serve":
@@ -156,6 +186,7 @@ def config(
                 "epoch": p["epoch"],
                 "account_scope": scope,
                 "origin": origin,
+                "access_aud": access_aud,
             }.items()
         ):
             raise Disabled("Verified one-time bootstrap receipt required")
@@ -165,8 +196,58 @@ def config(
     return result
 
 
-def bootstrap_once(plan: dict, origin: str, path: Path) -> None:
-    if not HOST.fullmatch(origin):
+def probe_once(
+    origin: str,
+    site_origin: str,
+    access_id: str,
+    access_secret: str,
+    *,
+    transport: httpx.BaseTransport | None = None,
+) -> None:
+    """One non-R2 service-authentication check; never follow redirects."""
+    if (
+        not valid_origin(origin, site_origin)
+        or not ACCESS_ID.fullmatch(access_id)
+        or not ACCESS_SECRET.fullmatch(access_secret)
+    ):
+        raise Invalid("Invalid protected probe configuration")
+    try:
+        with httpx.Client(
+            transport=transport or httpx.HTTPTransport(retries=0, verify=True, trust_env=False),
+            follow_redirects=False,
+            trust_env=False,
+            timeout=httpx.Timeout(8, connect=4),
+        ) as client:
+            with client.stream(
+                "GET",
+                origin + "/v2/probe",
+                headers={
+                    "CF-Access-Client-Id": access_id,
+                    "CF-Access-Client-Secret": access_secret,
+                    "Accept-Encoding": "identity",
+                },
+            ) as reply:
+                if (
+                    reply.status_code != 200
+                    or reply.headers.get("content-type", "").split(";")[0] != "application/json"
+                    or reply.headers.get("content-encoding") not in (None, "identity")
+                ):
+                    raise Disabled("Protected probe denied")
+                body = bytearray()
+                for chunk in reply.iter_raw(chunk_size=4096):
+                    if len(body) + len(chunk) > 4096:
+                        raise Disabled("Invalid probe response")
+                    body.extend(chunk)
+                if json.loads(body) != {"authenticated": True, "mode": "probe"}:
+                    raise Disabled("Invalid probe response")
+    except (httpx.HTTPError, httpx.StreamError, ValueError):
+        raise Disabled("Protected probe failed; no automatic retry") from None
+
+
+def bootstrap_once(
+    plan: dict, origin: str, path: Path, *, site_origin: str, access_aud: str
+) -> None:
+    if not valid_origin(origin, site_origin) or not HEX64.fullmatch(access_aud):
         raise Invalid("Invalid Worker origin")
     # Explicit operator action. No secret arguments, echo, CI or retry.
     if not sys_stdin_private():
@@ -176,11 +257,24 @@ def bootstrap_once(plan: dict, origin: str, path: Path) -> None:
     with warnings.catch_warnings():
         warnings.simplefilter("error", getpass.GetPassWarning)
         secret = getpass.getpass("Temporary bootstrap key (64 hex, masked): ")
-    if not HEX64.fullmatch(secret):
+        access_id = getpass.getpass("Scoped Access service client ID (masked): ")
+        access_secret = getpass.getpass("Scoped Access service client secret (masked): ")
+    if (
+        not HEX64.fullmatch(secret)
+        or not ACCESS_ID.fullmatch(access_id)
+        or not ACCESS_SECRET.fullmatch(access_secret)
+    ):
         raise Invalid("Invalid bootstrap key")
-    base = {"epoch": plan["epoch"], "account_scope": plan["account_scope"], "origin": origin}
+    base = {
+        "epoch": plan["epoch"],
+        "account_scope": plan["account_scope"],
+        "origin": origin,
+        "access_aud": access_aud,
+    }
     _write(path, {**base, "result": "attempted"})
-    c = ManagedClient(ManagedSettings(origin, secret, plan["epoch"], plan["expires_ms"]))
+    c = ManagedClient(
+        ManagedSettings(origin, secret, plan["epoch"], plan["expires_ms"], access_id, access_secret)
+    )
     reply = c.request("bootstrap")
     if (
         reply.status != 200
@@ -208,7 +302,10 @@ def main() -> None:
     c = sub.add_parser("config")
     c.add_argument("--account-id", required=True)
     c.add_argument("--origin", required=True)
-    c.add_argument("--mode", choices=["off", "bootstrap", "serve"], required=True)
+    c.add_argument("--mode", choices=["off", "probe", "bootstrap", "serve"], required=True)
+    c.add_argument("--site-origin", required=True)
+    c.add_argument("--access-aud", default="")
+    c.add_argument("--owner-email-hash", default="")
     c.add_argument("--plan", type=Path)
     c.add_argument("--receipt", type=Path)
     c.add_argument("--output", type=Path, required=True)
@@ -216,6 +313,11 @@ def main() -> None:
     b.add_argument("--plan", type=Path, required=True)
     b.add_argument("--origin", required=True)
     b.add_argument("--attempt", type=Path, required=True)
+    b.add_argument("--site-origin", required=True)
+    b.add_argument("--access-aud", required=True)
+    probe = sub.add_parser("probe")
+    probe.add_argument("--origin", required=True)
+    probe.add_argument("--site-origin", required=True)
     args = parser.parse_args()
     try:
         if args.action == "template":
@@ -223,9 +325,39 @@ def main() -> None:
         elif args.action == "config":
             p = _plan(args.plan) if args.mode != "off" and args.plan else None
             receipt = _read(args.receipt) if args.receipt else None
-            _write(args.output, config(args.account_id, args.origin, args.mode, p, receipt))
+            _write(
+                args.output,
+                config(
+                    args.account_id,
+                    args.origin,
+                    args.mode,
+                    p,
+                    receipt,
+                    site_origin=args.site_origin,
+                    access_aud=args.access_aud,
+                    owner_email_hash=args.owner_email_hash,
+                ),
+            )
+        elif args.action == "probe":
+            if (
+                not sys_stdin_private()
+                or input("Type PROBE to authorize one no-R2 request: ") != "PROBE"
+            ):
+                raise Disabled("Probe not authorized")
+            with warnings.catch_warnings():
+                warnings.simplefilter("error", getpass.GetPassWarning)
+                access_id = getpass.getpass("Scoped Access service client ID (masked): ")
+                access_secret = getpass.getpass("Scoped Access service client secret (masked): ")
+            probe_once(args.origin, args.site_origin, access_id, access_secret)
+            print("Protected probe acknowledged. No R2 operation requested.")
         else:
-            bootstrap_once(_plan(args.plan), args.origin, args.attempt)
+            bootstrap_once(
+                _plan(args.plan),
+                args.origin,
+                args.attempt,
+                site_origin=args.site_origin,
+                access_aud=args.access_aud,
+            )
     except (OSError, ValueError, StorageError, getpass.GetPassWarning):
         raise SystemExit(
             "Operator command refused or outcome unknown. No automatic retry."

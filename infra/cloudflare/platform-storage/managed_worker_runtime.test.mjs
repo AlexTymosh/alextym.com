@@ -7,13 +7,13 @@ import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { test } from "node:test";
-import { sign } from "./managed_protocol.mjs";
+import { digest, sign } from "./managed_protocol.mjs";
 
 if (!globalThis.crypto) Object.defineProperty(globalThis, "crypto", { value: webcrypto });
 const version = "5.20261217.1";
 const id = () => randomUUID().replaceAll("-", "");
 const root = dirname(fileURLToPath(import.meta.url));
-const host = "platform-storage-managed.synthetic.workers.dev";
+const host = "storage.synthetic.example";
 const secret = "ab".repeat(32), bootstrap = "cd".repeat(32), owner = "ef".repeat(32);
 const image = "UklGRjoAAABXRUJQVlA4IC4AAACQAQCdASoCAAIAAUAmJaACdLoAA5gA/vtV4/+lwf/S4P/pcH/pcH8bss4bpAAA";
 
@@ -27,7 +27,7 @@ test("managed native local SQLite and R2: private lifecycle and stop survive res
   const { Miniflare, convertV4MiniflareOptions } = await import(pathToFileURL(createRequire(join(prefix, "package.json")).resolve("miniflare")).href);
   const persist = await mkdtemp(join(tmpdir(), "pfs-managed-local-"));
   const now = Date.now();
-  const policy = { v: 1, epoch: id(), account_scope: "ab".repeat(32), observed_ms: now - 1000, expires_ms: now + 300_000,
+  const policy = { v: 2, epoch: id(), account_scope: "ab".repeat(32), observed_ms: now - 1000, expires_ms: now + 300_000,
     allocation: { r2_bytes: 500_000, r2_a: 20, r2_b: 20, calls: 100 },
     stop: { r2_bytes: 450_000, r2_a: 18, r2_b: 18, calls: 90 }, a_multiplier: 1, b_multiplier: 1 };
   const deployment = "managed_worker_entry.mjs";
@@ -49,7 +49,9 @@ test("managed native local SQLite and R2: private lifecycle and stop survive res
       durableObjects: { PFS_MANAGED_DO: { className: "ManagedStorageObject", useSQLite: true } },
       ...(mode === "serve" ? { r2Buckets: ["PFS_MEDIA"] } : {}),
       outboundService: () => { throw Error("External network forbidden"); },
-      bindings: { PFS_MANAGED_MODE: mode, PFS_MANAGED_HOST: host, PFS_MANAGED_PLAN: JSON.stringify(policy),
+      bindings: { PFS_MANAGED_MODE: mode, PFS_MANAGED_HOST: host, PFS_SITE_ORIGIN: "https://synthetic.example",
+        PFS_ACCESS_AUD: "12".repeat(32), PFS_ACCESS_OWNER_EMAIL_HASH: await digest(new TextEncoder().encode("owner@example.invalid")),
+        PFS_MANAGED_PLAN: JSON.stringify(policy),
         PFS_MANAGED_KEY: secret, ...(mode === "bootstrap" ? { PFS_MANAGED_BOOTSTRAP_KEY: bootstrap } : {}) },
     });
     assert.equal(options.host, "127.0.0.1"); assert.equal(options.cf, false);
@@ -70,6 +72,10 @@ test("managed native local SQLite and R2: private lifecycle and stop survive res
   async function send(message, nonce = id(), key = mode === "bootstrap" ? bootstrap : secret) {
     const body = new TextEncoder().encode(JSON.stringify({ epoch: policy.epoch, ...message }));
     const timestamp = String(Date.now()), signature = await sign(key, timestamp, nonce, body);
+    if (message.action === "read") return mf.dispatchFetch("https://" + host + "/v2/delivery", {
+      method: "POST", redirect: "manual", headers: { "content-type": "text/plain;charset=UTF-8", origin: "https://synthetic.example" },
+      body: JSON.stringify({ body: new TextDecoder().decode(body), time: timestamp, nonce, signature }),
+    });
     return mf.dispatchFetch("https://" + host + "/v1/managed", {
       method: "POST", redirect: "manual", headers: { "content-type": "application/json",
         "x-pfs-time": timestamp, "x-pfs-nonce": nonce, "x-pfs-signature": signature }, body,
@@ -84,9 +90,13 @@ test("managed native local SQLite and R2: private lifecycle and stop survive res
   const asset = id();
   try {
     // Actual deploy entrypoint must fail closed in local workerd, which
-    // does not implement geographical jurisdiction. Never claim EU is verified.
+    // has neither provider Access context nor geographical jurisdiction. Never claim either is verified.
     await restart("bootstrap", deployment);
     assert.equal((await send({ action: "bootstrap" })).status, 403);
+    await restart("probe");
+    const probe = await mf.dispatchFetch("https://" + host + "/v2/probe");
+    assert.equal(probe.status, 200);
+    assert.deepEqual(await probe.json(), { authenticated: true, mode: "probe" });
     await restart("serve");
     assert.equal((await call("usage")).status, 403);
     await restart("bootstrap");
@@ -98,6 +108,7 @@ test("managed native local SQLite and R2: private lifecycle and stop survive res
     assert.equal((await call("read", { asset, variant: "portrait" }, secret)).status, 404);
     const read = await call("read", { asset, variant: "portrait" });
     assert.equal(read.status, 200);
+    assert.equal(read.headers.get("access-control-allow-origin"), "https://synthetic.example");
     assert.equal(Buffer.from(await read.arrayBuffer()).toString("base64"), image);
     assert.equal((await call("delete", { asset })).status, 200);
     await restart("serve");
@@ -113,5 +124,5 @@ test("managed native local SQLite and R2: private lifecycle and stop survive res
   } finally {
     try { if (mf) await mf.dispose(); } finally { await rm(persist, { recursive: true, force: true }); }
   }
-  await writeFile(report, JSON.stringify({ version, lifecycle: true, authorization: true, durable_stop: true, provider_io_enabled: false, deployment_fails_closed: true, jurisdiction_verified: false }) + "\n", { flag: "wx" });
+  await writeFile(report, JSON.stringify({ version, lifecycle: true, authorization: true, durable_stop: true, provider_io_enabled: false, deployment_fails_closed: true, jurisdiction_verified: false, direct_delivery: true, provider_access_verified: false }) + "\n", { flag: "wx" });
 });

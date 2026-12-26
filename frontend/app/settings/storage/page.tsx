@@ -3,6 +3,7 @@ import { currentLabSession } from "../../../lib/portfolio-lab/project-access-ser
 import { getOwnerUid, isLabEnabled } from "../../../lib/portfolio-lab/firebase-server";
 import { storageOwnerReadiness } from "../../../lib/portfolio-lab/storage-owner-readiness";
 import styles from "../../../components/settings.module.css";
+import { storageOriginForSite } from "../../../lib/portfolio-lab/storage-direct-delivery";
 import StorageOwnerPilot from "../../../components/storage-owner-pilot";
 
 export const dynamic = "force-dynamic";
@@ -15,7 +16,8 @@ export default async function StorageSettingsPage() {
   const readiness = storageOwnerReadiness(session.uid, getOwnerUid());
   if (!readiness) notFound();
 
-  const showPilot = process.env.PLATFORM_STORAGE_OWNER_PILOT_UI === "true";
+  const storageOrigin = storageOriginForSite(process.env.PFS_SITE_ORIGIN || "", process.env.PLATFORM_STORAGE_OWNER_PILOT_ORIGIN || "");
+  const showPilot = process.env.PLATFORM_STORAGE_OWNER_PILOT_UI === "true" && storageOrigin !== null;
 
   // No automatic storage API calls, polling, or guessed quota values. This page reports
   // release policy only; it cannot attest to external account configuration.
@@ -29,7 +31,7 @@ export default async function StorageSettingsPage() {
       <div><dt>Hard stop policy</dt><dd>{readiness.policy.hardStopPercent}% of internal allocation</dd></div>
       <div><dt>Charged usage</dt><dd>Unavailable (no verified snapshot)</dd></div>
       <div><dt>Paid usage policy</dt><dd>Target zero; intentional paid usage not permitted</dd></div>
-      <div><dt>Provider billing risk</dt><dd>{showPilot ? "Separate release approval required; no provider invoice cap verified" : "Residual risk accepted; no provider invoice cap verified"}</dd></div>
+      <div><dt>Provider billing risk</dt><dd>Separate release approval required; no provider invoice cap verified</dd></div>
       <div><dt>Provider account state</dt><dd>Not verified by this page</dd></div>
     </dl>
     <h3>Release requirements</h3>
@@ -41,7 +43,7 @@ export default async function StorageSettingsPage() {
       </div>)}
     </dl>
     <h3>Administration</h3>
-    {showPilot ? <StorageOwnerPilot/> : <p className={styles.description}>Usage, dry-run reconciliation and emergency stop are unavailable
+    {showPilot && storageOrigin ? <StorageOwnerPilot storageOrigin={storageOrigin}/> : <p className={styles.description}>Usage, dry-run reconciliation and emergency stop are unavailable
       through this page. Activation and restart remain unavailable. No quota or billing guarantee is
       implied by the displayed policy.</p>}
   </section>;

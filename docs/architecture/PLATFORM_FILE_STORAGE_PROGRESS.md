@@ -3017,3 +3017,62 @@ the user's full checkout.
 - Pinned local workerd: 28/28 Node cases (zero skips); managed local SQLite/R2 lifecycle, authorization and durable stop verified. Deploy entrypoint fails closed without EU support; actual jurisdiction remains unverified.
 - Provider I/O disabled; no cloud release approval inferred.
 - Next: verify exact published commit and Draft PR CI, then separately review live account/activation gates.
+
+## PFS isolated delivery — post-activation follow-up (2026-12-26)
+
+- Control checkpoint: PR #435 merged into main, squash
+  `41420c93f56d6862b6d3ce3d922567e2c5a86875`. GitHub main was compared
+  with this hash and was identical. Prior PR CI was green; it is not
+  evidence for the new code or live release.
+- New branch to publish: `feat/platform-storage-isolated-delivery`.
+  Patch is based on the exact GitHub blob identities from that main.
+  New head, PR and remote checks are pending installation/publication.
+- Code: custom first-party storage hostname, Access context and audience
+  verification, pinned Owner email for browser reads, scoped service
+  authentication for the host, no workers.dev or preview ingress.
+  The protected no-binding probe and one-shot masked service check
+  permit preflight without a DO or R2 operation. Bootstrap remains
+  separately gated; v2 review/approval replaces v1. No reuse of old
+  plans or restart of an initialized namespace.
+- Read path: Next BFF -> existing Firebase Owner and durable admission ->
+  short-lived JSON permit -> browser sends credentialed same-site POST
+  directly to Cloudflare -> same fixed EU DO and reserved R2 GET.
+  Read tickets remain single-use, short-lived, bounded and no-store;
+  exact Origin, HMAC, Access identity, object state and byte digest are
+  required. The service path refuses read and any image response.
+- Uploads retain bounded trusted Python child-process re-encoding and
+  therefore still transfer source bytes through Vercel/Render. No raw
+  originals, public media URL or new profile attachment. No changes
+  to rooms, games, existing avatars or other projects. No new cloud
+  dependencies or broad account Access rule. All indirect-resource
+  review floors remain conservative, with the same 70%/90% allocation,
+  lifetime R2 caps, no refund, no automatic retries and durable stop.
+- Local preparation: 10 Python unittests with available dependencies,
+  Ruff format/check (0.15.20), 28 portable Node tests passed; one native
+  runtime opt-in skipped because pinned Miniflare is unavailable in
+  this execution environment. Four frontend contract tests passed
+  using a small local Playwright config; targeted TypeScript and ESLint
+  passed against the available source with a minimal generated-catalog
+  fixture. Eight repository hygiene tests and the raw Cyrillic scan
+  passed on the clean verified source subset; the patch applied cleanly
+  to all 25 paths in a separate exact-blob worktree. Full locked Python, full frontend typecheck, hygiene and
+  genuine local pinned workerd without skips are required by installer.
+- Live provider Access, custom route, exact account budgets, physical
+  kill switch, EU location and actual managed R2 transaction remain
+  unverified. No credentials created, routes deployed, variables changed
+  or provider operations performed in this increment. No new billing
+  risk acceptance inferred from the old one-shot microtest.
+- Next: publish the single follow-up PR and verify exact CI; then obtain
+  specific approval for the protected no-R2 probe, verify Access on the
+  real dedicated hostname, and only after valid account-wide review and
+  explicit residual-risk decision enable the finite Owner pilot. If any
+  prerequisite is unknown, keep storage off. Production attachment,
+  other users/projects and long-term rollover remain out of scope.
+- Current runbook: `docs/runbooks/PLATFORM_FILE_STORAGE_ACTIVATION.md`.
+
+### Isolated delivery - local publication acceptance
+- Branch: feat/platform-storage-isolated-delivery; input head: 41420c93f56d6862b6d3ce3d922567e2c5a86875; integrated main: 41420c93f56d6862b6d3ce3d922567e2c5a86875.
+- Locked targeted pytest, Ruff, repository hygiene, frontend typecheck, targeted ESLint and frontend storage contract tests passed.
+- Pinned local workerd: 29/29 Node cases (zero skips); synthetic direct delivery, SQLite/R2 lifecycle, authorization and durable stop verified. Provider Access and EU jurisdiction remain unverified.
+- Provider I/O disabled; no cloud release approval inferred.
+- Next: verify exact published commit and Draft PR CI, then separately approve and verify the protected no-R2 probe and actual account review.

@@ -16,12 +16,22 @@ import httpx
 from .domain import Disabled, Invalid
 
 HOST = re.compile(
-    r"^https://platform-storage-managed\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.workers\.dev$"
+    r"^https://storage\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$"
 )
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
 UUID4 = re.compile(r"^[0-9a-f]{12}4[0-9a-f]{3}[89ab][0-9a-f]{15}$")
-MAX_RESPONSE = 330 * 1024
+ACCESS_ID = re.compile(r"^[a-zA-Z0-9._-]{1,256}\.access$")
+ACCESS_SECRET = re.compile(r"^[a-zA-Z0-9._-]{16,256}$")
 MAX_REQUEST = 500_000
+
+
+def valid_origin(origin: str, site: str) -> bool:
+    return bool(
+        HOST.fullmatch(origin)
+        and site.startswith("https://")
+        and origin == "https://storage." + site.removeprefix("https://")
+        and not origin.endswith((".workers.dev", ".pages.dev", ".vercel.app", ".onrender.com"))
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -30,6 +40,8 @@ class ManagedSettings:
     secret: str = field(repr=False)
     epoch: str
     expires_ms: int
+    access_id: str = field(repr=False)
+    access_secret: str = field(repr=False)
 
     @classmethod
     def from_env(cls, env: Mapping[str, str]) -> ManagedSettings | None:
@@ -38,7 +50,7 @@ class ManagedSettings:
         if (
             env.get("STORAGE_ALLOW_PAID_USAGE", "false") != "false"
             or env.get("PLATFORM_STORAGE_ENABLED", "false") != "false"
-            or env.get("PFS_MANAGED_RELEASE_APPROVAL") != "OWNER_PILOT_VERIFIED_BOUNDS"
+            or env.get("PFS_MANAGED_RELEASE_APPROVAL") != "OWNER_PILOT_V2_VERIFIED_BOUNDS"
             or env.get("PORTFOLIO_LAB_ENABLED") != "true"
             or not env.get("PORTFOLIO_LAB_OWNER_UID", "").strip()
         ):
@@ -47,8 +59,12 @@ class ManagedSettings:
         secret = env.get("PFS_MANAGED_KEY", "")
         epoch = env.get("PFS_MANAGED_EPOCH", "")
         expiry = env.get("PFS_MANAGED_EXPIRES_MS", "")
+        access_id = env.get("PFS_ACCESS_CLIENT_ID", "")
+        access_secret = env.get("PFS_ACCESS_CLIENT_SECRET", "")
         if (
-            not HOST.fullmatch(origin)
+            not valid_origin(origin, env.get("PFS_SITE_ORIGIN", ""))
+            or not ACCESS_ID.fullmatch(access_id)
+            or not ACCESS_SECRET.fullmatch(access_secret)
             or not HEX64.fullmatch(secret)
             or not UUID4.fullmatch(epoch)
             or not re.fullmatch(r"\d{13}", expiry)
@@ -57,7 +73,7 @@ class ManagedSettings:
         now = int(time.time() * 1000)
         if not now < int(expiry) <= now + 86_400_000:
             raise Disabled("Finite release required")
-        return cls(origin, secret, epoch, int(expiry))
+        return cls(origin, secret, epoch, int(expiry), access_id, access_secret)
 
 
 @dataclass(frozen=True, slots=True)
@@ -89,6 +105,8 @@ class ManagedClient:
     def request(self, action: str, **fields) -> ManagedReply:
         if int(time.time() * 1000) >= self.config.expires_ms:
             raise Disabled("Release expired")
+        if action == "read":
+            raise Invalid("Read requires direct delivery")
         data = json.dumps(
             {"epoch": self.config.epoch, "action": action, **fields},
             separators=(",", ":"),
@@ -97,6 +115,8 @@ class ManagedClient:
         if len(data) > MAX_REQUEST:
             raise Invalid("Managed request too large")
         headers = signed_headers(self.config.secret, data)
+        headers["CF-Access-Client-Id"] = self.config.access_id
+        headers["CF-Access-Client-Secret"] = self.config.access_secret
         transport = self._transport or httpx.HTTPTransport(retries=0, verify=True, trust_env=False)
         try:
             with httpx.Client(
@@ -120,16 +140,16 @@ class ManagedClient:
                     } or response.headers.get("content-encoding") not in (None, "identity"):
                         raise Disabled("Unexpected managed response")
                     media = response.headers.get("content-type", "").split(";")[0]
-                    if media not in {"application/json", "image/webp"}:
+                    if media != "application/json":
                         raise Disabled("Unexpected managed response")
-                    limit = MAX_RESPONSE if media == "image/webp" else 4096
+                    limit = 4096
                     result = bytearray()
                     for chunk in response.iter_raw(chunk_size=8192):
                         if len(result) + len(chunk) > limit:
                             raise Disabled("Managed response too large")
                         result.extend(chunk)
                     return ManagedReply(response.status_code, bytes(result), media)
-        except (httpx.HTTPError, ValueError):
+        except (httpx.HTTPError, httpx.StreamError, ValueError):
             raise Disabled("Managed exchange failed; no automatic retry") from None
 
     def admit(self, operation: str) -> str:
@@ -143,6 +163,36 @@ class ManagedClient:
         except (ValueError, TypeError, KeyError):
             pass
         raise Disabled("Invalid admission response")
+
+    def delivery(self, *, ticket: str, owner: str, asset: str, variant: str) -> dict:
+        if int(time.time() * 1000) >= self.config.expires_ms:
+            raise Disabled("Release expired")
+        if (
+            not UUID4.fullmatch(ticket)
+            or not UUID4.fullmatch(asset)
+            or not HEX64.fullmatch(owner)
+            or variant not in ("avatar", "portrait")
+        ):
+            raise Invalid("Invalid delivery request")
+        data = json.dumps(
+            {
+                "epoch": self.config.epoch,
+                "action": "read",
+                "ticket": ticket,
+                "owner": owner,
+                "asset": asset,
+                "variant": variant,
+            },
+            separators=(",", ":"),
+            ensure_ascii=True,
+        ).encode()
+        headers = signed_headers(self.config.secret, data)
+        return {
+            "body": data.decode("ascii"),
+            "time": headers["X-PFS-Time"],
+            "nonce": headers["X-PFS-Nonce"],
+            "signature": headers["X-PFS-Signature"],
+        }
 
     def owner(self, uid: str) -> str:
         return hashlib.sha256(b"pfs-owner-v1\0" + uid.encode()).hexdigest()

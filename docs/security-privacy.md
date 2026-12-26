@@ -579,3 +579,20 @@ Security is acceptable when:
 - logs do not contain sensitive data.
 
 The optional Preferans nickname is a display-only label managed by the platform Owner through the private access-management page. It is UID-bound, validated, preserved on ordinary profile writes and never used for login, admission, grant evaluation or public RAG. Room-member profile access is unchanged; aliases are not included in the room directory or public account responses.
+
+## Conditional managed storage delivery
+
+The disabled-by-default Owner pilot requires the existing Firebase Owner
+identity plus an exact-hostname Cloudflare Access application. The
+backend authenticates to the Worker using a scoped Access service token
+and a separate HMAC secret; neither is issued to the browser. A read
+permit is a short-lived signed JSON POST envelope, not a URL, cookie or
+provider credential. Replays are refused by a durable, nonrefundable
+ticket. The Worker accepts only the configured site Origin and a
+provider-verified Access audience and Owner email for direct delivery.
+Do not trust caller-supplied Access headers or enable wildcard CORS.
+Images are digest verified, size bounded and never publicly cached.
+Uploads retain the existing bounded trusted re-encoder. The new path
+does not change profile avatars, SamePlace ACLs or legacy photo services.
+Worker, Access, R2, host and identity quotas remain independently reviewed;
+neither the app nor local tests establish a provider invoice cap.

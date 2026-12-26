@@ -9,7 +9,7 @@ export function storageOwnerReadiness(sessionUid: string, pinnedOwnerUid: string
     availability: "disabled",
     gateway: "not-mounted",
     avatarSource: "legacy-profile",
-    policy: { internalFreeSharePercent: 70, hardStopPercent: 90, paidUsage: "forbidden", residualBillingRisk: "accepted" },
+    policy: { internalFreeSharePercent: 70, hardStopPercent: 90, paidUsage: "forbidden", residualBillingRisk: "separate-approval-required" },
     // No verified counters, timestamps or balance. Unknown must never become zero.
     usage: null,
     providerAccountState: "unverified",

@@ -1,12 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { LAB_SESSION_COOKIE, isLabEnabled } from "../../../../lib/portfolio-lab/firebase-server";
+import { storageOriginForSite } from "../../../../lib/portfolio-lab/storage-direct-delivery";
 import { hasSameOrigin } from "../../../../lib/portfolio-lab/session-origin";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const MAX_BODY = 4 * 1024 * 1024;
-const MAX_REPLY = 330 * 1024;
 const uuid = /^[0-9a-f]{32}$|^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const headers = { "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer" };
 const denied = (status: number) => NextResponse.json({ detail: "Storage request denied or unavailable" }, { status, headers });
@@ -39,7 +39,8 @@ async function bounded(body: ReadableStream<Uint8Array> | null, limit: number): 
 // The backend independently verifies the current pinned Owner after admission.
 export async function POST(request: NextRequest) {
   if (!isLabEnabled() || process.env.PLATFORM_STORAGE_OWNER_PILOT_UI !== "true") return denied(404);
-  if (!hasSameOrigin(request)) return denied(403);
+  if (!hasSameOrigin(request) || !storageOriginForSite(process.env.PFS_SITE_ORIGIN || "", process.env.PLATFORM_STORAGE_OWNER_PILOT_ORIGIN || "") ||
+      request.headers.get("origin") !== process.env.PFS_SITE_ORIGIN) return denied(403);
   const session = request.cookies.get(LAB_SESSION_COOKIE)?.value;
   if (!session || session.length > 8192 || !/^[\x21-\x7e]+$/.test(session)) return denied(401);
   const op = request.nextUrl.searchParams.get("op");
@@ -66,7 +67,7 @@ export async function POST(request: NextRequest) {
       path = "/admin/stop"; method = "POST";
     } else if (uuid.test(asset)) {
       path = "/assets/" + asset;
-      if (op === "read" && (variant === "avatar" || variant === "portrait")) path += "/variants/" + variant;
+      if (op === "read" && (variant === "avatar" || variant === "portrait")) { path += "/variants/" + variant + "/delivery"; method = "POST"; }
       else if (op === "delete") method = "DELETE";
       else if (op !== "status") return denied(422);
     } else return denied(422);
@@ -78,8 +79,8 @@ export async function POST(request: NextRequest) {
     });
     if (!upstream.ok) return denied([401, 403, 404, 409, 413, 415, 422, 429].includes(upstream.status) ? upstream.status : 503);
     const media = upstream.headers.get("content-type")?.split(";")[0];
-    if (media !== "application/json" && (op !== "read" || media !== "image/webp")) return denied(503);
-    const data = await bounded(upstream.body, media === "image/webp" ? MAX_REPLY : 4096);
+    if (media !== "application/json") return denied(503);
+    const data = await bounded(upstream.body, 4096);
     return new NextResponse(data, { status: upstream.status, headers: { ...headers, "Content-Type": media } });
   } catch {
     return denied(503); // no automatic retry or provider error disclosure
