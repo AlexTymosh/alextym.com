@@ -1,13 +1,14 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { retrievePortrait, storageOriginForSite } from "../lib/portfolio-lab/storage-direct-delivery";
 
 type Usage = { usage: Record<string, number>; stop: Record<string, number>; stopped: boolean; expires_ms: number };
 const metrics = [
   ["r2_bytes", "Reserved bytes"], ["r2_a", "Reserved Class A"], ["r2_b", "Reserved Class B"], ["calls", "Admitted requests"],
 ] as const;
 
-export default function StorageOwnerPilot() {
+export default function StorageOwnerPilot({ storageOrigin }: { storageOrigin: string }) {
   const [usage, setUsage] = useState<Usage | null>(null);
   const [asset, setAsset] = useState("");
   const [file, setFile] = useState<File | null>(null);
@@ -18,6 +19,9 @@ export default function StorageOwnerPilot() {
 
   async function operation(op: string) {
     if (running.current || stopped) return;
+    if (!storageOriginForSite(window.location.origin, storageOrigin)) {
+      setStatus("Storage is not available on this site origin."); return;
+    }
     if ((op === "delete" || op === "stop") && !window.confirm(op === "stop" ? "Stop storage for this release? Restart requires review." : "Revoke and delete this asset?")) return;
     if (op === "upload" && (!file || file.size > 4 * 1024 * 1024 || !["image/jpeg", "image/png", "image/webp"].includes(file.type))) {
       setStatus("Choose a JPEG, PNG or WebP file of at most 4 MiB."); return;
@@ -36,7 +40,7 @@ export default function StorageOwnerPilot() {
       });
       if (!response.ok) throw new Error(String(response.status));
       if (op === "read") {
-        const url = URL.createObjectURL(await response.blob());
+        const url = URL.createObjectURL(await retrievePortrait(storageOrigin, window.location.origin, await response.json()));
         const link = document.createElement("a");
         link.href = url; link.download = "storage-portrait.webp"; link.click();
         window.setTimeout(() => URL.revokeObjectURL(url), 1000);
@@ -54,7 +58,7 @@ export default function StorageOwnerPilot() {
         }
       }
     } catch {
-      setStatus("Request failed or outcome unknown. Do not repeat automatically. For an upload, retain the asset ID and check its state.");
+      setStatus("Request failed or outcome unknown. Do not repeat automatically. For retrieval, verify the protected storage session. For an upload, retain the asset ID and check its state.");
     } finally {
       running.current = false; setBusy(false);
     }
@@ -62,7 +66,13 @@ export default function StorageOwnerPilot() {
 
   return <section aria-label="Managed storage Owner pilot">
     <h3>Owner pilot</h3>
-    <p>Finite reviewed release. Each request spends a reserved ticket. No automatic refresh, retry or avatar replacement.</p>
+    <p>Finite reviewed release. Each operation spends a reserved ticket. No automatic refresh, retry or avatar replacement.
+      Uploads are checked and re-encoded on the server; portraits are retrieved directly from protected storage.</p>
+    <button type="button" disabled={busy || stopped} onClick={() => {
+      const origin = storageOriginForSite(window.location.origin, storageOrigin);
+      if (origin) window.open(origin + "/v2/session", "_blank", "noopener,noreferrer");
+      else setStatus("Storage is not available on this site origin.");
+    }}>Sign in to protected storage</button>{" "}
     <button type="button" disabled={busy || stopped} onClick={() => void operation("usage")}>Refresh internal usage</button>{" "}
     <button type="button" disabled={busy || stopped} onClick={() => void operation("stop")}>Emergency stop</button>
     {usage && <dl>{metrics.map(([key, label]) => <div key={key}>

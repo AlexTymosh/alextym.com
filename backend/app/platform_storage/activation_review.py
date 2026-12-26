@@ -39,6 +39,8 @@ GATES = (
     "exclusive_binding_no_other_writers",
     "account_history_and_lag_bounded",
     "ingress_and_delivery_cost_bounded",
+    "access_policy_and_custom_domain_verified",
+    "direct_delivery_boundary_verified",
     "host_and_auth_cost_bounded",
     "namespace_no_rollback",
     "physical_kill_switch_verified",
@@ -163,7 +165,7 @@ def compile_review(evidence: dict, *, now_ms: int, previous: dict | None = None)
     if stop["r2_bytes"] < MAX_OUTPUT or stop["r2_a"] < 2 * a_mult or stop["r2_b"] < b_mult:
         raise Disabled("Insufficient capacity for one bounded asset")
     result = {
-        "v": 1,
+        "v": 2,
         "epoch": epoch.hex,
         "account_scope": account,
         "observed_ms": observed,

@@ -10,7 +10,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
 from PIL import Image
 
-from app.platform_storage.activation_operator import config, template
+from app.platform_storage.activation_operator import config, probe_once, template
 from app.platform_storage.activation_review import CEILINGS, GATES, compile_review
 from app.platform_storage.domain import Disabled, Invalid
 from app.platform_storage.managed_client import ManagedClient, ManagedReply, ManagedSettings
@@ -102,29 +102,48 @@ class ReviewTests(unittest.TestCase):
 
     def test_config_is_disabled_and_serve_requires_matching_bootstrap(self):
         account = "ab" * 16
-        origin = "https://platform-storage-managed.fixture.workers.dev"
+        origin = "https://storage.fixture.example"
         t = template(account)
         self.assertTrue(all(value is False for value in t["gates"].values()))
         self.assertTrue(all(row["allowance"] is None for row in t["rows"].values()))
-        off = config(account, origin, "off")
+        options = {
+            "site_origin": "https://fixture.example",
+            "access_aud": "12" * 32,
+            "owner_email_hash": "34" * 32,
+        }
+        off = config(account, origin, "off", **options)
         self.assertFalse(off["workers_dev"])
         self.assertNotIn("r2_buckets", off)
+        self.assertEqual(off["routes"], [])
+        probe = config(account, origin, "probe", **options)
+        self.assertFalse(probe["workers_dev"])
+        self.assertNotIn("r2_buckets", probe)
+        self.assertNotIn("PFS_MANAGED_PLAN", probe["vars"])
+        with self.assertRaises(Invalid):
+            config(account, "https://storage.attacker.example", "probe", **options)
         e = evidence()
         e["account_scope"] = t["account_scope"]
         p = compile_review(e, now_ms=e["observed_ms"])
-        self.assertNotIn("r2_buckets", config(account, origin, "bootstrap", p))
+        self.assertNotIn("r2_buckets", config(account, origin, "bootstrap", p, **options))
         with self.assertRaises(Disabled):
-            config(account, origin, "serve", p)
+            config(account, origin, "serve", p, **options)
         receipt = {
             "result": "initialized",
             "epoch": p["epoch"],
             "account_scope": p["account_scope"],
             "origin": origin,
+            "access_aud": options["access_aud"],
         }
-        serve = config(account, origin, "serve", p, receipt)
+        serve = config(account, origin, "serve", p, receipt, **options)
         self.assertEqual(serve["r2_buckets"][0]["jurisdiction"], "eu")
         self.assertFalse(serve["r2_buckets"][0]["remote"])
         self.assertFalse(serve["preview_urls"])
+        self.assertFalse(serve["workers_dev"])
+        self.assertEqual(
+            serve["routes"], [{"pattern": "storage.fixture.example", "custom_domain": True}]
+        )
+        with self.assertRaises(Disabled):
+            config(account, origin, "serve", {**p, "v": 1}, receipt, **options)
 
     def test_disabled_default_and_missing_approval(self):
         self.assertIsNone(ManagedSettings.from_env({}))
@@ -132,33 +151,80 @@ class ReviewTests(unittest.TestCase):
             ManagedSettings.from_env({"PLATFORM_STORAGE_MANAGED_ENABLED": "true"})
         e = {
             "PLATFORM_STORAGE_MANAGED_ENABLED": "true",
-            "PFS_MANAGED_RELEASE_APPROVAL": "OWNER_PILOT_VERIFIED_BOUNDS",
+            "PFS_MANAGED_RELEASE_APPROVAL": "OWNER_PILOT_V2_VERIFIED_BOUNDS",
             "PORTFOLIO_LAB_ENABLED": "true",
             "PORTFOLIO_LAB_OWNER_UID": "owner",
-            "PFS_MANAGED_WORKER_ORIGIN": "https://platform-storage-managed.fixture.workers.dev",
+            "PFS_MANAGED_WORKER_ORIGIN": "https://storage.fixture.example",
             "PFS_MANAGED_KEY": "ab" * 32,
+            "PFS_SITE_ORIGIN": "https://fixture.example",
+            "PFS_ACCESS_CLIENT_ID": "synthetic.access",
+            "PFS_ACCESS_CLIENT_SECRET": "cd" * 32,
             "PFS_MANAGED_EPOCH": uuid4().hex,
             "PFS_MANAGED_EXPIRES_MS": str(int(time.time() * 1000) + 60_000),
         }
         self.assertNotIn(e["PFS_MANAGED_KEY"], repr(ManagedSettings.from_env(e)))
+        self.assertNotIn(e["PFS_ACCESS_CLIENT_SECRET"], repr(ManagedSettings.from_env(e)))
+        with self.assertRaises(Invalid):
+            ManagedSettings.from_env({**e, "PFS_ACCESS_CLIENT_ID": ""})
         e["PFS_MANAGED_WORKER_ORIGIN"] += "/redirect"
         with self.assertRaises(Invalid):
             ManagedSettings.from_env(e)
 
 
 class TransportTests(unittest.TestCase):
+    def test_protected_probe_one_request_no_redirect(self):
+        seen = []
+
+        def handle(request):
+            seen.append(request)
+            self.assertEqual(str(request.url), "https://storage.fixture.example/v2/probe")
+            self.assertEqual(request.headers["cf-access-client-id"], "synthetic.access")
+            self.assertEqual(request.headers["cf-access-client-secret"], "cd" * 32)
+            return httpx.Response(
+                200,
+                stream=httpx.ByteStream(b'{"authenticated":true,"mode":"probe"}'),
+                headers={"content-type": "application/json"},
+            )
+
+        args = (
+            "https://storage.fixture.example",
+            "https://fixture.example",
+            "synthetic.access",
+            "cd" * 32,
+        )
+        probe_once(*args, transport=httpx.MockTransport(handle))
+        self.assertEqual(len(seen), 1)
+        with self.assertRaises(Disabled):
+            probe_once(
+                *args,
+                transport=httpx.MockTransport(
+                    lambda request: httpx.Response(
+                        302, headers={"Location": "https://other.example"}
+                    )
+                ),
+            )
+        with self.assertRaises(Invalid):
+            probe_once(
+                "https://storage.other.example", *args[1:], transport=httpx.MockTransport(handle)
+            )
+        self.assertEqual(len(seen), 1)
+
     def test_signed_request_once_and_no_redirect(self):
         secret = "ab" * 32
         config = ManagedSettings(
-            "https://platform-storage-managed.fixture.workers.dev",
+            "https://storage.fixture.example",
             secret,
             uuid4().hex,
             int(time.time() * 1000) + 60_000,
+            "synthetic.access",
+            "cd" * 32,
         )
         seen = []
 
         def handle(request):
             seen.append(request)
+            self.assertEqual(request.headers["cf-access-client-id"], config.access_id)
+            self.assertEqual(request.headers["cf-access-client-secret"], config.access_secret)
             signed = f"pfs-managed-v1\n{request.headers['x-pfs-time']}\n{request.headers['x-pfs-nonce']}\n{hashlib.sha256(request.content).hexdigest()}".encode()
             self.assertEqual(
                 request.headers["x-pfs-signature"],
@@ -170,6 +236,29 @@ class TransportTests(unittest.TestCase):
         with self.assertRaises(Disabled):
             client.request("usage")
         self.assertEqual(len(seen), 1)
+        with self.assertRaises(Invalid):
+            client.request("read")
+        permit = client.delivery(
+            ticket=uuid4().hex, owner="ef" * 32, asset=uuid4().hex, variant="portrait"
+        )
+        signature = f"pfs-managed-v1\n{permit['time']}\n{permit['nonce']}\n{hashlib.sha256(permit['body'].encode()).hexdigest()}".encode()
+        self.assertEqual(
+            permit["signature"],
+            hmac.new(bytes.fromhex(secret), signature, hashlib.sha256).hexdigest(),
+        )
+        self.assertNotIn(config.access_secret, str(permit))
+        self.assertNotIn(secret, str(permit))
+        self.assertEqual(len(seen), 1)
+        media_client = ManagedClient(
+            config,
+            transport=httpx.MockTransport(
+                lambda request: httpx.Response(
+                    200, content=b"image", headers={"content-type": "image/webp"}
+                )
+            ),
+        )
+        with self.assertRaises(Disabled):
+            media_client.request("status")
 
     def test_image_subprocess_produces_real_variants(self):
         buffer = BytesIO()
@@ -192,6 +281,11 @@ class GatewayTests(unittest.TestCase):
 
             def owner(self, uid):
                 return "ab" * 32
+
+            def delivery(self, **fields):
+                events.append("permit")
+                self.fields = fields
+                return {"body": "test", "time": "test", "nonce": "test", "signature": "test"}
 
             def request(self, action, **fields):
                 events.append("wire:" + action)
@@ -220,6 +314,20 @@ class GatewayTests(unittest.TestCase):
                 http.get(status, headers={"Authorization": "Bearer owner"}).status_code, 200
             )
             self.assertEqual(events, ["admit:status", "auth", "wire:status"])
+            self.assertEqual(client.fields["ticket"], ticket)
+            events.clear()
+            url = status + "/variants/portrait/delivery"
+            self.assertEqual(http.get(status + "/variants/portrait").status_code, 404)
+            self.assertEqual(
+                http.post(url, headers={"Authorization": "Bearer member"}).status_code, 404
+            )
+            self.assertEqual(events, ["admit:read", "auth"])
+            events.clear()
+            response = http.post(url, headers={"Authorization": "Bearer owner"})
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.headers["cache-control"], "private, no-store")
+            self.assertEqual(response.json()["body"], "test")
+            self.assertEqual(events, ["admit:read", "auth", "permit"])
             self.assertEqual(client.fields["ticket"], ticket)
 
 

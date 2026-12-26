@@ -1,6 +1,6 @@
 // One non-resettable, bounded EU data plane. No public bucket, raw keys or S3 credentials.
 // The portable controller is exercised using the same interface in local tests.
-import { NAME, HEADERS, authenticate, bounded, deny, digest, exact, hash, json, uuid } from "./managed_protocol.mjs";
+import { NAME, HEADERS, authenticate, bounded, deny, digest, exact, hash, json, uuid, validOrigin } from "./managed_protocol.mjs";
 const ACTIONS = ["upload", "status", "read", "delete", "usage", "stop"];
 const LIMITS = { avatar: 80 * 1024, portrait: 250 * 1024 };
 const empty = () => ({ r2_bytes: 0, r2_a: 0, r2_b: 0, calls: 0 });
@@ -201,17 +201,72 @@ export const euNamespace = env => env.PFS_MANAGED_DO.jurisdiction("eu");
 export const matchesEuObject = (ctx, env) =>
   ctx.id.jurisdiction === "eu" && ctx.id.equals(euNamespace(env).idFromName(NAME));
 
-export function createManagedWorker(selectNamespace) {
+// Only provider-authenticated context is trusted, never caller-supplied Access headers.
+async function ownerAccess(context, env) {
+  if (!hash(env.PFS_ACCESS_OWNER_EMAIL_HASH)) return false;
+  const identity = await context.getIdentity();
+  const email = identity?.email;
+  return typeof email === "string" && email.length <= 320 &&
+    await digest(new TextEncoder().encode(email.trim().toLowerCase())) === env.PFS_ACCESS_OWNER_EMAIL_HASH;
+}
+
+function cors(response, env) {
+  const headers = new Headers(response.headers);
+  headers.set("access-control-allow-origin", env.PFS_SITE_ORIGIN);
+  headers.set("access-control-allow-credentials", "true");
+  headers.set("vary", "Origin");
+  headers.set("referrer-policy", "no-referrer");
+  return new Response(response.body, { status: response.status, headers });
+}
+
+export function createManagedWorker(selectNamespace, accessContext = ctx => ctx?.access) {
   return {
-    async fetch(request, env) {
+    async fetch(request, env, ctx) {
+      const url = new URL(request.url);
+      const direct = url.pathname === "/v2/delivery" && request.headers.get("origin") === env.PFS_SITE_ORIGIN;
       try {
-        const { bytes } = await authenticate(request, env);
+        if (!validOrigin(env) || url.origin !== "https://" + env.PFS_MANAGED_HOST || url.search ||
+            !["probe", "bootstrap", "serve"].includes(env.PFS_MANAGED_MODE)) return deny();
+        const access = accessContext(ctx, env);
+        if (!hash(env.PFS_ACCESS_AUD) || access?.aud !== env.PFS_ACCESS_AUD) return direct ? cors(deny(), env) : deny();
+        if (url.pathname === "/v2/session" && request.method === "GET") {
+          return await ownerAccess(access, env) ? json({ authenticated: true }) : deny();
+        }
+        // Probe has no R2 binding and never contacts a Durable Object.
+        if (env.PFS_MANAGED_MODE === "probe" && url.pathname === "/v2/probe" && request.method === "GET")
+          return json({ authenticated: true, mode: "probe" });
+        if (env.PFS_MANAGED_MODE === "probe") return direct ? cors(deny(), env) : deny();
+        let canonical = request;
+        if (url.pathname === "/v2/delivery") {
+          if (!direct || env.PFS_MANAGED_MODE !== "serve" || request.method !== "POST" ||
+              request.headers.get("content-type")?.toLowerCase() !== "text/plain;charset=utf-8" ||
+              request.headers.has("content-encoding") || !await ownerAccess(access, env)) return direct ? cors(deny(), env) : deny();
+          const envelope = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(await bounded(request, 4096)));
+          if (!exact(envelope, ["body", "time", "nonce", "signature"]) ||
+              !Object.values(envelope).every(value => typeof value === "string")) return cors(deny(), env);
+          canonical = new Request("https://" + env.PFS_MANAGED_HOST + "/v1/managed", {
+            method: "POST", headers: { "content-type": "application/json", "x-pfs-time": envelope.time,
+              "x-pfs-nonce": envelope.nonce, "x-pfs-signature": envelope.signature }, body: envelope.body,
+          });
+        }
+        const { bytes, msg } = await authenticate(canonical, env);
+        // The host never receives bytes; only the protected browser transport can redeem a read.
+        if ((msg.action === "read") !== direct) return direct ? cors(deny(), env) : deny();
         const ns = selectNamespace(env);
         const stub = ns.get(ns.idFromName(NAME), { retry: { maxRetries: 0 } });
-        return await stub.fetch(new Request("https://managed.invalid/v1/managed", {
-          method: "POST", headers: request.headers, body: bytes,
+        const headers = new Headers({ "content-type": "application/json" });
+        for (const name of ["x-pfs-time", "x-pfs-nonce", "x-pfs-signature"])
+          headers.set(name, canonical.headers.get(name));
+        const response = await stub.fetch(new Request("https://managed.invalid/v1/managed", {
+          method: "POST", headers, body: bytes,
         }));
-      } catch { return deny(); }
+        if (direct) return cors(response, env);
+        if (response.headers.get("content-type") !== "application/json") {
+          await response.body?.cancel();
+          return deny();
+        }
+        return response;
+      } catch { return direct ? cors(deny(), env) : deny(); }
     },
   };
 }

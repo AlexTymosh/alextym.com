@@ -90,8 +90,8 @@ def _reply(reply: ManagedReply) -> Response:
             status_code=reply.status,
             headers=HEADERS,
         )
-    if reply.media == "image/webp":
-        return Response(reply.body, media_type="image/webp", headers=HEADERS)
+    if reply.media != "application/json":
+        raise Invalid("Host response must not contain media")
     # The worker never returns locators or provider credentials.
     return Response(
         reply.body, media_type="application/json", headers=HEADERS, status_code=reply.status
@@ -132,6 +132,9 @@ def build_managed_router(
             if action == "upload":
                 raw = await _bounded_body(request, MAX_OBJECT_BYTES, media)
                 fields["variants"] = await run_in_threadpool(image_processor, raw)
+            if action == "read":
+                permit = client.delivery(ticket=ticket, owner=client.owner(uid), **fields)
+                return JSONResponse(permit, headers=HEADERS)
             result = await run_in_threadpool(
                 client.request, action, ticket=ticket, owner=client.owner(uid), **fields
             )
@@ -165,7 +168,7 @@ def build_managed_router(
     async def status(request: Request, asset_id: str):
         return await perform(request, "status", asset=asset_id)
 
-    @router.get("/assets/{asset_id}/variants/{variant}")
+    @router.post("/assets/{asset_id}/variants/{variant}/delivery")
     async def read(request: Request, asset_id: str, variant: str):
         return await perform(request, "read", asset=asset_id, variant=variant)
 

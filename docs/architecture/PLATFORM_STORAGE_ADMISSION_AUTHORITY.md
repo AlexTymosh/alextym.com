@@ -189,3 +189,18 @@ durable admission ticket; tickets and immutable policy caps persist.
 The runtime uses the existing bounded image transformation and host Owner
 identity. See the activation runbook for independent cost review, strict
 allocation, stop, no-refund semantics and remaining release blockers.
+
+## Isolated read delivery (v2 plan)
+
+The same durable admission and read reservation protects the direct path.
+A host-authorized read ticket is packaged into a signed short-lived POST
+envelope; the protected Worker validates its own Access context, the
+pinned Owner identity, exact first-party origin and HMAC before forwarding
+only the original signed read to the fixed EU object. Service calls cannot
+return media and the direct path cannot invoke non-read operations.
+No delivery permits in URL parameters, no public GET, no automatic retries.
+Existing caps/stop and provider amplification model are unchanged;
+review v2 explicitly blocks old unprotected plans. The no-binding probe
+mode establishes ingress and authentication prerequisites without R2 or
+DO operations. All whole-lease host, Access and cloud cost evidence
+remains mandatory. This is not a replacement for a provider billing cap.

@@ -3,8 +3,9 @@
 ## Scope and decision
 
 The foundation was merged in #426, squash 1b21d0ccd71ce25d82cddd4896e52242bb230618;
-CI run 51866376766 succeeded. PFS07D2–PFS10 are collected in one activation
-PR, not several incremental releases. The previous R2 one-shot is retired;
+CI run 51866376766 succeeded. The activation code was merged in #435,
+squash 41420c93f56d6862b6d3ce3d922567e2c5a86875. The isolated delivery
+follow-up supersedes the workers.dev exposure and compiled plan v1. The previous R2 one-shot is retired;
 do not create a replacement S3 key or replay it.
 
 The managed runtime uses a narrow, separate Cloudflare-native data plane:
@@ -18,6 +19,21 @@ metadata and reservation, removing the need for per-file Firestore journal
 writes. Authentication still uses the existing host Firebase identity
 boundary; this is not a second free Firestore partition.
 
+The isolated follow-up uses a first-party custom domain, e.g.
+`https://storage.example.com` for `https://example.com`, protected by one
+Cloudflare Access self-hosted application for the exact hostname. No
+workers.dev or preview route. An Access service token and HMAC identify
+the host; the browser needs both the existing Firebase Owner session
+(to mint a one-use permit) and the pinned Access Owner email (to redeem it).
+Provider-authenticated `ctx.access` and exact audience are required;
+forwarded Access headers are not trusted. Direct delivery is a short-lived
+signed POST envelope, not a URL credential. Only the storage Worker returns
+WebP, and the DO consumes the ticket durably before the R2 read. The host
+receives a small JSON permit, never a retrieved image. Upload bytes still
+pass through Vercel/Render for bounded trusted Pillow re-encoding; the
+conditional gateway is not a public upload service. Do not weaken image
+validation or claim all host/auth bandwidth is isolated.
+
 The first release is **Owner only, private account image assets, not live
 profile attachment**. It produces avatar and portrait WebP variants, not
 originals. The existing account photo service and SamePlace rooms remain
@@ -28,6 +44,8 @@ rollover and consumer integration are not part of the Owner pilot.
 ## Independent cost review; do not guess
 
 Official references reviewed 2026-12-26:
+- https://developers.cloudflare.com/workers/configuration/cloudflare-access/
+- https://developers.cloudflare.com/workers/configuration/routing/custom-domains/
 - https://developers.cloudflare.com/r2/pricing/
 - https://developers.cloudflare.com/workers/platform/limits/
 - https://developers.cloudflare.com/durable-objects/platform/pricing/
@@ -57,6 +75,10 @@ the displayed current bucket bytes. Do not infer zero from an empty
 bucket or no listed credentials. A charged byte is retained in the
 application accounting even following successful deletion.
 
+The v2 review compiler additionally requires the protected custom-domain
+policy and direct-delivery boundary to be established. These gates are
+separate from actual R2 authorization. V1 compiled plans and receipts from
+the old ingress cannot be reused, including as renewal plans.
 The review compiler rejects unknowns, stale evidence, mismatched accounts,
 cross-period leases, unsupported caps and all unconfirmed gates. It computes
 70% allocation of residual independently per metric, then 90% hard stops.
@@ -76,7 +98,7 @@ I/O cannot be cancelled or assumed absent.
 The other resource rows are review partitions, not runtime provider
 meters. Establish whole-lease upper bounds separately for public rejected
 ingress, authenticated forwarding/replay/timeout, provider amplification
-and duration, SQLite rows and retained storage, Firebase Auth/Firestore,
+and duration (including Access session, service-token and probe overhead), SQLite rows and retained storage, Firebase Auth/Firestore,
 Render outbound, Vercel transfer/invocations. Include actual conservative
 upper bounds for retries inside provider identity SDKs, host replicas and
 rest of the site's consumers, not only successful storage operations. The
@@ -92,14 +114,17 @@ No account dashboard values are fetched or certified by the compiler.
 Pinned workerd does not implement jurisdiction restrictions. The actual
 deploy entrypoint retains the EU-only namespace guard and additionally
 verifies the canonical fixed EU object ID. It explicitly refuses requests
-when the runtime cannot enforce jurisdiction. The local acceptance test
-first verifies this refusal on the native deploy entrypoint. It then uses
-an isolated synthetic-only entrypoint with local namespace identity for
+when provider Access context or EU jurisdiction is unavailable. The local
+acceptance test verifies refusal by the native deploy entrypoint without
+provider Access; portable tests independently exercise the EU guard. It
+then uses an isolated synthetic-only entrypoint with local namespace identity
+and a simulated Access identity for
 SQLite/R2 lifecycle and stop testing; the shared controller, signatures,
 quota and storage code are unchanged. No production configuration references
 the fixture. The receipt requires `deployment_fails_closed=true`,
-`jurisdiction_verified=false` and `provider_io_enabled=false`.
-Real EU location verification remains a separate live gate. Do not deploy
+`jurisdiction_verified=false`, `provider_access_verified=false`,
+`direct_delivery=true` and `provider_io_enabled=false`.
+Real Access enforcement, custom-domain routing and EU location verification remain separate live gates. Do not deploy
 the test-only fixture or treat its result as proof of EU residency.
 
 ## Setup (operator only, after CI and no-skip local runtime acceptance)
@@ -111,13 +136,21 @@ non-secret but private. No command below runs during CI or ZIP installation.
 ```powershell
 Set-Location "$HOME\Documents\_FastAPI_Template\alextym-platform-storage"
 git fetch origin --prune
-git switch feat/platform-file-storage-activation
-git pull --ff-only origin feat/platform-file-storage-activation
+git switch main
+git pull --ff-only origin main
 $repo = (Get-Location).Path
 $private = Join-Path $HOME ".pfs-managed-private"
 New-Item -ItemType Directory -Force $private | Out-Null
 $account = Read-Host "Cloudflare account ID (not an API key)"
-$origin = "https://platform-storage-managed." + (Read-Host "Verified Workers subdomain") + ".workers.dev"
+$site = Read-Host "Exact HTTPS site origin (no trailing slash)"
+$origin = "https://storage." + ([uri]$site).Host
+# Non-secret values from the exact hostname Access application.
+$aud = Read-Host "Access application audience tag (64 lowercase hex)"
+$email = (Read-Host "Approved Owner Access email").Trim().ToLowerInvariant()
+$sha = [Security.Cryptography.SHA256]::Create()
+try { $ownerHash = -join ($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($email)) | ForEach-Object { $_.ToString("x2") }) }
+finally { $sha.Dispose(); Remove-Variable email }
+$accessFlags = @("--site-origin", $site, "--access-aud", $aud, "--owner-email-hash", $ownerHash)
 Set-Location "$repo\backend"
 uv run --locked python -m app.platform_storage.activation_operator template --account-id $account --output "$private\review.json"
 ```
@@ -131,10 +164,22 @@ minutes old when the plan is compiled and at bootstrap. Keep this private
 directory protected by local OS ACLs. The compiler performs no cloud I/O.
 
 ```powershell
-uv run --locked python -m app.platform_storage.activation_review "$private\review.json" --output "$private\plan.json"
-uv run --locked python -m app.platform_storage.activation_operator config --account-id $account --origin $origin --mode off --output "$private\off.json"
-uv run --locked python -m app.platform_storage.activation_operator config --account-id $account --origin $origin --mode bootstrap --plan "$private\plan.json" --output "$private\bootstrap.json"
+uv run --locked python -m app.platform_storage.activation_operator config --account-id $account --origin $origin --mode off --site-origin $site --output "$private\off.json"
+uv run --locked python -m app.platform_storage.activation_operator config --account-id $account --origin $origin --mode probe @accessFlags --output "$private\probe.json"
 ```
+
+Before creating the probe route, obtain specific approval for a no-R2
+protected ingress check. In Cloudflare Zero Trust create a self-hosted
+Access application scoped to the exact storage hostname only (not the main
+site, wildcard, or account-wide Worker protection). Use the Free plan.
+One Allow policy for the exact Owner email; a separate Service Auth
+policy for one short-lived service token restricted to this application.
+No Bypass/Everyone policy, no broad email domain. Confirm TLS, no
+workers.dev/preview, no public R2 domain, and the actual application AUD.
+Use the Access service token's client ID and secret, not an R2/S3 key.
+Do not expose token credentials in command arguments. Protect the custom
+hostname before it is routed. If the account or policy cannot be verified,
+leave the Worker off. The probes below never bind or access R2.
 
 If review fails, do not create a config by hand or change latches. Confirm
 the latest verified CI and the scope of the temporary Workers deployment
@@ -160,7 +205,7 @@ $wrangler = Join-Path $wranglerPrefix "node_modules\.bin\wrangler.cmd"
 Review that whoami matches the intended account. Cloudflare deployment is an
 explicit state change. Do not deploy if any gate is unresolved. Create a
 disabled deployment first (no R2 binding, no workers.dev route) and only
-then configure two independent random 32-byte hex keys generated securely
+then perform the separately approved Access probe. After the probe and review, configure two independent random 32-byte hex keys generated securely
 in a password manager. Do not print or paste into a command line, chat,
 repository, shell history or a transcript. The shared key goes into the
 Worker secret and later Render only; the temporary bootstrap key goes into
@@ -169,13 +214,47 @@ the Worker and a masked local prompt only.
 ```powershell
 & $wrangler deploy --config "$private\off.json"
 if ($LASTEXITCODE -ne 0) { throw "Disabled deployment failed" }
+# Only after the exact hostname Access application has been checked:
+& $wrangler deploy --config "$private\probe.json"
+if ($LASTEXITCODE -ne 0) { throw "Protected probe deployment failed" }
+```
+
+Open the exact `$origin/v2/session` in a signed-out browser and confirm
+Access refuses unauthenticated access and a non-Owner identity; then sign
+in as the exact permitted Owner and expect only `{"authenticated":true}`.
+Use the built-in masked one-shot service check, in the private terminal
+only. Enter PROBE and the Access service token's two fields, not R2 keys:
+
+```powershell
+uv run --locked python -m app.platform_storage.activation_operator probe --origin $origin --site-origin $site
+```
+
+Expected: Protected probe acknowledged. No R2 operation requested.
+The command performs one GET with redirects and retries disabled.
+Do not log headers; no repeated requests or a real file. Verify no alternate Worker route and no R2
+binding. If CDN, Access context, service token, TLS or origin checks fail,
+deploy off and stop. Test the physical kill switch in this no-R2 mode,
+removing the custom route as well as disabling the Worker. Recheck that
+unprotected ingress cannot reach storage. Record only redacted outcomes.
+These probes establish route and identity behavior, not account-wide cost
+bounds. Keep probe traffic within a separately reviewed finite budget.
+
+Now fill the v2 review with actual evidence and obtain a separate explicit
+decision on residual billing risk before enabling R2. Do not reuse the
+old one-shot acceptance or hand-edit a compiled plan.
+
+```powershell
+uv run --locked python -m app.platform_storage.activation_review "$private\review.json" --output "$private\plan.json"
+if ($LASTEXITCODE -ne 0) { throw "Review refused" }
+uv run --locked python -m app.platform_storage.activation_operator config --account-id $account --origin $origin --mode bootstrap @accessFlags --plan "$private\plan.json" --output "$private\bootstrap.json"
+if ($LASTEXITCODE -ne 0) { throw "Bootstrap configuration refused" }
 & $wrangler secret put PFS_MANAGED_KEY --config "$private\off.json"
 if ($LASTEXITCODE -ne 0) { throw "Shared key setup failed" }
 & $wrangler secret put PFS_MANAGED_BOOTSTRAP_KEY --config "$private\off.json"
 if ($LASTEXITCODE -ne 0) { throw "Bootstrap key setup failed" }
 & $wrangler deploy --config "$private\bootstrap.json"
 if ($LASTEXITCODE -ne 0) { throw "Bootstrap deployment failed" }
-uv run --locked python -m app.platform_storage.activation_operator bootstrap --plan "$private\plan.json" --origin $origin --attempt "$private\bootstrap-attempt.json"
+uv run --locked python -m app.platform_storage.activation_operator bootstrap --plan "$private\plan.json" --origin $origin --site-origin $site --access-aud $aud --attempt "$private\bootstrap-attempt.json"
 ```
 
 Bootstrap has no R2 binding. It consumes a locally retained attempt record
@@ -189,7 +268,7 @@ provision marker can serve.
 ```powershell
 & $wrangler secret delete PFS_MANAGED_BOOTSTRAP_KEY --config "$private\bootstrap.json"
 if ($LASTEXITCODE -ne 0) { throw "Bootstrap key removal failed" }
-uv run --locked python -m app.platform_storage.activation_operator config --account-id $account --origin $origin --mode serve --plan "$private\plan.json" --receipt "$private\bootstrap-attempt.confirmed.json" --output "$private\serve.json"
+uv run --locked python -m app.platform_storage.activation_operator config --account-id $account --origin $origin --mode serve @accessFlags --plan "$private\plan.json" --receipt "$private\bootstrap-attempt.confirmed.json" --output "$private\serve.json"
 if ($LASTEXITCODE -ne 0) { throw "Serve configuration refused" }
 # Only after verifying actual expiry, approved account, private binding,
 # bootstrap key absence and kill switch, deploy the reviewed configuration:
@@ -215,8 +294,11 @@ input UI, never a printed CLI value.
 | PLATFORM_STORAGE_ENABLED | false |
 | STORAGE_ALLOW_PAID_USAGE | false |
 | PLATFORM_STORAGE_MANAGED_ENABLED | false until actual approval; then true |
-| PFS_MANAGED_RELEASE_APPROVAL | OWNER_PILOT_VERIFIED_BOUNDS only after approval |
-| PFS_MANAGED_WORKER_ORIGIN | exact reviewed origin |
+| PFS_MANAGED_RELEASE_APPROVAL | OWNER_PILOT_V2_VERIFIED_BOUNDS only after approval |
+| PFS_MANAGED_WORKER_ORIGIN | exact reviewed storage custom origin |
+| PFS_SITE_ORIGIN | exact reviewed site origin, no trailing slash |
+| PFS_ACCESS_CLIENT_ID | scoped Access service client ID (secret input) |
+| PFS_ACCESS_CLIENT_SECRET | scoped Access service client secret (secret input) |
 | PFS_MANAGED_KEY | shared 64 hex secret |
 | PFS_MANAGED_EPOCH | plan epoch |
 | PFS_MANAGED_EXPIRES_MS | plan expires_ms |
@@ -238,32 +320,47 @@ production authorizations or duplicate the R2 writers.
 
 Keep BACKEND_ORIGIN and PORTFOLIO_LAB_ORIGIN unchanged (review exact allowed
 origin). Set PLATFORM_STORAGE_OWNER_PILOT_UI=false by default; only enable
-true for the approved service and after backend readiness. No key is
-required in Vercel. Redeploy using existing deployment flow. Sign in as
+true for the approved service and after backend readiness. Set
+PFS_SITE_ORIGIN to the exact production site origin (same as
+PORTFOLIO_LAB_ORIGIN), and PLATFORM_STORAGE_OWNER_PILOT_ORIGIN to the
+exact protected first-party storage origin. Both are non-secret. No key
+is required in Vercel, and no flags should be set in Preview. Redeploy using existing deployment flow. Sign in as
 the configured Owner, open /settings/storage. The page does not poll.
+Use the Sign in to protected storage button once to complete the separate
+Access session. The storage session check does not access R2. Before
+upload, verify the separately authorized release and actual bounds.
 Click Refresh internal usage once; do not confuse reservations with billing.
 Use only an approved synthetic image at first. Upload, inspect state,
 retrieve, delete and verify independently if this has been separately
 authorized. Never re-upload after an ambiguous response; retain the asset ID.
-Do not switch existing avatar or add real user photos without approval.
+During retrieval verify in browser Network that the same-origin operation
+returns JSON only and the credentialed POST to the exact custom hostname
+returns WebP with no-store, without sending the Firebase token. Check
+wrong Origin/expired permit/replay rejection with synthetic evidence,
+never repeat an R2 request after unknown outcome. Do not switch existing
+avatar or add real user photos without approval.
 
 ### Stop and recovery
 
 The Owner emergency stop is irrevocable for the release. Two emergency
 tickets within the 90-ticket maximum are reserved for stop/inspection.
 If application stop cannot be verified, disable the Worker route and
-binding using the same off configuration; do not delete the namespace or
-roll back. Disable PLATFORM_STORAGE_MANAGED_ENABLED and
+binding using the same off configuration; verify the custom domain is
+removed in Cloudflare (remove it explicitly if the deployment does not
+remove it), workers.dev and previews remain disabled. Do not delete the
+namespace or roll back. Disable PLATFORM_STORAGE_MANAGED_ENABLED and
 PLATFORM_STORAGE_OWNER_PILOT_UI in the relevant deployments. If necessary,
 revoke the shared deployment secret in the disabled Worker and remove it
-from Render. No automated DELETE/HEAD/LIST or quota refund follows uncertainty.
+from Render. Revoke the scoped Access service token and remove its Render
+variables; retain the deny policy until all routes are confirmed absent. No automated DELETE/HEAD/LIST or quota refund follows uncertainty.
 Reconcile any retained object independently and only under specific approval.
 
 An unstopped release can receive a fresh review/lease with the same epoch,
 account, immutable caps and multipliers. Use a NEW evidence file with the
 actual new review time and the same epoch; include all prior charges and
 occupancy in new account evidence. Compile with --previous plan.json, use a
-new output plan file and serve config, same confirmed bootstrap receipt.
+new output plan file and serve config, same confirmed bootstrap receipt and Access audience. Do not extend v1 or
+bootstrap a second namespace.
 A fresh plan must still support the entire old allocation. No credits,
 namespace reset, cap increase, rollback or automatic restart. Update Render's
 lease expiry only after verified Worker deployment. If already stopped or
@@ -275,7 +372,7 @@ engineering release gate, not permission to create another namespace.
 Install and run the targeted locked checks and local native SQLite/R2
 simulation. GitHub CI may skip the explicit opt-in runtime test; the installer
 requires it with a separate receipt. This establishes local behavior only,
-not actual Cloudflare jurisdiction, billing, ingress, provider delivery,
+not actual Cloudflare Access, jurisdiction, billing, ingress, provider delivery,
 non-rollback, or a genuine provider transaction. Review the new PR and its
 CI, actual account evidence and safe kill switch before enabling anything.
 The package does not assert real account evidence, deploy a Worker, issue

@@ -21,7 +21,7 @@ export function policy(env) {
   const p = JSON.parse(env.PFS_MANAGED_PLAN);
   const caps = { r2_bytes: 16 * 1024 * 1024, r2_a: 200, r2_b: 500, calls: 100 };
   if (!exact(p, ["v", "epoch", "account_scope", "observed_ms", "expires_ms", "allocation", "stop", "a_multiplier", "b_multiplier"]) ||
-      p.v !== 1 || !uuid(p.epoch) || !hash(p.account_scope) ||
+      p.v !== 2 || !uuid(p.epoch) || !hash(p.account_scope) ||
       !integer(p.observed_ms, 1, Number.MAX_SAFE_INTEGER) ||
       !integer(p.expires_ms, p.observed_ms + 1, p.observed_ms + 86_400_000) ||
       !integer(p.a_multiplier, 1, 100) || !integer(p.b_multiplier, 1, 100) ||
@@ -75,11 +75,18 @@ const equal = (a, b) => {
   for (let i = 0; i < 64; i++) result |= a.charCodeAt(i) ^ b.charCodeAt(i);
   return result === 0;
 };
+export function validOrigin(env) {
+  const host = env.PFS_MANAGED_HOST ?? "";
+  const site = env.PFS_SITE_ORIGIN ?? "";
+  return /^storage\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/.test(host) &&
+    site === "https://" + host.slice(8) &&
+    !/\.(workers\.dev|pages\.dev|vercel\.app|onrender\.com)$/.test(host);
+}
 export async function authenticate(request, env, internal = false) {
   const url = new URL(request.url);
   if (url.protocol !== "https:" || url.port || url.username || url.password || url.search ||
       url.hostname !== (internal ? "managed.invalid" : env.PFS_MANAGED_HOST) ||
-      !/^[a-z0-9.-]+\.workers\.dev$/.test(env.PFS_MANAGED_HOST ?? "") ||
+      !validOrigin(env) ||
       url.pathname !== "/v1/managed" || request.method !== "POST" ||
       request.headers.get("content-type") !== "application/json" || request.headers.has("content-encoding"))
     throw Error("Invalid ingress");

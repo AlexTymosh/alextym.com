@@ -975,8 +975,14 @@ The evidence matrix and non-destructive verification runbook are in `docs/archit
 
 All existing deployments remain disabled by default. The separate managed
 Owner pilot uses a single EU Durable Object and isolated private R2 binding.
-Its provider evidence, Worker secret, Render-only settings, Vercel UI flag,
+Its dedicated custom hostname must be protected by an exact Cloudflare
+Access application before routing. No workers.dev or preview access.
+The host issues JSON read permits; the browser retrieves WebP directly
+after Owner Access sign-in. Upload validation stays on the host.
+Its provider evidence, Worker secret, scoped Access token, Render-only
+settings, Vercel UI flag and non-secret origins,
 scope, exact commands and emergency stop are documented in
 [the activation runbook](runbooks/PLATFORM_FILE_STORAGE_ACTIVATION.md).
-Do not add keys to frontend variables, create S3 credentials, or enable
+Do not add keys to frontend variables, create S3 credentials, change the
+site-wide Access policy, or enable
 any gate simply because CI succeeds.
