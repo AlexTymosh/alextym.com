@@ -15,6 +15,7 @@ import httpx
 
 from .activation_review import valid_actors
 from .domain import Disabled, Invalid
+from .synthetic_smoke import SMOKE_APPROVAL, SMOKE_LEASE_MS
 
 HOST = re.compile(
     r"^https://storage\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$"
@@ -48,15 +49,18 @@ class ManagedSettings:
     access_id: str = field(repr=False)
     access_secret: str = field(repr=False)
     actors: tuple[str, ...] = field(default=(), repr=False)
+    smoke: bool = False
 
     @classmethod
     def from_env(cls, env: Mapping[str, str]) -> ManagedSettings | None:
         if env.get("PLATFORM_STORAGE_MANAGED_ENABLED", "false") != "true":
             return None
+        approval = env.get("PFS_MANAGED_RELEASE_APPROVAL")
+        smoke = approval == SMOKE_APPROVAL
         if (
             env.get("STORAGE_ALLOW_PAID_USAGE", "false") != "false"
             or env.get("PLATFORM_STORAGE_ENABLED", "false") != "false"
-            or env.get("PFS_MANAGED_RELEASE_APPROVAL") != "ACCOUNT_PILOT_V3_VERIFIED_BOUNDS"
+            or approval not in ("ACCOUNT_PILOT_V3_VERIFIED_BOUNDS", SMOKE_APPROVAL)
             or env.get("PORTFOLIO_LAB_ENABLED") != "true"
             or not env.get("PORTFOLIO_LAB_OWNER_UID", "").strip()
         ):
@@ -77,14 +81,18 @@ class ManagedSettings:
         ):
             raise Invalid("Invalid managed storage configuration")
         actors = env.get("PFS_MANAGED_ACTORS", "").split(",")
-        if not valid_actors(actors) or actors[0] != account_hash(
-            env["PORTFOLIO_LAB_OWNER_UID"].strip()
+        if (
+            not valid_actors(actors)
+            or (smoke and len(actors) != 1)
+            or actors[0] != account_hash(env["PORTFOLIO_LAB_OWNER_UID"].strip())
         ):
             raise Disabled("Reviewed account cohort required")
         now = int(time.time() * 1000)
-        if not now < int(expiry) <= now + 86_400_000:
+        if not now < int(expiry) <= now + (SMOKE_LEASE_MS if smoke else 86_400_000):
             raise Disabled("Finite release required")
-        return cls(origin, secret, epoch, int(expiry), access_id, access_secret, tuple(actors))
+        return cls(
+            origin, secret, epoch, int(expiry), access_id, access_secret, tuple(actors), smoke
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -186,6 +194,7 @@ class ManagedClient:
             or not UUID4.fullmatch(asset)
             or not HEX64.fullmatch(owner)
             or variant not in ("avatar", "portrait")
+            or (self.config.smoke and variant != "portrait")
         ):
             raise Invalid("Invalid delivery request")
         data = json.dumps(

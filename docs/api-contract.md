@@ -1082,3 +1082,14 @@ not proof of absence. Errors are generic; 401/403/404 access, 409 conflict,
 413/415/422 invalid upload, 429 quota/busy, 503 unavailable. Public ingress
 and valid replays can consume Worker/DO limits even without R2 I/O.
 See the [activation runbook](runbooks/PLATFORM_FILE_STORAGE_ACTIVATION.md).
+
+### Owner synthetic storage diagnostic (separate release profile)
+
+The existing managed /api/platform/files/v1 routes and /v3/delivery
+transport are reused, without new public paths. The v4 smoke plan admits
+one configured Owner, one exact built-in PNG upload, one portrait read,
+one deletion, and bounded status/usage/stop operations. Other input
+images and avatar retrieval are denied. A successful delete returns
+the existing deleted state and durably stops the diagnostic. No general
+file upload, profile attachment, member access, or renewal is available.
+The v3 account-pilot API contract is unchanged.

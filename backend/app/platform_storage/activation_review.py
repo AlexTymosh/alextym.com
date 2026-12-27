@@ -11,6 +11,12 @@ from typing import Any
 from uuid import UUID
 
 from .domain import Disabled, Invalid, StorageError
+from .synthetic_smoke import (
+    SMOKE_ALLOCATIONS,
+    SMOKE_LEASE_MS,
+    SMOKE_MULTIPLIER,
+    SMOKE_VERSION,
+)
 
 # Conservative decimal ceilings; verify the actual account/period before use.
 CEILINGS = {
@@ -216,11 +222,164 @@ def compile_review(evidence: dict, *, now_ms: int, previous: dict | None = None)
     return result
 
 
+# These factual checks are distinct from the ordinary v3 verified-upper-bound
+# gates. Capacity observations and the 50% lag/competition reserve below are
+# estimates with residual risk; they are NOT purported provider upper bounds.
+SMOKE_GATES = (
+    "workers_and_do_free_enforced",
+    "zero_trust_free_service_only",
+    "firebase_no_billing",
+    "render_and_vercel_free_entitlements_verified",
+    "render_zero_pipeline_spend_and_free_instance_headroom",
+    "private_empty_eu_standard_bucket",
+    "exclusive_r2_binding_no_other_writers",
+    "r2_usage_history_reviewed",
+    "service_and_public_delivery_boundary_verified",
+    "owner_only_identity_verified",
+    "fixed_smoke_namespace_never_bootstrapped",
+    "physical_kill_switch_verified",
+    "temporary_scoped_credentials_verified",
+    "no_plan_upgrade_or_intentional_paid_usage",
+    "estimated_residual_risk_explicitly_accepted",
+    "hard_free_service_exhaustion_risk_explicitly_accepted",
+)
+
+SMOKE_CEILINGS = {**CEILINGS, "render_pipeline_minutes": 500}
+
+# Conservative ordinary-use estimates for a single short trial. Rejected
+# public ingress, provider lag and other account traffic are NOT hard bounded
+# by these values. Free Worker/DO ceilings and separate physical stop remain
+# required. Paid-risk observations and principal request counters must be
+# present. A missing non-billable submetric remains unknown and cannot attest
+# to service availability, even with a hard Free provider limit.
+SMOKE_ESTIMATES = {
+    "r2_bytes": SMOKE_ALLOCATIONS["r2_bytes"],
+    "r2_a": SMOKE_ALLOCATIONS["r2_a"],
+    "r2_b": SMOKE_ALLOCATIONS["r2_b"],
+    "worker_requests": 1000,
+    "do_requests": 1000,
+    "do_duration_gb_s": 1000,
+    "do_rows_read": 5000,
+    "do_rows_written": 5000,
+    "do_storage_bytes": 2 * 1024 * 1024,
+    "firestore_reads": 1000,
+    "firestore_writes": 1000,
+    "firestore_storage_bytes": 1024 * 1024,
+    "firestore_egress_bytes": 10 * 1024 * 1024,
+    "firebase_auth_attempts": 1000,
+    "render_egress_bytes": 10 * 1024 * 1024,
+    "render_pipeline_minutes": 60,
+    "vercel_transfer_bytes": 10 * 1024 * 1024,
+    "vercel_function_invocations": 1000,
+}
+
+
+SMOKE_REQUIRED_OBSERVATIONS = {
+    "r2_bytes",
+    "r2_a",
+    "r2_b",
+    "render_egress_bytes",
+    "render_pipeline_minutes",
+    "worker_requests",
+    "do_requests",
+    "firestore_reads",
+    "firestore_writes",
+    "vercel_transfer_bytes",
+}
+
+
+def compile_smoke_review(evidence: dict, *, now_ms: int) -> dict:
+    """Separate, non-renewable diagnostic. Never satisfies strict v3 release."""
+    _int(now_ms, 1)
+    if (
+        not isinstance(evidence, dict)
+        or set(evidence)
+        != {
+            "profile",
+            "epoch",
+            "account_scope",
+            "actors",
+            "observed_ms",
+            "expires_ms",
+            "gates",
+            "rows",
+        }
+        or evidence["profile"] != "owner-synthetic-smoke-estimated-v1"
+    ):
+        raise Invalid("Incomplete synthetic smoke review")
+    try:
+        epoch = UUID(evidence["epoch"])
+    except (ValueError, TypeError, AttributeError):
+        raise Invalid("Invalid smoke identity") from None
+    account = evidence["account_scope"]
+    if (
+        epoch.version != 4
+        or epoch.hex != evidence["epoch"]
+        or not isinstance(account, str)
+        or not re.fullmatch(r"[0-9a-f]{64}", account)
+        or not valid_actors(evidence["actors"])
+        or len(evidence["actors"]) != 1
+    ):
+        raise Invalid("One verified Owner required")
+    observed, expiry = _int(evidence["observed_ms"]), _int(evidence["expires_ms"])
+    if (
+        not observed <= now_ms < expiry <= observed + SMOKE_LEASE_MS
+        or now_ms - observed > MAX_REVIEW_AGE_MS
+    ):
+        raise Disabled("Fresh non-renewable smoke lease required")
+    gates = evidence["gates"]
+    if (
+        not isinstance(gates, dict)
+        or set(gates) != set(SMOKE_GATES)
+        or any(gates[k] is not True for k in SMOKE_GATES)
+    ):
+        raise Disabled("Independent smoke facts or explicit risk decision missing")
+    rows = evidence["rows"]
+    if not isinstance(rows, dict) or set(rows) != set(SMOKE_CEILINGS):
+        raise Invalid("All smoke resource observations are required")
+    for metric, ceiling in SMOKE_CEILINGS.items():
+        row = rows[metric]
+        if not isinstance(row, dict) or set(row) != {
+            "allowance",
+            "displayed_used",
+            "period_end_ms",
+        }:
+            raise Invalid("Incomplete smoke observation")
+        allowance = _int(row["allowance"], 1)
+        if allowance > ceiling or expiry > _int(row["period_end_ms"], 1):
+            raise Disabled("Unsupported allowance or cross-period smoke lease")
+        if row["displayed_used"] is None and metric not in SMOKE_REQUIRED_OBSERVATIONS:
+            # The factual hard-free-plan gates and explicit exhaustion-risk
+            # decision are mandatory. Unknown is not zero or observed headroom.
+            if allowance // 2 * 70 // 100 * 90 // 100 < SMOKE_ESTIMATES[metric]:
+                raise Disabled("Smoke estimate exceeds conservative entitlement share")
+            continue
+        used = _int(row["displayed_used"])
+        # Reserve at least half the allowance in addition to observed usage.
+        # Preserve 70/90 allocation, without calling the reserve a proven bound.
+        residual = allowance - used - (allowance + 1) // 2
+        if residual <= 0 or residual * 70 // 100 * 90 // 100 < SMOKE_ESTIMATES[metric]:
+            raise Disabled("Insufficient conservatively estimated headroom")
+    return {
+        "v": SMOKE_VERSION,
+        "actors": evidence["actors"],
+        "epoch": epoch.hex,
+        "account_scope": account,
+        "observed_ms": observed,
+        "expires_ms": expiry,
+        "allocation": dict(SMOKE_ALLOCATIONS),
+        "stop": {k: n * 90 // 100 for k, n in SMOKE_ALLOCATIONS.items()},
+        "a_multiplier": SMOKE_MULTIPLIER,
+        "b_multiplier": SMOKE_MULTIPLIER,
+    }
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("review", type=Path)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--previous", type=Path)
+    parser.add_argument("--smoke", action="store_true")
     args = parser.parse_args()
     try:
         if args.review.stat().st_size > 32768:
@@ -228,11 +387,14 @@ def main() -> None:
         previous = (
             json.loads(args.previous.read_text(encoding="utf-8-sig")) if args.previous else None
         )
-        plan = compile_review(
-            json.loads(args.review.read_text(encoding="utf-8-sig")),
-            now_ms=int(time.time() * 1000),
-            previous=previous,
-        )
+        evidence = json.loads(args.review.read_text(encoding="utf-8-sig"))
+        now_ms = int(time.time() * 1000)
+        if args.smoke:
+            if args.previous:
+                raise Disabled("Synthetic smoke cannot renew")
+            plan = compile_smoke_review(evidence, now_ms=now_ms)
+        else:
+            plan = compile_review(evidence, now_ms=now_ms, previous=previous)
         # Exclusive create: never overwrite an existing release plan.
         with args.output.open("x", encoding="utf-8") as stream:
             json.dump(plan, stream, separators=(",", ":"), sort_keys=True)

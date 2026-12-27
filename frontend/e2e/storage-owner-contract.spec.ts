@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { expect, test } from "@playwright/test";
 import { retrievePortrait, storageOriginForSite, validDeliveryPermit } from "../lib/portfolio-lab/storage-direct-delivery";
+import { matchesSyntheticSmoke, storagePilotMode, syntheticSmokeBytes } from "../lib/portfolio-lab/storage-smoke";
 import { storageOwnerReadiness, storagePilotRole } from "../lib/portfolio-lab/storage-owner-readiness";
 
 test("only a verified pinned Owner can receive the disabled readiness contract", () => {
@@ -73,4 +74,24 @@ test("finite account cohort is distinct from Owner administration", () => {
   expect(storagePilotRole("member", "owner", hash("member"))).toBeNull();
   expect(storagePilotRole("member", "owner", undefined)).toBeNull();
   expect(storagePilotRole("owner", "owner", hash("owner") + "," + hash("owner"))).toBeNull();
+});
+
+test("synthetic smoke is opt-in, mutually exclusive and restricted to one Owner", () => {
+  expect(storagePilotMode(undefined, undefined)).toBeNull();
+  expect(storagePilotMode("true", "true")).toBeNull();
+  expect(storagePilotMode("true", "false")).toBe("account");
+  expect(storagePilotMode("false", "true")).toBe("smoke");
+  const hash = (uid: string) => createHash("sha256").update("pfs-owner-v1\0" + uid).digest("hex");
+  expect(storagePilotRole("owner", "owner", hash("owner"), true)).toBe("owner");
+  expect(storagePilotRole("member", "owner", hash("owner") + "," + hash("member"), true)).toBeNull();
+  expect(storagePilotRole("owner", "owner", hash("owner") + "," + hash("member"), true)).toBeNull();
+});
+
+test("synthetic file bytes are fixed, with no alternative image accepted", () => {
+  const bytes = syntheticSmokeBytes();
+  expect(bytes.byteLength).toBe(79);
+  expect(matchesSyntheticSmoke(bytes.buffer)).toBe(true);
+  bytes[20] ^= 1;
+  expect(matchesSyntheticSmoke(bytes.buffer)).toBe(false);
+  expect(matchesSyntheticSmoke(new ArrayBuffer(80))).toBe(false);
 });

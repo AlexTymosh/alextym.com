@@ -4,6 +4,7 @@ import { SettingsShell } from "../../components/settings-shell";
 import { SettingsUnavailable } from "./unavailable";
 import { getAccountProfile } from "../../lib/portfolio-lab/account-profile-server";
 import { currentLabSession } from "../../lib/portfolio-lab/project-access-server";
+import { storagePilotMode } from "../../lib/portfolio-lab/storage-smoke";
 import { storagePilotRole } from "../../lib/portfolio-lab/storage-owner-readiness";
 import { storageOriginForSite } from "../../lib/portfolio-lab/storage-direct-delivery";
 import { getOwnerUid, isLabEnabled } from "../../lib/portfolio-lab/firebase-server";
@@ -22,7 +23,7 @@ export default async function SettingsLayout({ children }: { children: ReactNode
     .catch(() => null);
   if (!account) return <SettingsUnavailable />;
 
-  const storageMember = process.env.PLATFORM_STORAGE_ACCOUNT_PILOT_UI === "true" &&
+  const storageMember = storagePilotMode(process.env.PLATFORM_STORAGE_ACCOUNT_PILOT_UI, process.env.PLATFORM_STORAGE_ACCOUNT_SMOKE_UI) === "account" &&
     storageOriginForSite(process.env.PFS_SITE_ORIGIN || "", process.env.PLATFORM_STORAGE_ACCOUNT_PILOT_ORIGIN || "") !== null &&
     storagePilotRole(session.uid, getOwnerUid(), process.env.PFS_MANAGED_ACTORS) === "member";
 

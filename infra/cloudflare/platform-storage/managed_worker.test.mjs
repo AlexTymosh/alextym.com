@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID, webcrypto } from "node:crypto";
 import { test } from "node:test";
 import worker, { ManagedController, ManagedObjectAdapter } from "./managed_worker.mjs";
-import { NAME, policy, sign } from "./managed_protocol.mjs";
+import { NAME, SMOKE_NAME, SMOKE_CAPS, objectName, policy, sign } from "./managed_protocol.mjs";
 if (!globalThis.crypto) Object.defineProperty(globalThis, "crypto", { value: webcrypto });
 
 const id = () => randomUUID().replaceAll("-", "");
@@ -313,4 +313,65 @@ test("valid service signatures cannot substitute for provider Access", async () 
   assert.equal(dispatch, 0);
   assert.equal((await worker.fetch(req(), env, { access: { aud } })).status, 200);
   assert.equal(dispatch, 1);
+});
+
+const smokeVariants = { avatar: "UklGRroAAABXRUJQVlA4IK4AAABwEQCdASoAAQABPlEokkcjoqGhICgAcAoJaW7hd2Ee3AfgAAAYYRcnIe+2TkPfbJyHvtk5D32ych77ZOQ99snIe+2TkPfbJyHvtk5D32ych77ZOQ99snIe+2TkPfbJyHvtk5D32ych77ZOQ99snIe+2TkPfbJyHvtk5D32ych77ZOQ99snIe+2TkPfbJyHvtk5D3pAAO3//8lNf425av//4s7ulnXQAAAAAAAAAAA=", portrait: "UklGRjgAAABXRUJQVlA4ICwAAADwAQCdASoCAAIAAQAcJaACdLoB+AAFQIAAm//PTNeYP8nP/nYNiXa8AAAAAA==" };
+
+function smokePolicy() {
+  const p = samplePolicy();
+  return { ...p, v: 4, actors: [owner], allocation: { ...SMOKE_CAPS },
+    stop: Object.fromEntries(Object.entries(SMOKE_CAPS).map(([k, n]) => [k, Math.floor(n * 90 / 100)])),
+    a_multiplier: 4, b_multiplier: 4 };
+}
+test("synthetic smoke is a separate fixed object with fixed short caps", () => {
+  const p = smokePolicy();
+  assert.equal(objectName(samplePolicy()), NAME);
+  assert.equal(objectName(policy({ PFS_MANAGED_PLAN: JSON.stringify(p) })), SMOKE_NAME);
+  assert.notEqual(SMOKE_NAME, NAME);
+  const bad = [
+    { ...p, v: 3 }, { ...p, actors: [owner, other] },
+    { ...p, expires_ms: p.observed_ms + 1_800_001 },
+    { ...p, b_multiplier: 1 },
+    { ...p, allocation: { ...p.allocation, calls: 11 } },
+  ];
+  for (const invalid of bad) assert.throws(() => policy({ PFS_MANAGED_PLAN: JSON.stringify(invalid) }));
+});
+test("synthetic diagnostic admits one lifecycle, stops after delete, never renews", async () => {
+  const p = smokePolicy(), h = harness(p), asset = id();
+  assert.equal((await h.invoke({ action: "bootstrap" })).status, 200);
+  assert.equal((await h.call("upload", { asset, variants: smokeVariants })).status, 201);
+  assert.equal((await h.call("upload", { asset: id(), variants: smokeVariants })).status, 429);
+  assert.ok([...h.bucket.data.keys()].every(key => key.startsWith("smoke/")));
+  const get = await h.call("read", { asset, variant: "portrait" });
+  assert.equal(get.status, 200);
+  assert.equal(Buffer.from(await get.arrayBuffer()).toString("base64"), smokeVariants.portrait);
+  assert.equal((await h.call("read", { asset, variant: "portrait" })).status, 429);
+  assert.equal((await h.call("delete", { asset })).status, 200);
+  assert.equal(h.bucket.data.size, 0);
+  assert.equal((await h.call("delete", { asset })).status, 429);
+  const usage = await (await h.call("usage")).json();
+  assert.equal(usage.stopped, true);
+  assert.equal(usage.usage.r2_a, 8);
+  assert.equal(usage.usage.r2_b, 4);
+  assert.deepEqual(h.bucket.attempts, ["put", "put", "get", "delete", "delete"]);
+  const renewal = { ...p, observed_ms: p.observed_ms + 5, expires_ms: p.expires_ms + 5 };
+  assert.equal((await new ManagedController(h.storage, h.bucket).execute({
+    p: renewal, nonce: id(), now: Date.now(), msg: { epoch: p.epoch, action: "admit", operation: "usage" },
+  })).status, 403);
+  assert.equal((await h.invoke({ action: "bootstrap" })).status, 403);
+});
+test("synthetic smoke rejects other images before R2 and cannot re-admit upload", async () => {
+  const h = harness(smokePolicy());
+  await h.invoke({ action: "bootstrap" });
+  assert.equal((await h.call("upload", { asset: id(), variants })).status, 403);
+  assert.equal((await h.call("upload", { asset: id(), variants: smokeVariants })).status, 429);
+  assert.deepEqual(h.bucket.attempts, []);
+});
+test("synthetic smoke cannot read the avatar instead of the portrait", async () => {
+  const h = harness(smokePolicy()), asset = id();
+  await h.invoke({ action: "bootstrap" });
+  assert.equal((await h.call("upload", { asset, variants: smokeVariants })).status, 201);
+  assert.equal((await h.call("read", { asset, variant: "avatar" })).status, 404);
+  assert.equal((await h.call("delete", { asset })).status, 200);
+  assert.deepEqual(h.bucket.attempts, ["put", "put", "delete", "delete"]);
 });

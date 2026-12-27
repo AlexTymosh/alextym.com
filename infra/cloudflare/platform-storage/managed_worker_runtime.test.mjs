@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { test } from "node:test";
-import { sign } from "./managed_protocol.mjs";
+import { SMOKE_CAPS, sign } from "./managed_protocol.mjs";
 
 if (!globalThis.crypto) Object.defineProperty(globalThis, "crypto", { value: webcrypto });
 const version = "5.20261217.1";
@@ -16,6 +16,8 @@ const root = dirname(fileURLToPath(import.meta.url));
 const host = "storage.synthetic.example";
 const secret = "ab".repeat(32), bootstrap = "cd".repeat(32), owner = "ef".repeat(32);
 const image = "UklGRjoAAABXRUJQVlA4IC4AAACQAQCdASoCAAIAAUAmJaACdLoAA5gA/vtV4/+lwf/S4P/pcH/pcH8bss4bpAAA";
+
+const smokeVariants = { avatar: "UklGRroAAABXRUJQVlA4IK4AAABwEQCdASoAAQABPlEokkcjoqGhICgAcAoJaW7hd2Ee3AfgAAAYYRcnIe+2TkPfbJyHvtk5D32ych77ZOQ99snIe+2TkPfbJyHvtk5D32ych77ZOQ99snIe+2TkPfbJyHvtk5D32ych77ZOQ99snIe+2TkPfbJyHvtk5D32ych77ZOQ99snIe+2TkPfbJyHvtk5D3pAAO3//8lNf425av//4s7ulnXQAAAAAAAAAAA=", portrait: "UklGRjgAAABXRUJQVlA4ICwAAADwAQCdASoCAAIAAQAcJaACdLoB+AAFQIAAm//PTNeYP8nP/nYNiXa8AAAAAA==" };
 
 test("managed native local SQLite and R2: private lifecycle and stop survive restart", {
   skip: process.env.PFS_RUN_MANAGED_LOCAL !== "1", timeout: 120_000,
@@ -27,7 +29,7 @@ test("managed native local SQLite and R2: private lifecycle and stop survive res
   const { Miniflare, convertV4MiniflareOptions } = await import(pathToFileURL(createRequire(join(prefix, "package.json")).resolve("miniflare")).href);
   const persist = await mkdtemp(join(tmpdir(), "pfs-managed-local-"));
   const now = Date.now();
-  const policy = { v: 3, actors: [owner, secret], epoch: id(), account_scope: "ab".repeat(32), observed_ms: now - 1000, expires_ms: now + 300_000,
+  let policy = { v: 3, actors: [owner, secret], epoch: id(), account_scope: "ab".repeat(32), observed_ms: now - 1000, expires_ms: now + 300_000,
     allocation: { r2_bytes: 500_000, r2_a: 20, r2_b: 20, calls: 100 },
     stop: { r2_bytes: 450_000, r2_a: 18, r2_b: 18, calls: 90 }, a_multiplier: 1, b_multiplier: 1 };
   const deployment = "managed_worker_entry.mjs";
@@ -130,9 +132,39 @@ test("managed native local SQLite and R2: private lifecycle and stop survive res
     assert.equal((await call("stop")).status, 200);
     await restart("serve");
     assert.equal((await call("upload", { asset: id(), variants: { avatar: image, portrait: image } })).status, 429);
+    // Same namespace persistence; fixed smoke object is distinct from
+    // the stopped account object, and cannot be replenished by restart.
+    const priorPolicy = policy;
+    const smokeNow = Date.now();
+    policy = { v: 4, actors: [owner], epoch: id(), account_scope: priorPolicy.account_scope,
+      observed_ms: smokeNow - 1000, expires_ms: smokeNow + 300_000,
+      allocation: { ...SMOKE_CAPS },
+      stop: Object.fromEntries(Object.entries(SMOKE_CAPS).map(([k, n]) => [k, Math.floor(n * 90 / 100)])),
+      a_multiplier: 4, b_multiplier: 4 };
+    const diagnosticAsset = id();
+    await restart("bootstrap");
+    assert.equal((await send({ action: "bootstrap" })).status, 200);
+    await restart("serve");
+    assert.equal((await call("upload", { asset: diagnosticAsset, variants: smokeVariants })).status, 201);
+    assert.equal((await call("upload", { asset: id(), variants: smokeVariants })).status, 429);
+    const portrait = await call("read", { asset: diagnosticAsset, variant: "portrait" });
+    assert.equal(portrait.status, 200);
+    assert.equal(Buffer.from(await portrait.arrayBuffer()).toString("base64"), smokeVariants.portrait);
+    assert.equal((await call("read", { asset: diagnosticAsset, variant: "portrait" })).status, 429);
+    assert.equal((await call("delete", { asset: diagnosticAsset })).status, 200);
+    await restart("serve");
+    const smokeUsage = await (await call("usage")).json();
+    assert.equal(smokeUsage.stopped, true);
+    assert.equal(smokeUsage.usage.r2_a, 8); assert.equal(smokeUsage.usage.r2_b, 4);
+    assert.equal((await call("upload", { asset: id(), variants: smokeVariants })).status, 429);
+    await restart("bootstrap");
+    assert.equal((await send({ action: "bootstrap" })).status, 403);
+    policy = priorPolicy;
+    await restart("serve");
+    assert.equal((await call("upload", { asset: id(), variants: { avatar: image, portrait: image } })).status, 429);
     await mf.dispose(); mf = undefined;
   } finally {
     try { if (mf) await mf.dispose(); } finally { await rm(persist, { recursive: true, force: true }); }
   }
-  await writeFile(report, JSON.stringify({ version, lifecycle: true, authorization: true, durable_stop: true, provider_io_enabled: false, deployment_fails_closed: true, jurisdiction_verified: false, direct_delivery: true, cookie_free_delivery: true, account_isolation: true, provider_access_verified: false }) + "\n", { flag: "wx" });
+  await writeFile(report, JSON.stringify({ version, lifecycle: true, authorization: true, durable_stop: true, provider_io_enabled: false, deployment_fails_closed: true, jurisdiction_verified: false, direct_delivery: true, cookie_free_delivery: true, account_isolation: true, synthetic_smoke: true, synthetic_stop: true, provider_access_verified: false }) + "\n", { flag: "wx" });
 });

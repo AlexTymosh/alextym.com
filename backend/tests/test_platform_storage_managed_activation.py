@@ -1,3 +1,4 @@
+import base64
 import hashlib
 import hmac
 import time
@@ -11,7 +12,14 @@ from fastapi.testclient import TestClient
 from PIL import Image
 
 from app.platform_storage.activation_operator import cohort_hashes, config, probe_once, template
-from app.platform_storage.activation_review import CEILINGS, GATES, compile_review
+from app.platform_storage.activation_review import (
+    CEILINGS,
+    GATES,
+    SMOKE_CEILINGS,
+    SMOKE_GATES,
+    compile_review,
+    compile_smoke_review,
+)
 from app.platform_storage.domain import Disabled, Invalid
 from app.platform_storage.managed_client import (
     ManagedClient,
@@ -20,6 +28,7 @@ from app.platform_storage.managed_client import (
     account_hash,
 )
 from app.platform_storage.managed_gateway import build_managed_router, isolated_images
+from app.platform_storage.synthetic_smoke import SMOKE_APPROVAL, SMOKE_DIGESTS, SMOKE_PNG
 
 
 def evidence():
@@ -396,6 +405,183 @@ class GatewayTests(unittest.TestCase):
                 )
                 self.assertEqual(response.status_code, 404)
             self.assertEqual(events, ["admit:usage", "auth", "admit:stop", "auth"])
+
+
+class SyntheticSmokeTests(unittest.TestCase):
+    def review(self):
+        now = int(time.time() * 1000)
+        return {
+            **template("ab" * 16, smoke=True),
+            "actors": [account_hash("owner")],
+            "observed_ms": now,
+            "expires_ms": now + 600_000,
+            "gates": dict.fromkeys(SMOKE_GATES, True),
+            "rows": {
+                k: {"allowance": v, "displayed_used": 1, "period_end_ms": now + 3_600_000}
+                for k, v in SMOKE_CEILINGS.items()
+            },
+        }
+
+    def test_separate_review_explicit_facts_and_estimated_reserve(self):
+        e = self.review()
+        now = e["observed_ms"]
+        p = compile_smoke_review(e, now_ms=now)
+        self.assertEqual(p["v"], 4)
+        self.assertEqual(p["stop"], {"r2_bytes": 14745, "r2_a": 18, "r2_b": 18, "calls": 9})
+        self.assertEqual(p["a_multiplier"], 4)
+        with self.assertRaises(Invalid):
+            compile_review(e, now_ms=now)
+        with self.assertRaises(Invalid):
+            compile_smoke_review(evidence(), now_ms=now)
+        for gate in SMOKE_GATES:
+            e["gates"][gate] = False
+            with self.assertRaises(Disabled):
+                compile_smoke_review(e, now_ms=now)
+            e["gates"][gate] = True
+        e["rows"]["render_egress_bytes"]["displayed_used"] = 2_500_000_000
+        with self.assertRaises(Disabled):
+            compile_smoke_review(e, now_ms=now)
+        e["rows"]["render_egress_bytes"]["displayed_used"] = None
+        with self.assertRaises(Invalid):
+            compile_smoke_review(e, now_ms=now)
+        e["rows"]["render_egress_bytes"]["displayed_used"] = 1
+        e["rows"]["render_pipeline_minutes"]["displayed_used"] = None
+        with self.assertRaises(Invalid):
+            compile_smoke_review(e, now_ms=now)
+        e["rows"]["render_pipeline_minutes"]["displayed_used"] = 1
+        e["rows"]["do_duration_gb_s"]["displayed_used"] = None
+        # Explicitly accepted availability risk on hard-free non-billable metrics.
+        self.assertEqual(compile_smoke_review(e, now_ms=now)["v"], 4)
+        e["gates"]["hard_free_service_exhaustion_risk_explicitly_accepted"] = False
+        with self.assertRaises(Disabled):
+            compile_smoke_review(e, now_ms=now)
+
+    def test_no_cohort_expansion_or_cross_period_or_stale_observations(self):
+        e = self.review()
+        now = e["observed_ms"]
+        e["actors"].append(account_hash("member"))
+        with self.assertRaises(Invalid):
+            compile_smoke_review(e, now_ms=now)
+        e["actors"].pop()
+        e["rows"]["r2_bytes"]["period_end_ms"] = e["expires_ms"] - 1
+        with self.assertRaises(Disabled):
+            compile_smoke_review(e, now_ms=now)
+        e["rows"]["r2_bytes"]["period_end_ms"] = now + 3_600_000
+        e["expires_ms"] = now + 1_800_001
+        with self.assertRaises(Disabled):
+            compile_smoke_review(e, now_ms=now)
+        e["expires_ms"] = now + 1_800_000
+        with self.assertRaises(Disabled):
+            compile_smoke_review(e, now_ms=now + 900_001)
+
+    def test_smoke_receipt_cannot_release_strict_account_object(self):
+        e = self.review()
+        p = compile_smoke_review(e, now_ms=e["observed_ms"])
+        account = "ab" * 16
+        origin = "https://storage.fixture.example"
+        opts = {"site_origin": "https://fixture.example", "access_aud": "12" * 32}
+        receipt = {
+            "result": "initialized",
+            "v": p["v"],
+            "actors": p["actors"],
+            "epoch": p["epoch"],
+            "account_scope": p["account_scope"],
+            "origin": origin,
+            "access_aud": opts["access_aud"],
+        }
+        self.assertNotIn("r2_buckets", config(account, origin, "bootstrap", p, **opts))
+        self.assertEqual(
+            config(account, origin, "serve", p, receipt, **opts)["r2_buckets"][0]["jurisdiction"],
+            "eu",
+        )
+        with self.assertRaises(Disabled):
+            config(account, origin, "serve", p, {**receipt, "v": 3}, **opts)
+
+    def test_host_approval_is_owner_only_and_short(self):
+        env = {
+            "PLATFORM_STORAGE_MANAGED_ENABLED": "true",
+            "PFS_MANAGED_RELEASE_APPROVAL": SMOKE_APPROVAL,
+            "PORTFOLIO_LAB_ENABLED": "true",
+            "PORTFOLIO_LAB_OWNER_UID": "owner",
+            "PFS_MANAGED_ACTORS": account_hash("owner"),
+            "PFS_MANAGED_WORKER_ORIGIN": "https://storage.fixture.example",
+            "PFS_MANAGED_KEY": "ab" * 32,
+            "PFS_SITE_ORIGIN": "https://fixture.example",
+            "PFS_ACCESS_CLIENT_ID": "synthetic.access",
+            "PFS_ACCESS_CLIENT_SECRET": "cd" * 32,
+            "PFS_MANAGED_EPOCH": uuid4().hex,
+            "PFS_MANAGED_EXPIRES_MS": str(int(time.time() * 1000) + 60_000),
+        }
+        cfg = ManagedSettings.from_env(env)
+        self.assertTrue(cfg.smoke)
+        self.assertFalse(ManagedClient(cfg).actor_allowed("member"))
+        with self.assertRaises(Disabled):
+            ManagedSettings.from_env(
+                {
+                    **env,
+                    "PFS_MANAGED_ACTORS": env["PFS_MANAGED_ACTORS"] + "," + account_hash("member"),
+                }
+            )
+        with self.assertRaises(Disabled):
+            ManagedSettings.from_env(
+                {**env, "PFS_MANAGED_EXPIRES_MS": str(int(time.time() * 1000) + 1_900_000)}
+            )
+        with self.assertRaises(Disabled):
+            ManagedSettings.from_env({**env, "STORAGE_ALLOW_PAID_USAGE": "true"})
+
+    def test_fixed_source_and_actual_isolated_encoder(self):
+        results = isolated_images(SMOKE_PNG)
+        self.assertEqual(
+            {
+                name: hashlib.sha256(base64.b64decode(encoded)).hexdigest()
+                for name, encoded in results.items()
+            },
+            SMOKE_DIGESTS,
+        )
+
+    def test_smoke_host_does_not_process_arbitrary_image(self):
+        entries = []
+        ticket = uuid4().hex
+
+        class Client:
+            def admit(self, op):
+                return ticket
+
+            def actor_allowed(self, uid, *, admin=False):
+                return uid == "owner"
+
+            def owner(self, uid):
+                return account_hash(uid)
+
+            def request(self, op, **fields):
+                entries.append((op, fields["variants"]))
+                return ManagedReply(201, b'{"state":"ready"}', "application/json")
+
+        app = FastAPI()
+        app.include_router(build_managed_router(Client(), lambda _: "owner", smoke=True))
+        headers = {
+            "Authorization": "Bearer owner",
+            "Content-Type": "image/png",
+            "Idempotency-Key": uuid4().hex,
+        }
+        with TestClient(app) as http:
+            path = "/api/platform/files/v1/uploads"
+            other = BytesIO()
+            Image.new("RGB", (2, 2), (80, 140, 201)).save(other, "PNG")
+            self.assertIn(
+                http.post(path, headers=headers, content=other.getvalue()).status_code,
+                (413, 422),
+            )
+            self.assertEqual(entries, [])
+            self.assertEqual(http.post(path, headers=headers, content=SMOKE_PNG).status_code, 201)
+            self.assertEqual(len(entries), 1)
+            self.assertEqual(entries[0][0], "upload")
+            self.assertEqual(set(entries[0][1]), {"avatar", "portrait"})
+            response = http.post(
+                "/api/platform/files/v1/assets/" + uuid4().hex + "/variants/avatar/delivery",
+                headers=headers,
+            )
+            self.assertEqual(response.status_code, 422)
 
 
 if __name__ == "__main__":

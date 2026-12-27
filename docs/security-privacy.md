@@ -604,3 +604,16 @@ private no-store; uploads retain trusted re-encoding. No legacy avatar,
 SamePlace ACL or other project changes. Worker, Access, R2, host and
 identity limits remain independently reviewed. Local tests do not prove
 a provider invoice cap or live security; do not deploy on missing bounds.
+
+### Synthetic storage diagnostic boundary
+
+The disabled-by-default v4 diagnostic uses only the existing verified
+Owner identity, a hardcoded synthetic PNG in the BFF and backend, and
+independent pinned variant digests in the storage authority. No user
+files or extra identity are permitted. Its fixed EU object and key
+prefix cannot reset the account object; no renewal/reprovision/replay
+of the diagnostic. Successful deletion durably stops it. The ordinary
+v3 release still requires proven resource bounds. The diagnostic uses
+explicitly accepted estimates/reserved headroom, not a provider spend cap;
+unknown hard-free availability observations are not treated as zero
+usage. Route/binding removal and revocation are mandatory after any outcome.

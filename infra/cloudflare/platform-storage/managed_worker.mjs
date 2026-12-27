@@ -1,10 +1,10 @@
 // One non-resettable, bounded EU data plane. No public bucket, raw keys or S3 credentials.
 // The portable controller is exercised using the same interface in local tests.
-import { NAME, HEADERS, authenticate, bounded, deny, digest, exact, hash, json, uuid, validOrigin } from "./managed_protocol.mjs";
+import { HEADERS, SMOKE_DIGESTS, authenticate, bounded, deny, digest, exact, hash, json, objectName, policy, uuid, validOrigin } from "./managed_protocol.mjs";
 const ACTIONS = ["upload", "status", "read", "delete", "usage", "stop"];
 const LIMITS = { avatar: 80 * 1024, portrait: 250 * 1024 };
 const empty = () => ({ r2_bytes: 0, r2_a: 0, r2_b: 0, calls: 0 });
-const key = (id, variant) => "account/" + id + "/" + id + "/" + variant + ".webp";
+const key = (p, id, variant) => (p.v === 4 ? "smoke/" : "account/") + id + "/" + id + "/" + variant + ".webp";
 const receipt = a => ({ asset_id: a.id, state: a.state, revision: a.revision });
 
 function decodeVariant(name, data) {
@@ -24,6 +24,7 @@ export class ManagedController {
   tx(fn) { return this.storage.transactionSync(() => fn(this.storage.kv)); }
   async sync() { await this.storage.sync(); }
   async execute({ p, msg, nonce, now }) {
+    const smoke = p.v === 4;
     // The immutable cap/identity survives a separately reviewed lease extension.
     // The persisted review timestamp prevents rolling back to an older plan.
     const policyHash = await digest(new TextEncoder().encode(JSON.stringify([
@@ -35,7 +36,8 @@ export class ManagedController {
       const response = this.tx(s => {
         if (s.get("provisioned") !== undefined || s.get("state") !== undefined) return deny();
         s.put("provisioned", policyHash);
-        s.put("state", { policyHash, usage: empty(), emergency: 0, stopped: false, last: now, review: p.observed_ms, expiry: p.expires_ms });
+        s.put("state", { policyHash, usage: empty(), emergency: 0, stopped: false, last: now, review: p.observed_ms, expiry: p.expires_ms,
+          ...(smoke ? { smokeAdmissions: {} } : {}) });
         return json({ initialized: true });
       });
       await this.sync();
@@ -49,7 +51,9 @@ export class ManagedController {
       objects = [];
       for (const name of Object.keys(LIMITS)) {
         const bytes = decodeVariant(name, msg.variants[name]);
-        objects.push({ name, bytes, size: bytes.length, digest: await digest(bytes) });
+        const sha = await digest(bytes);
+        if (smoke && (bytes.length > 4096 || sha !== SMOKE_DIGESTS[name])) return deny();
+        objects.push({ name, bytes, size: bytes.length, digest: sha });
       }
     }
     const plan = this.tx(s => {
@@ -57,7 +61,7 @@ export class ManagedController {
       if (!state || s.get("provisioned") !== policyHash || state.policyHash !== policyHash) return { response: deny() };
       if (p.observed_ms < state.review || p.expires_ms < state.expiry) return { response: deny() };
       if (p.observed_ms !== state.review) {
-        if (now - p.observed_ms > 900_000 || state.stopped || p.expires_ms <= state.expiry) return { response: deny() };
+        if (smoke || now - p.observed_ms > 900_000 || state.stopped || p.expires_ms <= state.expiry) return { response: deny() };
         state.review = p.observed_ms; state.expiry = p.expires_ms;
         s.put("state", state);
       } else if (p.expires_ms !== state.expiry) return { response: deny() };
@@ -70,6 +74,13 @@ export class ManagedController {
       if (msg.action === "admit") {
         if (!exact(msg, ["epoch", "action", "operation"]) || !ACTIONS.includes(msg.operation) ||
             s.get("ticket:" + nonce) !== undefined) return { response: deny() };
+        // Every smoke operation is one-attempt, including a failed identity,
+        // with a second usage inspection allowed only after durable stop.
+        if (smoke) {
+          const prior = state.smokeAdmissions?.[msg.operation] ?? 0;
+          if (prior >= 1 && !(msg.operation === "usage" && prior === 1 && state.stopped))
+            return { response: deny(429) };
+        }
         if (msg.operation === "stop" || (msg.operation === "usage" && (state.stopped || state.usage.calls >= p.stop.calls - 2 || ["r2_bytes", "r2_a", "r2_b"].some(k => state.usage[k] >= p.stop[k])))) {
           if (state.emergency >= 2) return { response: deny(429) };
           state.emergency++;
@@ -78,6 +89,7 @@ export class ManagedController {
               ["r2_bytes", "r2_a", "r2_b"].some(k => state.usage[k] >= p.stop[k])) return { response: deny(429) };
           state.usage.calls++;
         }
+        if (smoke) state.smokeAdmissions[msg.operation] = (state.smokeAdmissions[msg.operation] ?? 0) + 1;
         s.put("ticket:" + nonce, { operation: msg.operation, expires: Math.min(now + 120_000, p.expires_ms), consumed: false });
         s.put("state", state);
         return { response: json({ ticket: nonce }) };
@@ -119,7 +131,7 @@ export class ManagedController {
         next = { id: msg.asset, owner: msg.owner, revision: 0, state: "processing",
           variants: objects.map(({ name, size, digest }) => ({ name, size, digest })) };
       } else if (msg.action === "read") {
-        if (!asset || asset.state !== "ready" || !Object.hasOwn(LIMITS, msg.variant)) return { response: deny(404) };
+        if (!asset || asset.state !== "ready" || !Object.hasOwn(LIMITS, msg.variant) || (smoke && msg.variant !== "portrait")) return { response: deny(404) };
         cost.r2_b = p.b_multiplier;
       } else if (msg.action === "delete") {
         if (!asset || !["ready", "uncertain"].includes(asset.state)) return { response: deny(404) };
@@ -148,7 +160,7 @@ export class ManagedController {
       if (msg.action === "upload") {
         for (const object of objects) {
           assertActive();
-          const result = await this.bucket.put(key(msg.asset, object.name), object.bytes, {
+          const result = await this.bucket.put(key(p, msg.asset, object.name), object.bytes, {
             onlyIf: new Headers({ "if-none-match": "*" }), storageClass: "Standard",
             httpMetadata: { contentType: "image/webp" },
             customMetadata: { sha256: object.digest },
@@ -164,7 +176,7 @@ export class ManagedController {
       if (msg.action === "read") {
         assertActive();
         const variant = plan.asset.variants.find(v => v.name === msg.variant);
-        const result = await this.bucket.get(key(msg.asset, msg.variant));
+        const result = await this.bucket.get(key(p, msg.asset, msg.variant));
         if (!result || result.size !== variant.size || result.customMetadata?.sha256 !== variant.digest ||
             result.httpMetadata?.contentType !== "image/webp") {
           if (result?.body) await result.body.cancel().catch(() => {});
@@ -179,10 +191,17 @@ export class ManagedController {
       }
       for (const variant of plan.asset.variants) {
         assertActive();
-        await this.bucket.delete(key(msg.asset, variant.name));
+        await this.bucket.delete(key(p, msg.asset, variant.name));
       }
       const deleted = { ...plan.asset, state: "deleted", revision: plan.asset.revision + 1 };
-      this.tx(s => s.put(plan.assetKey, deleted));
+      this.tx(s => {
+        s.put(plan.assetKey, deleted);
+        if (smoke) {
+          const state = s.get("state");
+          state.stopped = true;
+          s.put("state", state);
+        }
+      });
       await this.sync();
       return json(receipt(deleted));
     } catch {
@@ -203,7 +222,7 @@ export class ManagedController {
 // separate test-only entrypoint with isolated synthetic namespace selection.
 export const euNamespace = env => env.PFS_MANAGED_DO.jurisdiction("eu");
 export const matchesEuObject = (ctx, env) =>
-  ctx.id.jurisdiction === "eu" && ctx.id.equals(euNamespace(env).idFromName(NAME));
+  ctx.id.jurisdiction === "eu" && ctx.id.equals(euNamespace(env).idFromName(objectName(policy(env))));
 
 function cors(response, env) {
   const headers = new Headers(response.headers);
@@ -252,10 +271,11 @@ export function createManagedWorker(selectNamespace, accessContext = ctx => ctx?
         // replays still count as ingress; the DO consumes each ticket just once.
         if ((msg.action === "read") !== direct) return direct ? cors(deny(), env) : deny();
         if (direct && (now >= p.expires_ms || !exact(msg, ["epoch", "action", "ticket", "owner", "asset", "variant"]) ||
-            !uuid(msg.ticket) || !uuid(msg.asset) || !p.actors.includes(msg.owner) || !Object.hasOwn(LIMITS, msg.variant)))
+            !uuid(msg.ticket) || !uuid(msg.asset) || !p.actors.includes(msg.owner) || !Object.hasOwn(LIMITS, msg.variant) ||
+            (p.v === 4 && msg.variant !== "portrait")))
           return cors(deny(), env);
         const ns = selectNamespace(env);
-        const stub = ns.get(ns.idFromName(NAME), { retry: { maxRetries: 0 } });
+        const stub = ns.get(ns.idFromName(objectName(p)), { retry: { maxRetries: 0 } });
         const headers = new Headers({ "content-type": "application/json" });
         for (const name of ["x-pfs-time", "x-pfs-nonce", "x-pfs-signature"])
           headers.set(name, canonical.headers.get(name));

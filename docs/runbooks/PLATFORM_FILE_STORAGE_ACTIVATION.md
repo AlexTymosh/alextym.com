@@ -432,3 +432,127 @@ non-rollback, or a genuine provider transaction. Review the new PR and its
 CI, actual account evidence and safe kill switch before enabling anything.
 The package does not assert real account evidence, deploy a Worker, issue
 a credential, change Render/Vercel variables or upload a cloud image.
+
+## Separate one-shot Owner synthetic site diagnostic (v4 smoke profile)
+
+This is a deliberately non-renewable diagnostic, not the v3 account pilot.
+Use it only following explicit acceptance of estimated cost and free-service
+exhaustion risk. The strict v3 compiler, 24-hour account lease and account
+object remain unchanged. Under no circumstances infer verified public
+ingress bounds from the smoke test. The existing service-only Access
+application and exact public path are unchanged.
+
+The smoke profile uses the reviewed EU SQLite class and namespace, but one
+different, fixed object name (platform-storage-owner-smoke-v1), never a
+random or user-supplied name. It cannot initialize or reset the account
+object and it cannot be reinitialized or renewed. R2 keys use a separate
+smoke/ prefix; the only allowed payload is the built-in 79-byte 2x2 PNG,
+checked byte-for-byte in Next and again in Python. The normal isolated
+image pipeline creates avatar and portrait variants. The Worker validates
+their pinned digests before any R2 write. An encoder mismatch fails closed.
+There is at most one upload admission (two conditional PUT dispatches),
+one portrait read admission (one GET), one delete admission (two DELETEs),
+one status and one ordinary usage admission; emergency stop and a final
+usage inspection remain inside the total ticket limit. Successful deletion
+durably stops the object. A failed operation is not automatically retried;
+an ambiguous provider mutation freezes it. No personal photo or other
+payload, sharing, member account, profile attachment, or production flag
+is authorized. The physical off/route removal remains necessary even
+after a durable stop or expiry.
+
+### Fresh financial and availability check
+
+Before merging the code or deploying hosts, inspect the actual workspace
+billing and standard pipeline spend limit. Before bootstrapping, review
+all provider periods and current entitlements. No upgrade, paid pipeline,
+public bucket, extra R2 writer or other new consumer is authorized.
+Render free instances can run out of included instance hours; confirm
+headroom for the short trial and normal site activity. Render pipeline
+spend must be limited to zero and the remaining free build minutes must
+support the reviewed deployments. Do not change another service to gain
+quota. Vercel Hobby, Firebase Spark/no billing, and Cloudflare Workers and
+SQLite DO Free must be verified with no paid upgrade/overflow product.
+
+The smoke evidence is deliberately separate from strict v3 evidence.
+For paid-risk dimensions (R2 historical usage and operations, Render
+outbound bytes and pipeline minutes), freshly observed usage is essential.
+Inspect R2 history and the previous peak, not merely current empty bucket
+storage; use a conservative observed usage value, never an assumed zero.
+For all displayed rows the review reserves an additional half of the
+whole free allowance against unobserved use/lag, then applies 70% allocation
+and its 90% hard stop. Estimates are not absolute upper bounds or an invoice
+cap. Principal hard-free request counters (Workers, DO, Firestore reads
+and writes, Vercel transfer) must also be observed. A dashboard-unavailable
+non-billable submetric may remain null only when the corresponding Free
+provider ceiling is independently verified and the Owner explicitly
+accepts availability exhaustion risk. Its actual usage remains unknown;
+only the fixed trial estimate versus the entitlement is checked.
+Untrusted traffic can consume Free Worker/DO capacity even without R2,
+and a paid-risk provider can meter late. Do not claim zero-bill guarantee.
+
+The compiler produces version 4, one Owner hash, exact fixed allocations
+(16 KiB, 20 Class A, 20 Class B, 10 tickets), hard stops (14,745 bytes,
+18 A, 18 B, 9 tickets), and a maximum 30-minute non-renewable lease.
+The controller reserves four units per R2 PUT/GET dispatch as a conservative
+amplification estimate; actual application dispatches are limited to
+2 PUTs, 1 GET and 2 DELETEs. Provider operations may differ. Observations
+must be no more than 15 minutes old at compile/bootstrap, all periods
+must cover the lease, and no previous plan/receipt can renew the smoke.
+Review the fixed compiled plan and actual account scope, not a hand-written
+plan or fabricated booleans.
+
+From the reviewed merged main in the existing storage worktree, in a
+private unsynced directory, generate the review template with only the
+verified Owner UID prompted (masked):
+
+```powershell
+Set-Location "$HOME\Documents\_FastAPI_Template\alextym-platform-storage"
+git fetch origin --prune
+git switch main
+git pull --ff-only origin main
+Set-Location backend
+$private = Join-Path $HOME ".pfs-owner-smoke-private"
+New-Item -ItemType Directory -Force $private | Out-Null
+$account = Read-Host "Cloudflare account ID"
+uv run --locked python -m app.platform_storage.activation_operator template --smoke --account-id $account --prompt-actors --output "$private\smoke-review.json"
+# Fill only freshly observed facts, verified allowances and period boundaries.
+# The template contains intentional false/null blockers; do not set them blindly.
+uv run --locked python -m app.platform_storage.activation_review "$private\smoke-review.json" --smoke --output "$private\smoke-plan.json"
+```
+
+Use the reviewed configuration/one-time bootstrap procedure above with
+smoke-plan.json (receipt version must match 4), the existing off Worker
+configuration, service Access credentials, and temporary signing/bootstrap
+keys. Bootstrap does not bind R2. Verify the actual fixed EU object,
+Cloudflare route and receipt before the one serve deployment. Do not
+use a new S3 token or a second Worker/namespace. Check deployment and
+provider dashboards at action time. Stop if any required information is
+unavailable or the time budget is insufficient.
+
+For this trial only, Render's PLATFORM_STORAGE_MANAGED_ENABLED=true
+must be paired with PFS_MANAGED_RELEASE_APPROVAL=
+OWNER_SYNTHETIC_SMOKE_ESTIMATED_HEADROOM, STORAGE_ALLOW_PAID_USAGE=false,
+PLATFORM_STORAGE_ENABLED=false, and the matching expiry, epoch, one
+Owner hash, origin, signing key and scoped Access service credentials
+described above. Vercel uses PLATFORM_STORAGE_ACCOUNT_PILOT_UI=false,
+PLATFORM_STORAGE_ACCOUNT_SMOKE_UI=true and the matching one Owner hash
+and configured origins. The two UI flags are mutually exclusive.
+Never send these secrets to the client. Both hosts stay off until the
+verified lease is ready; reserve time for builds and independent cleanup.
+The ordinary account pilot approval string must NOT be used.
+
+On the authenticated site, Settings > File storage, use exactly the
+following controls once: Upload synthetic test image, Retrieve portrait,
+Delete, then Refresh internal usage. The uploaded fixed image is synthetic;
+the portrait is a 2x2 WebP download, not a user's photo. On success the
+delete response marks the diagnostic stopped. Verify a stopped usage
+response, both R2 objects absent in the provider dashboard, and original
+profile/rooms unchanged. For uncertain results, do not retry any operation
+and do not interpret absence of a response as successful cleanup.
+Use the independent physical off procedure even if the UI reports stopped:
+deploy off with no R2 binding, remove exact custom-domain attachment,
+verify no workers.dev/preview or zone routes, disable both host flags,
+revoke temporary credentials and confirm delayed billing. The bootstrap
+attempt is never reused. If physical stop verification is unavailable,
+record the uncertainty, disable available routes immediately, and inspect
+the dashboard before any further storage use.

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { LAB_SESSION_COOKIE, isLabEnabled } from "../../../../lib/portfolio-lab/firebase-server";
 import { storageOriginForSite } from "../../../../lib/portfolio-lab/storage-direct-delivery";
+import { matchesSyntheticSmoke, storagePilotMode, syntheticSmokeBytes } from "../../../../lib/portfolio-lab/storage-smoke";
 import { hasSameOrigin } from "../../../../lib/portfolio-lab/session-origin";
 
 export const runtime = "nodejs";
@@ -38,7 +39,10 @@ async function bounded(body: ReadableStream<Uint8Array> | null, limit: number): 
 // No caller-provided backend URL, authorization header, arbitrary path or UID.
 // The backend independently verifies current admission, immutable cohort and admin rights.
 export async function POST(request: NextRequest) {
-  if (!isLabEnabled() || process.env.PLATFORM_STORAGE_ACCOUNT_PILOT_UI !== "true") return denied(404);
+  const mode = storagePilotMode(process.env.PLATFORM_STORAGE_ACCOUNT_PILOT_UI, process.env.PLATFORM_STORAGE_ACCOUNT_SMOKE_UI);
+  if (!isLabEnabled() || !mode) return denied(404);
+  const smoke = mode === "smoke";
+  const maxBody = smoke ? syntheticSmokeBytes().byteLength : MAX_BODY;
   if (!hasSameOrigin(request) || !storageOriginForSite(process.env.PFS_SITE_ORIGIN || "", process.env.PLATFORM_STORAGE_ACCOUNT_PILOT_ORIGIN || "") ||
       request.headers.get("origin") !== process.env.PFS_SITE_ORIGIN) return denied(403);
   const session = request.cookies.get(LAB_SESSION_COOKIE)?.value;
@@ -56,18 +60,19 @@ export async function POST(request: NextRequest) {
       const id = request.headers.get("idempotency-key") || "";
       const length = request.headers.get("content-length");
       if (!["image/webp", "image/png", "image/jpeg"].includes(type) || !uuid.test(id) ||
-          request.headers.has("content-encoding") || (length && (!/^\d+$/.test(length) || Number(length) > MAX_BODY))) return denied(422);
+          request.headers.has("content-encoding") || (length && (!/^\d+$/.test(length) || Number(length) > maxBody))) return denied(422);
       path = "/uploads"; method = "POST";
       upstreamHeaders.set("Content-Type", type);
       upstreamHeaders.set("Idempotency-Key", id);
-      body = await bounded(request.body, MAX_BODY);
+      body = await bounded(request.body, maxBody);
+      if (smoke && (type !== "image/png" || !matchesSyntheticSmoke(body))) return denied(422);
     } else if (op === "usage") {
       path = "/admin/usage";
     } else if (op === "stop") {
       path = "/admin/stop"; method = "POST";
     } else if (uuid.test(asset)) {
       path = "/assets/" + asset;
-      if (op === "read" && (variant === "avatar" || variant === "portrait")) { path += "/variants/" + variant + "/delivery"; method = "POST"; }
+      if (op === "read" && (variant === "portrait" || (!smoke && variant === "avatar"))) { path += "/variants/" + variant + "/delivery"; method = "POST"; }
       else if (op === "delete") method = "DELETE";
       else if (op !== "status") return denied(422);
     } else return denied(422);
