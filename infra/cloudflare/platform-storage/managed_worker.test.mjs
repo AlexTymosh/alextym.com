@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID, webcrypto } from "node:crypto";
 import { test } from "node:test";
 import worker, { ManagedController, ManagedObjectAdapter } from "./managed_worker.mjs";
-import { NAME, digest, policy, sign } from "./managed_protocol.mjs";
+import { NAME, policy, sign } from "./managed_protocol.mjs";
 if (!globalThis.crypto) Object.defineProperty(globalThis, "crypto", { value: webcrypto });
 
 const id = () => randomUUID().replaceAll("-", "");
@@ -14,7 +14,7 @@ const host = "storage.synthetic.example";
 export const samplePolicy = () => {
   const now = Date.now();
   return {
-    v: 2, epoch: id(), account_scope: "ef".repeat(32), observed_ms: now - 1000,
+    v: 3, actors: [owner, other], epoch: id(), account_scope: "ef".repeat(32), observed_ms: now - 1000,
     expires_ms: now + 300_000, allocation: { r2_bytes: 500_000, r2_a: 3, r2_b: 2, calls: 100 },
     stop: { r2_bytes: 450_000, r2_a: 2, r2_b: 1, calls: 90 }, a_multiplier: 1, b_multiplier: 1,
   };
@@ -138,7 +138,7 @@ test("forged ingress never creates DO stub", async () => {
   const body = new TextEncoder().encode(JSON.stringify({ epoch: p.epoch, action: "admit", operation: "upload" }));
   const nonce = id(), timestamp = String(Date.now());
   const sig = await sign("bb".repeat(32), timestamp, nonce, body);
-  const response = await worker.fetch(new Request("https://" + host + "/v1/managed", { method: "POST",
+  const response = await worker.fetch(new Request("https://" + host + "/v3/service/managed", { method: "POST",
     headers: { "content-type": "application/json", "x-pfs-time": timestamp, "x-pfs-nonce": nonce, "x-pfs-signature": sig }, body }), env);
   assert.equal(response.status, 403); assert.equal(calls, 0);
 });
@@ -193,14 +193,13 @@ test("production adapter requires both EU jurisdiction and fixed namespace ident
   assert.equal((await attempt("eu", true)).status, 403);
 });
 
-test("protected direct delivery enforces Access, exact origin, signature, action and one-use ticket", async () => {
+test("service Access and cookie-free delivery enforce exact origin, signed read and one-use ticket", async () => {
   const h = harness(roomy()), asset = id();
   await h.invoke({ action: "bootstrap" });
   assert.equal((await h.call("upload", { asset, variants })).status, 201);
   const ticket = (await (await h.invoke({ action: "admit", operation: "read" })).json()).ticket;
   const site = "https://synthetic.example", aud = "12".repeat(32), secret = "aa".repeat(32);
   const env = { PFS_MANAGED_HOST: host, PFS_SITE_ORIGIN: site, PFS_ACCESS_AUD: aud,
-    PFS_ACCESS_OWNER_EMAIL_HASH: await digest(new TextEncoder().encode("owner@example.invalid")),
     PFS_MANAGED_MODE: "serve", PFS_MANAGED_PLAN: JSON.stringify(h.p), PFS_MANAGED_KEY: secret };
   let dispatched = 0;
   const fixed = { name: NAME };
@@ -217,20 +216,15 @@ test("protected direct delivery enforces Access, exact origin, signature, action
       } };
     } };
   } };
-  const ctx = (email = "owner@example.invalid", audience = aud) => ({ access: {
-    aud: audience, async getIdentity() { return { email }; },
-  } });
+  const ctx = (_unused = "", audience = aud) => ({ access: { aud: audience } });
   const body = JSON.stringify({ epoch: h.p.epoch, action: "read", ticket, owner, asset, variant: "portrait" });
   const time = String(Date.now()), nonce = id();
   const signature = await sign(secret, time, nonce, new TextEncoder().encode(body));
   const permit = { body, time, nonce, signature };
-  const direct = (origin = site, envelope = permit) => new Request("https://" + host + "/v2/delivery", {
+  const direct = (origin = site, envelope = permit) => new Request("https://" + host + "/v3/delivery", {
     method: "POST", headers: { "content-type": "text/plain;charset=UTF-8", origin, cookie: "synthetic",
       "cf-access-jwt-assertion": "synthetic" }, body: JSON.stringify(envelope),
   });
-  assert.equal((await worker.fetch(direct(), env)).status, 403);
-  assert.equal((await worker.fetch(direct(), env, ctx("other@example.invalid"))).status, 403);
-  assert.equal((await worker.fetch(direct(), env, ctx("owner@example.invalid", "34".repeat(32)))).status, 403);
   const badOrigin = await worker.fetch(direct("https://other.example"), env, ctx());
   assert.equal(badOrigin.status, 403);
   assert.equal(badOrigin.headers.has("access-control-allow-origin"), false);
@@ -239,23 +233,84 @@ test("protected direct delivery enforces Access, exact origin, signature, action
   const wrongBody = JSON.stringify({ epoch: h.p.epoch, action: "admit", operation: "read" });
   const wrongSignature = await sign(secret, time, nonce, new TextEncoder().encode(wrongBody));
   assert.equal((await worker.fetch(direct(site, { ...permit, body: wrongBody, signature: wrongSignature }), env, ctx())).status, 403);
+  const unknownActorBody = JSON.stringify({ epoch: h.p.epoch, action: "read", ticket, owner: "00".repeat(32), asset, variant: "portrait" });
+  const unknownActorSig = await sign(secret, time, nonce, new TextEncoder().encode(unknownActorBody));
+  assert.equal((await worker.fetch(direct(site, { ...permit, body: unknownActorBody, signature: unknownActorSig }), env)).status, 403);
   const expired = String(Date.now() - 31_000);
   const expiredSignature = await sign(secret, expired, nonce, new TextEncoder().encode(body));
   assert.equal((await worker.fetch(direct(site, { ...permit, time: expired, signature: expiredSignature }), env, ctx())).status, 403);
-  const old = new Request("https://" + host + "/v1/managed", { method: "POST",
+  const old = new Request("https://" + host + "/v3/service/managed", { method: "POST",
     headers: { "content-type": "application/json", "x-pfs-time": time, "x-pfs-nonce": nonce, "x-pfs-signature": signature }, body });
   assert.equal((await worker.fetch(old, env, ctx())).status, 403);
   assert.equal(dispatched, 0);
-  const response = await worker.fetch(direct(), env, ctx());
+  assert.equal((await worker.fetch(direct(), { ...env, PFS_ACCESS_AUD: "" })).status, 403);
+  const response = await worker.fetch(direct(), env);
   assert.equal(response.status, 200);
   assert.equal(response.headers.get("access-control-allow-origin"), site);
-  assert.equal(response.headers.get("access-control-allow-credentials"), "true");
+  assert.equal(response.headers.has("access-control-allow-credentials"), false);
   assert.equal(response.headers.get("cache-control"), "private, no-store");
   assert.equal(Buffer.from(await response.arrayBuffer()).toString("base64"), fixture);
-  assert.equal((await worker.fetch(direct(), env, ctx())).status, 403);
+  assert.equal((await worker.fetch(direct(), env)).status, 403);
   assert.equal(h.bucket.attempts.filter(x => x === "get").length, 1);
   assert.equal(dispatched, 2);
   assert.equal((await worker.fetch(direct(), { ...env, PFS_MANAGED_MODE: "probe" }, ctx())).status, 403);
-  assert.equal((await worker.fetch(new Request("https://" + host + "/v2/probe"), { ...env, PFS_MANAGED_MODE: "probe" }, ctx())).status, 200);
+  const probeEnv = { ...env, PFS_MANAGED_MODE: "probe" };
+  const probe = () => new Request("https://" + host + "/v3/service/probe", { headers: { "cf-access-jwt-assertion": "forged" } });
+  assert.equal((await worker.fetch(probe(), probeEnv)).status, 403);
+  assert.equal((await worker.fetch(probe(), probeEnv, ctx("any", "34".repeat(32)))).status, 403);
+  assert.equal((await worker.fetch(probe(), probeEnv, ctx())).status, 200);
+  assert.equal((await worker.fetch(new Request("https://" + host + "/v2/session"), env, ctx())).status, 403);
   assert.equal(dispatched, 2);
+});
+
+test("finite member cohort isolates assets and refuses member administration", async () => {
+  const h = harness(roomy()), first = id(), second = id(), outsider = "01".repeat(32);
+  await h.invoke({ action: "bootstrap" });
+  assert.equal((await h.call("upload", { asset: first, variants })).status, 201);
+  assert.equal((await h.call("upload", { asset: second, variants }, other)).status, 201);
+  for (const action of ["status", "read", "delete"]) {
+    const fields = action === "read" ? { asset: first, variant: "avatar" } : { asset: first };
+    assert.equal((await h.call(action, fields, other)).status, 404);
+  }
+  assert.equal((await h.call("read", { asset: second, variant: "avatar" }, owner)).status, 404);
+  assert.equal((await h.call("read", { asset: second, variant: "avatar" }, other)).status, 200);
+  assert.equal((await h.call("upload", { asset: id(), variants }, outsider)).status, 404);
+  assert.equal((await h.call("usage", {}, other)).status, 404);
+  assert.equal((await h.call("stop", {}, other)).status, 404);
+  assert.equal(h.storage.data.get("state").stopped, false);
+  assert.equal((await h.call("status", { asset: second }, other)).status, 200);
+  assert.deepEqual(h.bucket.attempts, ["put", "put", "put", "put", "get"]);
+  h.p.actors = [owner, outsider];
+  assert.equal((await h.call("status", { asset: first })).status, 403);
+});
+
+test("v2 plan and invalid or unbounded cohorts are refused", () => {
+  const p = roomy();
+  for (const invalid of [{ ...p, v: 2 }, { ...p, actors: [] }, { ...p, actors: [owner, owner] },
+    { ...p, actors: [owner, "bad"] }, { ...p, actors: Array.from({ length: 9 }, (_, i) => String(i).repeat(64)) }]) {
+    assert.throws(() => policy({ PFS_MANAGED_PLAN: JSON.stringify(invalid) }));
+  }
+});
+
+test("valid service signatures cannot substitute for provider Access", async () => {
+  const p = roomy(), site = "https://synthetic.example", aud = "12".repeat(32);
+  const env = { PFS_MANAGED_HOST: host, PFS_SITE_ORIGIN: site, PFS_ACCESS_AUD: aud,
+    PFS_MANAGED_MODE: "serve", PFS_MANAGED_PLAN: JSON.stringify(p), PFS_MANAGED_KEY: "aa".repeat(32) };
+  let dispatch = 0;
+  env.PFS_MANAGED_DO = { jurisdiction() {
+    return { idFromName: () => NAME, get: () => ({ fetch: () => { dispatch++; return new Response("{}", { headers: { "content-type": "application/json" } }); } }) };
+  } };
+  const body = JSON.stringify({ epoch: p.epoch, action: "admit", operation: "status" });
+  const time = String(Date.now()), nonce = id();
+  const sig = await sign(env.PFS_MANAGED_KEY, time, nonce, new TextEncoder().encode(body));
+  const req = (path = "/v3/service/managed") => new Request("https://" + host + path, {
+    method: "POST", headers: { "content-type": "application/json", "x-pfs-time": time,
+      "x-pfs-nonce": nonce, "x-pfs-signature": sig, "cf-access-jwt-assertion": "forged" }, body,
+  });
+  assert.equal((await worker.fetch(req(), env)).status, 403);
+  assert.equal((await worker.fetch(req(), env, { access: { aud: "34".repeat(32) } })).status, 403);
+  assert.equal((await worker.fetch(req("/v1/managed"), env, { access: { aud } })).status, 403);
+  assert.equal(dispatch, 0);
+  assert.equal((await worker.fetch(req(), env, { access: { aud } })).status, 200);
+  assert.equal(dispatch, 1);
 });

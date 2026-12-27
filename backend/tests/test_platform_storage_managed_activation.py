@@ -10,10 +10,15 @@ from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
 from PIL import Image
 
-from app.platform_storage.activation_operator import config, probe_once, template
+from app.platform_storage.activation_operator import cohort_hashes, config, probe_once, template
 from app.platform_storage.activation_review import CEILINGS, GATES, compile_review
 from app.platform_storage.domain import Disabled, Invalid
-from app.platform_storage.managed_client import ManagedClient, ManagedReply, ManagedSettings
+from app.platform_storage.managed_client import (
+    ManagedClient,
+    ManagedReply,
+    ManagedSettings,
+    account_hash,
+)
 from app.platform_storage.managed_gateway import build_managed_router, isolated_images
 
 
@@ -37,6 +42,7 @@ def evidence():
     }
     return {
         "epoch": uuid4().hex,
+        "actors": [account_hash("owner"), account_hash("member")],
         "account_scope": "ab" * 32,
         "observed_ms": now,
         "expires_ms": now + 600_000,
@@ -100,6 +106,31 @@ class ReviewTests(unittest.TestCase):
         with self.assertRaises(Disabled):
             compile_review(e, now_ms=e["observed_ms"], previous=p)
 
+    def test_private_cohort_hashes_reserve_owner_first(self):
+        self.assertEqual(
+            cohort_hashes("owner", ["member"]), [account_hash("owner"), account_hash("member")]
+        )
+        for members in (["owner"], ["demo-member"], ["foo/bar"], ["bad uid"], ["member"] * 8):
+            with self.assertRaises(Invalid):
+                cohort_hashes("owner", members)
+
+    def test_cohort_schema_and_renewal_are_fail_closed(self):
+        e = evidence()
+        previous = compile_review(e, now_ms=e["observed_ms"])
+        for actors in (
+            [],
+            ["bad"],
+            [account_hash("owner")] * 2,
+            [account_hash(str(i)) for i in range(9)],
+        ):
+            with self.assertRaises(Invalid):
+                compile_review({**e, "actors": actors}, now_ms=e["observed_ms"])
+        e["observed_ms"] += 1
+        e["expires_ms"] += 1
+        e["actors"] = [account_hash("other")]
+        with self.assertRaises(Disabled):
+            compile_review(e, now_ms=e["observed_ms"], previous=previous)
+
     def test_config_is_disabled_and_serve_requires_matching_bootstrap(self):
         account = "ab" * 16
         origin = "https://storage.fixture.example"
@@ -109,7 +140,6 @@ class ReviewTests(unittest.TestCase):
         options = {
             "site_origin": "https://fixture.example",
             "access_aud": "12" * 32,
-            "owner_email_hash": "34" * 32,
         }
         off = config(account, origin, "off", **options)
         self.assertFalse(off["workers_dev"])
@@ -119,6 +149,8 @@ class ReviewTests(unittest.TestCase):
         self.assertFalse(probe["workers_dev"])
         self.assertNotIn("r2_buckets", probe)
         self.assertNotIn("PFS_MANAGED_PLAN", probe["vars"])
+        self.assertNotIn("PFS_ACCESS_OWNER_EMAIL_HASH", probe["vars"])
+        self.assertEqual(t["actors"], [])
         with self.assertRaises(Invalid):
             config(account, "https://storage.attacker.example", "probe", **options)
         e = evidence()
@@ -129,11 +161,16 @@ class ReviewTests(unittest.TestCase):
             config(account, origin, "serve", p, **options)
         receipt = {
             "result": "initialized",
+            "v": 3,
+            "actors": p["actors"],
             "epoch": p["epoch"],
             "account_scope": p["account_scope"],
             "origin": origin,
             "access_aud": options["access_aud"],
         }
+        for incompatible in ({**receipt, "v": 2}, {**receipt, "actors": ["ff" * 32]}):
+            with self.assertRaises(Disabled):
+                config(account, origin, "serve", p, incompatible, **options)
         serve = config(account, origin, "serve", p, receipt, **options)
         self.assertEqual(serve["r2_buckets"][0]["jurisdiction"], "eu")
         self.assertFalse(serve["r2_buckets"][0]["remote"])
@@ -143,7 +180,7 @@ class ReviewTests(unittest.TestCase):
             serve["routes"], [{"pattern": "storage.fixture.example", "custom_domain": True}]
         )
         with self.assertRaises(Disabled):
-            config(account, origin, "serve", {**p, "v": 1}, receipt, **options)
+            config(account, origin, "serve", {**p, "v": 2}, receipt, **options)
 
     def test_disabled_default_and_missing_approval(self):
         self.assertIsNone(ManagedSettings.from_env({}))
@@ -151,9 +188,10 @@ class ReviewTests(unittest.TestCase):
             ManagedSettings.from_env({"PLATFORM_STORAGE_MANAGED_ENABLED": "true"})
         e = {
             "PLATFORM_STORAGE_MANAGED_ENABLED": "true",
-            "PFS_MANAGED_RELEASE_APPROVAL": "OWNER_PILOT_V2_VERIFIED_BOUNDS",
+            "PFS_MANAGED_RELEASE_APPROVAL": "ACCOUNT_PILOT_V3_VERIFIED_BOUNDS",
             "PORTFOLIO_LAB_ENABLED": "true",
             "PORTFOLIO_LAB_OWNER_UID": "owner",
+            "PFS_MANAGED_ACTORS": ",".join([account_hash("owner"), account_hash("member")]),
             "PFS_MANAGED_WORKER_ORIGIN": "https://storage.fixture.example",
             "PFS_MANAGED_KEY": "ab" * 32,
             "PFS_SITE_ORIGIN": "https://fixture.example",
@@ -162,7 +200,19 @@ class ReviewTests(unittest.TestCase):
             "PFS_MANAGED_EPOCH": uuid4().hex,
             "PFS_MANAGED_EXPIRES_MS": str(int(time.time() * 1000) + 60_000),
         }
-        self.assertNotIn(e["PFS_MANAGED_KEY"], repr(ManagedSettings.from_env(e)))
+        config = ManagedSettings.from_env(e)
+        client = ManagedClient(config)
+        self.assertTrue(client.actor_allowed("member"))
+        self.assertFalse(client.actor_allowed("member", admin=True))
+        self.assertFalse(client.actor_allowed("outsider"))
+        self.assertTrue(client.actor_allowed("owner", admin=True))
+        with self.assertRaises(Disabled):
+            ManagedSettings.from_env({**e, "PFS_MANAGED_ACTORS": account_hash("member")})
+        with self.assertRaises(Disabled):
+            ManagedSettings.from_env(
+                {**e, "PFS_MANAGED_RELEASE_APPROVAL": "OWNER_PILOT_V2_VERIFIED_BOUNDS"}
+            )
+        self.assertNotIn(e["PFS_MANAGED_KEY"], repr(config))
         self.assertNotIn(e["PFS_ACCESS_CLIENT_SECRET"], repr(ManagedSettings.from_env(e)))
         with self.assertRaises(Invalid):
             ManagedSettings.from_env({**e, "PFS_ACCESS_CLIENT_ID": ""})
@@ -177,7 +227,7 @@ class TransportTests(unittest.TestCase):
 
         def handle(request):
             seen.append(request)
-            self.assertEqual(str(request.url), "https://storage.fixture.example/v2/probe")
+            self.assertEqual(str(request.url), "https://storage.fixture.example/v3/service/probe")
             self.assertEqual(request.headers["cf-access-client-id"], "synthetic.access")
             self.assertEqual(request.headers["cf-access-client-secret"], "cd" * 32)
             return httpx.Response(
@@ -225,7 +275,7 @@ class TransportTests(unittest.TestCase):
             seen.append(request)
             self.assertEqual(request.headers["cf-access-client-id"], config.access_id)
             self.assertEqual(request.headers["cf-access-client-secret"], config.access_secret)
-            signed = f"pfs-managed-v1\n{request.headers['x-pfs-time']}\n{request.headers['x-pfs-nonce']}\n{hashlib.sha256(request.content).hexdigest()}".encode()
+            signed = f"pfs-managed-v3\n{request.headers['x-pfs-time']}\n{request.headers['x-pfs-nonce']}\n{hashlib.sha256(request.content).hexdigest()}".encode()
             self.assertEqual(
                 request.headers["x-pfs-signature"],
                 hmac.new(bytes.fromhex(secret), signed, hashlib.sha256).hexdigest(),
@@ -241,7 +291,7 @@ class TransportTests(unittest.TestCase):
         permit = client.delivery(
             ticket=uuid4().hex, owner="ef" * 32, asset=uuid4().hex, variant="portrait"
         )
-        signature = f"pfs-managed-v1\n{permit['time']}\n{permit['nonce']}\n{hashlib.sha256(permit['body'].encode()).hexdigest()}".encode()
+        signature = f"pfs-managed-v3\n{permit['time']}\n{permit['nonce']}\n{hashlib.sha256(permit['body'].encode()).hexdigest()}".encode()
         self.assertEqual(
             permit["signature"],
             hmac.new(bytes.fromhex(secret), signature, hashlib.sha256).hexdigest(),
@@ -279,8 +329,11 @@ class GatewayTests(unittest.TestCase):
                 events.append("admit:" + action)
                 return ticket
 
+            def actor_allowed(self, uid, *, admin=False):
+                return uid == "owner" if admin else uid in {"owner", "member"}
+
             def owner(self, uid):
-                return "ab" * 32
+                return account_hash(uid)
 
             def delivery(self, **fields):
                 events.append("permit")
@@ -294,9 +347,10 @@ class GatewayTests(unittest.TestCase):
 
         def verify(request):
             events.append("auth")
-            if request.headers["authorization"] != "Bearer owner":
-                raise HTTPException(404)
-            return "owner"
+            uid = request.headers["authorization"].removeprefix("Bearer ")
+            if uid == "unverified":
+                raise HTTPException(401)
+            return uid
 
         client = Client()
         app = FastAPI()
@@ -306,7 +360,7 @@ class GatewayTests(unittest.TestCase):
             self.assertEqual(http.get(status).status_code, 401)
             self.assertEqual(events, [])
             self.assertEqual(
-                http.get(status, headers={"Authorization": "Bearer member"}).status_code, 404
+                http.get(status, headers={"Authorization": "Bearer outsider"}).status_code, 404
             )
             self.assertEqual(events, ["admit:status", "auth"])
             events.clear()
@@ -319,7 +373,7 @@ class GatewayTests(unittest.TestCase):
             url = status + "/variants/portrait/delivery"
             self.assertEqual(http.get(status + "/variants/portrait").status_code, 404)
             self.assertEqual(
-                http.post(url, headers={"Authorization": "Bearer member"}).status_code, 404
+                http.post(url, headers={"Authorization": "Bearer outsider"}).status_code, 404
             )
             self.assertEqual(events, ["admit:read", "auth"])
             events.clear()
@@ -329,6 +383,19 @@ class GatewayTests(unittest.TestCase):
             self.assertEqual(response.json()["body"], "test")
             self.assertEqual(events, ["admit:read", "auth", "permit"])
             self.assertEqual(client.fields["ticket"], ticket)
+            events.clear()
+            response = http.post(url, headers={"Authorization": "Bearer member"})
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(client.fields["owner"], account_hash("member"))
+            events.clear()
+            for path, method in (("/admin/usage", "GET"), ("/admin/stop", "POST")):
+                response = http.request(
+                    method,
+                    "/api/platform/files/v1" + path,
+                    headers={"Authorization": "Bearer member"},
+                )
+                self.assertEqual(response.status_code, 404)
+            self.assertEqual(events, ["admit:usage", "auth", "admit:stop", "auth"])
 
 
 if __name__ == "__main__":

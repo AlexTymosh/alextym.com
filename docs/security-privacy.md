@@ -582,17 +582,25 @@ The optional Preferans nickname is a display-only label managed by the platform 
 
 ## Conditional managed storage delivery
 
-The disabled-by-default Owner pilot requires the existing Firebase Owner
-identity plus an exact-hostname Cloudflare Access application. The
-backend authenticates to the Worker using a scoped Access service token
-and a separate HMAC secret; neither is issued to the browser. A read
-permit is a short-lived signed JSON POST envelope, not a URL, cookie or
-provider credential. Replays are refused by a durable, nonrefundable
-ticket. The Worker accepts only the configured site Origin and a
-provider-verified Access audience and Owner email for direct delivery.
-Do not trust caller-supplied Access headers or enable wildcard CORS.
-Images are digest verified, size bounded and never publicly cached.
-Uploads retain the existing bounded trusted re-encoder. The new path
-does not change profile avatars, SamePlace ACLs or legacy photo services.
-Worker, Access, R2, host and identity quotas remain independently reviewed;
-neither the app nor local tests establish a provider invoice cap.
+The disabled-by-default v3 account pilot uses existing Firebase identity
+and a finite reviewed cohort, not per-user Cloudflare Access seats.
+The service communicates using a scoped Access service token and a
+separate HMAC secret; neither is issued to a browser. Only the exact
+/v3/delivery path can be public at the Cloudflare edge. It accepts a
+bounded signed read envelope, not a URL, cookie or provider credential.
+The DO validates the exact account/asset/variant and consumes the ticket
+before reading. Other users (including the Owner) cannot read or delete
+another account's private asset. Only the pinned Owner can inspect
+global counters or stop. No automatic attachment/sharing.
+
+The permit is a bearer capability. Do not leak it in logs, URLs, analytics
+or browser persistent storage; a stolen unused permit may be redeemed
+once before expiry. Exact Origin limits browser access but is not
+authentication. Reject invalid signatures/actions before DO or R2; account
+for replay and unauthenticated Worker ingress separately. Never trust
+caller-provided Access headers, weaken service-only policies, or enable
+credentialed/wildcard CORS. Images are digest verified, size bounded,
+private no-store; uploads retain trusted re-encoding. No legacy avatar,
+SamePlace ACL or other project changes. Worker, Access, R2, host and
+identity limits remain independently reviewed. Local tests do not prove
+a provider invoice cap or live security; do not deploy on missing bounds.

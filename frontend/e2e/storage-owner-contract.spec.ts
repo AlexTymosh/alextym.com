@@ -1,6 +1,7 @@
+import { createHash } from "node:crypto";
 import { expect, test } from "@playwright/test";
 import { retrievePortrait, storageOriginForSite, validDeliveryPermit } from "../lib/portfolio-lab/storage-direct-delivery";
-import { storageOwnerReadiness } from "../lib/portfolio-lab/storage-owner-readiness";
+import { storageOwnerReadiness, storagePilotRole } from "../lib/portfolio-lab/storage-owner-readiness";
 
 test("only a verified pinned Owner can receive the disabled readiness contract", () => {
   expect(storageOwnerReadiness("member", "owner")).toBeNull();
@@ -49,8 +50,8 @@ test("retrieval sends only a one-use permit to storage, rejects redirects and bo
   try {
     globalThis.fetch = async (url, init) => {
       attempts++;
-      expect(url).toBe(origin + "/v2/delivery");
-      expect(init).toMatchObject({ method: "POST", body: JSON.stringify(permit), credentials: "include", cache: "no-store", redirect: "error" });
+      expect(url).toBe(origin + "/v3/delivery");
+      expect(init).toMatchObject({ method: "POST", body: JSON.stringify(permit), credentials: "omit", cache: "no-store", redirect: "error" });
       expect(init?.headers).toBeUndefined();
       return new Response(new Uint8Array(oversized ? 250 * 1024 + 1 : 20), { headers: { "content-type": "image/webp" } });
     };
@@ -61,4 +62,15 @@ test("retrieval sends only a one-use permit to storage, rejects redirects and bo
     await expect(retrievePortrait(origin, site, permit)).rejects.toThrow("Image too large");
     expect(attempts).toBe(2);
   } finally { globalThis.fetch = original; }
+});
+
+test("finite account cohort is distinct from Owner administration", () => {
+  const hash = (uid: string) => createHash("sha256").update("pfs-owner-v1\0" + uid).digest("hex");
+  const actors = [hash("owner"), hash("member")].join(",");
+  expect(storagePilotRole("owner", "owner", actors)).toBe("owner");
+  expect(storagePilotRole("member", "owner", actors)).toBe("member");
+  expect(storagePilotRole("outsider", "owner", actors)).toBeNull();
+  expect(storagePilotRole("member", "owner", hash("member"))).toBeNull();
+  expect(storagePilotRole("member", "owner", undefined)).toBeNull();
+  expect(storagePilotRole("owner", "owner", hash("owner") + "," + hash("owner"))).toBeNull();
 });
