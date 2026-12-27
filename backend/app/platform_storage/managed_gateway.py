@@ -27,6 +27,7 @@ from .offline_gateway import (
     _credential,
     _media_type,
 )
+from .synthetic_smoke import SMOKE_PNG
 
 HEADERS = {
     "Cache-Control": "private, no-store",
@@ -102,6 +103,8 @@ def build_managed_router(
     client: ManagedClient,
     verify_identity: Callable[[Request], str],
     image_processor: Callable[[bytes], dict[str, str]] = isolated_images,
+    *,
+    smoke: bool = False,
 ) -> APIRouter:
     router = APIRouter(prefix="/api/platform/files/v1")
     slots = BoundedSemaphore(1)
@@ -118,7 +121,7 @@ def build_managed_router(
             if asset is not None:
                 fields["asset"] = _uuid(asset)
             if variant is not None:
-                if variant not in ("avatar", "portrait"):
+                if variant not in ("avatar", "portrait") or (smoke and variant != "portrait"):
                     raise Invalid("Invalid variant")
                 fields["variant"] = variant
             if action == "upload":
@@ -132,7 +135,11 @@ def build_managed_router(
             if not client.actor_allowed(uid, admin=action in {"usage", "stop"}):
                 raise HTTPException(404, "Not found")
             if action == "upload":
-                raw = await _bounded_body(request, MAX_OBJECT_BYTES, media)
+                raw = await _bounded_body(
+                    request, len(SMOKE_PNG) if smoke else MAX_OBJECT_BYTES, media
+                )
+                if smoke and (media != "image/png" or raw != SMOKE_PNG):
+                    raise Invalid("Synthetic image required")
                 fields["variants"] = await run_in_threadpool(image_processor, raw)
             if action == "read":
                 permit = client.delivery(ticket=ticket, owner=client.owner(uid), **fields)
@@ -196,7 +203,9 @@ def managed_router_from_env() -> APIRouter | None:
             return None
         from app.security.platform_storage_access import require_storage_account_identity
 
-        return build_managed_router(ManagedClient(config), require_storage_account_identity)
+        return build_managed_router(
+            ManagedClient(config), require_storage_account_identity, smoke=config.smoke
+        )
     except (Disabled, Invalid):
         # Never take the rest of the host down due to invalid storage configuration.
         return None

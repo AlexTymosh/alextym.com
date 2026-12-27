@@ -3145,3 +3145,74 @@ the user's full checkout.
 - Pinned local workerd: 32/32 Node cases (zero skips); synthetic cookie-free direct delivery, account isolation, SQLite/R2 lifecycle, authorization and durable stop verified. Provider Access and EU jurisdiction remain unverified.
 - Provider I/O disabled; no cloud release approval inferred.
 - Next: verify exact published commit and Draft PR CI, then separately decide on Zero Trust terms and verify the protected no-R2 probe, exact public path override, physical stop and fresh account-wide budgets.
+
+## 2026-12-27 — protected/public delivery acceptance and Owner synthetic smoke preparation
+
+- Control: PR #437 merged to main; verified current main commit
+  1065f9c711ab8a6b229b6255ac1edae2c74d1d7d, green CI run 52130917186.
+  Target next branch: feat/platform-storage-owner-smoke. New commit and
+  remote CI pending; no source mutation to main.
+- Prior no-R2 boundary acceptance: protected probe (unsigned 403,
+  service-auth 200), then public delivery probe (11/11 checks).
+  Exact /v3/delivery public override; service paths still protected
+  by the reviewed Access application. No R2 binding or DO operation in
+  probes. The public probe receipt recorded off deployment acknowledged,
+  route-removal control API response unknown; independent dashboard
+  subsequently showed PFS_MANAGED_MODE=off, no active routes, production
+  workers.dev/preview disabled and only PFS_MANAGED_DO bound. No post-stop
+  application request and no managed R2 transaction. Last recorded R2
+  observations: one empty private EU Standard bucket, 72 Class A, 15
+  Class B, zero billed; Workers 7/100000 (historical observations).
+- Fresh Render visual check: Hobby workspace, Visa payment method exists
+  (no payment details recorded), 1026 MB displayed outbound consumption
+  / 5 GB, 30 / 500 pipeline minutes, 620.52 / 750 free instance hours,
+  USD 0.00 accrued. Starter build pipeline and USD 0 monthly spend limit
+  already configured. No change to payment, build or service settings.
+  Cloudflare dashboard returned Too many requests (429); fresh provider
+  facts and physical off state could not be rechecked on this turn.
+  Do not reuse historical counters as fresh or assume a lack of charges.
+- Owner accepted one limited synthetic test with estimated quota reserve
+  and residual billing risk, not production/account activation. The strict
+  v3 compiler still cannot infer verified ingress/lag upper bounds from
+  incomplete telemetry. A distinct v4 one-shot profile is prepared: fixed
+  diagnostic object in the same existing EU namespace; no account object
+  initialization/reset; separate smoke/ prefix; exact synthetic PNG and
+  pinned encoder output digests; one Owner; at most one admitted upload,
+  portrait read, delete and status; bounded usage/emergency stop; automatic
+  durable stop on successful deletion. No lease renewal, new cohort,
+  profile attachment, user picture, new S3 key or provider operation.
+  Maximum 30-minute lease, fixed caps and 70/90 allocation preserved.
+  Separate conservative estimated review reserves half the free allowance
+  against lag/competition. Observations mandatory for paid-risk and
+  principal free request dimensions. Unavailable non-billable submetrics
+  remain explicitly unknown; actual hard Free ceilings and the exhaustion
+  risk decision must be verified, not inferred. Render build minutes and
+  existing zero-spend limit are additional preflight checks.
+- Preparation: 36 direct Python unittest cases with available dependencies
+  (18 managed, 6 cloud budget, 12 transport), 35 portable Node cases,
+  7 frontend contract cases, targeted TypeScript and ESLint, 8 repository
+  hygiene regression cases and raw Cyrillic scan of intended paths passed.
+  Full locked pytest (including image/host identity suites), locked Ruff,
+  full frontend typecheck and real pinned native workerd unavailable in
+  preparation (native opt-in skipped). Installer runs all with no skip
+  for native managed acceptance, verifies patch and receipt, commits and
+  publishes a single feature branch only after checks. Existing task ci
+  discovers the modified tests. Remote CI pending. No R2 data request,
+  plan compilation from real evidence, route/credential change or
+  production host activation performed here.
+- Next checkpoint: verify installer report and green new Draft PR CI;
+  review current build quotas before merge and deploy disabled code.
+  After merge, independently recheck fresh provider facts, availability
+  and residual-risk acceptance, active scoped credentials, off state and
+  finite deadline. Use the new synthetic profile for exactly one real site
+  lifecycle then physical off, independent absence verification, credential
+  revocation and delayed billing review. No retry on ambiguous outcome.
+  No paid plan upgrade or intentional paid usage. Strict v3 account release,
+  actual profile photos and Friends Notebook attachment remain pending.
+
+### Owner synthetic smoke - local publication acceptance
+- Branch: feat/platform-storage-owner-smoke; input head: 1065f9c711ab8a6b229b6255ac1edae2c74d1d7d; integrated main: 1065f9c711ab8a6b229b6255ac1edae2c74d1d7d.
+- Locked targeted pytest, Ruff, repository hygiene, frontend typecheck, targeted ESLint and frontend storage contract tests passed.
+- Pinned local workerd: 36/36 Node cases (zero skips); separate nonrenewable synthetic lifecycle, account isolation, authorization and durable stop verified.
+- No provider I/O or cloud activation; actual provider Access and EU jurisdiction remain unverified by local tests.
+- Next: verify exact published commit and Draft PR CI; recheck fresh provider headroom and physical off procedure before merge/disabled deployment and one live diagnostic.

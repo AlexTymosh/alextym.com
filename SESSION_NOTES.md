@@ -457,3 +457,14 @@ Mark `- [x] task ci` only when that command actually passed. For squash merge, u
   conservatively moves `reset_pending` to `none`, requiring a new setup link.
 - The CLI's environment gate is not IAM. See the current handoff above for
   verified flows and deferred provider checks.
+
+## Platform storage synthetic diagnostic handoff — 2026-12-27
+
+See docs/architecture/PLATFORM_FILE_STORAGE_PROGRESS.md, latest checkpoint,
+and docs/runbooks/PLATFORM_FILE_STORAGE_ACTIVATION.md. Main after PR #437
+was verified at 1065f9c711ab8a6b229b6255ac1edae2c74d1d7d. Separate
+feat/platform-storage-owner-smoke candidate and one-time synthetic profile
+prepared. No provider data operations or activation performed. Require
+local pinned runtime report, green exact PR CI, current account review and
+physical stop before the bounded site diagnostic. Cloudflare dashboard
+rate-limited the fresh inspection; keep live storage disabled in the meantime.

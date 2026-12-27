@@ -986,3 +986,17 @@ decision are required; no live cost, jurisdiction, or Access proof is
 inferred from successful CI. The v3 release and actor flags, setup,
 scope, exact commands and physical emergency stop are documented in
 [the activation runbook](runbooks/PLATFORM_FILE_STORAGE_ACTIVATION.md).
+
+### Optional synthetic-only storage diagnostic
+
+Default off. The account-pilot and synthetic-smoke frontend flags
+(PLATFORM_STORAGE_ACCOUNT_PILOT_UI and PLATFORM_STORAGE_ACCOUNT_SMOKE_UI)
+are mutually exclusive; if both are true no storage UI or BFF route is
+available. Render requires the separate OWNER_SYNTHETIC_SMOKE_ESTIMATED_HEADROOM
+approval string, one Owner hash, and a matching lease of at most 30 minutes.
+Never enable intentional paid usage or the legacy storage gateway.
+Verify zero Render pipeline spend cap and current free instance/build
+headroom before any merge/deploy. Do not set variables until the exact
+reviewed CI, native local test, fresh account review and one-time bootstrap
+are verified. After the trial, disable both flags and remove the Worker
+binding/route even on failure. See the activation runbook.

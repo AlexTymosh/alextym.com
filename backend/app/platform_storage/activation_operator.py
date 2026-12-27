@@ -15,7 +15,14 @@ from uuid import uuid4
 
 import httpx
 
-from .activation_review import CEILINGS, GATES, MAX_REVIEW_AGE_MS, valid_actors
+from .activation_review import (
+    CEILINGS,
+    GATES,
+    MAX_REVIEW_AGE_MS,
+    SMOKE_CEILINGS,
+    SMOKE_GATES,
+    valid_actors,
+)
 from .domain import Disabled, Invalid, StorageError
 from .managed_client import (
     ACCESS_ID,
@@ -27,6 +34,7 @@ from .managed_client import (
     account_hash,
     valid_origin,
 )
+from .synthetic_smoke import SMOKE_ALLOCATIONS, SMOKE_LEASE_MS, SMOKE_MULTIPLIER, SMOKE_VERSION
 
 ROOT = Path(__file__).resolve().parents[3]
 BUCKET = "platform-storage-dev-pilot"
@@ -93,14 +101,14 @@ def cohort_hashes(owner_uid: str, member_uids: list[str]) -> list[str]:
     return actors
 
 
-def prompt_cohort() -> list[str]:
+def prompt_cohort(*, smoke: bool = False) -> list[str]:
     if not sys_stdin_private():
         raise Disabled("Private interactive terminal required")
     with warnings.catch_warnings():
         warnings.simplefilter("error", getpass.GetPassWarning)
         owner = getpass.getpass("Configured Owner Firebase UID (masked): ")
         members = []
-        for _ in range(7):
+        for _ in range(0 if smoke else 7):
             member = getpass.getpass("Approved member Firebase UID (blank to finish, masked): ")
             if not member:
                 break
@@ -108,7 +116,21 @@ def prompt_cohort() -> list[str]:
         return cohort_hashes(owner, members)
 
 
-def template(account: str) -> dict:
+def template(account: str, *, smoke: bool = False) -> dict:
+    if smoke:
+        return {
+            "profile": "owner-synthetic-smoke-estimated-v1",
+            "epoch": uuid4().hex,
+            "actors": [],
+            "account_scope": _account(account),
+            "observed_ms": None,
+            "expires_ms": None,
+            "gates": dict.fromkeys(SMOKE_GATES, False),
+            "rows": {
+                name: dict.fromkeys(("allowance", "displayed_used", "period_end_ms"))
+                for name in SMOKE_CEILINGS
+            },
+        }
     return {
         "epoch": uuid4().hex,
         "actors": [],
@@ -138,22 +160,29 @@ def template(account: str) -> dict:
 def _plan(path: Path, *, fresh: bool = True) -> dict:
     p = _read(path)
     now = int(time.time() * 1000)
+    smoke = p.get("v") == SMOKE_VERSION
+    lease = SMOKE_LEASE_MS if smoke else 86_400_000
     if (
         set(p) != PLAN_KEYS
-        or p["v"] != 3
+        or p["v"] not in (3, SMOKE_VERSION)
         or not valid_actors(p["actors"])
+        or (smoke and len(p["actors"]) != 1)
         or not isinstance(p["epoch"], str)
         or not UUID4.fullmatch(p["epoch"])
         or not isinstance(p["account_scope"], str)
         or not HEX64.fullmatch(p["account_scope"])
         or type(p["observed_ms"]) is not int
         or type(p["expires_ms"]) is not int
-        or not p["observed_ms"] <= now < p["expires_ms"] <= p["observed_ms"] + 86_400_000
+        or not p["observed_ms"] <= now < p["expires_ms"] <= p["observed_ms"] + lease
         or (fresh and now - p["observed_ms"] > MAX_REVIEW_AGE_MS)
     ):
         raise Disabled("Fresh compiled plan required")
     # Defensive structural checks: the Worker independently validates all caps.
-    caps = {"r2_bytes": 16 * 1024 * 1024, "r2_a": 200, "r2_b": 500, "calls": 100}
+    caps = (
+        SMOKE_ALLOCATIONS
+        if smoke
+        else {"r2_bytes": 16 * 1024 * 1024, "r2_a": 200, "r2_b": 500, "calls": 100}
+    )
     if (
         not isinstance(p["allocation"], dict)
         or set(p["allocation"]) != set(caps)
@@ -165,7 +194,12 @@ def _plan(path: Path, *, fresh: bool = True) -> dict:
         amount = p["allocation"][k]
         if type(amount) is not int or not 1 <= amount <= cap or p["stop"][k] != amount * 90 // 100:
             raise Invalid("Invalid compiled caps")
-    if p["allocation"]["calls"] != 100 or any(
+    if smoke and (
+        p["allocation"] != SMOKE_ALLOCATIONS
+        or any(p[k] != SMOKE_MULTIPLIER for k in ("a_multiplier", "b_multiplier"))
+    ):
+        raise Invalid("Invalid synthetic smoke caps")
+    if p["allocation"]["calls"] != caps["calls"] or any(
         type(p[k]) is not int or not 1 <= p[k] <= 100 for k in ("a_multiplier", "b_multiplier")
     ):
         raise Invalid("Invalid cost model")
@@ -212,7 +246,7 @@ def config(
     if mode in {"bootstrap", "serve"}:
         if (
             not p
-            or p.get("v") != 3
+            or p.get("v") not in (3, SMOKE_VERSION)
             or not valid_actors(p.get("actors"))
             or p["account_scope"] != scope
         ):
@@ -223,7 +257,7 @@ def config(
             receipt.get(k) != v
             for k, v in {
                 "result": "initialized",
-                "v": 3,
+                "v": p["v"],
                 "actors": p["actors"],
                 "epoch": p["epoch"],
                 "account_scope": scope,
@@ -308,7 +342,7 @@ def bootstrap_once(
     ):
         raise Invalid("Invalid bootstrap key")
     base = {
-        "v": 3,
+        "v": plan["v"],
         "actors": plan["actors"],
         "epoch": plan["epoch"],
         "account_scope": plan["account_scope"],
@@ -344,6 +378,7 @@ def main() -> None:
     t.add_argument("--account-id", required=True)
     t.add_argument("--output", type=Path, required=True)
     t.add_argument("--prompt-actors", action="store_true")
+    t.add_argument("--smoke", action="store_true")
     c = sub.add_parser("config")
     c.add_argument("--account-id", required=True)
     c.add_argument("--origin", required=True)
@@ -365,9 +400,9 @@ def main() -> None:
     args = parser.parse_args()
     try:
         if args.action == "template":
-            review = template(args.account_id)
+            review = template(args.account_id, smoke=args.smoke)
             if args.prompt_actors:
-                review["actors"] = prompt_cohort()
+                review["actors"] = prompt_cohort(smoke=args.smoke)
             _write(args.output, review)
         elif args.action == "config":
             p = _plan(args.plan) if args.mode != "off" and args.plan else None

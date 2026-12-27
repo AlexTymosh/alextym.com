@@ -576,3 +576,15 @@ to one Owner and seven selected members, with self-owned assets only.
 No other project or profile behavior changes while the feature is off.
 See [activation runbook](runbooks/PLATFORM_FILE_STORAGE_ACTIVATION.md)
 and [storage progress](architecture/PLATFORM_FILE_STORAGE_PROGRESS.md).
+
+### One-shot managed storage site diagnostic
+
+The separate version-4 synthetic smoke profile is an operational diagnostic,
+not the version-3 finite account release. It shares the real image pipeline,
+identity, ingress, EU SQLite/R2 controller and cookie-free signed delivery,
+using one fixed diagnostic object in the existing reviewed namespace and
+a separate R2 key prefix. One immutable synthetic input and its pinned
+variant digests, a fixed 30-minute maximum lease, finite admissions and
+durable stop on successful deletion prevent general photo storage.
+The existing account object and strict proof-of-bounds review stay unchanged.
+See docs/runbooks/PLATFORM_FILE_STORAGE_ACTIVATION.md.

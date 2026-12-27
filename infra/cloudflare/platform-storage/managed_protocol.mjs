@@ -1,5 +1,14 @@
 // Separate finite account pilot. The old signed local microtest remains retired.
 export const NAME = "platform-storage-managed-v1";
+// Separate fixed object in the SAME reviewed namespace; no runtime reset,
+// replacement, arbitrary name or provisioning of the account-pilot object.
+export const SMOKE_NAME = "platform-storage-owner-smoke-v1";
+export const SMOKE_CAPS = { r2_bytes: 16 * 1024, r2_a: 20, r2_b: 20, calls: 10 };
+export const SMOKE_DIGESTS = {
+  avatar: "187db55200e6250531aecb296df49f486e745db1dafe44967275b02a6cc5d52f",
+  portrait: "19116e747d188589c34e7acfd01c3875b0fa58dec5db5889be78680ea7865905",
+};
+export const objectName = p => p.v === 4 ? SMOKE_NAME : NAME;
 export const MAX_BODY = 500_000;
 export const HEADERS = { "cache-control": "private, no-store", "x-content-type-options": "nosniff" };
 const encoder = new TextEncoder();
@@ -24,18 +33,22 @@ export function validActors(actors) {
 }
 export function policy(env) {
   const p = JSON.parse(env.PFS_MANAGED_PLAN);
-  const caps = { r2_bytes: 16 * 1024 * 1024, r2_a: 200, r2_b: 500, calls: 100 };
+  const smoke = p?.v === 4;
+  const caps = smoke ? SMOKE_CAPS : { r2_bytes: 16 * 1024 * 1024, r2_a: 200, r2_b: 500, calls: 100 };
   if (!exact(p, ["v", "epoch", "account_scope", "observed_ms", "expires_ms", "allocation", "stop", "a_multiplier", "b_multiplier", "actors"]) ||
-      p.v !== 3 || !validActors(p.actors) || !uuid(p.epoch) || !hash(p.account_scope) ||
+      (!smoke && p.v !== 3) || !validActors(p.actors) || (smoke && p.actors.length !== 1) || !uuid(p.epoch) || !hash(p.account_scope) ||
       !integer(p.observed_ms, 1, Number.MAX_SAFE_INTEGER) ||
-      !integer(p.expires_ms, p.observed_ms + 1, p.observed_ms + 86_400_000) ||
+      !integer(p.expires_ms, p.observed_ms + 1, p.observed_ms + (smoke ? 1_800_000 : 86_400_000)) ||
       !integer(p.a_multiplier, 1, 100) || !integer(p.b_multiplier, 1, 100) ||
       !exact(p.allocation, Object.keys(caps)) || !exact(p.stop, Object.keys(caps))) throw Error("Invalid policy");
   for (const k of Object.keys(caps)) {
     if (!integer(p.allocation[k], 1, caps[k]) || p.stop[k] !== Math.floor(p.allocation[k] * 90 / 100))
       throw Error("Invalid allocation");
   }
-  if (p.stop.calls !== 90 || p.stop.r2_bytes < 330 * 1024 ||
+  if (smoke) {
+    if (Object.keys(caps).some(k => p.allocation[k] !== caps[k]) ||
+        p.a_multiplier !== 4 || p.b_multiplier !== 4) throw Error("Invalid synthetic smoke caps");
+  } else if (p.stop.calls !== 90 || p.stop.r2_bytes < 330 * 1024 ||
       p.stop.r2_a < 2 * p.a_multiplier || p.stop.r2_b < p.b_multiplier) throw Error("Insufficient plan");
   return p;
 }
@@ -99,7 +112,8 @@ export async function authenticate(request, env, internal = false) {
   if (!["bootstrap", "serve"].includes(mode)) throw Error("Disabled");
   const p = policy(env);
   const now = Date.now();
-  if (now < p.observed_ms || (mode === "bootstrap" && (now >= p.expires_ms || now - p.observed_ms > 900_000)))
+  if (now < p.observed_ms || (p.v === 4 && now >= p.expires_ms) ||
+      (mode === "bootstrap" && (now >= p.expires_ms || now - p.observed_ms > 900_000)))
     throw Error("Review expired");
   const ts = request.headers.get("x-pfs-time");
   const nonce = request.headers.get("x-pfs-nonce");
