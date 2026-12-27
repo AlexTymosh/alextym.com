@@ -1043,40 +1043,42 @@ they do not exercise live Telegram delivery, Qdrant retrieval, or model behaviou
 
 `counter_cancel` is a versioned Preferans room command with empty `args`. Only the seated counter initiator or room administrator (including the seated Owner) may cancel an active counter. Existing reconciliation precedes cancellation and accrued penalties remain. The action is audited and follows the existing idempotency contract.
 
-### Managed account file storage (conditional Owner pilot)
+### Managed account file storage (conditional v3 account pilot)
 
 When explicitly configured for a reviewed finite release, the host mounts
-`/api/platform/files/v1`. Otherwise the gateway is not mounted. The
-backend requires the existing independently verified pinned Owner, after
-a bounded durable admission ticket; it never accepts a UID in the body.
-The same-origin Owner settings BFF forwards only the existing session
-credential and a fixed allowlist of operations.
+`/api/platform/files/v1`. Otherwise the gateway is not mounted. The backend
+uses the existing verified personal Firebase identity after durable admission,
+then requires membership in the immutable reviewed cohort (at most eight
+accounts, Owner first). The same-origin settings BFF forwards the existing
+session credential and a fixed allowlist of operations, never a caller UID.
+Only the pinned Owner may execute admin operations. The DO independently
+enforces the cohort, action, and asset ownership for every operation.
 
 | Method and path (relative to prefix) | Result |
 | --- | --- |
 | POST /uploads | Raw JPEG, PNG, or WebP <= 4 MiB; one UUIDv4 Idempotency-Key; 201 private asset receipt |
-| GET /assets/{asset_id} | State and revision |
+| GET /assets/{asset_id} | State and revision of own asset |
 | POST /assets/{asset_id}/variants/{variant}/delivery | Single-use signed JSON read permit, no host media response |
-| DELETE /assets/{asset_id} | Revoked/deleted state; no quota refund |
-| GET /admin/usage | Reserved internal counters, hard stops and lease expiry, not provider billing |
-| POST /admin/stop | Durable irreversible stop for this release |
+| DELETE /assets/{asset_id} | Revoke/delete own asset; no quota refund |
+| GET /admin/usage | Owner only: internal counters, hard stops and lease expiry, not provider billing |
+| POST /admin/stop | Owner only: durable irreversible stop for this release |
 
-The v2 delivery boundary accepts the exact four-field envelope (body,
-time, nonce, signature) at POST /v2/delivery on the dedicated protected
-storage hostname. A matching provider-authenticated Access audience and
-pinned Owner Access identity, the exact site Origin, the HMAC and the
-durably admitted read ticket are all required. The signature is valid
-for at most 30 seconds of clock skew; the underlying ticket expires
-within 120 seconds and is consumed at most once. A successful response
-is the bounded digest-verified WebP with private no-store and credentialed
-CORS for the exact site origin. GET /v2/session checks Access without
-touching the DO or R2; the off/probe modes cannot deliver files.
-The service path /v1/managed only returns JSON; the previous managed
-variant GET is no longer mounted. Upload remains host-validated and
-re-encoded before the private R2 write.
+POST /v3/delivery at the exact storage hostname accepts only the four-field
+envelope (body, time, nonce, signature), with the exact site Origin and
+signed read action. There is no Cloudflare login, session cookie or
+Authorization header on this browser path. Origin is not authentication;
+the bearer permit is short-lived (30-second signature clock window;
+ticket expires within 120 seconds) and bound to one asset, owner, variant
+and action. The DO consumes the ticket once before R2. Response is bounded
+digest-verified WebP with private no-store and non-credentialed exact-origin
+CORS. Other paths remain Access protected; service paths
+/v3/service/managed and GET /v3/service/probe require provider-verified
+Access audience, the latter available only in no-binding probe mode.
+The service never returns media. Upload stays host-validated and re-encoded.
 
-No public URLs, automatic replay, arbitrary paths, raw provider errors or
-automatic profile attachment. Unknown outcomes are not proof of absence.
-Errors are generic; 401/403/404 access, 409 conflict, 413/415/422 invalid
-upload, 429 quota/busy, 503 unavailable. Response caching is disabled.
+No public object URL, automatic replay, arbitrary paths, cross-user access,
+raw provider errors or automatic profile attachment. Unknown outcomes are
+not proof of absence. Errors are generic; 401/403/404 access, 409 conflict,
+413/415/422 invalid upload, 429 quota/busy, 503 unavailable. Public ingress
+and valid replays can consume Worker/DO limits even without R2 I/O.
 See the [activation runbook](runbooks/PLATFORM_FILE_STORAGE_ACTIVATION.md).

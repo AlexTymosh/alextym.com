@@ -8,7 +8,7 @@ const metrics = [
   ["r2_bytes", "Reserved bytes"], ["r2_a", "Reserved Class A"], ["r2_b", "Reserved Class B"], ["calls", "Admitted requests"],
 ] as const;
 
-export default function StorageOwnerPilot({ storageOrigin }: { storageOrigin: string }) {
+export default function StorageOwnerPilot({ storageOrigin, admin }: { storageOrigin: string; admin: boolean }) {
   const [usage, setUsage] = useState<Usage | null>(null);
   const [asset, setAsset] = useState("");
   const [file, setFile] = useState<File | null>(null);
@@ -58,23 +58,18 @@ export default function StorageOwnerPilot({ storageOrigin }: { storageOrigin: st
         }
       }
     } catch {
-      setStatus("Request failed or outcome unknown. Do not repeat automatically. For retrieval, verify the protected storage session. For an upload, retain the asset ID and check its state.");
+      setStatus("Request failed or outcome unknown. Do not repeat automatically. For an upload, retain the asset ID and check its state.");
     } finally {
       running.current = false; setBusy(false);
     }
   }
 
-  return <section aria-label="Managed storage Owner pilot">
-    <h3>Owner pilot</h3>
+  return <section aria-label="Managed account storage pilot">
+    <h3>Private account files</h3>
     <p>Finite reviewed release. Each operation spends a reserved ticket. No automatic refresh, retry or avatar replacement.
-      Uploads are checked and re-encoded on the server; portraits are retrieved directly from protected storage.</p>
-    <button type="button" disabled={busy || stopped} onClick={() => {
-      const origin = storageOriginForSite(window.location.origin, storageOrigin);
-      if (origin) window.open(origin + "/v2/session", "_blank", "noopener,noreferrer");
-      else setStatus("Storage is not available on this site origin.");
-    }}>Sign in to protected storage</button>{" "}
-    <button type="button" disabled={busy || stopped} onClick={() => void operation("usage")}>Refresh internal usage</button>{" "}
-    <button type="button" disabled={busy || stopped} onClick={() => void operation("stop")}>Emergency stop</button>
+      Uploads are checked and re-encoded on the server; portraits are retrieved directly using a temporary permission. No additional sign-in.</p>
+    {admin && <><button type="button" disabled={busy || stopped} onClick={() => void operation("usage")}>Refresh internal usage</button>{" "}
+    <button type="button" disabled={busy || stopped} onClick={() => void operation("stop")}>Emergency stop</button></>}
     {usage && <dl>{metrics.map(([key, label]) => <div key={key}>
       <dt>{label}</dt><dd>{usage.usage[key] ?? "Unknown"} / {usage.stop[key] ?? "Unknown"}</dd>
     </div>)}<div><dt>Lease expires</dt><dd>{new Date(usage.expires_ms).toLocaleString()}</dd></div></dl>}

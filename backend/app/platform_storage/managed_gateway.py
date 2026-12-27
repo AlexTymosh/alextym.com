@@ -1,4 +1,4 @@
-"""Narrow, disabled-by-default managed Owner file gateway.
+"""Narrow, disabled-by-default managed account file gateway.
 
 No automatic profile attachment, public URL, generic S3 client or new Firebase
 collection. A durable admission ticket is consumed before host identity work.
@@ -18,8 +18,8 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse, Response
 
 from .domain import MAX_OBJECT_BYTES, Disabled, Invalid
-from .offline_file_service import IdentityDenied
 from .managed_client import UUID4, ManagedClient, ManagedReply, ManagedSettings
+from .offline_file_service import IdentityDenied
 from .offline_gateway import (
     BodyTooLarge,
     UnsupportedBody,
@@ -100,7 +100,7 @@ def _reply(reply: ManagedReply) -> Response:
 
 def build_managed_router(
     client: ManagedClient,
-    verify_owner: Callable[[Request], str],
+    verify_identity: Callable[[Request], str],
     image_processor: Callable[[bytes], dict[str, str]] = isolated_images,
 ) -> APIRouter:
     router = APIRouter(prefix="/api/platform/files/v1")
@@ -128,7 +128,9 @@ def build_managed_router(
                 fields["asset"] = _uuid(keys[0])
                 media = _media_type(request)
             ticket = await run_in_threadpool(client.admit, action)
-            uid = await run_in_threadpool(verify_owner, request)
+            uid = await run_in_threadpool(verify_identity, request)
+            if not client.actor_allowed(uid, admin=action in {"usage", "stop"}):
+                raise HTTPException(404, "Not found")
             if action == "upload":
                 raw = await _bounded_body(request, MAX_OBJECT_BYTES, media)
                 fields["variants"] = await run_in_threadpool(image_processor, raw)
@@ -192,9 +194,9 @@ def managed_router_from_env() -> APIRouter | None:
         config = ManagedSettings.from_env(os.environ)
         if config is None:
             return None
-        from app.security.platform_storage_access import require_storage_owner_identity
+        from app.security.platform_storage_access import require_storage_account_identity
 
-        return build_managed_router(ManagedClient(config), require_storage_owner_identity)
+        return build_managed_router(ManagedClient(config), require_storage_account_identity)
     except (Disabled, Invalid):
         # Never take the rest of the host down due to invalid storage configuration.
         return None

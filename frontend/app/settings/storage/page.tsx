@@ -1,7 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import { currentLabSession } from "../../../lib/portfolio-lab/project-access-server";
 import { getOwnerUid, isLabEnabled } from "../../../lib/portfolio-lab/firebase-server";
-import { storageOwnerReadiness } from "../../../lib/portfolio-lab/storage-owner-readiness";
+import { storageOwnerReadiness, storagePilotRole } from "../../../lib/portfolio-lab/storage-owner-readiness";
 import styles from "../../../components/settings.module.css";
 import { storageOriginForSite } from "../../../lib/portfolio-lab/storage-direct-delivery";
 import StorageOwnerPilot from "../../../components/storage-owner-pilot";
@@ -14,16 +14,25 @@ export default async function StorageSettingsPage() {
   const session = await currentLabSession().catch(() => null);
   if (!session) redirect("/sign-in");
   const readiness = storageOwnerReadiness(session.uid, getOwnerUid());
-  if (!readiness) notFound();
 
-  const storageOrigin = storageOriginForSite(process.env.PFS_SITE_ORIGIN || "", process.env.PLATFORM_STORAGE_OWNER_PILOT_ORIGIN || "");
-  const showPilot = process.env.PLATFORM_STORAGE_OWNER_PILOT_UI === "true" && storageOrigin !== null;
+  const storageOrigin = storageOriginForSite(process.env.PFS_SITE_ORIGIN || "", process.env.PLATFORM_STORAGE_ACCOUNT_PILOT_ORIGIN || "");
+  const role = storagePilotRole(session.uid, getOwnerUid(), process.env.PFS_MANAGED_ACTORS);
+  const showPilot = process.env.PLATFORM_STORAGE_ACCOUNT_PILOT_UI === "true" && storageOrigin !== null && role !== null;
+  if (!readiness) {
+    if (!showPilot || !storageOrigin || role !== "member") notFound();
+    return <section className={styles.storageSection}>
+      <h2>File storage</h2>
+      <p className={styles.description}>Finite private account pilot. No additional sign-in is required.
+        Only your own uploaded images can be retrieved or deleted.</p>
+      <StorageOwnerPilot storageOrigin={storageOrigin} admin={false}/>
+    </section>;
+  }
 
   // No automatic storage API calls, polling, or guessed quota values. This page reports
   // release policy only; it cannot attest to external account configuration.
   return <section className={styles.storageSection}>
     <h2>File storage</h2>
-    <p role="status" className={styles.storageStatus}>{showPilot ? "Owner pilot controls enabled — remote release not verified" : "Disabled — storage gateway not mounted"}</p>
+    <p role="status" className={styles.storageStatus}>{showPilot ? "Account pilot controls enabled — remote release not verified" : "Disabled — storage gateway not mounted"}</p>
     <p className={styles.description}>Account photos continue to use the existing profile service.
       This build does not query the external storage account or display live billing information.</p>
     <dl className={styles.storagePolicy}>
@@ -35,7 +44,7 @@ export default async function StorageSettingsPage() {
       <div><dt>Provider account state</dt><dd>Not verified by this page</dd></div>
     </dl>
     <h3>Release requirements</h3>
-    <p className={styles.description}>{showPilot ? "Owner pilot controls do not establish live account readiness." : "R2 is selected, but the pilot and production release are not approved by this build."}
+    <p className={styles.description}>{showPilot ? "Account pilot controls do not establish live account readiness." : "R2 is selected, but the pilot and production release are not approved by this build."}
       {" "}Internal quotas and spending alerts are not a billing guarantee.</p>
     <dl className={styles.storagePolicy}>
       {readiness.gates.map(gate => <div key={gate.id}>
@@ -43,7 +52,7 @@ export default async function StorageSettingsPage() {
       </div>)}
     </dl>
     <h3>Administration</h3>
-    {showPilot && storageOrigin ? <StorageOwnerPilot storageOrigin={storageOrigin}/> : <p className={styles.description}>Usage, dry-run reconciliation and emergency stop are unavailable
+    {showPilot && storageOrigin ? <StorageOwnerPilot storageOrigin={storageOrigin} admin={true}/> : <p className={styles.description}>Usage, dry-run reconciliation and emergency stop are unavailable
       through this page. Activation and restart remain unavailable. No quota or billing guarantee is
       implied by the displayed policy.</p>}
   </section>;

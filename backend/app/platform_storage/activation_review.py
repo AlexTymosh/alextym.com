@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import time
 from pathlib import Path
 from typing import Any
@@ -34,12 +35,15 @@ CEILINGS = {
 }
 GATES = (
     "workers_free",
+    "zero_trust_free_service_only",
     "firebase_no_billing",
     "private_eu_standard_bucket",
     "exclusive_binding_no_other_writers",
     "account_history_and_lag_bounded",
     "ingress_and_delivery_cost_bounded",
-    "access_policy_and_custom_domain_verified",
+    "service_only_access_policy_and_custom_domain_verified",
+    "public_delivery_ingress_bound_verified",
+    "finite_account_cohort_verified",
     "direct_delivery_boundary_verified",
     "host_and_auth_cost_bounded",
     "namespace_no_rollback",
@@ -61,6 +65,17 @@ def _int(value: Any, minimum: int = 0) -> int:
     return value
 
 
+def valid_actors(value: Any) -> bool:
+    """First hash is the pinned Owner; remaining hashes are a sorted finite cohort."""
+    return (
+        isinstance(value, list)
+        and 1 <= len(value) <= 8
+        and all(isinstance(v, str) and re.fullmatch(r"[0-9a-f]{64}", v) for v in value)
+        and len(set(value)) == len(value)
+        and value[1:] == sorted(value[1:])
+    )
+
+
 def compile_review(evidence: dict, *, now_ms: int, previous: dict | None = None) -> dict:
     """Never infer headroom from missing fields or a current empty bucket."""
     _int(now_ms, 1)
@@ -74,14 +89,13 @@ def compile_review(evidence: dict, *, now_ms: int, previous: dict | None = None)
         "r2_a_multiplier",
         "r2_b_multiplier",
         "cost_bounds",
+        "actors",
     }:
         raise Invalid("Incomplete review schema")
     try:
         epoch = UUID(evidence["epoch"])
     except (ValueError, TypeError, AttributeError):
         raise Invalid("Invalid release identity") from None
-    import re
-
     account = evidence["account_scope"]
     if (
         epoch.version != 4
@@ -90,6 +104,8 @@ def compile_review(evidence: dict, *, now_ms: int, previous: dict | None = None)
         or not re.fullmatch(r"[0-9a-f]{64}", account)
     ):
         raise Invalid("Invalid account or release identity")
+    if not valid_actors(evidence["actors"]):
+        raise Invalid("A finite reviewed account cohort is required")
     observed, expiry = _int(evidence["observed_ms"]), _int(evidence["expires_ms"])
     if (
         not observed <= now_ms < expiry <= observed + MAX_LEASE_MS
@@ -165,7 +181,8 @@ def compile_review(evidence: dict, *, now_ms: int, previous: dict | None = None)
     if stop["r2_bytes"] < MAX_OUTPUT or stop["r2_a"] < 2 * a_mult or stop["r2_b"] < b_mult:
         raise Disabled("Insufficient capacity for one bounded asset")
     result = {
-        "v": 2,
+        "v": 3,
+        "actors": evidence["actors"],
         "epoch": epoch.hex,
         "account_scope": account,
         "observed_ms": observed,
@@ -178,7 +195,7 @@ def compile_review(evidence: dict, *, now_ms: int, previous: dict | None = None)
     if previous is not None:
         if not isinstance(previous, dict) or set(previous) != set(result):
             raise Invalid("Invalid previous plan")
-        for key in ("v", "epoch", "account_scope", "a_multiplier", "b_multiplier"):
+        for key in ("v", "epoch", "account_scope", "a_multiplier", "b_multiplier", "actors"):
             if previous[key] != result[key]:
                 raise Disabled("Cannot change immutable release identity or cost model")
         if observed <= _int(previous["observed_ms"]) or expiry <= _int(previous["expires_ms"]):

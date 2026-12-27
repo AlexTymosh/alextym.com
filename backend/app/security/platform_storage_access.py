@@ -1,8 +1,8 @@
-"""Host identity adapter for future storage entry points.
+"""Host identity adapter for managed storage entry points.
 
-This is an identity boundary, not a storage permit. It is deliberately not
-mounted. A bounded ingress and storage admission gate must run before invoking
-Firebase on any future public path.
+This is an identity boundary, not a storage permit. The managed gateway
+uses it only after bounded ingress and durable storage admission. The
+reviewed cohort, admin privilege and ownership are independently enforced.
 """
 
 from __future__ import annotations

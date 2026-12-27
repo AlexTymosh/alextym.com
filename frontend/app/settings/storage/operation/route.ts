@@ -36,10 +36,10 @@ async function bounded(body: ReadableStream<Uint8Array> | null, limit: number): 
 }
 
 // No caller-provided backend URL, authorization header, arbitrary path or UID.
-// The backend independently verifies the current pinned Owner after admission.
+// The backend independently verifies current admission, immutable cohort and admin rights.
 export async function POST(request: NextRequest) {
-  if (!isLabEnabled() || process.env.PLATFORM_STORAGE_OWNER_PILOT_UI !== "true") return denied(404);
-  if (!hasSameOrigin(request) || !storageOriginForSite(process.env.PFS_SITE_ORIGIN || "", process.env.PLATFORM_STORAGE_OWNER_PILOT_ORIGIN || "") ||
+  if (!isLabEnabled() || process.env.PLATFORM_STORAGE_ACCOUNT_PILOT_UI !== "true") return denied(404);
+  if (!hasSameOrigin(request) || !storageOriginForSite(process.env.PFS_SITE_ORIGIN || "", process.env.PLATFORM_STORAGE_ACCOUNT_PILOT_ORIGIN || "") ||
       request.headers.get("origin") !== process.env.PFS_SITE_ORIGIN) return denied(403);
   const session = request.cookies.get(LAB_SESSION_COOKIE)?.value;
   if (!session || session.length > 8192 || !/^[\x21-\x7e]+$/.test(session)) return denied(401);

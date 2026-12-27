@@ -27,7 +27,7 @@ export class ManagedController {
     // The immutable cap/identity survives a separately reviewed lease extension.
     // The persisted review timestamp prevents rolling back to an older plan.
     const policyHash = await digest(new TextEncoder().encode(JSON.stringify([
-      p.v, p.epoch, p.account_scope, p.a_multiplier, p.b_multiplier,
+      p.v, p.epoch, p.account_scope, p.a_multiplier, p.b_multiplier, p.actors,
       ...["r2_bytes", "r2_a", "r2_b", "calls"].map(k => p.allocation[k]),
     ])));
     if (msg.action === "bootstrap") {
@@ -93,6 +93,10 @@ export class ManagedController {
       // One admitted authentication/operation, never refunded even on denial.
       s.put("ticket:" + msg.ticket, { ...ticket, consumed: true });
       s.put("state", state);
+      // Every actor is authenticated by the host and must be in the immutable reviewed cohort.
+      // The first hash is the pinned Owner; no other actor can see usage or stop the plane.
+      if (!p.actors.includes(msg.owner) ||
+          (["usage", "stop"].includes(msg.action) && msg.owner !== p.actors[0])) return { response: deny(404) };
       if (msg.action === "stop") {
         state.stopped = true; s.put("state", state);
         return { response: json({ stopped: true }) };
@@ -201,19 +205,9 @@ export const euNamespace = env => env.PFS_MANAGED_DO.jurisdiction("eu");
 export const matchesEuObject = (ctx, env) =>
   ctx.id.jurisdiction === "eu" && ctx.id.equals(euNamespace(env).idFromName(NAME));
 
-// Only provider-authenticated context is trusted, never caller-supplied Access headers.
-async function ownerAccess(context, env) {
-  if (!hash(env.PFS_ACCESS_OWNER_EMAIL_HASH)) return false;
-  const identity = await context.getIdentity();
-  const email = identity?.email;
-  return typeof email === "string" && email.length <= 320 &&
-    await digest(new TextEncoder().encode(email.trim().toLowerCase())) === env.PFS_ACCESS_OWNER_EMAIL_HASH;
-}
-
 function cors(response, env) {
   const headers = new Headers(response.headers);
   headers.set("access-control-allow-origin", env.PFS_SITE_ORIGIN);
-  headers.set("access-control-allow-credentials", "true");
   headers.set("vary", "Origin");
   headers.set("referrer-policy", "no-referrer");
   return new Response(response.body, { status: response.status, headers });
@@ -223,35 +217,43 @@ export function createManagedWorker(selectNamespace, accessContext = ctx => ctx?
   return {
     async fetch(request, env, ctx) {
       const url = new URL(request.url);
-      const direct = url.pathname === "/v2/delivery" && request.headers.get("origin") === env.PFS_SITE_ORIGIN;
+      const direct = url.pathname === "/v3/delivery" && request.headers.get("origin") === env.PFS_SITE_ORIGIN;
       try {
-        if (!validOrigin(env) || url.origin !== "https://" + env.PFS_MANAGED_HOST || url.search ||
+        if (!hash(env.PFS_ACCESS_AUD) || !validOrigin(env) || url.origin !== "https://" + env.PFS_MANAGED_HOST || url.search ||
             !["probe", "bootstrap", "serve"].includes(env.PFS_MANAGED_MODE)) return deny();
-        const access = accessContext(ctx, env);
-        if (!hash(env.PFS_ACCESS_AUD) || access?.aud !== env.PFS_ACCESS_AUD) return direct ? cors(deny(), env) : deny();
-        if (url.pathname === "/v2/session" && request.method === "GET") {
-          return await ownerAccess(access, env) ? json({ authenticated: true }) : deny();
+        // The service hostname is behind Access except one exact public path. Browser delivery
+        // has no Access login/cookie; it accepts a short-lived signed read permit.
+        if (!direct) {
+          if (!["/v3/service/probe", "/v3/service/managed"].includes(url.pathname)) return deny();
+          const access = accessContext(ctx, env);
+          if (access?.aud !== env.PFS_ACCESS_AUD) return deny();
+          if (env.PFS_MANAGED_MODE === "probe" && url.pathname === "/v3/service/probe" && request.method === "GET")
+            return json({ authenticated: true, mode: "probe" });
+          if (url.pathname !== "/v3/service/managed") return deny();
         }
-        // Probe has no R2 binding and never contacts a Durable Object.
-        if (env.PFS_MANAGED_MODE === "probe" && url.pathname === "/v2/probe" && request.method === "GET")
-          return json({ authenticated: true, mode: "probe" });
         if (env.PFS_MANAGED_MODE === "probe") return direct ? cors(deny(), env) : deny();
         let canonical = request;
-        if (url.pathname === "/v2/delivery") {
-          if (!direct || env.PFS_MANAGED_MODE !== "serve" || request.method !== "POST" ||
+        if (direct) {
+          // No Firebase credentials, cookies, URL parameters, service secrets or
+          // arbitrary file locator. Origin is a browser guard, not authentication.
+          if (env.PFS_MANAGED_MODE !== "serve" || request.method !== "POST" ||
               request.headers.get("content-type")?.toLowerCase() !== "text/plain;charset=utf-8" ||
-              request.headers.has("content-encoding") || !await ownerAccess(access, env)) return direct ? cors(deny(), env) : deny();
+              request.headers.has("content-encoding")) return cors(deny(), env);
           const envelope = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(await bounded(request, 4096)));
           if (!exact(envelope, ["body", "time", "nonce", "signature"]) ||
               !Object.values(envelope).every(value => typeof value === "string")) return cors(deny(), env);
-          canonical = new Request("https://" + env.PFS_MANAGED_HOST + "/v1/managed", {
+          canonical = new Request("https://" + env.PFS_MANAGED_HOST + "/v3/service/managed", {
             method: "POST", headers: { "content-type": "application/json", "x-pfs-time": envelope.time,
               "x-pfs-nonce": envelope.nonce, "x-pfs-signature": envelope.signature }, body: envelope.body,
           });
         }
-        const { bytes, msg } = await authenticate(canonical, env);
-        // The host never receives bytes; only the protected browser transport can redeem a read.
+        const { bytes, msg, p, now } = await authenticate(canonical, env);
+        // Reject invalid public requests before any DO invocation. All valid
+        // replays still count as ingress; the DO consumes each ticket just once.
         if ((msg.action === "read") !== direct) return direct ? cors(deny(), env) : deny();
+        if (direct && (now >= p.expires_ms || !exact(msg, ["epoch", "action", "ticket", "owner", "asset", "variant"]) ||
+            !uuid(msg.ticket) || !uuid(msg.asset) || !p.actors.includes(msg.owner) || !Object.hasOwn(LIMITS, msg.variant)))
+          return cors(deny(), env);
         const ns = selectNamespace(env);
         const stub = ns.get(ns.idFromName(NAME), { retry: { maxRetries: 0 } });
         const headers = new Headers({ "content-type": "application/json" });

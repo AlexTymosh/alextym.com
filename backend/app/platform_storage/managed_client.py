@@ -13,6 +13,7 @@ from uuid import uuid4
 
 import httpx
 
+from .activation_review import valid_actors
 from .domain import Disabled, Invalid
 
 HOST = re.compile(
@@ -23,6 +24,10 @@ UUID4 = re.compile(r"^[0-9a-f]{12}4[0-9a-f]{3}[89ab][0-9a-f]{15}$")
 ACCESS_ID = re.compile(r"^[a-zA-Z0-9._-]{1,256}\.access$")
 ACCESS_SECRET = re.compile(r"^[a-zA-Z0-9._-]{16,256}$")
 MAX_REQUEST = 500_000
+
+
+def account_hash(uid: str) -> str:
+    return hashlib.sha256(b"pfs-owner-v1\0" + uid.encode()).hexdigest()
 
 
 def valid_origin(origin: str, site: str) -> bool:
@@ -42,6 +47,7 @@ class ManagedSettings:
     expires_ms: int
     access_id: str = field(repr=False)
     access_secret: str = field(repr=False)
+    actors: tuple[str, ...] = field(default=(), repr=False)
 
     @classmethod
     def from_env(cls, env: Mapping[str, str]) -> ManagedSettings | None:
@@ -50,11 +56,11 @@ class ManagedSettings:
         if (
             env.get("STORAGE_ALLOW_PAID_USAGE", "false") != "false"
             or env.get("PLATFORM_STORAGE_ENABLED", "false") != "false"
-            or env.get("PFS_MANAGED_RELEASE_APPROVAL") != "OWNER_PILOT_V2_VERIFIED_BOUNDS"
+            or env.get("PFS_MANAGED_RELEASE_APPROVAL") != "ACCOUNT_PILOT_V3_VERIFIED_BOUNDS"
             or env.get("PORTFOLIO_LAB_ENABLED") != "true"
             or not env.get("PORTFOLIO_LAB_OWNER_UID", "").strip()
         ):
-            raise Disabled("Owner pilot approval missing")
+            raise Disabled("Account pilot approval missing")
         origin = env.get("PFS_MANAGED_WORKER_ORIGIN", "")
         secret = env.get("PFS_MANAGED_KEY", "")
         epoch = env.get("PFS_MANAGED_EPOCH", "")
@@ -70,10 +76,15 @@ class ManagedSettings:
             or not re.fullmatch(r"\d{13}", expiry)
         ):
             raise Invalid("Invalid managed storage configuration")
+        actors = env.get("PFS_MANAGED_ACTORS", "").split(",")
+        if not valid_actors(actors) or actors[0] != account_hash(
+            env["PORTFOLIO_LAB_OWNER_UID"].strip()
+        ):
+            raise Disabled("Reviewed account cohort required")
         now = int(time.time() * 1000)
         if not now < int(expiry) <= now + 86_400_000:
             raise Disabled("Finite release required")
-        return cls(origin, secret, epoch, int(expiry), access_id, access_secret)
+        return cls(origin, secret, epoch, int(expiry), access_id, access_secret, tuple(actors))
 
 
 @dataclass(frozen=True, slots=True)
@@ -86,7 +97,7 @@ class ManagedReply:
 def signed_headers(secret: str, body: bytes) -> dict[str, str]:
     nonce = uuid4().hex
     timestamp = str(int(time.time() * 1000))
-    message = f"pfs-managed-v1\n{timestamp}\n{nonce}\n{hashlib.sha256(body).hexdigest()}".encode()
+    message = f"pfs-managed-v3\n{timestamp}\n{nonce}\n{hashlib.sha256(body).hexdigest()}".encode()
     signature = hmac.new(bytes.fromhex(secret), message, hashlib.sha256).hexdigest()
     return {
         "Content-Type": "application/json",
@@ -127,7 +138,10 @@ class ManagedClient:
                 limits=httpx.Limits(max_connections=1, max_keepalive_connections=0),
             ) as client:
                 with client.stream(
-                    "POST", self.config.origin + "/v1/managed", headers=headers, content=data
+                    "POST",
+                    self.config.origin + "/v3/service/managed",
+                    headers=headers,
+                    content=data,
                 ) as response:
                     if response.status_code not in {
                         200,
@@ -194,5 +208,11 @@ class ManagedClient:
             "signature": headers["X-PFS-Signature"],
         }
 
+    def actor_allowed(self, uid: str, *, admin: bool = False) -> bool:
+        if not self.config.actors:
+            return False
+        hashed = account_hash(uid)
+        return hashed == self.config.actors[0] if admin else hashed in self.config.actors
+
     def owner(self, uid: str) -> str:
-        return hashlib.sha256(b"pfs-owner-v1\0" + uid.encode()).hexdigest()
+        return account_hash(uid)

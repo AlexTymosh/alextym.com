@@ -3076,3 +3076,72 @@ the user's full checkout.
 - Pinned local workerd: 29/29 Node cases (zero skips); synthetic direct delivery, SQLite/R2 lifecycle, authorization and durable stop verified. Provider Access and EU jurisdiction remain unverified.
 - Provider I/O disabled; no cloud release approval inferred.
 - Next: verify exact published commit and Draft PR CI, then separately approve and verify the protected no-R2 probe and actual account review.
+
+## PFS service-auth and finite account delivery (2026-12-27)
+
+- Control checkpoint: PR #436 merged into main, squash
+  `8c3d5c36ec86b05943d5fd4d91a037cd37fa4ec1`. The GitHub main commit
+  and each changed baseline blob were verified before preparation.
+  Target branch: `feat/platform-storage-service-auth`. New branch head,
+  Draft PR number and remote CI are pending installation.
+- Provider checkpoint from the prior inspection: Workers Free,
+  `platform-storage-dev-pilot` Standard EU bucket empty, 60 Class A and
+  15 Class B operations displayed, $0 billed. This is historical,
+  not current or complete account-budget evidence. Zero Trust Free was
+  not activated: the checkout required overage payment authorization.
+  No provider requests or state changes were made in this increment.
+- Decision: ordinary account users sign in with existing Firebase only.
+  Exact storage hostname Access policy authenticates the backend service
+  token; the only public path override is `/v3/delivery`. Signed POST
+  permits are single-use and cookie-free. The service uses
+  `/v3/service/managed` and `/v3/service/probe`, requires the actual
+  provider Access audience and returns only JSON. Old paths and
+  compiled v1/v2 plans/receipts are refused; no new namespace or reset.
+- Immutable v3 plan pins the Owner and up to seven explicitly reviewed
+  admitted account hashes. Host and EU DO enforce the cohort, an exact
+  file owner, one-use admission and Owner-only admin operations.
+  Private account settings surface is shown to reviewed members;
+  existing Owner controls remain, all features default off. The
+  template can collect masked Firebase UIDs locally and persist only
+  hashes. Render and Vercel receive matching private cohort configuration.
+  Existing avatar, SamePlace room/game and legacy storage behavior
+  remain untouched. Global lifetime caps / 70% allocation / 90% stops
+  unchanged; no per-user quota multiplication or automated retry.
+- Residual risks: a stolen unused permit is a one-use bearer capability;
+  invalid public traffic can consume Worker capacity, and valid replays
+  can consume DO capacity even when R2 is untouched. A public Origin
+  header is not authentication or an exact traffic bound. Admin admission
+  is still charged before Firebase verification; unauthorized attempts
+  may exhaust the two emergency tickets. Physical off/route removal is
+  mandatory. No claim of a provider-wide financial cap or production
+  release. General sharing/ACL, profile attachment, cohort changes and
+  long-term verified rollover remain pending capabilities.
+- Preparation checks: 37 Python unittest checks passed (managed gateway,
+  identity, cloud budget and authority transport; actual available
+  dependencies, not the locked project environment). 31 portable Node
+  checks passed, one opt-in native workerd test not executed here.
+  Five frontend contract cases passed; targeted TypeScript (verified
+  source subset, minimal generated catalog fixture) and ESLint passed.
+  Eight repository hygiene tests and a raw Cyrillic scan of the verified
+  subset passed; the 28-file patch applied cleanly in a new worktree.
+  Ruff and pinned Miniflare not available in the preparation environment;
+  the external installer must run locked Ruff/pytest, full frontend
+  typecheck, targeted ESLint/contract tests, real pinned workerd without
+  skips, and repository hygiene before publishing. No live provider proof.
+- Next checkpoint: install and publish this single PR, confirm the exact
+  GitHub CI and no-skip local acceptance report. The Owner must separately
+  decide on Free Zero Trust checkout terms if overage authorization is
+  required. Configure only the service policy and then approved no-R2
+  probe with the route kill switch, verify exact public-path override
+  and service identity. Do not bind R2 until fresh account-wide cost,
+  jurisdiction, traffic bounds and separate residual-risk approval
+  are established. Keep both backend and frontend gates disabled until
+  all real release checks pass. Runbook:
+  `docs/runbooks/PLATFORM_FILE_STORAGE_ACTIVATION.md`.
+
+### Service-auth - local publication acceptance
+- Branch: feat/platform-storage-service-auth; input head: 8c3d5c36ec86b05943d5fd4d91a037cd37fa4ec1; integrated main: 8c3d5c36ec86b05943d5fd4d91a037cd37fa4ec1.
+- Locked targeted pytest, Ruff, repository hygiene, frontend typecheck, targeted ESLint and frontend storage contract tests passed.
+- Pinned local workerd: 32/32 Node cases (zero skips); synthetic cookie-free direct delivery, account isolation, SQLite/R2 lifecycle, authorization and durable stop verified. Provider Access and EU jurisdiction remain unverified.
+- Provider I/O disabled; no cloud release approval inferred.
+- Next: verify exact published commit and Draft PR CI, then separately decide on Zero Trust terms and verify the protected no-R2 probe, exact public path override, physical stop and fresh account-wide budgets.

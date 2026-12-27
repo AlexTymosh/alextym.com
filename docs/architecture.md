@@ -561,3 +561,18 @@ The current architecture is consistent when:
 - `/api/telegram/webhook` validates Telegram secret token and owner chat id;
 - Qdrant is used as an external vector store;
 - public knowledge stays separated from private drafts and secrets.
+
+
+## Managed platform file storage (conditional)
+
+The provider-neutral storage module is shared host infrastructure, not a
+SamePlace-specific file store. The finite v3 pilot uses private Standard
+EU R2 through a single fixed SQLite Durable Object; account identity is
+verified by existing Firebase admission. The host issues bounded signed
+read permits, and the browser redeems each once without extra sign-in.
+Cloudflare Access protects service operations; the sole public path is
+the exact signed read endpoint. The immutable pilot cohort is limited
+to one Owner and seven selected members, with self-owned assets only.
+No other project or profile behavior changes while the feature is off.
+See [activation runbook](runbooks/PLATFORM_FILE_STORAGE_ACTIVATION.md)
+and [storage progress](architecture/PLATFORM_FILE_STORAGE_PROGRESS.md).

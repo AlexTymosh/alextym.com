@@ -204,3 +204,18 @@ review v2 explicitly blocks old unprotected plans. The no-binding probe
 mode establishes ingress and authentication prerequisites without R2 or
 DO operations. All whole-lease host, Access and cloud cost evidence
 remains mandatory. This is not a replacement for a provider billing cap.
+
+
+## Managed service-only Access follow-up
+
+The v3 managed data plane keeps the fixed EU SQLite DO and unchanged
+global 70% allocation / 90% stops. A finite immutable cohort identifies
+the pinned Owner and up to seven reviewed personal Firebase accounts.
+Service-only Access controls service traffic; an exact public delivery
+path accepts signed one-use reads without any browser Access identity.
+The DO rechecks actor/asset ownership, admin privilege and ticket in
+the same durable transaction as reservations. Public rejected ingress
+and replay cost are not covered by R2 reservation; verify independent
+whole-lease bounds before live enablement. No automatic quota rollover
+or production profile attachment is implied. See the
+[activation runbook](../runbooks/PLATFORM_FILE_STORAGE_ACTIVATION.md).

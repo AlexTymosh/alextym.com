@@ -12,7 +12,7 @@ const namespace = env => {
 const matches = (ctx, env) => ctx.id.equals(namespace(env).idFromName(NAME));
 export default createManagedWorker(namespace, (_ctx, env) => {
   namespace(env); // refuse non-synthetic configuration
-  return { aud: "12".repeat(32), async getIdentity() { return { email: "owner@example.invalid" }; } };
+  return { aud: "12".repeat(32) };
 });
 export class ManagedStorageObject extends DurableObject {
   #adapter;

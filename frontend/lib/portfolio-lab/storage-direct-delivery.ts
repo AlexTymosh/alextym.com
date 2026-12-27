@@ -24,10 +24,9 @@ export function validDeliveryPermit(value: unknown): value is { body: string; ti
 export async function retrievePortrait(storage: string, site: string, permit: unknown): Promise<Blob> {
   const origin = storageOriginForSite(site, storage);
   if (!origin || !validDeliveryPermit(permit)) throw new Error("Invalid delivery permit");
-  // Simple credentialed POST; the Access cookie stays on the dedicated hostname.
-  // Never send Firebase credentials or service secrets to this origin.
-  const result = await fetch(origin + "/v2/delivery", {
-    method: "POST", body: JSON.stringify(permit), credentials: "include",
+  // Simple POST with a one-use bearer permit; never send any cookies, Firebase credentials or service secrets.
+  const result = await fetch(origin + "/v3/delivery", {
+    method: "POST", body: JSON.stringify(permit), credentials: "omit",
     cache: "no-store", redirect: "error", signal: AbortSignal.timeout(15_000),
   });
   if (!result.ok || result.headers.get("content-type") !== "image/webp" || !result.body)
