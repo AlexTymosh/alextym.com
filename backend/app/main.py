@@ -20,6 +20,7 @@ from app.api.lab_identity import router as lab_identity_router
 from app.api.redis_probe import router as redis_probe_router
 from app.api.telegram import router as telegram_router
 from app.core.config import Settings, get_settings
+from app.platform_storage.managed_gateway import managed_router_from_env
 from app.core.logging import configure_logging
 from app.core.loki import shutdown_loki_exporter
 from app.core.metrics import configure_metrics
@@ -105,6 +106,9 @@ def create_app() -> FastAPI:
         creator_mail=creator_mail_adapter(settings),
     )
     app.include_router(room_router, prefix="/api")
+    managed_router = managed_router_from_env()
+    if managed_router is not None:
+        app.include_router(managed_router)
     app.include_router(analytics_router, prefix="/api")
     app.include_router(redis_probe_router)
     app.state.sameplace_metrics_payload = storage_metrics.payload

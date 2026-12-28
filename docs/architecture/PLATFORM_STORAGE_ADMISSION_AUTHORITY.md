@@ -177,3 +177,45 @@ storage occupancy, provider delivery and duration measurements, and
 Firestore budget evidence. Namespace non-rollback must remain externally
 enforced. No paid service, key creation or live authority activation in
 PFS07D1.
+
+## Managed finite Owner runtime (activation candidate)
+
+The activation PR introduces a separate single-name EU SQLite DO data plane
+with an exclusive R2 binding; the previous local/Firestore wire-fenced
+authority remains closed. Its metadata and precharged R2 attempts share
+the same durable transaction, preventing a second metadata budget or
+per-file Firestore writes. The host authenticates only after spending a
+durable admission ticket; tickets and immutable policy caps persist.
+The runtime uses the existing bounded image transformation and host Owner
+identity. See the activation runbook for independent cost review, strict
+allocation, stop, no-refund semantics and remaining release blockers.
+
+## Isolated read delivery (v2 plan)
+
+The same durable admission and read reservation protects the direct path.
+A host-authorized read ticket is packaged into a signed short-lived POST
+envelope; the protected Worker validates its own Access context, the
+pinned Owner identity, exact first-party origin and HMAC before forwarding
+only the original signed read to the fixed EU object. Service calls cannot
+return media and the direct path cannot invoke non-read operations.
+No delivery permits in URL parameters, no public GET, no automatic retries.
+Existing caps/stop and provider amplification model are unchanged;
+review v2 explicitly blocks old unprotected plans. The no-binding probe
+mode establishes ingress and authentication prerequisites without R2 or
+DO operations. All whole-lease host, Access and cloud cost evidence
+remains mandatory. This is not a replacement for a provider billing cap.
+
+
+## Managed service-only Access follow-up
+
+The v3 managed data plane keeps the fixed EU SQLite DO and unchanged
+global 70% allocation / 90% stops. A finite immutable cohort identifies
+the pinned Owner and up to seven reviewed personal Firebase accounts.
+Service-only Access controls service traffic; an exact public delivery
+path accepts signed one-use reads without any browser Access identity.
+The DO rechecks actor/asset ownership, admin privilege and ticket in
+the same durable transaction as reservations. Public rejected ingress
+and replay cost are not covered by R2 reservation; verify independent
+whole-lease bounds before live enablement. No automatic quota rollover
+or production profile attachment is implied. See the
+[activation runbook](../runbooks/PLATFORM_FILE_STORAGE_ACTIVATION.md).

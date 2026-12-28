@@ -2913,3 +2913,306 @@ the new head have been verified.
 - No provider I/O; live cloud activation remains disabled.
 - Remote CI on the new commit pending; do not merge Draft PR #426.
 - Next: review remote checks, then continue the first outstanding checkpoint.
+
+## PFS07D2–PFS10 combined activation candidate (2026-12-26)
+
+- Foundation PR #426 merged 2026-12-25; main squash
+  `1b21d0ccd71ce25d82cddd4896e52242bb230618`, CI run 51866376766 succeeded.
+  Previous tested head `03cf5d45c918a9da2ca34e7745feda4ba7a2f65e`.
+- New branch `feat/platform-file-storage-activation`; one ZIP and one PR
+  approach. Actual new PR/head and CI pending installation. Historical
+  instructions to keep #426 unmerged are superseded by the approved
+  foundation/activation split; the original provider-release gates remain.
+- New architecture: private R2 binding accessible only by a single EU
+  managed SQLite DO, no permanent R2 S3 token. A finite, non-resettable
+  Owner pilot, existing Firebase identity admission, bounded child-process
+  image decoding, authenticated ticket before identity work, avatar and
+  portrait variants, precharge/conditional PUT, digest-verified GET,
+  revoke-before-delete, no refund or automatic retry, durable stop.
+  Review extensions retain exact immutable caps, counters and namespace.
+  Old offline contracts, one-shot and live transport latches unchanged.
+- Separate account-wide R2, Workers/DO, Firebase, Render and Vercel
+  review partitions. Missing evidence remains a blocker; the compiler
+  and internal limits do not establish provider billing or ingress bounds.
+- New conditional host gateway and Owner panel are disabled by default.
+  Existing avatars continue unchanged. No live project/user attachment,
+  cross-project ACL, public storage or production activation asserted.
+- Preparation verification: 9 direct Python unittest tests; 8 new
+  portable Node tests plus 18 existing authority tests; image processing
+  uses installed Pillow and actual child process. Native workerd and
+  locked repository dependencies unavailable in the preparation environment.
+  Targeted locked Ruff/pytest, frontend lint/typecheck, repository hygiene
+  and no-skip local native SQLite/R2 acceptance are publication gates in
+  the external installer. No cloud operations performed.
+- Remaining actual acceptance: review the exact new published commit/CI,
+  real account entitlement and upper bounds, jurisdiction, deployment
+  scope and emergency kill switch. Do not turn unknowns into estimates
+  without a separate risk decision. Only then authorize a bounded Owner
+  release and independently test the actual managed route. General
+  production media, managed-profile attachment, other consumers and
+  safe lifecycle reconciliation/rollover remain pending.
+- Runbook: `docs/runbooks/PLATFORM_FILE_STORAGE_ACTIVATION.md`.
+
+### Activation r02 — native local jurisdiction compatibility (2026-12-26)
+
+- Branch remains `feat/platform-file-storage-activation`; base
+  `1b21d0ccd71ce25d82cddd4896e52242bb230618`. The r01 Windows
+  installer stopped before any commit or push (26/27 Node tests passed).
+- Reproduced the same 403 on pinned Miniflare 5.20261217.1: the native
+  runtime explicitly throws "Jurisdiction restrictions are not implemented
+  in workerd." This is a local runtime limitation, not a reason to relax
+  the deployed geographic guard.
+- The deploy entrypoint still requires the EU subnamespace and now verifies
+  the exact fixed EU object ID with the runtime's equals method. It uses a
+  zero-retry stub. No environment flag permits unconstrained deployment.
+- An isolated synthetic-only local fixture substitutes only namespace
+  selection and identity; it runs the same authentication, storage
+  controller, SQLite/R2 lifecycle, counters and stop on real local workerd.
+  The native test first proves that the actual deploy entrypoint fails
+  closed when the jurisdiction feature is unavailable. Bootstrap has no
+  R2 binding. No production deployment config imports the fixture.
+- Verified in preparation: 28/28 Node tests on actual local pinned workerd
+  and portable runtime, zero skips; 75 targeted pytest cases (71 subtests)
+  with available non-locked dependencies; Ruff 0.15.20 check and format
+  passed on all seven changed Python files after formatting.
+- Native receipt explicitly records deployment_fails_closed=true,
+  jurisdiction_verified=false, provider_io_enabled=false. EU residency
+  remains a live provider acceptance gate, not something inferred from
+  local simulation.
+- Pending: Windows installer locked tests, frontend checks, actual new
+  branch head and CI, verified cloud release gates. No cloud operations
+  performed; keep new PR in Draft. Next: verify exact published head and
+  green CI, then separately review actual account and deployment scope.
+
+### Activation r03 — locked development extra (2026-12-26)
+
+- Branch `feat/platform-file-storage-activation`; input/main
+  `1b21d0ccd71ce25d82cddd4896e52242bb230618`. Windows r02 report
+  PFS-activation-20261226-160807-252 confirms clean patch application,
+  28/28 Node tests (zero skips), all seven Python files passed locked
+  Ruff check/format, and no provider I/O. No commit or push occurred.
+- Targeted pytest could not start: the fresh uv environment was created
+  without the project's `dev` optional dependency extra. The project
+  declares both Ruff and pytest in `[project.optional-dependencies].dev`.
+  The installer now uses `uv run --locked --extra dev` consistently,
+  and checks pytest availability inside that exact environment before
+  running targeted tests. No lockfile or application dependencies changed.
+- All prior tests remain required, no skipped acceptance gates and no
+  change to cloud scope, quota, authentication, stop, or EU restrictions.
+- Next: finish the Windows locked checks and frontend verification, push
+  the same feature branch, verify Draft PR CI, then separately review
+  cloud account prerequisites. No live cloud activation approved.
+
+Additional preparation checks for r03: npm ci succeeded using the exact
+main frontend lockfile; the three changed frontend files passed TypeScript
+(with original compiler settings, real imported source modules and a minimal
+generated-catalog fixture) and targeted ESLint. Repository Cyrillic checker:
+8/8 tests passed, and the checker passed on the available source subset.
+Whole-project frontend typecheck and locked Python execution still require
+the user's full checkout.
+
+### Activation r03 - local publication acceptance
+- Branch: feat/platform-file-storage-activation; input head: 1b21d0ccd71ce25d82cddd4896e52242bb230618; integrated main: 1b21d0ccd71ce25d82cddd4896e52242bb230618.
+- Locked targeted pytest, Ruff, repository hygiene, frontend typecheck and targeted ESLint passed.
+- Pinned local workerd: 28/28 Node cases (zero skips); managed local SQLite/R2 lifecycle, authorization and durable stop verified. Deploy entrypoint fails closed without EU support; actual jurisdiction remains unverified.
+- Provider I/O disabled; no cloud release approval inferred.
+- Next: verify exact published commit and Draft PR CI, then separately review live account/activation gates.
+
+## PFS isolated delivery — post-activation follow-up (2026-12-26)
+
+- Control checkpoint: PR #435 merged into main, squash
+  `41420c93f56d6862b6d3ce3d922567e2c5a86875`. GitHub main was compared
+  with this hash and was identical. Prior PR CI was green; it is not
+  evidence for the new code or live release.
+- New branch to publish: `feat/platform-storage-isolated-delivery`.
+  Patch is based on the exact GitHub blob identities from that main.
+  New head, PR and remote checks are pending installation/publication.
+- Code: custom first-party storage hostname, Access context and audience
+  verification, pinned Owner email for browser reads, scoped service
+  authentication for the host, no workers.dev or preview ingress.
+  The protected no-binding probe and one-shot masked service check
+  permit preflight without a DO or R2 operation. Bootstrap remains
+  separately gated; v2 review/approval replaces v1. No reuse of old
+  plans or restart of an initialized namespace.
+- Read path: Next BFF -> existing Firebase Owner and durable admission ->
+  short-lived JSON permit -> browser sends credentialed same-site POST
+  directly to Cloudflare -> same fixed EU DO and reserved R2 GET.
+  Read tickets remain single-use, short-lived, bounded and no-store;
+  exact Origin, HMAC, Access identity, object state and byte digest are
+  required. The service path refuses read and any image response.
+- Uploads retain bounded trusted Python child-process re-encoding and
+  therefore still transfer source bytes through Vercel/Render. No raw
+  originals, public media URL or new profile attachment. No changes
+  to rooms, games, existing avatars or other projects. No new cloud
+  dependencies or broad account Access rule. All indirect-resource
+  review floors remain conservative, with the same 70%/90% allocation,
+  lifetime R2 caps, no refund, no automatic retries and durable stop.
+- Local preparation: 10 Python unittests with available dependencies,
+  Ruff format/check (0.15.20), 28 portable Node tests passed; one native
+  runtime opt-in skipped because pinned Miniflare is unavailable in
+  this execution environment. Four frontend contract tests passed
+  using a small local Playwright config; targeted TypeScript and ESLint
+  passed against the available source with a minimal generated-catalog
+  fixture. Eight repository hygiene tests and the raw Cyrillic scan
+  passed on the clean verified source subset; the patch applied cleanly
+  to all 25 paths in a separate exact-blob worktree. Full locked Python, full frontend typecheck, hygiene and
+  genuine local pinned workerd without skips are required by installer.
+- Live provider Access, custom route, exact account budgets, physical
+  kill switch, EU location and actual managed R2 transaction remain
+  unverified. No credentials created, routes deployed, variables changed
+  or provider operations performed in this increment. No new billing
+  risk acceptance inferred from the old one-shot microtest.
+- Next: publish the single follow-up PR and verify exact CI; then obtain
+  specific approval for the protected no-R2 probe, verify Access on the
+  real dedicated hostname, and only after valid account-wide review and
+  explicit residual-risk decision enable the finite Owner pilot. If any
+  prerequisite is unknown, keep storage off. Production attachment,
+  other users/projects and long-term rollover remain out of scope.
+- Current runbook: `docs/runbooks/PLATFORM_FILE_STORAGE_ACTIVATION.md`.
+
+### Isolated delivery - local publication acceptance
+- Branch: feat/platform-storage-isolated-delivery; input head: 41420c93f56d6862b6d3ce3d922567e2c5a86875; integrated main: 41420c93f56d6862b6d3ce3d922567e2c5a86875.
+- Locked targeted pytest, Ruff, repository hygiene, frontend typecheck, targeted ESLint and frontend storage contract tests passed.
+- Pinned local workerd: 29/29 Node cases (zero skips); synthetic direct delivery, SQLite/R2 lifecycle, authorization and durable stop verified. Provider Access and EU jurisdiction remain unverified.
+- Provider I/O disabled; no cloud release approval inferred.
+- Next: verify exact published commit and Draft PR CI, then separately approve and verify the protected no-R2 probe and actual account review.
+
+## PFS service-auth and finite account delivery (2026-12-27)
+
+- Control checkpoint: PR #436 merged into main, squash
+  `8c3d5c36ec86b05943d5fd4d91a037cd37fa4ec1`. The GitHub main commit
+  and each changed baseline blob were verified before preparation.
+  Target branch: `feat/platform-storage-service-auth`. New branch head,
+  Draft PR number and remote CI are pending installation.
+- Provider checkpoint from the prior inspection: Workers Free,
+  `platform-storage-dev-pilot` Standard EU bucket empty, 60 Class A and
+  15 Class B operations displayed, $0 billed. This is historical,
+  not current or complete account-budget evidence. Zero Trust Free was
+  not activated: the checkout required overage payment authorization.
+  No provider requests or state changes were made in this increment.
+- Decision: ordinary account users sign in with existing Firebase only.
+  Exact storage hostname Access policy authenticates the backend service
+  token; the only public path override is `/v3/delivery`. Signed POST
+  permits are single-use and cookie-free. The service uses
+  `/v3/service/managed` and `/v3/service/probe`, requires the actual
+  provider Access audience and returns only JSON. Old paths and
+  compiled v1/v2 plans/receipts are refused; no new namespace or reset.
+- Immutable v3 plan pins the Owner and up to seven explicitly reviewed
+  admitted account hashes. Host and EU DO enforce the cohort, an exact
+  file owner, one-use admission and Owner-only admin operations.
+  Private account settings surface is shown to reviewed members;
+  existing Owner controls remain, all features default off. The
+  template can collect masked Firebase UIDs locally and persist only
+  hashes. Render and Vercel receive matching private cohort configuration.
+  Existing avatar, SamePlace room/game and legacy storage behavior
+  remain untouched. Global lifetime caps / 70% allocation / 90% stops
+  unchanged; no per-user quota multiplication or automated retry.
+- Residual risks: a stolen unused permit is a one-use bearer capability;
+  invalid public traffic can consume Worker capacity, and valid replays
+  can consume DO capacity even when R2 is untouched. A public Origin
+  header is not authentication or an exact traffic bound. Admin admission
+  is still charged before Firebase verification; unauthorized attempts
+  may exhaust the two emergency tickets. Physical off/route removal is
+  mandatory. No claim of a provider-wide financial cap or production
+  release. General sharing/ACL, profile attachment, cohort changes and
+  long-term verified rollover remain pending capabilities.
+- Preparation checks: 37 Python unittest checks passed (managed gateway,
+  identity, cloud budget and authority transport; actual available
+  dependencies, not the locked project environment). 31 portable Node
+  checks passed, one opt-in native workerd test not executed here.
+  Five frontend contract cases passed; targeted TypeScript (verified
+  source subset, minimal generated catalog fixture) and ESLint passed.
+  Eight repository hygiene tests and a raw Cyrillic scan of the verified
+  subset passed; the 28-file patch applied cleanly in a new worktree.
+  Ruff and pinned Miniflare not available in the preparation environment;
+  the external installer must run locked Ruff/pytest, full frontend
+  typecheck, targeted ESLint/contract tests, real pinned workerd without
+  skips, and repository hygiene before publishing. No live provider proof.
+- Next checkpoint: install and publish this single PR, confirm the exact
+  GitHub CI and no-skip local acceptance report. The Owner must separately
+  decide on Free Zero Trust checkout terms if overage authorization is
+  required. Configure only the service policy and then approved no-R2
+  probe with the route kill switch, verify exact public-path override
+  and service identity. Do not bind R2 until fresh account-wide cost,
+  jurisdiction, traffic bounds and separate residual-risk approval
+  are established. Keep both backend and frontend gates disabled until
+  all real release checks pass. Runbook:
+  `docs/runbooks/PLATFORM_FILE_STORAGE_ACTIVATION.md`.
+
+### Service-auth - local publication acceptance
+- Branch: feat/platform-storage-service-auth; input head: 8c3d5c36ec86b05943d5fd4d91a037cd37fa4ec1; integrated main: 8c3d5c36ec86b05943d5fd4d91a037cd37fa4ec1.
+- Locked targeted pytest, Ruff, repository hygiene, frontend typecheck, targeted ESLint and frontend storage contract tests passed.
+- Pinned local workerd: 32/32 Node cases (zero skips); synthetic cookie-free direct delivery, account isolation, SQLite/R2 lifecycle, authorization and durable stop verified. Provider Access and EU jurisdiction remain unverified.
+- Provider I/O disabled; no cloud release approval inferred.
+- Next: verify exact published commit and Draft PR CI, then separately decide on Zero Trust terms and verify the protected no-R2 probe, exact public path override, physical stop and fresh account-wide budgets.
+
+## 2026-12-27 — protected/public delivery acceptance and Owner synthetic smoke preparation
+
+- Control: PR #437 merged to main; verified current main commit
+  1065f9c711ab8a6b229b6255ac1edae2c74d1d7d, green CI run 52130917186.
+  Target next branch: feat/platform-storage-owner-smoke. New commit and
+  remote CI pending; no source mutation to main.
+- Prior no-R2 boundary acceptance: protected probe (unsigned 403,
+  service-auth 200), then public delivery probe (11/11 checks).
+  Exact /v3/delivery public override; service paths still protected
+  by the reviewed Access application. No R2 binding or DO operation in
+  probes. The public probe receipt recorded off deployment acknowledged,
+  route-removal control API response unknown; independent dashboard
+  subsequently showed PFS_MANAGED_MODE=off, no active routes, production
+  workers.dev/preview disabled and only PFS_MANAGED_DO bound. No post-stop
+  application request and no managed R2 transaction. Last recorded R2
+  observations: one empty private EU Standard bucket, 72 Class A, 15
+  Class B, zero billed; Workers 7/100000 (historical observations).
+- Fresh Render visual check: Hobby workspace, Visa payment method exists
+  (no payment details recorded), 1026 MB displayed outbound consumption
+  / 5 GB, 30 / 500 pipeline minutes, 620.52 / 750 free instance hours,
+  USD 0.00 accrued. Starter build pipeline and USD 0 monthly spend limit
+  already configured. No change to payment, build or service settings.
+  Cloudflare dashboard returned Too many requests (429); fresh provider
+  facts and physical off state could not be rechecked on this turn.
+  Do not reuse historical counters as fresh or assume a lack of charges.
+- Owner accepted one limited synthetic test with estimated quota reserve
+  and residual billing risk, not production/account activation. The strict
+  v3 compiler still cannot infer verified ingress/lag upper bounds from
+  incomplete telemetry. A distinct v4 one-shot profile is prepared: fixed
+  diagnostic object in the same existing EU namespace; no account object
+  initialization/reset; separate smoke/ prefix; exact synthetic PNG and
+  pinned encoder output digests; one Owner; at most one admitted upload,
+  portrait read, delete and status; bounded usage/emergency stop; automatic
+  durable stop on successful deletion. No lease renewal, new cohort,
+  profile attachment, user picture, new S3 key or provider operation.
+  Maximum 30-minute lease, fixed caps and 70/90 allocation preserved.
+  Separate conservative estimated review reserves half the free allowance
+  against lag/competition. Observations mandatory for paid-risk and
+  principal free request dimensions. Unavailable non-billable submetrics
+  remain explicitly unknown; actual hard Free ceilings and the exhaustion
+  risk decision must be verified, not inferred. Render build minutes and
+  existing zero-spend limit are additional preflight checks.
+- Preparation: 36 direct Python unittest cases with available dependencies
+  (18 managed, 6 cloud budget, 12 transport), 35 portable Node cases,
+  7 frontend contract cases, targeted TypeScript and ESLint, 8 repository
+  hygiene regression cases and raw Cyrillic scan of intended paths passed.
+  Full locked pytest (including image/host identity suites), locked Ruff,
+  full frontend typecheck and real pinned native workerd unavailable in
+  preparation (native opt-in skipped). Installer runs all with no skip
+  for native managed acceptance, verifies patch and receipt, commits and
+  publishes a single feature branch only after checks. Existing task ci
+  discovers the modified tests. Remote CI pending. No R2 data request,
+  plan compilation from real evidence, route/credential change or
+  production host activation performed here.
+- Next checkpoint: verify installer report and green new Draft PR CI;
+  review current build quotas before merge and deploy disabled code.
+  After merge, independently recheck fresh provider facts, availability
+  and residual-risk acceptance, active scoped credentials, off state and
+  finite deadline. Use the new synthetic profile for exactly one real site
+  lifecycle then physical off, independent absence verification, credential
+  revocation and delayed billing review. No retry on ambiguous outcome.
+  No paid plan upgrade or intentional paid usage. Strict v3 account release,
+  actual profile photos and Friends Notebook attachment remain pending.
+
+### Owner synthetic smoke - local publication acceptance
+- Branch: feat/platform-storage-owner-smoke; input head: 1065f9c711ab8a6b229b6255ac1edae2c74d1d7d; integrated main: 1065f9c711ab8a6b229b6255ac1edae2c74d1d7d.
+- Locked targeted pytest, Ruff, repository hygiene, frontend typecheck, targeted ESLint and frontend storage contract tests passed.
+- Pinned local workerd: 36/36 Node cases (zero skips); separate nonrenewable synthetic lifecycle, account isolation, authorization and durable stop verified.
+- No provider I/O or cloud activation; actual provider Access and EU jurisdiction remain unverified by local tests.
+- Next: verify exact published commit and Draft PR CI; recheck fresh provider headroom and physical off procedure before merge/disabled deployment and one live diagnostic.

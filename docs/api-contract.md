@@ -1042,3 +1042,54 @@ they do not exercise live Telegram delivery, Qdrant retrieval, or model behaviou
 `POST /auth/access/preferans-alias` accepts exactly `uid` and `alias` (trimmed, up to 40 characters, empty clears). Owner, recent authenticated session, same-origin bounded JSON and an active account are required. The optional display label is stored on the existing UID-bound profile, not an authentication identifier. Ordinary profile edits preserve it. Game room profile responses may contain an optional `alias` string; other profile fields and permissions are unchanged.
 
 `counter_cancel` is a versioned Preferans room command with empty `args`. Only the seated counter initiator or room administrator (including the seated Owner) may cancel an active counter. Existing reconciliation precedes cancellation and accrued penalties remain. The action is audited and follows the existing idempotency contract.
+
+### Managed account file storage (conditional v3 account pilot)
+
+When explicitly configured for a reviewed finite release, the host mounts
+`/api/platform/files/v1`. Otherwise the gateway is not mounted. The backend
+uses the existing verified personal Firebase identity after durable admission,
+then requires membership in the immutable reviewed cohort (at most eight
+accounts, Owner first). The same-origin settings BFF forwards the existing
+session credential and a fixed allowlist of operations, never a caller UID.
+Only the pinned Owner may execute admin operations. The DO independently
+enforces the cohort, action, and asset ownership for every operation.
+
+| Method and path (relative to prefix) | Result |
+| --- | --- |
+| POST /uploads | Raw JPEG, PNG, or WebP <= 4 MiB; one UUIDv4 Idempotency-Key; 201 private asset receipt |
+| GET /assets/{asset_id} | State and revision of own asset |
+| POST /assets/{asset_id}/variants/{variant}/delivery | Single-use signed JSON read permit, no host media response |
+| DELETE /assets/{asset_id} | Revoke/delete own asset; no quota refund |
+| GET /admin/usage | Owner only: internal counters, hard stops and lease expiry, not provider billing |
+| POST /admin/stop | Owner only: durable irreversible stop for this release |
+
+POST /v3/delivery at the exact storage hostname accepts only the four-field
+envelope (body, time, nonce, signature), with the exact site Origin and
+signed read action. There is no Cloudflare login, session cookie or
+Authorization header on this browser path. Origin is not authentication;
+the bearer permit is short-lived (30-second signature clock window;
+ticket expires within 120 seconds) and bound to one asset, owner, variant
+and action. The DO consumes the ticket once before R2. Response is bounded
+digest-verified WebP with private no-store and non-credentialed exact-origin
+CORS. Other paths remain Access protected; service paths
+/v3/service/managed and GET /v3/service/probe require provider-verified
+Access audience, the latter available only in no-binding probe mode.
+The service never returns media. Upload stays host-validated and re-encoded.
+
+No public object URL, automatic replay, arbitrary paths, cross-user access,
+raw provider errors or automatic profile attachment. Unknown outcomes are
+not proof of absence. Errors are generic; 401/403/404 access, 409 conflict,
+413/415/422 invalid upload, 429 quota/busy, 503 unavailable. Public ingress
+and valid replays can consume Worker/DO limits even without R2 I/O.
+See the [activation runbook](runbooks/PLATFORM_FILE_STORAGE_ACTIVATION.md).
+
+### Owner synthetic storage diagnostic (separate release profile)
+
+The existing managed /api/platform/files/v1 routes and /v3/delivery
+transport are reused, without new public paths. The v4 smoke plan admits
+one configured Owner, one exact built-in PNG upload, one portrait read,
+one deletion, and bounded status/usage/stop operations. Other input
+images and avatar retrieval are denied. A successful delete returns
+the existing deleted state and durably stops the diagnostic. No general
+file upload, profile attachment, member access, or renewal is available.
+The v3 account-pilot API contract is unchanged.

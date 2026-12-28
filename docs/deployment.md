@@ -970,3 +970,33 @@ OpenAI:
 ## Website release acceptance (Stage 17)
 
 The evidence matrix and non-destructive verification runbook are in `docs/architecture/site-release-audit-2026-11-09.md` and `docs/runbooks/site-release-verification.md`. Verify the actual Render service and frontend rewrite separately, and record all required external gates before declaring the release done. A Vercel READY state is build/deployment evidence only.
+
+### Conditional managed platform storage
+
+All deployments remain disabled by default. The finite v3 account pilot
+uses one fixed EU Durable Object, a private R2 binding, and one dedicated
+custom hostname. Access Service Auth protects the exact host except the
+explicit /v3/delivery public path override; do not enable workers.dev,
+previews, broad Access policies or public R2. Service credentials and
+HMAC remain server-only. Existing Firebase admission, immutable reviewed
+cohort, and a one-use signed permit enable browser delivery without a
+second login or cookies. Upload validation stays on the host.
+A new public-path ingress budget review and separate subscription agreement
+decision are required; no live cost, jurisdiction, or Access proof is
+inferred from successful CI. The v3 release and actor flags, setup,
+scope, exact commands and physical emergency stop are documented in
+[the activation runbook](runbooks/PLATFORM_FILE_STORAGE_ACTIVATION.md).
+
+### Optional synthetic-only storage diagnostic
+
+Default off. The account-pilot and synthetic-smoke frontend flags
+(PLATFORM_STORAGE_ACCOUNT_PILOT_UI and PLATFORM_STORAGE_ACCOUNT_SMOKE_UI)
+are mutually exclusive; if both are true no storage UI or BFF route is
+available. Render requires the separate OWNER_SYNTHETIC_SMOKE_ESTIMATED_HEADROOM
+approval string, one Owner hash, and a matching lease of at most 30 minutes.
+Never enable intentional paid usage or the legacy storage gateway.
+Verify zero Render pipeline spend cap and current free instance/build
+headroom before any merge/deploy. Do not set variables until the exact
+reviewed CI, native local test, fresh account review and one-time bootstrap
+are verified. After the trial, disable both flags and remove the Worker
+binding/route even on failure. See the activation runbook.

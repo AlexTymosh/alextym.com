@@ -7,14 +7,15 @@ import { AccountAvatar } from "./account-avatar";
 import { SignOutButton } from "./sign-out-button";
 import styles from "./settings.module.css";
 
-export function SettingsShell({ children, name, avatarUrl, owner }: {
-  children: ReactNode; name: string; avatarUrl: string | null; owner: boolean;
+export function SettingsShell({ children, name, avatarUrl, owner, storageMember = false }: {
+  children: ReactNode; name: string; avatarUrl: string | null; owner: boolean; storageMember?: boolean;
 }) {
   const pathname = usePathname();
   const items = [
     { href: "/settings", label: "Available projects" },
     { href: "/settings/profile", label: "Profile" },
     { href: "/settings/connections", label: "Login methods" },
+    ...(storageMember && !owner ? [{ href: "/settings/storage", label: "File storage" }] : []),
   ];
   return (
     <div className={styles.settings}>
