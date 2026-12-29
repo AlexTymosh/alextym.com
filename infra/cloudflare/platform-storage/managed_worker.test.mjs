@@ -22,7 +22,8 @@ export const samplePolicy = () => {
 class Storage {
   data = new Map();
   syncs = 0;
-  kv = { get: k => structuredClone(this.data.get(k)), put: (k, v) => this.data.set(k, structuredClone(v)) };
+  kv = { get: k => structuredClone(this.data.get(k)), put: (k, v) => this.data.set(k, structuredClone(v)),
+    list: ({ limit }) => [...this.data.entries()].slice(0, limit).map(([k, v]) => [k, structuredClone(v)]) };
   transactionSync(fn) {
     const backup = structuredClone(this.data);
     try { return fn(); } catch (err) { this.data = backup; throw err; }
@@ -374,4 +375,66 @@ test("synthetic smoke cannot read the avatar instead of the portrait", async () 
   assert.equal((await h.call("read", { asset, variant: "avatar" })).status, 404);
   assert.equal((await h.call("delete", { asset })).status, 200);
   assert.deepEqual(h.bucket.attempts, ["put", "put", "delete", "delete"]);
+});
+
+
+function recoveryFixture() {
+  const now = Date.now();
+  const previous = { ...smokePolicy(), observed_ms: now - 60_000, expires_ms: now - 1 };
+  const h = harness(previous);
+  const fresh = { ...smokePolicy(), v: 5, actors: [other], observed_ms: now, expires_ms: now + 300_000 };
+  const invoke = (p, at, msg) => new ManagedController(h.storage, h.bucket).execute({
+    p, now: at, nonce: id(), msg: { epoch: p.epoch, ...msg },
+  });
+  return { ...h, previous, fresh, now, invoke };
+}
+test("pristine expired v4 can recover once in the same object, preserving its journal", async () => {
+  const h = recoveryFixture();
+  const bootstrap = { action: "bootstrap" };
+  assert.equal(objectName(policy({ PFS_MANAGED_PLAN: JSON.stringify(h.fresh) })), SMOKE_NAME);
+  assert.equal((await h.invoke(h.fresh, h.now, bootstrap)).status, 403); // no old object
+  assert.equal((await h.invoke(h.previous, h.previous.observed_ms, bootstrap)).status, 200);
+  const prior = structuredClone(h.storage.data.get("state"));
+  const priorHash = h.storage.data.get("provisioned");
+  assert.equal((await h.invoke(h.fresh, h.now, bootstrap)).status, 200);
+  assert.deepEqual(h.storage.data.get("smoke-recovery-history"), { version: 4, state: prior, provisioned: priorHash });
+  assert.equal((await h.invoke(h.fresh, h.now, bootstrap)).status, 403);
+  assert.equal((await h.invoke(h.previous, h.now, bootstrap)).status, 403);
+  assert.equal((await h.invoke(h.previous, h.previous.observed_ms, { action: "admit", operation: "upload" })).status, 403);
+  const admission = await h.invoke(h.fresh, h.now, { action: "admit", operation: "upload" });
+  assert.equal(admission.status, 200);
+  const { ticket } = await admission.json();
+  const asset = id();
+  assert.equal((await h.invoke(h.fresh, h.now, { action: "upload", ticket, owner: other, asset, variants: smokeVariants })).status, 201);
+  assert.equal((await h.invoke(h.fresh, h.now, { action: "admit", operation: "upload" })).status, 429);
+  assert.deepEqual(h.bucket.attempts, ["put", "put"]);
+  assert.ok([...h.bucket.data.keys()].every(key => key.startsWith("smoke/")));
+});
+test("recovery denies any previous admission, orphan metadata, stop, invalid clock or nonzero usage", async () => {
+  for (const alter of [
+    h => h.storage.data.set("ticket:orphan", {}),
+    h => h.storage.data.set("asset:orphan", {}),
+    h => h.storage.data.set("smoke-recovery-history", {}),
+    h => { h.storage.data.get("state").usage.calls = 1; },
+    h => { h.storage.data.get("state").usage.r2_a = 1; },
+    h => { h.storage.data.get("state").smokeAdmissions.usage = 1; },
+    h => { h.storage.data.get("state").emergency = 1; },
+    h => { h.storage.data.get("state").stopped = true; },
+    h => { h.storage.data.get("state").expiry = h.now + 1; },
+    h => { h.storage.data.get("state").last = h.now; },
+    h => { h.storage.data.get("state").review = 0; },
+    h => { h.storage.data.set("provisioned", "invalid"); },
+  ]) {
+    const h = recoveryFixture(), bootstrap = { action: "bootstrap" };
+    assert.equal((await h.invoke(h.previous, h.previous.observed_ms, bootstrap)).status, 200);
+    alter(h);
+    const before = structuredClone(h.storage.data);
+    assert.equal((await h.invoke(h.fresh, h.now, bootstrap)).status, 403);
+    assert.deepEqual(h.storage.data, before);
+    assert.equal(h.bucket.attempts.length, 0);
+  }
+  const h = recoveryFixture();
+  await h.invoke(h.previous, h.previous.observed_ms, { action: "bootstrap" });
+  assert.equal((await h.invoke(h.previous, h.previous.observed_ms, { action: "admit", operation: "usage" })).status, 200);
+  assert.equal((await h.invoke(h.fresh, h.now, { action: "bootstrap" })).status, 403);
 });

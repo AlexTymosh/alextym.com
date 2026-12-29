@@ -3216,3 +3216,82 @@ the user's full checkout.
 - Pinned local workerd: 36/36 Node cases (zero skips); separate nonrenewable synthetic lifecycle, account isolation, authorization and durable stop verified.
 - No provider I/O or cloud activation; actual provider Access and EU jurisdiction remain unverified by local tests.
 - Next: verify exact published commit and Draft PR CI; recheck fresh provider headroom and physical off procedure before merge/disabled deployment and one live diagnostic.
+
+
+## 2026-12-29 — closure of the failed Owner smoke and pristine-only recovery
+
+- Control: reviewed main b58875b5d18fc01e92cfde2a440913dd5aaaa54a.
+  Candidate branch: fix/platform-storage-owner-smoke-recovery.
+  The v4 site diagnostic was bootstrapped but the Owner controls did not
+  appear: a correctly formatted reviewed actor hash did not match the
+  existing Vercel Owner UID. The email/provider confusion does not require
+  a change to Firebase identity, account linking or profile code. The
+  one-shot runner correctly refuses to repeat the consumed attempt.
+  Its original private report and attempt markers must be retained.
+- Independent closure on 2026-12-29: managed Worker mode off, no routes
+  or custom domain, workers.dev disabled, no R2 binding, only the existing
+  DO binding. Managed DO dashboard showed one request, two SQL rows written
+  and zero rows read; R2 pilot bucket empty, 0 B, 89 A and 18 B account
+  operations displayed, USD 0 billed. These observations corroborate
+  bootstrap-only activity but are not definitive proof of durable state
+  or future billing. Temporary deployment API token revoked and the
+  prior pilot service token disabled. No new token or R2 data request.
+- Production Render and Vercel storage flags turned off; temporary
+  managed release values cleared on Render. Backend off deploy live,
+  Vercel off deployment ready and production alias verified, both at
+  b58875b5. Existing authentication, other project settings and paid/free
+  plans preserved. Render Hobby showed 664.12/750 free instance hours,
+  1.01/5 GB transfer, 31/500 pipeline minutes, zero projected/accrued
+  spend and zero monthly pipeline spend cap at inspection. Vercel Hobby.
+  Do not reuse these observations as fresh release evidence.
+- Changes: a distinct v5 recovery profile and fresh explicit approval,
+  same fixed smoke object and prefix, no namespace reset, no counter
+  replenishment after an admitted operation. Atomic bounded enumeration
+  of the original state and journal proves expiry and zero admissions,
+  usage, emergency and stop before recovery. Original provision hash
+  and state archived permanently; only one possible recovery, no R2
+  binding in bootstrap, no v4 receipt reuse. Ordinary v3 release
+  unchanged. Added existing configured Owner UID input (no manual UID
+  entry), Owner-only local UI configuration diagnostics, and regression
+  coverage. All original 70/90 policy and synthetic hard caps kept.
+- Checks: 19 portable Node managed tests and 20 Python managed activation
+  unittest cases passed with available local dependencies. Targeted ESLint
+  for the storage settings page also passed. The native
+  pinned workerd test now exercises real SQLite recovery and the one
+  synthetic lifecycle. Native workerd, locked pytest/Ruff, full frontend
+  typecheck and remote CI are not verified locally; existing task ci
+  includes the edited managed test suites. GitHub candidate CI pending.
+- Next checkpoint: green CI and native local acceptance, merge only with
+  storage disabled. Independently compare the canonical Owner hash with
+  both deployed hosts before starting any finite lease. Obtain separate
+  explicit approval for the single bounded recovery file cycle; verify
+  actual quotas and temporary scoped credentials, then use the same
+  fixed object and v5 receipt. If the durable pristine proof fails or any
+  outcome is ambiguous, leave off, never retry or reset. No actual profile
+  upload, production release, or personal image migration yet.
+
+### Owner smoke recovery - local publication acceptance
+- Branch: fix/platform-storage-owner-smoke-recovery; integrated main: b58875b5d18fc01e92cfde2a440913dd5aaaa54a.
+- Pinned native workerd and portable managed Node tests: 20/20, zero skips; pristine recovery and synthetic stop verified in local simulation.
+- Locked targeted Python tests, Ruff, targeted frontend ESLint and repository hygiene passed. Full GitHub CI pending.
+- No provider I/O, credentials, namespace reset, or cloud release. Next: verify published CI before any separate live recovery approval.
+
+### Storage settings localization - PR #441 follow-up
+- Branch: fix/platform-storage-owner-smoke-recovery; reviewed input HEAD:
+  00aa6a3c1ca59339d52d6a5958b3880cec015533; integrated main:
+  b58875b5d18fc01e92cfde2a440913dd5aaaa54a.
+- Added Russian (default) and English to the storage settings content,
+  using the existing Access settings language controls and an independent
+  route-scoped preference cookie. Localized both gated readiness and the
+  Owner/member pilot controls, messages, confirmations and dates. Switching
+  language preserves current diagnostic state. Global settings navigation,
+  authorization, release gates, 70/90 policy and operation protocol unchanged.
+- Previous recovery revision: all GitHub CI jobs green (run 52562143575);
+  local locked Python and native/portable Node tests passed as recorded above.
+  Localization: 10/10 focused Playwright contract cases passed, including
+  default language, placeholders, quota values and display-only states;
+  targeted TypeScript and ESLint passed. Full application build and CI for
+  the localization follow-up pending; no deployed visual verification yet.
+- No provider requests, credential changes, activation or paid usage.
+  Next: publish follow-up to PR #441 and confirm green CI; then merge with
+  storage disabled. Continue the pristine-only recovery checkpoint above.

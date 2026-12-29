@@ -1,10 +1,10 @@
 // One non-resettable, bounded EU data plane. No public bucket, raw keys or S3 credentials.
 // The portable controller is exercised using the same interface in local tests.
-import { HEADERS, SMOKE_DIGESTS, authenticate, bounded, deny, digest, exact, hash, json, objectName, policy, uuid, validOrigin } from "./managed_protocol.mjs";
+import { HEADERS, SMOKE_DIGESTS, authenticate, bounded, deny, digest, exact, hash, isSmoke, json, objectName, policy, uuid, validOrigin } from "./managed_protocol.mjs";
 const ACTIONS = ["upload", "status", "read", "delete", "usage", "stop"];
 const LIMITS = { avatar: 80 * 1024, portrait: 250 * 1024 };
 const empty = () => ({ r2_bytes: 0, r2_a: 0, r2_b: 0, calls: 0 });
-const key = (p, id, variant) => (p.v === 4 ? "smoke/" : "account/") + id + "/" + id + "/" + variant + ".webp";
+const key = (p, id, variant) => (isSmoke(p) ? "smoke/" : "account/") + id + "/" + id + "/" + variant + ".webp";
 const receipt = a => ({ asset_id: a.id, state: a.state, revision: a.revision });
 
 function decodeVariant(name, data) {
@@ -24,7 +24,7 @@ export class ManagedController {
   tx(fn) { return this.storage.transactionSync(() => fn(this.storage.kv)); }
   async sync() { await this.storage.sync(); }
   async execute({ p, msg, nonce, now }) {
-    const smoke = p.v === 4;
+    const smoke = isSmoke(p);
     // The immutable cap/identity survives a separately reviewed lease extension.
     // The persisted review timestamp prevents rolling back to an older plan.
     const policyHash = await digest(new TextEncoder().encode(JSON.stringify([
@@ -34,7 +34,27 @@ export class ManagedController {
     if (msg.action === "bootstrap") {
       if (!exact(msg, ["epoch", "action"])) return deny();
       const response = this.tx(s => {
-        if (s.get("provisioned") !== undefined || s.get("state") !== undefined) return deny();
+        if (p.v === 5) {
+          // Recovery is not a retry or namespace reset: only the expired,
+          // bootstrap-only v4 state is eligible. Enumerate at most three keys
+          // to reject any ticket, asset or previous recovery, even if counters
+          // are inconsistent. Preserve the complete old journal permanently.
+          const entries = new Map(s.list({ limit: 3 }));
+          const prior = entries.get("state"), priorHash = entries.get("provisioned");
+          if (entries.size !== 2 || !hash(priorHash) ||
+              !exact(prior, ["policyHash", "usage", "emergency", "stopped", "last", "review", "expiry", "smokeAdmissions"]) ||
+              prior.policyHash !== priorHash || priorHash === policyHash ||
+              !exact(prior.usage, Object.keys(empty())) ||
+              Object.values(prior.usage).some(value => value !== 0) ||
+              prior.emergency !== 0 || prior.stopped !== false ||
+              !exact(prior.smokeAdmissions, []) ||
+              ![prior.last, prior.review, prior.expiry].every(Number.isSafeInteger) ||
+              prior.review <= 0 || prior.last < prior.review || prior.last >= prior.expiry ||
+              prior.expiry > prior.review + 1_800_000 || p.observed_ms < prior.expiry ||
+              now < p.observed_ms) return deny();
+          s.put("smoke-recovery-history", { version: 4, provisioned: priorHash, state: prior });
+        } else if (s.get("provisioned") !== undefined || s.get("state") !== undefined ||
+            s.get("smoke-recovery-history") !== undefined) return deny();
         s.put("provisioned", policyHash);
         s.put("state", { policyHash, usage: empty(), emergency: 0, stopped: false, last: now, review: p.observed_ms, expiry: p.expires_ms,
           ...(smoke ? { smokeAdmissions: {} } : {}) });
@@ -58,7 +78,8 @@ export class ManagedController {
     }
     const plan = this.tx(s => {
       const state = s.get("state");
-      if (!state || s.get("provisioned") !== policyHash || state.policyHash !== policyHash) return { response: deny() };
+      if (!state || s.get("provisioned") !== policyHash || state.policyHash !== policyHash ||
+          (p.v === 5 && s.get("smoke-recovery-history")?.version !== 4)) return { response: deny() };
       if (p.observed_ms < state.review || p.expires_ms < state.expiry) return { response: deny() };
       if (p.observed_ms !== state.review) {
         if (smoke || now - p.observed_ms > 900_000 || state.stopped || p.expires_ms <= state.expiry) return { response: deny() };
@@ -272,7 +293,7 @@ export function createManagedWorker(selectNamespace, accessContext = ctx => ctx?
         if ((msg.action === "read") !== direct) return direct ? cors(deny(), env) : deny();
         if (direct && (now >= p.expires_ms || !exact(msg, ["epoch", "action", "ticket", "owner", "asset", "variant"]) ||
             !uuid(msg.ticket) || !uuid(msg.asset) || !p.actors.includes(msg.owner) || !Object.hasOwn(LIMITS, msg.variant) ||
-            (p.v === 4 && msg.variant !== "portrait")))
+            (isSmoke(p) && msg.variant !== "portrait")))
           return cors(deny(), env);
         const ns = selectNamespace(env);
         const stub = ns.get(ns.idFromName(objectName(p)), { retry: { maxRetries: 0 } });
@@ -303,6 +324,8 @@ export class ManagedObjectAdapter {
     try {
       if (!this.matchesObject(this.ctx, this.env)) return deny();
       const input = await authenticate(request, this.env, true);
+      if (input.p.v === 5 && input.msg.action === "bootstrap" && this.env.PFS_MEDIA)
+        return deny();
       return await new ManagedController(this.ctx.storage, this.env.PFS_MEDIA).execute(input);
     } catch { return deny(); }
   }

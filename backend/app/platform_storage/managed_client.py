@@ -15,7 +15,7 @@ import httpx
 
 from .activation_review import valid_actors
 from .domain import Disabled, Invalid
-from .synthetic_smoke import SMOKE_APPROVAL, SMOKE_LEASE_MS
+from .synthetic_smoke import SMOKE_APPROVALS, SMOKE_LEASE_MS
 
 HOST = re.compile(
     r"^https://storage\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$"
@@ -56,11 +56,11 @@ class ManagedSettings:
         if env.get("PLATFORM_STORAGE_MANAGED_ENABLED", "false") != "true":
             return None
         approval = env.get("PFS_MANAGED_RELEASE_APPROVAL")
-        smoke = approval == SMOKE_APPROVAL
+        smoke = approval in SMOKE_APPROVALS
         if (
             env.get("STORAGE_ALLOW_PAID_USAGE", "false") != "false"
             or env.get("PLATFORM_STORAGE_ENABLED", "false") != "false"
-            or approval not in ("ACCOUNT_PILOT_V3_VERIFIED_BOUNDS", SMOKE_APPROVAL)
+            or approval not in ("ACCOUNT_PILOT_V3_VERIFIED_BOUNDS", *SMOKE_APPROVALS)
             or env.get("PORTFOLIO_LAB_ENABLED") != "true"
             or not env.get("PORTFOLIO_LAB_OWNER_UID", "").strip()
         ):

@@ -21,6 +21,8 @@ from .activation_review import (
     MAX_REVIEW_AGE_MS,
     SMOKE_CEILINGS,
     SMOKE_GATES,
+    SMOKE_RECOVERY_GATES,
+    SMOKE_RECOVERY_PROFILE,
     valid_actors,
 )
 from .domain import Disabled, Invalid, StorageError
@@ -34,7 +36,13 @@ from .managed_client import (
     account_hash,
     valid_origin,
 )
-from .synthetic_smoke import SMOKE_ALLOCATIONS, SMOKE_LEASE_MS, SMOKE_MULTIPLIER, SMOKE_VERSION
+from .synthetic_smoke import (
+    SMOKE_ALLOCATIONS,
+    SMOKE_LEASE_MS,
+    SMOKE_MULTIPLIER,
+    SMOKE_RECOVERY_VERSION,
+    SMOKE_VERSIONS,
+)
 
 ROOT = Path(__file__).resolve().parents[3]
 BUCKET = "platform-storage-dev-pilot"
@@ -116,16 +124,24 @@ def prompt_cohort(*, smoke: bool = False) -> list[str]:
         return cohort_hashes(owner, members)
 
 
-def template(account: str, *, smoke: bool = False) -> dict:
-    if smoke:
+def configured_owner_cohort() -> list[str]:
+    """Use the existing host identity from a private environment, not an email prompt."""
+    uid = os.environ.get("PORTFOLIO_LAB_OWNER_UID", "")
+    if not uid or "@" in uid:
+        raise Disabled("Configured Owner UID missing or invalid")
+    return cohort_hashes(uid, [])
+
+
+def template(account: str, *, smoke: bool = False, recovery: bool = False) -> dict:
+    if smoke or recovery:
         return {
-            "profile": "owner-synthetic-smoke-estimated-v1",
+            "profile": SMOKE_RECOVERY_PROFILE if recovery else "owner-synthetic-smoke-estimated-v1",
             "epoch": uuid4().hex,
             "actors": [],
             "account_scope": _account(account),
             "observed_ms": None,
             "expires_ms": None,
-            "gates": dict.fromkeys(SMOKE_GATES, False),
+            "gates": dict.fromkeys(SMOKE_RECOVERY_GATES if recovery else SMOKE_GATES, False),
             "rows": {
                 name: dict.fromkeys(("allowance", "displayed_used", "period_end_ms"))
                 for name in SMOKE_CEILINGS
@@ -160,11 +176,11 @@ def template(account: str, *, smoke: bool = False) -> dict:
 def _plan(path: Path, *, fresh: bool = True) -> dict:
     p = _read(path)
     now = int(time.time() * 1000)
-    smoke = p.get("v") == SMOKE_VERSION
+    smoke = p.get("v") in SMOKE_VERSIONS
     lease = SMOKE_LEASE_MS if smoke else 86_400_000
     if (
         set(p) != PLAN_KEYS
-        or p["v"] not in (3, SMOKE_VERSION)
+        or p["v"] not in (3, *SMOKE_VERSIONS)
         or not valid_actors(p["actors"])
         or (smoke and len(p["actors"]) != 1)
         or not isinstance(p["epoch"], str)
@@ -246,7 +262,7 @@ def config(
     if mode in {"bootstrap", "serve"}:
         if (
             not p
-            or p.get("v") not in (3, SMOKE_VERSION)
+            or p.get("v") not in (3, *SMOKE_VERSIONS)
             or not valid_actors(p.get("actors"))
             or p["account_scope"] != scope
         ):
@@ -328,7 +344,12 @@ def bootstrap_once(
     # Explicit operator action. No secret arguments, echo, CI or retry.
     if not sys_stdin_private():
         raise Disabled("Private interactive terminal required")
-    if input("Type BOOTSTRAP VERIFIED EMPTY NAMESPACE: ") != "BOOTSTRAP VERIFIED EMPTY NAMESPACE":
+    confirmation = (
+        "RECOVER VERIFIED EXPIRED PRISTINE SMOKE"
+        if plan["v"] == SMOKE_RECOVERY_VERSION
+        else "BOOTSTRAP VERIFIED EMPTY NAMESPACE"
+    )
+    if input(f"Type {confirmation}: ") != confirmation:
         raise Disabled("Bootstrap not authorized")
     with warnings.catch_warnings():
         warnings.simplefilter("error", getpass.GetPassWarning)
@@ -378,7 +399,10 @@ def main() -> None:
     t.add_argument("--account-id", required=True)
     t.add_argument("--output", type=Path, required=True)
     t.add_argument("--prompt-actors", action="store_true")
-    t.add_argument("--smoke", action="store_true")
+    mode = t.add_mutually_exclusive_group()
+    mode.add_argument("--smoke", action="store_true")
+    mode.add_argument("--smoke-recovery", action="store_true")
+    t.add_argument("--configured-owner", action="store_true")
     c = sub.add_parser("config")
     c.add_argument("--account-id", required=True)
     c.add_argument("--origin", required=True)
@@ -400,9 +424,13 @@ def main() -> None:
     args = parser.parse_args()
     try:
         if args.action == "template":
-            review = template(args.account_id, smoke=args.smoke)
-            if args.prompt_actors:
-                review["actors"] = prompt_cohort(smoke=args.smoke)
+            review = template(args.account_id, smoke=args.smoke, recovery=args.smoke_recovery)
+            if args.configured_owner:
+                if args.prompt_actors or not (args.smoke or args.smoke_recovery):
+                    raise Invalid("Configured Owner is restricted to synthetic diagnostics")
+                review["actors"] = configured_owner_cohort()
+            elif args.prompt_actors:
+                review["actors"] = prompt_cohort(smoke=args.smoke or args.smoke_recovery)
             _write(args.output, review)
         elif args.action == "config":
             p = _plan(args.plan) if args.mode != "off" and args.plan else None
