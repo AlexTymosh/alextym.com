@@ -137,13 +137,21 @@ test("managed native local SQLite and R2: private lifecycle and stop survive res
     const priorPolicy = policy;
     const smokeNow = Date.now();
     policy = { v: 4, actors: [owner], epoch: id(), account_scope: priorPolicy.account_scope,
-      observed_ms: smokeNow - 1000, expires_ms: smokeNow + 300_000,
+      observed_ms: smokeNow - 1000, expires_ms: smokeNow + 15_000,
       allocation: { ...SMOKE_CAPS },
       stop: Object.fromEntries(Object.entries(SMOKE_CAPS).map(([k, n]) => [k, Math.floor(n * 90 / 100)])),
       a_multiplier: 4, b_multiplier: 4 };
     const diagnosticAsset = id();
     await restart("bootstrap");
     assert.equal((await send({ action: "bootstrap" })).status, 200);
+    // No admission or R2 request occurred under v4. Wait for its immutable
+    // deadline, then exercise the real synchronous SQLite KV list path.
+    await new Promise(resolve => setTimeout(resolve, Math.max(0, policy.expires_ms - Date.now() + 20)));
+    const recoveryNow = Date.now();
+    policy = { ...policy, v: 5, epoch: id(), observed_ms: recoveryNow, expires_ms: recoveryNow + 300_000 };
+    await restart("bootstrap");
+    assert.equal((await send({ action: "bootstrap" })).status, 200);
+    assert.equal((await send({ action: "bootstrap" })).status, 403);
     await restart("serve");
     assert.equal((await call("upload", { asset: diagnosticAsset, variants: smokeVariants })).status, 201);
     assert.equal((await call("upload", { asset: id(), variants: smokeVariants })).status, 429);
@@ -166,5 +174,5 @@ test("managed native local SQLite and R2: private lifecycle and stop survive res
   } finally {
     try { if (mf) await mf.dispose(); } finally { await rm(persist, { recursive: true, force: true }); }
   }
-  await writeFile(report, JSON.stringify({ version, lifecycle: true, authorization: true, durable_stop: true, provider_io_enabled: false, deployment_fails_closed: true, jurisdiction_verified: false, direct_delivery: true, cookie_free_delivery: true, account_isolation: true, synthetic_smoke: true, synthetic_stop: true, provider_access_verified: false }) + "\n", { flag: "wx" });
+  await writeFile(report, JSON.stringify({ version, lifecycle: true, authorization: true, durable_stop: true, provider_io_enabled: false, deployment_fails_closed: true, jurisdiction_verified: false, direct_delivery: true, cookie_free_delivery: true, account_isolation: true, synthetic_smoke: true, synthetic_stop: true, pristine_recovery: true, provider_access_verified: false }) + "\n", { flag: "wx" });
 });

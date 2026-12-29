@@ -993,7 +993,8 @@ Default off. The account-pilot and synthetic-smoke frontend flags
 (PLATFORM_STORAGE_ACCOUNT_PILOT_UI and PLATFORM_STORAGE_ACCOUNT_SMOKE_UI)
 are mutually exclusive; if both are true no storage UI or BFF route is
 available. Render requires the separate OWNER_SYNTHETIC_SMOKE_ESTIMATED_HEADROOM
-approval string, one Owner hash, and a matching lease of at most 30 minutes.
+approval string (or the distinct OWNER_SYNTHETIC_PRISTINE_RECOVERY_ESTIMATED_HEADROOM
+for eligible v5 recovery), one Owner hash, and a matching lease of at most 30 minutes.
 Never enable intentional paid usage or the legacy storage gateway.
 Verify zero Render pipeline spend cap and current free instance/build
 headroom before any merge/deploy. Do not set variables until the exact

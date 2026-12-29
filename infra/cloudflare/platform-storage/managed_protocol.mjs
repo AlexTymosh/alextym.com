@@ -8,7 +8,8 @@ export const SMOKE_DIGESTS = {
   avatar: "187db55200e6250531aecb296df49f486e745db1dafe44967275b02a6cc5d52f",
   portrait: "19116e747d188589c34e7acfd01c3875b0fa58dec5db5889be78680ea7865905",
 };
-export const objectName = p => p.v === 4 ? SMOKE_NAME : NAME;
+export const isSmoke = p => p?.v === 4 || p?.v === 5;
+export const objectName = p => isSmoke(p) ? SMOKE_NAME : NAME;
 export const MAX_BODY = 500_000;
 export const HEADERS = { "cache-control": "private, no-store", "x-content-type-options": "nosniff" };
 const encoder = new TextEncoder();
@@ -33,7 +34,7 @@ export function validActors(actors) {
 }
 export function policy(env) {
   const p = JSON.parse(env.PFS_MANAGED_PLAN);
-  const smoke = p?.v === 4;
+  const smoke = isSmoke(p);
   const caps = smoke ? SMOKE_CAPS : { r2_bytes: 16 * 1024 * 1024, r2_a: 200, r2_b: 500, calls: 100 };
   if (!exact(p, ["v", "epoch", "account_scope", "observed_ms", "expires_ms", "allocation", "stop", "a_multiplier", "b_multiplier", "actors"]) ||
       (!smoke && p.v !== 3) || !validActors(p.actors) || (smoke && p.actors.length !== 1) || !uuid(p.epoch) || !hash(p.account_scope) ||
@@ -112,7 +113,7 @@ export async function authenticate(request, env, internal = false) {
   if (!["bootstrap", "serve"].includes(mode)) throw Error("Disabled");
   const p = policy(env);
   const now = Date.now();
-  if (now < p.observed_ms || (p.v === 4 && now >= p.expires_ms) ||
+  if (now < p.observed_ms || (isSmoke(p) && now >= p.expires_ms) ||
       (mode === "bootstrap" && (now >= p.expires_ms || now - p.observed_ms > 900_000)))
     throw Error("Review expired");
   const ts = request.headers.get("x-pfs-time");

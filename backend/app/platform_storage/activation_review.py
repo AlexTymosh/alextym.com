@@ -15,6 +15,7 @@ from .synthetic_smoke import (
     SMOKE_ALLOCATIONS,
     SMOKE_LEASE_MS,
     SMOKE_MULTIPLIER,
+    SMOKE_RECOVERY_VERSION,
     SMOKE_VERSION,
 )
 
@@ -244,6 +245,12 @@ SMOKE_GATES = (
     "hard_free_service_exhaustion_risk_explicitly_accepted",
 )
 
+SMOKE_RECOVERY_PROFILE = "owner-synthetic-smoke-pristine-recovery-v1"
+SMOKE_RECOVERY_GATES = (
+    *(gate for gate in SMOKE_GATES if gate != "fixed_smoke_namespace_never_bootstrapped"),
+    "previous_smoke_expired_closed_and_pristine_evidence_reviewed",
+    "fresh_recovery_risk_explicitly_accepted",
+)
 SMOKE_CEILINGS = {**CEILINGS, "render_pipeline_minutes": 500}
 
 # Conservative ordinary-use estimates for a single short trial. Rejected
@@ -291,6 +298,7 @@ SMOKE_REQUIRED_OBSERVATIONS = {
 def compile_smoke_review(evidence: dict, *, now_ms: int) -> dict:
     """Separate, non-renewable diagnostic. Never satisfies strict v3 release."""
     _int(now_ms, 1)
+    profiles = ("owner-synthetic-smoke-estimated-v1", SMOKE_RECOVERY_PROFILE)
     if (
         not isinstance(evidence, dict)
         or set(evidence)
@@ -304,7 +312,7 @@ def compile_smoke_review(evidence: dict, *, now_ms: int) -> dict:
             "gates",
             "rows",
         }
-        or evidence["profile"] != "owner-synthetic-smoke-estimated-v1"
+        or evidence["profile"] not in profiles
     ):
         raise Invalid("Incomplete synthetic smoke review")
     try:
@@ -327,11 +335,13 @@ def compile_smoke_review(evidence: dict, *, now_ms: int) -> dict:
         or now_ms - observed > MAX_REVIEW_AGE_MS
     ):
         raise Disabled("Fresh non-renewable smoke lease required")
+    recovery = evidence["profile"] == SMOKE_RECOVERY_PROFILE
+    required_gates = SMOKE_RECOVERY_GATES if recovery else SMOKE_GATES
     gates = evidence["gates"]
     if (
         not isinstance(gates, dict)
-        or set(gates) != set(SMOKE_GATES)
-        or any(gates[k] is not True for k in SMOKE_GATES)
+        or set(gates) != set(required_gates)
+        or any(gates[k] is not True for k in required_gates)
     ):
         raise Disabled("Independent smoke facts or explicit risk decision missing")
     rows = evidence["rows"]
@@ -361,7 +371,7 @@ def compile_smoke_review(evidence: dict, *, now_ms: int) -> dict:
         if residual <= 0 or residual * 70 // 100 * 90 // 100 < SMOKE_ESTIMATES[metric]:
             raise Disabled("Insufficient conservatively estimated headroom")
     return {
-        "v": SMOKE_VERSION,
+        "v": SMOKE_RECOVERY_VERSION if recovery else SMOKE_VERSION,
         "actors": evidence["actors"],
         "epoch": epoch.hex,
         "account_scope": account,

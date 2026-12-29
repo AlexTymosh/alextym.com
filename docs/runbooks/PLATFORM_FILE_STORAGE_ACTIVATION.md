@@ -445,7 +445,8 @@ application and exact public path are unchanged.
 The smoke profile uses the reviewed EU SQLite class and namespace, but one
 different, fixed object name (platform-storage-owner-smoke-v1), never a
 random or user-supplied name. It cannot initialize or reset the account
-object and it cannot be reinitialized or renewed. R2 keys use a separate
+object and the v4 diagnostic cannot be reinitialized or renewed. The narrow
+v5 exception below preserves the expired bootstrap-only journal. R2 keys use a separate
 smoke/ prefix; the only allowed payload is the built-in 79-byte 2x2 PNG,
 checked byte-for-byte in Next and again in Python. The normal isolated
 image pipeline creates avatar and portrait variants. The Worker validates
@@ -556,3 +557,54 @@ revoke temporary credentials and confirm delayed billing. The bootstrap
 attempt is never reused. If physical stop verification is unavailable,
 record the uncertainty, disable available routes immediately, and inspect
 the dashboard before any further storage use.
+
+
+### Recovery after an expired bootstrap-only attempt (v5)
+
+Do not erase a local attempt marker, clear Durable Object storage, choose
+a new object or deploy an old bootstrap version. A v4 attempt that
+admitted any operation (including usage, failed identity, stop), has any
+ticket/asset metadata, used a budget, stopped, or has an uncertain result
+is not eligible for recovery. Aggregate dashboard metrics alone do not
+prove that the durable state was pristine.
+
+A separately authorized recovery can use the same existing fixed EU
+smoke object, only after the original lease expired and after physical
+off, credential revocation, independent bucket absence and fresh account
+billing/headroom verification. The review is a different profile with
+the original unused-namespace gate replaced by review of the expired,
+closed, pristine evidence and explicit fresh acceptance of residual risk.
+All original synthetic caps, expiry, and one-operation admissions remain.
+There is no production approval or automatic retry.
+
+Derive the single Owner hash from the existing trusted host configuration,
+not from a display name, email, sign-in provider identifier or a newly
+typed UID. Independently compare the configured Owner and exact hash on
+both hosts before starting the lease. The local template can use the
+existing private environment rather than prompting:
+`uv run --locked --env-file .env python -m app.platform_storage.activation_operator template --smoke-recovery --configured-owner --account-id ... --output ...`.
+Use the v5 profile with the same `activation_review --smoke` compiler
+and a new, exclusive private recovery journal filename; retain the original
+journal unchanged. Never copy real UID/hash, plan, or secrets into Git.
+A local or hosted mismatch must stop before bootstrap.
+
+The recovery bootstrap is separately confirmed with
+`RECOVER VERIFIED EXPIRED PRISTINE SMOKE`. It must have no R2 binding.
+The authority atomically inspects at most three SQLite KV entries and
+requires exactly the original initialized state and provision marker,
+matching hashes, an expired valid lease, no admissions, no emergency
+counter, no stop and all usage zero. Any other state is denied. It
+archives the full prior state and original provision hash under
+`smoke-recovery-history` and binds the new version-5 plan once. This
+retains audit history and rejects every subsequent recovery and the old
+receipt/plan. In case of unknown bootstrap outcome, stop, never retry.
+A confirmed version-5 receipt is required to serve; Render additionally
+requires `OWNER_SYNTHETIC_PRISTINE_RECOVERY_ESTIMATED_HEADROOM` approval
+instead of the v4 approval. Keep the ordinary pilot flag off. Verify the
+Owner-only site configuration before any file operation; the Owner page
+now explains an invalid origin, conflicting flags or identity mismatch
+without calling storage. The synthetic lifecycle and independent
+physical off/credential revocation/billing review are unchanged.
+
+Do not proceed without fresh explicit approval for the bounded file
+cycle. The retired attempt is not evidence of successful R2 delivery.

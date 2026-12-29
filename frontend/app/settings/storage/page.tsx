@@ -31,11 +31,19 @@ export default async function StorageSettingsPage() {
     </section>;
   }
 
+  const conflictingFlags = process.env.PLATFORM_STORAGE_ACCOUNT_PILOT_UI === "true" &&
+    process.env.PLATFORM_STORAGE_ACCOUNT_SMOKE_UI === "true";
+  const pilotConfigIssue = conflictingFlags ? "Conflicting storage modes; both must not be enabled." :
+    mode !== null && !storageOrigin ? "Storage origin is invalid; check deployment configuration." :
+    mode !== null && role !== "owner" ? "Reviewed storage identity does not match the configured Owner account." :
+    null;
+
   // No automatic storage API calls, polling, or guessed quota values. This page reports
   // release policy only; it cannot attest to external account configuration.
   return <section className={styles.storageSection}>
     <h2>File storage</h2>
     <p role="status" className={styles.storageStatus}>{showPilot ? (smoke ? "One synthetic diagnostic — remote release not verified" : "Account pilot controls enabled — remote release not verified") : "Disabled — storage gateway not mounted"}</p>
+    {pilotConfigIssue && <p role="alert" className={styles.description}>{pilotConfigIssue}</p>}
     <p className={styles.description}>Account photos continue to use the existing profile service.
       This build does not query the external storage account or display live billing information.</p>
     <dl className={styles.storagePolicy}>

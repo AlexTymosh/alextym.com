@@ -586,5 +586,8 @@ using one fixed diagnostic object in the existing reviewed namespace and
 a separate R2 key prefix. One immutable synthetic input and its pinned
 variant digests, a fixed 30-minute maximum lease, finite admissions and
 durable stop on successful deletion prevent general photo storage.
-The existing account object and strict proof-of-bounds review stay unchanged.
+A separately approved v5 recovery is possible only for expired bootstrap-only
+v4 state with zero admissions, usage, emergency and metadata; the same fixed
+object archives the original state and rejects subsequent recovery. No reset,
+new namespace, or renewal. The existing account object and strict proof-of-bounds review stay unchanged.
 See docs/runbooks/PLATFORM_FILE_STORAGE_ACTIVATION.md.

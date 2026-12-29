@@ -4,6 +4,7 @@ import hmac
 import time
 import unittest
 from io import BytesIO
+from unittest.mock import patch
 from uuid import uuid4
 
 import httpx
@@ -11,12 +12,20 @@ from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
 from PIL import Image
 
-from app.platform_storage.activation_operator import cohort_hashes, config, probe_once, template
+from app.platform_storage.activation_operator import (
+    cohort_hashes,
+    config,
+    configured_owner_cohort,
+    probe_once,
+    template,
+)
 from app.platform_storage.activation_review import (
     CEILINGS,
     GATES,
     SMOKE_CEILINGS,
     SMOKE_GATES,
+    SMOKE_RECOVERY_GATES,
+    SMOKE_RECOVERY_PROFILE,
     compile_review,
     compile_smoke_review,
 )
@@ -28,7 +37,12 @@ from app.platform_storage.managed_client import (
     account_hash,
 )
 from app.platform_storage.managed_gateway import build_managed_router, isolated_images
-from app.platform_storage.synthetic_smoke import SMOKE_APPROVAL, SMOKE_DIGESTS, SMOKE_PNG
+from app.platform_storage.synthetic_smoke import (
+    SMOKE_APPROVAL,
+    SMOKE_DIGESTS,
+    SMOKE_PNG,
+    SMOKE_RECOVERY_APPROVAL,
+)
 
 
 def evidence():
@@ -456,6 +470,31 @@ class SyntheticSmokeTests(unittest.TestCase):
         with self.assertRaises(Disabled):
             compile_smoke_review(e, now_ms=now)
 
+    def test_configured_owner_cohort_no_manual_uid(self):
+        with patch.dict("os.environ", {"PORTFOLIO_LAB_OWNER_UID": "synthetic-owner"}):
+            self.assertEqual(configured_owner_cohort(), [account_hash("synthetic-owner")])
+        for uid in ("", "owner@example.com"):
+            with patch.dict("os.environ", {"PORTFOLIO_LAB_OWNER_UID": uid}):
+                with self.assertRaises(Disabled):
+                    configured_owner_cohort()
+
+    def test_pristine_recovery_requires_distinct_review_and_approval(self):
+        e = self.review()
+        now = e["observed_ms"]
+        e["profile"] = SMOKE_RECOVERY_PROFILE
+        with self.assertRaises(Disabled):
+            compile_smoke_review(e, now_ms=now)
+        e["gates"] = dict.fromkeys(SMOKE_RECOVERY_GATES, True)
+        p = compile_smoke_review(e, now_ms=now)
+        self.assertEqual(p["v"], 5)
+        self.assertEqual(p["stop"], {"r2_bytes": 14745, "r2_a": 18, "r2_b": 18, "calls": 9})
+        for gate in SMOKE_RECOVERY_GATES:
+            e["gates"][gate] = False
+            with self.assertRaises(Disabled):
+                compile_smoke_review(e, now_ms=now)
+            e["gates"][gate] = True
+        self.assertEqual(template("ab" * 16, recovery=True)["profile"], SMOKE_RECOVERY_PROFILE)
+
     def test_no_cohort_expansion_or_cross_period_or_stale_observations(self):
         e = self.review()
         now = e["observed_ms"]
@@ -515,6 +554,11 @@ class SyntheticSmokeTests(unittest.TestCase):
         cfg = ManagedSettings.from_env(env)
         self.assertTrue(cfg.smoke)
         self.assertFalse(ManagedClient(cfg).actor_allowed("member"))
+        self.assertTrue(
+            ManagedSettings.from_env(
+                {**env, "PFS_MANAGED_RELEASE_APPROVAL": SMOKE_RECOVERY_APPROVAL}
+            ).smoke
+        )
         with self.assertRaises(Disabled):
             ManagedSettings.from_env(
                 {
