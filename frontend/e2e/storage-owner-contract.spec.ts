@@ -2,6 +2,8 @@ import { createHash } from "node:crypto";
 import { expect, test } from "@playwright/test";
 import { retrievePortrait, storageOriginForSite, validDeliveryPermit } from "../lib/portfolio-lab/storage-direct-delivery";
 import { matchesSyntheticSmoke, storagePilotMode, syntheticSmokeBytes } from "../lib/portfolio-lab/storage-smoke";
+import { STORAGE_LANGUAGE_COOKIE, storageAssetState, storageLanguage, storageMessage, type StorageMessage } from "../lib/portfolio-lab/storage-language";
+import storageRussian from "../lib/portfolio-lab/storage-messages.ru.json";
 import { storageOwnerReadiness, storagePilotRole } from "../lib/portfolio-lab/storage-owner-readiness";
 
 test("only a verified pinned Owner can receive the disabled readiness contract", () => {
@@ -94,4 +96,37 @@ test("synthetic file bytes are fixed, with no alternative image accepted", () =>
   bytes[20] ^= 1;
   expect(matchesSyntheticSmoke(bytes.buffer)).toBe(false);
   expect(matchesSyntheticSmoke(new ArrayBuffer(80))).toBe(false);
+});
+
+test("storage language defaults to Russian and only explicit English is accepted", () => {
+  for (const invalid of [undefined, null, "", "ru", "en-US", "EN", "unexpected"]) {
+    expect(storageLanguage(invalid)).toBe("ru");
+  }
+  expect(storageLanguage("en")).toBe("en");
+  expect(STORAGE_LANGUAGE_COOKIE).not.toBe("access_management_lang");
+  expect(storageMessage("ru", "File storage")).toBe("\u0424\u0430\u0439\u043b\u043e\u0432\u043e\u0435 \u0445\u0440\u0430\u043d\u0438\u043b\u0438\u0449\u0435");
+  expect(storageMessage("en", "File storage")).toBe("File storage");
+});
+
+test("all storage translations preserve placeholders and English source messages", () => {
+  for (const key of Object.keys(storageRussian) as StorageMessage[]) {
+    const russian = storageMessage("ru", key);
+    expect(russian).toMatch(/[\u0400-\u04ff]/);
+    expect(russian.match(/\{\d+\}/g)).toEqual(key.match(/\{\d+\}/g));
+    expect(storageMessage("en", key)).toBe(key);
+  }
+  for (const locale of ["ru", "en"] as const) {
+    expect(storageMessage(locale, "At most {0}% of verified free allowance", 70)).toContain("70%");
+    expect(storageMessage(locale, "{0}% of internal allocation", 90)).toContain("90%");
+  }
+});
+
+test("storage asset states stay machine-readable and only their presentation is localized", () => {
+  const state = "delete-uncertain";
+  expect(storageAssetState("en", state)).toBe("Deletion outcome unknown");
+  expect(storageAssetState("ru", state)).toMatch(/[\u0400-\u04ff]/);
+  expect(state).toBe("delete-uncertain");
+  expect(storageAssetState("en", "unknown-future-state")).toBe("Unknown");
+  expect(storageAssetState("ru", null)).toBe(storageMessage("ru", "Unknown"));
+  expect(storageMessage("ru", "Asset state: {0} — diagnostic stopped.", storageAssetState("ru", "deleted"))).not.toContain("{0}");
 });

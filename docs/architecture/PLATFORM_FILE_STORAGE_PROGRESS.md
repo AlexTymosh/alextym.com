@@ -3275,3 +3275,23 @@ the user's full checkout.
 - Pinned native workerd and portable managed Node tests: 20/20, zero skips; pristine recovery and synthetic stop verified in local simulation.
 - Locked targeted Python tests, Ruff, targeted frontend ESLint and repository hygiene passed. Full GitHub CI pending.
 - No provider I/O, credentials, namespace reset, or cloud release. Next: verify published CI before any separate live recovery approval.
+
+### Storage settings localization - PR #441 follow-up
+- Branch: fix/platform-storage-owner-smoke-recovery; reviewed input HEAD:
+  00aa6a3c1ca59339d52d6a5958b3880cec015533; integrated main:
+  b58875b5d18fc01e92cfde2a440913dd5aaaa54a.
+- Added Russian (default) and English to the storage settings content,
+  using the existing Access settings language controls and an independent
+  route-scoped preference cookie. Localized both gated readiness and the
+  Owner/member pilot controls, messages, confirmations and dates. Switching
+  language preserves current diagnostic state. Global settings navigation,
+  authorization, release gates, 70/90 policy and operation protocol unchanged.
+- Previous recovery revision: all GitHub CI jobs green (run 52562143575);
+  local locked Python and native/portable Node tests passed as recorded above.
+  Localization: 10/10 focused Playwright contract cases passed, including
+  default language, placeholders, quota values and display-only states;
+  targeted TypeScript and ESLint passed. Full application build and CI for
+  the localization follow-up pending; no deployed visual verification yet.
+- No provider requests, credential changes, activation or paid usage.
+  Next: publish follow-up to PR #441 and confirm green CI; then merge with
+  storage disabled. Continue the pristine-only recovery checkpoint above.
