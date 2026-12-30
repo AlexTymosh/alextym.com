@@ -438,3 +438,53 @@ test("recovery denies any previous admission, orphan metadata, stop, invalid clo
   assert.equal((await h.invoke(h.previous, h.previous.observed_ms, { action: "admit", operation: "usage" })).status, 200);
   assert.equal((await h.invoke(h.fresh, h.now, { action: "bootstrap" })).status, 403);
 });
+
+async function stagedFixture() {
+  const h = recoveryFixture();
+  const expired = { ...h.fresh, expires_ms: h.now + 100 };
+  assert.equal((await h.invoke(h.previous, h.previous.observed_ms, { action: "bootstrap" })).status, 200);
+  assert.equal((await h.invoke(expired, h.now, { action: "bootstrap" })).status, 200);
+  const plan = { ...expired, observed_ms: h.now + 101, expires_ms: h.now + 600_000 };
+  const msg = { action: "handoff", epoch: expired.epoch, review: expired.observed_ms, expiry: expired.expires_ms };
+  const handoff = (p = plan, message = msg, bucket) =>
+    new ManagedController(h.storage, bucket).execute({ p, now: p.observed_ms, nonce: id(), msg: message });
+  return { ...h, plan, msg, handoff, expired };
+}
+
+test("one atomic host handoff preserves both journals and cannot be repeated", async () => {
+  const h = await stagedFixture(), before = structuredClone(h.storage.data);
+  const results = await Promise.all([h.handoff(), h.handoff()]);
+  assert.deepEqual(results.map(r => r.status).sort(), [200, 403]);
+  assert.deepEqual(h.storage.data.get("smoke-host-handoff"), { version: 5, state: before.get("state") });
+  for (const key of ["smoke-recovery-history", "provisioned"]) assert.deepEqual(h.storage.data.get(key), before.get(key));
+  assert.deepEqual(h.bucket.attempts, []);
+  const admit = { action: "admit", operation: "upload" };
+  assert.equal((await h.invoke(h.expired, h.now, admit)).status, 403);
+  assert.equal((await h.invoke(h.plan, h.plan.observed_ms, admit)).status, 200);
+  assert.equal((await h.invoke(h.plan, h.plan.observed_ms, admit)).status, 429);
+});
+
+test("a handoff cannot change policy or reuse uncertain or non-pristine v5 state", async () => {
+  for (const alter of [
+    h => { h.plan.actors = [owner]; }, h => { h.plan.epoch = h.msg.epoch = id(); },
+    h => { h.plan.account_scope = other; }, h => { h.plan.observed_ms = h.now; },
+    h => { h.msg.review--; }, h => { h.msg.expiry--; }, h => { h.plan.v = 4; },
+    h => { h.storage.data.get("state").usage.calls = 1; },
+    h => { h.storage.data.get("state").stopped = true; },
+    h => { h.storage.data.get("state").smokeAdmissions.usage = 1; },
+    h => { h.storage.data.get("state").emergency = 1; },
+    h => { h.storage.data.get("smoke-recovery-history").state.usage.r2_a = 1; },
+    h => h.storage.data.delete("smoke-recovery-history"),
+    h => h.storage.data.set("asset:unknown", {}), h => h.storage.data.set("ticket:unknown", {}),
+    h => h.invoke(h.expired, h.now, { action: "admit", operation: "usage" }),
+  ]) {
+    const h = await stagedFixture();
+    await alter(h);
+    const before = structuredClone(h.storage.data);
+    assert.equal((await h.handoff()).status, 403);
+    assert.deepEqual(h.storage.data, before);
+    assert.deepEqual(h.bucket.attempts, []);
+  }
+  const h = await stagedFixture();
+  assert.equal((await h.handoff(h.plan, h.msg, h.bucket)).status, 403);
+});

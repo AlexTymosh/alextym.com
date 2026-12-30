@@ -57,10 +57,23 @@ class ManagedSettings:
             return None
         approval = env.get("PFS_MANAGED_RELEASE_APPROVAL")
         smoke = approval in SMOKE_APPROVALS
+        if approval not in ("ACCOUNT_PILOT_V3_VERIFIED_BOUNDS", *SMOKE_APPROVALS):
+            raise Disabled("Account pilot approval missing")
+        expiry = env.get("PFS_MANAGED_EXPIRES_MS", "")
+        now = int(time.time() * 1000)
+        if not re.fullmatch(r"\d{13}", expiry) or not (
+            now < int(expiry) <= now + (SMOKE_LEASE_MS if smoke else 86_400_000)
+        ):
+            raise Disabled("Finite release required")
+        return cls.host_settings(env, smoke=smoke, expires_ms=int(expiry))
+
+    @classmethod
+    def host_settings(
+        cls, env: Mapping[str, str], *, smoke: bool, expires_ms: int
+    ) -> ManagedSettings:
         if (
             env.get("STORAGE_ALLOW_PAID_USAGE", "false") != "false"
             or env.get("PLATFORM_STORAGE_ENABLED", "false") != "false"
-            or approval not in ("ACCOUNT_PILOT_V3_VERIFIED_BOUNDS", *SMOKE_APPROVALS)
             or env.get("PORTFOLIO_LAB_ENABLED") != "true"
             or not env.get("PORTFOLIO_LAB_OWNER_UID", "").strip()
         ):
@@ -68,7 +81,6 @@ class ManagedSettings:
         origin = env.get("PFS_MANAGED_WORKER_ORIGIN", "")
         secret = env.get("PFS_MANAGED_KEY", "")
         epoch = env.get("PFS_MANAGED_EPOCH", "")
-        expiry = env.get("PFS_MANAGED_EXPIRES_MS", "")
         access_id = env.get("PFS_ACCESS_CLIENT_ID", "")
         access_secret = env.get("PFS_ACCESS_CLIENT_SECRET", "")
         if (
@@ -77,7 +89,6 @@ class ManagedSettings:
             or not ACCESS_SECRET.fullmatch(access_secret)
             or not HEX64.fullmatch(secret)
             or not UUID4.fullmatch(epoch)
-            or not re.fullmatch(r"\d{13}", expiry)
         ):
             raise Invalid("Invalid managed storage configuration")
         actors = env.get("PFS_MANAGED_ACTORS", "").split(",")
@@ -87,11 +98,8 @@ class ManagedSettings:
             or actors[0] != account_hash(env["PORTFOLIO_LAB_OWNER_UID"].strip())
         ):
             raise Disabled("Reviewed account cohort required")
-        now = int(time.time() * 1000)
-        if not now < int(expiry) <= now + (SMOKE_LEASE_MS if smoke else 86_400_000):
-            raise Disabled("Finite release required")
         return cls(
-            origin, secret, epoch, int(expiry), access_id, access_secret, tuple(actors), smoke
+            origin, secret, epoch, expires_ms, access_id, access_secret, tuple(actors), smoke
         )
 
 

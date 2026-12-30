@@ -1001,3 +1001,11 @@ headroom before any merge/deploy. Do not set variables until the exact
 reviewed CI, native local test, fresh account review and one-time bootstrap
 are verified. After the trial, disable both flags and remove the Worker
 binding/route even on failure. See the activation runbook.
+
+### Optional prepared Owner window
+
+PFS_PREPARE_OWNER_SMOKE defaults to false on both hosts. No deployment
+setting is needed for a normal release. When explicitly preparing the
+diagnostic, use one backend process, production-only variables and the
+same reviewed main commit on both hosts. Never change host settings under
+the short lease. See the [operator procedure](runbooks/PLATFORM_FILE_STORAGE_ACTIVATION.md#prepared-v5-hosts).

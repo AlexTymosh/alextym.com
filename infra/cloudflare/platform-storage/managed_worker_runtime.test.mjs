@@ -54,7 +54,7 @@ test("managed native local SQLite and R2: private lifecycle and stop survive res
       bindings: { PFS_MANAGED_MODE: mode, PFS_MANAGED_HOST: host, PFS_SITE_ORIGIN: "https://synthetic.example",
         PFS_ACCESS_AUD: "12".repeat(32),
         PFS_MANAGED_PLAN: JSON.stringify(policy),
-        PFS_MANAGED_KEY: secret, ...(mode === "bootstrap" ? { PFS_MANAGED_BOOTSTRAP_KEY: bootstrap } : {}) },
+        PFS_MANAGED_KEY: secret, ...(["bootstrap", "handoff"].includes(mode) ? { PFS_MANAGED_BOOTSTRAP_KEY: bootstrap } : {}) },
     });
     assert.equal(options.host, "127.0.0.1"); assert.equal(options.cf, false);
     assert.equal(options.enableDevRegistry, false); assert.equal(options.telemetry.enabled, false);
@@ -71,7 +71,7 @@ test("managed native local SQLite and R2: private lifecycle and stop survive res
     mf = new Miniflare(options); await mf.ready;
     console.info("[managed workerd] ready " + mode);
   }
-  async function send(message, nonce = id(), key = mode === "bootstrap" ? bootstrap : secret) {
+  async function send(message, nonce = id(), key = ["bootstrap", "handoff"].includes(mode) ? bootstrap : secret) {
     const body = new TextEncoder().encode(JSON.stringify({ epoch: policy.epoch, ...message }));
     const timestamp = String(Date.now()), signature = await sign(key, timestamp, nonce, body);
     if (message.action === "read") return mf.dispatchFetch("https://" + host + "/v3/delivery", {
@@ -148,11 +148,21 @@ test("managed native local SQLite and R2: private lifecycle and stop survive res
     // deadline, then exercise the real synchronous SQLite KV list path.
     await new Promise(resolve => setTimeout(resolve, Math.max(0, policy.expires_ms - Date.now() + 20)));
     const recoveryNow = Date.now();
-    policy = { ...policy, v: 5, epoch: id(), observed_ms: recoveryNow, expires_ms: recoveryNow + 300_000 };
+    policy = { ...policy, v: 5, epoch: id(), observed_ms: recoveryNow, expires_ms: recoveryNow + 15_000 };
     await restart("bootstrap");
     assert.equal((await send({ action: "bootstrap" })).status, 200);
     assert.equal((await send({ action: "bootstrap" })).status, 403);
+    const handoff = { action: "handoff", review: policy.observed_ms, expiry: policy.expires_ms };
+    await new Promise(resolve => setTimeout(resolve, Math.max(0, policy.expires_ms - Date.now() + 20)));
+    const fresh = Date.now();
+    policy = { ...policy, observed_ms: fresh, expires_ms: fresh + 300_000 };
+    await restart("handoff");
+    assert.equal((await send(handoff, id(), secret)).status, 403);
+    assert.equal((await send({ action: "bootstrap" })).status, 403);
+    assert.equal((await send(handoff)).status, 200);
+    assert.equal((await send(handoff)).status, 403);
     await restart("serve");
+    assert.equal((await send(handoff)).status, 403);
     assert.equal((await call("upload", { asset: diagnosticAsset, variants: smokeVariants })).status, 201);
     assert.equal((await call("upload", { asset: id(), variants: smokeVariants })).status, 429);
     const portrait = await call("read", { asset: diagnosticAsset, variant: "portrait" });
