@@ -1,5 +1,7 @@
+import { preparedBinding, preparedOwner } from "../../../../lib/portfolio-lab/storage-owner-readiness";
+import { labSession } from "../../../../lib/portfolio-lab/project-access-server";
 import { NextRequest, NextResponse } from "next/server";
-import { LAB_SESSION_COOKIE, isLabEnabled } from "../../../../lib/portfolio-lab/firebase-server";
+import { LAB_SESSION_COOKIE, isLabEnabled, getOwnerUid } from "../../../../lib/portfolio-lab/firebase-server";
 import { storageOriginForSite } from "../../../../lib/portfolio-lab/storage-direct-delivery";
 import { matchesSyntheticSmoke, storagePilotMode, syntheticSmokeBytes } from "../../../../lib/portfolio-lab/storage-smoke";
 import { hasSameOrigin } from "../../../../lib/portfolio-lab/session-origin";
@@ -40,22 +42,42 @@ async function bounded(body: ReadableStream<Uint8Array> | null, limit: number): 
 // The backend independently verifies current admission, immutable cohort and admin rights.
 export async function POST(request: NextRequest) {
   const mode = storagePilotMode(process.env.PLATFORM_STORAGE_ACCOUNT_PILOT_UI, process.env.PLATFORM_STORAGE_ACCOUNT_SMOKE_UI);
-  if (!isLabEnabled() || !mode) return denied(404);
-  const smoke = mode === "smoke";
+  const prepared = preparedOwner(process.env);
+  if (!isLabEnabled() || (!prepared && (!mode || (process.env.PFS_PREPARE_OWNER_SMOKE ?? "false") !== "false"))) return denied(404);
+  const smoke = prepared || mode === "smoke";
   const maxBody = smoke ? syntheticSmokeBytes().byteLength : MAX_BODY;
   if (!hasSameOrigin(request) || !storageOriginForSite(process.env.PFS_SITE_ORIGIN || "", process.env.PLATFORM_STORAGE_ACCOUNT_PILOT_ORIGIN || "") ||
       request.headers.get("origin") !== process.env.PFS_SITE_ORIGIN) return denied(403);
   const session = request.cookies.get(LAB_SESSION_COOKIE)?.value;
-  if (!session || session.length > 8192 || !/^[\x21-\x7e]+$/.test(session)) return denied(401);
   const op = request.nextUrl.searchParams.get("op");
   const asset = request.nextUrl.searchParams.get("asset") || "";
   const variant = request.nextUrl.searchParams.get("variant");
   let path = "";
   let method = "GET";
   let body: ArrayBuffer | undefined;
-  const upstreamHeaders = new Headers({ Authorization: "FirebaseSession " + session });
+  const upstreamHeaders = new Headers();
   try {
-    if (op === "upload") {
+    if (prepared && op === "host-check") {
+      const command = request.headers.get("x-pfs-command") || "";
+      const signature = request.headers.get("x-pfs-proof") || "";
+      const binding = preparedBinding(process.env, command);
+      if (!binding || !/^[a-f0-9]{64}$/.test(signature) || (request.headers.get("content-length") ?? "0") !== "0" || session) return denied(403);
+      upstreamHeaders.set("x-pfs-command", command);
+      upstreamHeaders.set("x-pfs-proof", signature);
+      upstreamHeaders.set("x-pfs-binding", binding);
+    } else {
+      if (!session || session.length > 8192 || !/^[\x21-\x7e]+$/.test(session)) return denied(401);
+      if (prepared && op === "owner-ready" && (await labSession(session))?.uid !== getOwnerUid()) return denied(403);
+      if (prepared && op !== "owner-ready") {
+        const grant = request.headers.get("x-pfs-cycle") || "";
+        if (!/^[a-f0-9]{64}$/.test(grant)) return denied(403);
+        upstreamHeaders.set("x-pfs-cycle", grant);
+      }
+      upstreamHeaders.set("Authorization", "FirebaseSession " + session);
+    }
+    if (prepared && (op === "host-check" || op === "owner-ready")) {
+      path = "/" + op; method = "POST";
+    } else if (op === "upload") {
       const type = request.headers.get("content-type") || "";
       const id = request.headers.get("idempotency-key") || "";
       const length = request.headers.get("content-length");

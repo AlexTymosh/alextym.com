@@ -38,3 +38,24 @@ export function storageOwnerReadiness(sessionUid: string, pinnedOwnerUid: string
     operations: { usage: false, reconcile: false, stop: false, activate: false, restart: false },
   } as const;
 }
+
+/** Server only. A prepared host cannot also serve an ordinary release. */
+export function preparedOwner(env: NodeJS.ProcessEnv) {
+  const owner = env.PORTFOLIO_LAB_OWNER_UID?.trim() || "";
+  return env.PFS_PREPARE_OWNER_SMOKE === "true" && env.VERCEL_ENV === "production" &&
+    /^[a-f0-9]{40}$/.test(env.VERCEL_GIT_COMMIT_SHA || "") &&
+    env.PLATFORM_STORAGE_ACCOUNT_SMOKE_UI === "false" &&
+    env.PLATFORM_STORAGE_ACCOUNT_PILOT_UI === "false" &&
+    !!env.PFS_SITE_ORIGIN && env.PFS_SITE_ORIGIN === env.PORTFOLIO_LAB_ORIGIN &&
+    storagePilotRole(owner, owner, env.PFS_MANAGED_ACTORS, true) === "owner";
+}
+
+export function preparedBinding(env: NodeJS.ProcessEnv, command: string) {
+  if (!preparedOwner(env) ||
+      !/^(check|open)\.\d{13}\.[0-9a-f]{64}\.(0|\d{13})\.(0|\d{13})\.(0|[0-9a-f]{64})$/.test(command))
+    return null;
+  return createHash("sha256").update([
+    env.VERCEL_GIT_COMMIT_SHA, env.PFS_MANAGED_ACTORS, env.PFS_SITE_ORIGIN,
+    env.PLATFORM_STORAGE_ACCOUNT_PILOT_ORIGIN, command.split(".")[2],
+  ].join("\n")).digest("hex");
+}

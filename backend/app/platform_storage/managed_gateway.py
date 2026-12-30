@@ -27,6 +27,7 @@ from .offline_gateway import (
     _credential,
     _media_type,
 )
+from .prepared_smoke import PREPARE, PreparedSmoke
 from .synthetic_smoke import SMOKE_PNG
 
 HEADERS = {
@@ -105,9 +106,29 @@ def build_managed_router(
     image_processor: Callable[[bytes], dict[str, str]] = isolated_images,
     *,
     smoke: bool = False,
+    prepared: PreparedSmoke | None = None,
 ) -> APIRouter:
     router = APIRouter(prefix="/api/platform/files/v1")
     slots = BoundedSemaphore(1)
+
+    if prepared:
+        if not smoke:
+            raise Disabled("Preparation requires synthetic mode")
+        prepared.register(router)
+
+        @router.post("/owner-ready", include_in_schema=False)
+        async def owner_ready(request: Request):
+            try:
+                active = prepared.active()
+                uid = await run_in_threadpool(verify_identity, request)
+                if client.actor_allowed(uid, admin=True):
+                    return JSONResponse(
+                        {"expires_ms": active.expires_ms, "grant": prepared.claim()},
+                        headers=HEADERS,
+                    )
+            except Exception:
+                pass
+            return JSONResponse({}, status_code=404, headers=HEADERS)
 
     async def perform(
         request: Request, action: str, asset: str | None = None, variant: str | None = None
@@ -130,9 +151,10 @@ def build_managed_router(
                     raise Invalid("One idempotency key required")
                 fields["asset"] = _uuid(keys[0])
                 media = _media_type(request)
-            ticket = await run_in_threadpool(client.admit, action)
+            current = ManagedClient(prepared.admitted(request)) if prepared else client
+            ticket = await run_in_threadpool(current.admit, action)
             uid = await run_in_threadpool(verify_identity, request)
-            if not client.actor_allowed(uid, admin=action in {"usage", "stop"}):
+            if not current.actor_allowed(uid, admin=action in {"usage", "stop"}):
                 raise HTTPException(404, "Not found")
             if action == "upload":
                 raw = await _bounded_body(
@@ -142,10 +164,10 @@ def build_managed_router(
                     raise Invalid("Synthetic image required")
                 fields["variants"] = await run_in_threadpool(image_processor, raw)
             if action == "read":
-                permit = client.delivery(ticket=ticket, owner=client.owner(uid), **fields)
+                permit = current.delivery(ticket=ticket, owner=current.owner(uid), **fields)
                 return JSONResponse(permit, headers=HEADERS)
             result = await run_in_threadpool(
-                client.request, action, ticket=ticket, owner=client.owner(uid), **fields
+                current.request, action, ticket=ticket, owner=current.owner(uid), **fields
             )
             return _reply(result)
         except IdentityDenied:
@@ -198,13 +220,19 @@ def build_managed_router(
 
 def managed_router_from_env() -> APIRouter | None:
     try:
-        config = ManagedSettings.from_env(os.environ)
+        prepared = None
+        if os.environ.get(PREPARE, "false") != "false":
+            prepared = PreparedSmoke(os.environ)
+        config = prepared.config if prepared else ManagedSettings.from_env(os.environ)
         if config is None:
             return None
         from app.security.platform_storage_access import require_storage_account_identity
 
         return build_managed_router(
-            ManagedClient(config), require_storage_account_identity, smoke=config.smoke
+            ManagedClient(config),
+            require_storage_account_identity,
+            smoke=config.smoke,
+            prepared=prepared,
         )
     except (Disabled, Invalid):
         # Never take the rest of the host down due to invalid storage configuration.

@@ -18,6 +18,18 @@ function decodeVariant(name, data) {
   return raw;
 }
 
+// A missing journal field or any earlier admission disqualifies the object.
+function pristine(state, provisioned, before) {
+  return hash(provisioned) &&
+    exact(state, ["policyHash", "usage", "emergency", "stopped", "last", "review", "expiry", "smokeAdmissions"]) &&
+    state.policyHash === provisioned && exact(state.usage, Object.keys(empty())) &&
+    Object.values(state.usage).every(value => value === 0) && state.emergency === 0 &&
+    state.stopped === false && exact(state.smokeAdmissions, []) &&
+    [state.last, state.review, state.expiry].every(Number.isSafeInteger) &&
+    state.review > 0 && state.last >= state.review && state.last < state.expiry &&
+    state.expiry <= state.review + 1_800_000 && state.expiry <= before;
+}
+
 export class ManagedController {
   constructor(storage, bucket) { this.storage = storage; this.bucket = bucket; }
   // Synchronous SQLite transaction commits before any external await.
@@ -31,6 +43,27 @@ export class ManagedController {
       p.v, p.epoch, p.account_scope, p.a_multiplier, p.b_multiplier, p.actors,
       ...["r2_bytes", "r2_a", "r2_b", "calls"].map(k => p.allocation[k]),
     ])));
+    if (msg.action === "handoff") {
+      // No reset or new epoch. Both prior journals must be intact. Never
+      // carry an admission, asset, ambiguous attempt or stop into a new window.
+      if (p.v !== 5 || this.bucket || !exact(msg, ["epoch", "action", "review", "expiry"]) ||
+          msg.epoch !== p.epoch || now < p.observed_ms || now >= p.expires_ms ||
+          now - p.observed_ms > 900_000) return deny();
+      const response = this.tx(s => {
+        const entries = new Map(s.list({ limit: 4 }));
+        const state = entries.get("state"), history = entries.get("smoke-recovery-history");
+        if (entries.size !== 3 || entries.get("provisioned") !== policyHash ||
+            !pristine(state, policyHash, p.observed_ms) || state.review !== msg.review ||
+            state.expiry !== msg.expiry || !exact(history, ["version", "state", "provisioned"]) ||
+            history.version !== 4 || history.provisioned === policyHash ||
+            !pristine(history.state, history.provisioned, state.review)) return deny();
+        s.put("smoke-host-handoff", { version: 5, state });
+        s.put("state", { ...state, review: p.observed_ms, expiry: p.expires_ms, last: now });
+        return json({ handed_off: true, expires_ms: p.expires_ms });
+      });
+      await this.sync();
+      return response;
+    }
     if (msg.action === "bootstrap") {
       if (!exact(msg, ["epoch", "action"])) return deny();
       const response = this.tx(s => {
@@ -41,17 +74,8 @@ export class ManagedController {
           // are inconsistent. Preserve the complete old journal permanently.
           const entries = new Map(s.list({ limit: 3 }));
           const prior = entries.get("state"), priorHash = entries.get("provisioned");
-          if (entries.size !== 2 || !hash(priorHash) ||
-              !exact(prior, ["policyHash", "usage", "emergency", "stopped", "last", "review", "expiry", "smokeAdmissions"]) ||
-              prior.policyHash !== priorHash || priorHash === policyHash ||
-              !exact(prior.usage, Object.keys(empty())) ||
-              Object.values(prior.usage).some(value => value !== 0) ||
-              prior.emergency !== 0 || prior.stopped !== false ||
-              !exact(prior.smokeAdmissions, []) ||
-              ![prior.last, prior.review, prior.expiry].every(Number.isSafeInteger) ||
-              prior.review <= 0 || prior.last < prior.review || prior.last >= prior.expiry ||
-              prior.expiry > prior.review + 1_800_000 || p.observed_ms < prior.expiry ||
-              now < p.observed_ms) return deny();
+          if (entries.size !== 2 || priorHash === policyHash ||
+              !pristine(prior, priorHash, p.observed_ms) || now < p.observed_ms) return deny();
           s.put("smoke-recovery-history", { version: 4, provisioned: priorHash, state: prior });
         } else if (s.get("provisioned") !== undefined || s.get("state") !== undefined ||
             s.get("smoke-recovery-history") !== undefined) return deny();
@@ -260,7 +284,7 @@ export function createManagedWorker(selectNamespace, accessContext = ctx => ctx?
       const direct = url.pathname === "/v3/delivery" && request.headers.get("origin") === env.PFS_SITE_ORIGIN;
       try {
         if (!hash(env.PFS_ACCESS_AUD) || !validOrigin(env) || url.origin !== "https://" + env.PFS_MANAGED_HOST || url.search ||
-            !["probe", "bootstrap", "serve"].includes(env.PFS_MANAGED_MODE)) return deny();
+            !["probe", "bootstrap", "handoff", "serve"].includes(env.PFS_MANAGED_MODE)) return deny();
         // The service hostname is behind Access except one exact public path. Browser delivery
         // has no Access login/cookie; it accepts a short-lived signed read permit.
         if (!direct) {
