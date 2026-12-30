@@ -44,7 +44,7 @@ def checked_json(value, *, max_nodes=1024, max_text=8192, max_bytes=None):
 def fingerprint(command):
     value = command.model_dump(mode="json")
     # Keep v1 receipts valid when the new optional fields are omitted.
-    for field in ("game_master", "seat_id"):
+    for field in ("game_master", "seat_id", "early_rated_choices"):
         if value.get(field) is None:
             value.pop(field, None)
     if isinstance(value.get("roster"), dict) and value["roster"].get("game_master") is None:

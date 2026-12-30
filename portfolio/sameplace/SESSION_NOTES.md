@@ -1,5 +1,127 @@
 # SamePlace — Session notes and implementation roadmap
 
+## SP-UX2-D - Domino gameplay
+
+Candidate on `feat/sameplace-sp-ux2-d`, based on PR #431 (`fbca4242`). The five-second review and one 180-second hold run through the existing host deadline. Controls, in-hand prompts and table results follow the authoritative projection. See [SP-UX2 progress](docs/SP_UX2_PROGRESS.md) for all eleven requirements, verification and remaining production acceptance.
+
+## M14 — personal playlist synchronization
+
+Candidate after PR 423: automatic scoped music-only media join; durable queue selection removal and ten-second undo; private library retained. Pending rows are not add buttons. Full local and hosted re-entry validation remain required.
+
+> M13 candidate: owner reported M12 re-entry loss and duplicate imports. [Durable library and reconciliation](docs/SP_MUSIC_M13.md). Main `3d523ef` includes #421. Full local and hosted acceptance pending.
+
+> M12 candidate (2026-12-14): PR #414 merged; classic player, remembered account queue and library undo/clear-all. See [M12](docs/SP_MUSIC_M12.md). Full checkout/browser/hosted and visual acceptance pending. No remote writes.
+
+> M11 candidate (2026-12-14): same PR #414 at `14782b0`. Owner authorized import deduplication/metadata, corrected seek, room favorites, current-track navigation and ten-second queue undo. [Implementation and acceptance](docs/SP_MUSIC_M11.md). Local full gates and visual/operational acceptance pending.
+
+> SP-MUSIC M10B candidate (2026-12-14): M10A merged #413 (`e8f7c04`), final CI PASS. [New frontal artwork, calibration and acceptance](docs/SP_MUSIC_M10B.md). No backend changes or remote writes. Local full tests, owner visual review, rights and production/operational acceptance pending.
+
+> M10B R01: re-pin to main `73c45bc` after PR #412; zero overlapping paths. Repeat full acceptance including the new launch02 contract.
+
+> M10B R02: remove extra CSS EOF blank line; exact staged repair and visible Git whitespace diagnostics. Full local gates still pending.
+
+> M10B R03: Owner Python suite 2131 passed, 10 skipped; language guard rejected English checkpoint documentation. Transliterate the model names; exact R02 staged repair and repeat all gates.
+
+> M10A2B candidate (2026-12-13): [radio metadata](docs/SP_MUSIC_M10A2B.md), M10A2A Owner local PASS and exact remote commit verified; full local/CI and external radio acceptance pending. M10B skin redesign separate.
+
+> M10A2B R01: artwork enabled by default, strict URL validation retained; original local PASS reported, revised gates pending.
+
+> M10A2A (2026-12-13): PR #413, M10A1 local acceptance confirmed; [candidate and gates](docs/SP_MUSIC_M10A2A.md). New shared live default, optional stop attribution, separate library rules and reference views. Full local/CI acceptance pending; M10A2B metadata and M10B skins remain. No remote writes.
+
+> SP-MUSIC M10A1 candidate (2026-12-13): [checkpoint](docs/SP_MUSIC_M10A1.md), [ledger](docs/SP_MUSIC_PROGRESS.md). M09 merged #411; local owner validation pending for M10A1; M10A2 and M10B remain. No production changes.
+
+> M10A1 R01: remove unsupported Unicode regex flag; resume validation on the exact staged candidate without changing the host target.
+
+## M07 implementation candidate — shared queue and radio directory
+
+The shared queue, room-local import opt-in, Winamp-style list and platform-owner radio directory are implemented as a review candidate. Base #407. Require full CI, owner-approved UI and actual multi-publisher RTP acceptance before merging. See `docs/SP_MUSIC_M07_QUEUE_DRAFT.md`. Parallel M06 remains untouched.
+
+> SP-MUSIC visual D05B-R02 candidate (2026-12-12): [ledger](docs/SP_MUSIC_VISUAL_PROGRESS.md). R01 traced graph replacement to the snapshot/media.state revision handoff; bounded existing-grant retention, no new grants during gap. Strict integration gate pending; M06 separate.
+
+> SP-MUSIC visual D05B candidate (2026-12-12): [ledger](docs/SP_MUSIC_VISUAL_PROGRESS.md), [acceptance gates](docs/SP_MUSIC_VISUAL_ACCEPTANCE.md). D05A pushed at `5524210`; Project guard passed. Bounded real ASGI/RTP continuity scenario added; full local results, exact CI, actual room/OS drag and radio acceptance pending. No deploy or M06 change.
+
+
+> SP-MUSIC visual D05A candidate (2026-12-12): [ledger](docs/SP_MUSIC_VISUAL_PROGRESS.md). D04B2B pushed at `3105d23`; CI project failed on react-dom import. Compose settings/import as React children without a portal; compact local library and grouped settings. Local/CI, real two-client continuity and visual acceptance pending. M06 separate.
+
+> SP-MUSIC visual D04B2B candidate (2026-12-12): [ledger](docs/SP_MUSIC_VISUAL_PROGRESS.md). Drawer import and ready-epoch continuity candidate; real two-client RTP acceptance, local tests and CI pending. No deployment; M06 separate.
+
+> SP-MUSIC visual D04B2A candidate (2026-12-12): [ledger](docs/SP_MUSIC_VISUAL_PROGRESS.md). Draft #407 D04B1 pushed. Opt-in additive catalogue adoption preserves server playback epoch and clock; browser/import activation and real RTP continuity still pending in D04B2B. No media or production change.
+
+> SP-MUSIC visual D04B1 candidate (2026-12-12): [ledger](docs/SP_MUSIC_VISUAL_PROGRESS.md). Draft #407 D04A pushed; opt-in authoritative upcoming and active metadata, no playback transport change. D04B2 drop/append continuity remains open. Local and CI gates pending.
+
+> SP-MUSIC visual D04A candidate (2026-12-12): [ledger](docs/SP_MUSIC_VISUAL_PROGRESS.md). Draft #407 D03 pushed; compact catalogue list and bounded honest upcoming preview. D04B must resolve active publication generation replacement before main-drawer drop; no media/backend changes in D04A. Local and exact CI gates pending.
+
+> SP-MUSIC visual D03 (2026-12-12): [ledger](docs/SP_MUSIC_VISUAL_PROGRESS.md). Draft #407 D02 pushed at `64dad69`; D01 architecture guard now passes. D03 candidate modern glass transport, timeline, local mute and appearance popup; no backend/media or library runtime change. Exact CI and browser gate pending. Keep M06 worktree separate.
+
+> SP-MUSIC visual D02 (2026-12-12): [ledger](docs/SP_MUSIC_VISUAL_PROGRESS.md). Draft #407; D01 project CI rejected global CSS selector, corrected in D02 candidate. Two-width drawer, settings and control-permission popups, grouped sources; playback and library runtime unchanged. Local browser and exact CI pending. Preserve parallel M06 worktree.
+
+
+> SP-MUSIC visual D01 (2026-12-12): [visual refinement plan and recovery ledger](docs/SP_MUSIC_VISUAL_PROGRESS.md). Separate UI worktree; preserve active M06 tests. Candidate fixes local contrast and explains unavailable live radio; no provider or media changes. D01 acceptance and PR pending.
+
+> M06C2-R03 (2026-12-11): R02 confirmed `InputOverload` / 4400 within 78 ms of reconnect. Bounded input queue increased from 32 to 128 with 256 KiB serialized budget; existing fail-closed and heartbeat behavior retained. 11 isolated pump tests passed (8 new, 3 original). Real short gates, CI, hosted and long acceptance pending. No rollout changes.
+
+> SP-MUSIC M06C2 R01: M06C2 local candidate at audited merge `2fc6cb31108311abc043b87c93084e97423fc068`: 524 Node (144/306/74), 25 host, 8 mixed ASGI, 4 legacy AV and lint/typecheck/Ruff passed. Six-client baseline, stereo/AV and temporary reconnect passed (2803 ms scenario). Expiry fallback/rejoin failed after 75703 ms; all nine link observations showed owner socket CLOSED, zero owner error frames, remaining five clients connected with four peers each. No close code captured; server close telemetry had been suppressed by warning log level. InputOverload/transport failure are hypotheses only. R01 captures bounded close codes, safe errors and existing sanitized backend close reason/stage in local harness, fails immediately on closed socket during link gate; no runtime change, retry or weakened assertions. Full local rerun and game/smoke required; stop on failure. No production activation.
+
+> SP-MUSIC M06C2 candidate (2026-12-11): R01 exact push `918dd7d`, CI 48773958654 green; 521 Node, 25 host, 16 browser/ASGI cases and 90s smoke passed, post-smoke recovery 2906 ms, deadline fallback once at 30483 ms. Main after PR #406 `35502b9`, CI 48774022102 green, no path overlap. [C2 game cycle](docs/SP_MUSIC_M06C2_GAME.md) and [ledger](docs/SP_MUSIC_PROGRESS.md). Short combined gate pending; long soak separately after merge/limited manual rollout per Owner, no paid or unverified radio change.
+
+> SP-MUSIC M06C1 R01 (2026-12-11): M06C1 first local run: 521 Node, 25 host, eight mixed ASGI and four legacy AV scenarios passed. Six-client baseline and real five-listener stereo/AV passed (482.05 kbps outbound, 0% observed loss, zero stable requests/reads/writes); temporary reconnect timed out at the existing 45-second all-links gate. WinError 10054 followed the failure; root cause unconfirmed. No commit/push. R01 uses MeshProvider automatic resume rather than explicit join (which clears resumePlan), records bounded per-link state on timeout and requires restored actual AV and music. No runtime changes, no relaxed timeout or retry-to-pass. Owner permits merge and controlled hosted activation before long soak only after short gates, review and CI; combined game/rematch and final release review remain.
+
+> SP-MUSIC M06C1 candidate (2026-12-11): Owner M06B2 archive: 133/306/74 Node (513 total), 25 actual host/adapter/metrics cases, 8 mixed ASGI, 4 legacy AV and 4 six-client scenarios, lint/typecheck/Ruff/hygiene passed. Push `2fde23c2b33a00e11376362644c2187b3bcffa90` matches PR #403. CI 48768059673 all five green; current CI 48769614800 four green, frontend pending at observation. Six-client rerun: five outbound streams 482.48 kbps, each listener 96.5 kbps, loss 0%, jitter 2 ms, 12s idle and active windows zero music HTTP and synthetic reads/writes. Temporary recovery 2753 ms / 110 reads / 0 writes; fallback 30425 ms / 93 reads / 0 writes after rejoin. WinError 10054 warning noted. M06C1 adds opt-in media soak (90s smoke and 18000s separate), bounded fixture history, incremental diagnostics, actual media and no writes/recapture/replacement checks. Eight isolated tests passed; full checkout and smoke pending. Game/rematch combination M06C2 remains; do not spend five hours before C2 if a combined run is desired. Hosted identity, radio, actual provider quotas/Grafana, visuals/rights and final rollout approval remain. No runtime or hosted changes. See [soak](docs/SP_MUSIC_M06C1_SOAK.md) and [ledger](docs/SP_MUSIC_PROGRESS.md).
+
+> SP-MUSIC M06B2 candidate (2026-12-11): Owner M06B1 archive: 127/306/74 Node (507 total), eight mixed ASGI/WebRTC, four legacy AV browser and four six-client cases; locked Ruff lint/format, ESLint/typecheck, hygiene passed. Push `0029c9dda0842bbbba6d34a1c7dc8d29a30bd3ee` matches PR #403. Previous CI 48766763463 all five green; CI 48768059673 four jobs green, frontend pending at observation. Six clients/15 pairs, five outbound streams about 482 kbps, five inbound about 96.4 kbps, decoded stereo+AV, 0% observed loss, both 12-second windows zero music HTTP and synthetic reads/writes. Temporary recovery 2885 ms full scenario, 110 reads/0 writes; deadline fallback 30687 ms once, 93 reads/0 writes through rejoin and no stale restart. Windows socket close warning 10054 noted. See [B2](docs/SP_MUSIC_M06B2_HOST.md). New BFF handler tests use real production route/helper sources and loopback HTTP; six passed in reconstructed checkout with a Next shim, real installed Next and host tests pending. No runtime, production, billing or flag changes. Hosted identity, radio, Grafana and provider evidence, five-hour game/AV soak and final approval remain.
+
+> SP-MUSIC M06B1 candidate (2026-12-11): Owner M06A2-R01 archive: three complete local contract groups 123/306/74 (503 total), 8 real ASGI/WebRTC scenarios, 4 legacy AV browser scenarios, ESLint/typecheck, locked Ruff lint/format and hygiene passed. JSON base `0fb9506`, dirty candidate; push `523839f862db345230f8563c9968643c0b18f136` matches PR #403. CI 48766763463: project, backend, Docker and RAG green, frontend pending at package preparation; stop on any observed red CI. Main `f77d3f1f636a9dbcf19ee97d606bb65bf1dde7f4`. M06B1 adds test-only six-client resource and recovery mode; no runtime change. Four isolated evidence tests passed, real six-client test not yet executed. M06B2 hosted-path and resource verification, M06C five-hour soak, M06D final review and visual/rights remain open. See [integration](docs/SP_MUSIC_M06B1_INTEGRATION.md) and [ledger](docs/SP_MUSIC_PROGRESS.md).
+
+> SP-MUSIC M06A2 R01 (2026-12-11): PR #403 `0fb9506`, Owner 129 Node and 8 ASGI/WebRTC scenarios, lint/typecheck/Ruff/hygiene passed. CI 48765604723 frontend failed on the older R06 data URL loader. Repair test dependency mapping and browser allowlist only; full contracts, browser and CI gates required before M06B. See [quality and R01](docs/SP_MUSIC_M06A2_QUALITY.md) and [ledger](docs/SP_MUSIC_PROGRESS.md). No hosted activation.
+
+> SP-MUSIC M06A2 candidate (2026-12-11): [local quality diagnostics](docs/SP_MUSIC_M06A2_QUALITY.md), [ledger](docs/SP_MUSIC_PROGRESS.md). M06A1 R01 82 focused / 3610 backend / 18 skipped, Ruff and hygiene pass, PR #403 `673392d`; CI 48764033227 all five jobs green. Eight isolated stats tests pass; full Node, provider, host and real ASGI/Chromium checks required. No client upload, automatic sampling, rollout or billing. B/C/D remain.
+
+> SP-MUSIC M06A1 candidate (2026-12-11): [server telemetry and Grafana](docs/SP_MUSIC_M06A1_OBSERVABILITY.md), [ledger](docs/SP_MUSIC_PROGRESS.md). M05 R02 exact head `df2eea1`, CI 48760984558 green; all local gates pass, art/rights pending. Six isolated metrics tests pass; Owner integration/Ruff/CI pending. A2 client quality and subsequent acceptance remain. No hosted flags or billing changes.
+
+> SP-MUSIC M05 candidate (2026-12-10): [three skins, signal meter and acceptance](docs/SP_MUSIC_M05_SKINS.md), [ledger](docs/SP_MUSIC_PROGRESS.md). M04 `ee54fa6`, CI 48654459085 green, Owner supplied 3602 backend, 6 library and 7 ASGI/RTP PASS lines; explicitly waived remaining M04 reports this time only. Universal, Vesna and two-component Vega share existing controller, per-account/template local preference and read-only stereo tap. 27 isolated Node and actual Chromium signal check passed. Full host UI/browser, design, backend reports and art/rights approval required before M06. No flags, billing or protected renderer changes.
+
+> SP-MUSIC M04C2/C3/D combined candidate (2026-12-10): [delivery and acceptance](docs/SP_MUSIC_M04CD_ACCEPTANCE.md). C1b Owner 92 Node, 3602 backend, 18 skipped, six actual React/IndexedDB cases; PR #403 `96d9df2`, CI 48642031925 four jobs green, frontend pending at observation. Owner explicitly permits continuation without waiting on pending CI. C2 local graph and scoped SDK/controller, C3 existing drawer controls, D actual ASGI/OPFS/RTP harness. 17 isolated new Node cases plus actual local WAV stereo decode passed. Owner full local and browser reports required before M05. No hosted activation.
+
+> SP-MUSIC M04C1b candidate (2026-12-10): [runtime and privacy withdrawal](docs/SP_MUSIC_M04C1B_RUNTIME.md), [ledger](docs/SP_MUSIC_PROGRESS.md). C1a Owner 76 Node, 3601 backend, 18 skipped; PR #403 `8f2a3b0`, CI 48632021108 green. Owner permits continuation while CI pending when required local reports pass; still stop on observed red CI. C1b real editor/file-lifetime integration, scoped publication, bounded withdrawal lane; 33 isolated Node cases and isolated FastAPI route check. Required browser and complete checkout evidence before C2. No hosted activation.
+
+> SP-MUSIC M04C1a candidate (2026-12-10): [publication plan/transaction](docs/SP_MUSIC_M04C1A_PUBLICATION.md), [ledger](docs/SP_MUSIC_PROGRESS.md). B2b Owner 157 focused, 3601 full backend, 59 Node; PR #403 `88513bd`, CI 48627077741 green. Main `f77d3f1` includes #405. C1a 17 isolated tests; no active caller. C1b account lifecycle and actual publication, C2 audio, C3 UI, D acceptance pending. Keep separate worktree and flags off.
+
+> SP-MUSIC M04B2b candidate (2026-12-10): [authorized API](docs/SP_MUSIC_M04B2B_API.md), [ledger](docs/SP_MUSIC_PROGRESS.md). R01 Owner 135/135 and full 3568 passed, 18 skipped; PR #403 `89ca178`, CI 48604293783 all five green. B2b strict fresh ACL HTTP/BFF adapter, single authority and legacy mirror; 118 isolated Python and two Node cases passed. Actual host test, full backend, frontend gates and CI required before C. Keep #405 separate; no rollout.
+
+> SP-MUSIC M04B2a-R01 candidate (2026-12-10): [ledger](docs/SP_MUSIC_PROGRESS.md). Owner 103/103 focused and 67/67 regressions passed; PR #403 `4ddd212`, CI 48598489459 backend failed 13 Room SDK/cross-activity tests because lightweight Hub ports omit the optional music bridge. R01 fixes only optional hook lookup, adds three regression cases, requires full backend suite and green CI before B2b. Keep PR #405 separate. No rollout.
+
+> SP-MUSIC M04B2a candidate (2026-12-10): [lifecycle bridge](docs/SP_MUSIC_M04B2A_LIFECYCLE.md), [ledger](docs/SP_MUSIC_PROGRESS.md). B1 Owner 68/68 and PR #403 `fcb7f60` CI 48590294031 green. Internal exact endpoint/consent lifecycle and classified loss; 97 isolated tests passed, six real Hub tests pending. B2b fresh ACL/API/BFF and single radio authority required. PR #405 parallel; use separate music worktree only. No rollout.
+
+> SP-MUSIC M04B1 candidate (2026-12-10): [playback domain](docs/SP_MUSIC_M04B1_PLAYBACK.md), [ledger](docs/SP_MUSIC_PROGRESS.md). Owner M04A report 29/29 and PR #403 `829eb5b` CI 48586830212 green. B1 authoritative candidate state, epochs, recovery, fallback, moderation; 39 new domain tests plus 29 catalogue regressions passed. Actual Hub/API/BFF adapter B2 and browser C/D still required; no production caller or activation. Review required B1 report and CI before B2.
+
+> SP-MUSIC M04A candidate (2026-12-10): [bounded catalogue](docs/SP_MUSIC_M04A_CATALOGUE.md), [ledger](docs/SP_MUSIC_PROGRESS.md). M03B 8/8 and C 4/4 browser outputs reviewed; PR #403 `e81bd40`, CI 48584304163 all five jobs green; M03 verified. 29 isolated catalogue tests passed; no runtime caller/route, authorization or music output. Required M04A pytest log and CI before M04B; no rollout or billing.
+
+> SP-MUSIC M03C candidate (2026-12-10): [local editor](docs/SP_MUSIC_M03C_UI.md), [ledger](docs/SP_MUSIC_PROGRESS.md). M03A verified, B/C delivered together but distinct commits/gates. 20 Node contracts passed; actual B 8-scenario and C 4-scenario browser evidence plus CI required before M04. No player, server publication, scene changes or rollout.
+
+> SP-MUSIC M03B candidate (2026-12-10): [file access and recovery](docs/SP_MUSIC_M03B_FILES.md), [ledger](docs/SP_MUSIC_PROGRESS.md). M03A Owner browser 6/6, CI 48571449867 green. B 17 model/file tests passed; native and fallback handles, read-only inspection, explicit missing confirmation, undo; real 8-scenario browser gate pending. B/C combined package, distinct commits, no rollout.
+
+> SP-MUSIC M03A candidate (2026-12-10): [local library foundation](docs/SP_MUSIC_M03A_LIBRARY.md), [ledger](docs/SP_MUSIC_PROGRESS.md). M02C verified: PR #403 `6805f06`, CI 48568715680 green and both reports reviewed (7/7 legacy, 9/9 music). R01 repairs Taskfile patch context; no runtime changes from original candidate. Required evidence files must be received and reviewed before advancing; 11 model tests passed, real IndexedDB browser gate pending. No caller, file bytes, publication, rollout or billing. M03B file access next.
+
+> SP-MUSIC M02C candidate (2026-12-10): [real RTP acceptance](docs/SP_MUSIC_M02C_ACCEPTANCE.md), [ledger](docs/SP_MUSIC_PROGRESS.md). B1 R02 CI green; B2 Owner reports completed, PR #403 `cd188db`, CI 48565903451 frontend pending. Existing ASGI RTP harness adds opt-in mixed-layout stereo mode and flag-off baseline; 31 isolated regressions and Chromium local source calibration passed. Both actual RTP modes and CI required before M03. No production changes.
+
+> SP-MUSIC M02B2 candidate (2026-12-10): [scoped transport](docs/SP_MUSIC_M02B2_TRANSPORT.md), [ledger](docs/SP_MUSIC_PROGRESS.md). Owner B1 R02 local gate reported passed, PR #403 `ea14b79`; CI 48564524523 frontend pending at preparation. B2 must wait for green. Local grants, separate sender/output and stereo SDP; 31 focused tests plus extracted legacy SP05 passed. No active caller, hosted rollout or billing; M02C real RTP next.
+
+> SP-MUSIC M02B1 R02 (2026-12-10): [ledger](docs/SP_MUSIC_PROGRESS.md). Owner local R01 passed, PR #403 `b513fa3`; CI 48563110315 frontend failed at legacy SP05 FakePeer. Reproduced and corrected fixture SDP/MIDs and receiver teardown; extracted SP05 plus 24 focused regressions passed. Full CI pending; M02B2 deferred until green. No runtime changes.
+
+> SP-MUSIC M02B1 candidate (2026-12-10): [client layout routing](docs/SP_MUSIC_M02B1_ROUTING.md), [ledger](docs/SP_MUSIC_PROGRESS.md). M02A Owner local gate reported passed; PR #403 `1de1c00`, CI 48558371901 green. PR #402 merged into branch; preserve its template cleanup. Eleven isolated frontend regressions passed; new sender and authorized playout remain M02B2, real ASGI RTP remains M02C. Flag remains off; no deployment or billing changes.
+
+> SP-MUSIC M02A candidate (2026-12-10): [server layout negotiation](docs/SP_MUSIC_M02A_NEGOTIATION.md), [ledger](docs/SP_MUSIC_PROGRESS.md). PR #403 M01 `b1a6395`: Owner local gate passed, remote CI green. M02A isolated signaling tests 32 passed; full checkout, locked Ruff and CI pending. Flag off by default; no new client transport, rollout or billing. Next M02B after verified A.
+
+> SP-MUSIC M01 candidate (2026-12-10): [contract and stereo spike](docs/SP_MUSIC_M01_CONTRACT.md), [ADR 0019](docs/adr/0019-music-track-layout.md), [resume ledger](docs/SP_MUSIC_PROGRESS.md). PR #403 draft; M00 CI green. Owner R01: 11/11 tests, both RTP counters grow but decoded tones null. R02 attaches audio elements and adds local calibration and diagnostics; 13/13 isolated tests and local Chromium source calibration passed. Remote stereo gate pending. No production changes.
+
+> SP-MUSIC M00 (2026-12-10): [requirements](docs/SP_MUSIC_REQUIREMENTS.ru.md), [plan](docs/SP_MUSIC_PLAN.md) and [resume ledger](docs/SP_MUSIC_PROGRESS.md). Documentation candidate only; Owner application, checks, draft PR and CI pending. Next M01 after verified M00. No runtime, deployment or billing changes.
+
+> PR #401 Candidate 4: [targeted admission and fenced empty-draft retirement](docs/SOCIAL_ROOM_MANAGEMENT_CHECKPOINT.md). Candidate 3 remote checks 10/10 successful at `cebab0e`. Existing game-only discard remains authoritative; no cross-room offline cleanup. Candidate 4 full integration and authenticated acceptance pending.
+
+> PR #401 Candidate 3: [account unfinished-game directory](docs/SOCIAL_ROOM_MANAGEMENT_CHECKPOINT.md). Existing live lifecycle remains the only mutation authority; no offline or bulk discard. Automated and authenticated acceptance pending.
+
+> PR #401 Candidate 2: [room-create invitations and ordinary portraits](docs/SOCIAL_ROOM_MANAGEMENT_CHECKPOINT.md). Pinned against merged lifecycle; automated and authenticated acceptance pending. Unfinished session management remains next.
+
 > Oligarch OLI04.1A (2026-12-07): [CI repair and production-host lifecycle gates](docs/activities/oligarch/OLI04_CHECKPOINT_1A.md). OLI03.7 CI backend/frontend failed; CodeQL green. Correct module-specific catalogue assertions and ES5 iteration; 38 isolated Node and 182 domain Python checks passed. Three new production-host cases require full checkout. Publication remains off.
 
 > Oligarch OLI03.7 (2026-12-07): [rules and ADR 0016 registration candidate](docs/activities/oligarch/OLI03_CHECKPOINT_7.md). OLI03.6 CI/CodeQL green. Static module, exact rule form, active-seat UI adapter, default coming_soon/room_opt_in/free. 38 isolated Node and 182 domain Python checks passed; full production composition tests and browser acceptance pending. Do not publish.
@@ -647,3 +769,19 @@ Baseline `b6854af` (#368). Candidate removes Friends-only panel chrome and headi
 ## Friends Notebook V2 r04 — physical edge and in-leaf footer
 
 Baseline `af15e4cc` (#371). Correct tab-root occlusion and spacing, keep overflow-only rail arrows, relocate rank/actions into right leaf, retain directory result selection, remove presence background and repair corner stitching/remove ribbon across cover themes. No backend, game, transport or dependency changes. Full host CI and authenticated acceptance remain required. See `docs/FRIENDS_NOTEBOOK_V2.md`.
+
+## Phase 4 candidate 1 — retirement and inventory
+
+[Checkpoint](docs/LEGACY_CLEANUP_CHECKPOINT.md). PR #401 merged at `6857ec4`; final head checks 10/10. Existing records and protected games retained. Production inventory, full CI and irreversible cleanup approval pending.
+
+### M07-R01 — bounded interactive music request lanes
+
+Local M07 acceptance passed seven scenarios including additive RTP continuity, then a listener state read returned HTTP 429 during withdrawal. Separate bounded view/event lanes preserve generic and withdrawal budgets. Browser state reads retry after Retry-After without using stale playback state. Full regression and cross-owner browser acceptance remain required.
+
+### M07-R02 — deterministic request windows
+
+R01 backend acceptance: 169 passed, one withdrawal-budget assertion failed. Generic read and withdrawal lanes now use the same injected monotonic clock as the existing limiter. Preserve their original 30/180 budgets; verify exact window rollover and re-exhaustion. Full regression and cross-owner acceptance remain pending.
+
+### SP-MUSIC M07 final acceptance
+
+Added an opt-in `--shared-queue` mode to the real loopback ASGI/Chromium harness: two publishers, three observers, revision-fenced ownership and ordering, decoder-driven cross-publisher RTP, active removal, re-add, and authenticated radio directory updates. External radio decoding, hosted identity and visual acceptance remain separate.

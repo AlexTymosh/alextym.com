@@ -12,7 +12,16 @@ from .ports import RuleRegistry
 
 class AssistantService:
     def __init__(
-        self, store, hub, memory, provider, limits=None, rules=None, now=None, activity_context=None
+        self,
+        store,
+        hub,
+        memory,
+        provider,
+        limits=None,
+        rules=None,
+        now=None,
+        activity_context=None,
+        available_activities=None,
     ):
         self.store = store
         self.hub = hub
@@ -21,22 +30,29 @@ class AssistantService:
         self.limits = limits or Limits()
         self.rules = rules or RuleRegistry()
         self.activity_context = activity_context
+        self.available_activities = available_activities
         self.now = now or (lambda: int(time() * 1000))
         self.rooms = RoomService(store, self.now)
 
     def consent(self, actor, slug, command):
         self.store.run(lambda unit: self.rooms.authorized_room(unit, slug, actor))
-        meeting_id, changed = self.hub.assistant_consent(slug, actor.uid, command.enabled)
-        if changed and not command.enabled:
+        meeting_id, changed = self.hub.assistant_consent(
+            slug, actor.uid, command.enabled, command.kind, command.meeting_id
+        )
+        if changed:
             self.memory.clear_meeting(meeting_id)
         return {"enabled": command.enabled}
 
     def ask(self, actor, slug, command):
         require(self.provider is not None, 503, "ASSISTANT_DISABLED")
         presence = self.hub.assistant_context(slug, actor.uid)
-        key = (actor.uid, presence["meeting_id"], presence["room_id"])
+        key = (actor.uid, presence["meeting_id"], presence["room_id"], presence["scope"][1])
         consent_scope = frozenset(
-            uid for uid, _, allowed in presence["people"] if allowed and uid != actor.uid
+            (uid, kind, presence["membership_ids"][uid])
+            for uid, flags in presence["consents"].items()
+            if flags["presence"]
+            for kind, allowed in flags.items()
+            if allowed
         )
         with self.memory.conversation(key, consent_scope) as (history, epoch):
 
@@ -49,6 +65,10 @@ class AssistantService:
                     context["activity_proposal"] = context.pop("activity", None)
                     context["verified_rules"] = None
                     context["active_game"] = game
+                if self.available_activities is not None:
+                    context["available_activities"] = self.available_activities(
+                        unit, room, actor.uid, presence
+                    )
                 request = build_request(context, history, command.question, self.limits)
                 reserve(
                     unit,

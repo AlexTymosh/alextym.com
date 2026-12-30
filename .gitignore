@@ -30,3 +30,6 @@ test-results/
 
 .DS_Store
 Thumbs.db
+
+# Firebase emulator can also be launched from the repository root.
+/firestore-debug.log

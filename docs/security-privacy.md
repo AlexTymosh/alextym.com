@@ -579,3 +579,43 @@ Security is acceptable when:
 - logs do not contain sensitive data.
 
 The optional Preferans nickname is a display-only label managed by the platform Owner through the private access-management page. It is UID-bound, validated, preserved on ordinary profile writes and never used for login, admission, grant evaluation or public RAG. Room-member profile access is unchanged; aliases are not included in the room directory or public account responses.
+
+## Conditional managed storage delivery
+
+The disabled-by-default v3 account pilot uses existing Firebase identity
+and a finite reviewed cohort, not per-user Cloudflare Access seats.
+The service communicates using a scoped Access service token and a
+separate HMAC secret; neither is issued to a browser. Only the exact
+/v3/delivery path can be public at the Cloudflare edge. It accepts a
+bounded signed read envelope, not a URL, cookie or provider credential.
+The DO validates the exact account/asset/variant and consumes the ticket
+before reading. Other users (including the Owner) cannot read or delete
+another account's private asset. Only the pinned Owner can inspect
+global counters or stop. No automatic attachment/sharing.
+
+The permit is a bearer capability. Do not leak it in logs, URLs, analytics
+or browser persistent storage; a stolen unused permit may be redeemed
+once before expiry. Exact Origin limits browser access but is not
+authentication. Reject invalid signatures/actions before DO or R2; account
+for replay and unauthenticated Worker ingress separately. Never trust
+caller-provided Access headers, weaken service-only policies, or enable
+credentialed/wildcard CORS. Images are digest verified, size bounded,
+private no-store; uploads retain trusted re-encoding. No legacy avatar,
+SamePlace ACL or other project changes. Worker, Access, R2, host and
+identity limits remain independently reviewed. Local tests do not prove
+a provider invoice cap or live security; do not deploy on missing bounds.
+
+### Synthetic storage diagnostic boundary
+
+The disabled-by-default v4 diagnostic uses only the existing verified
+Owner identity, a hardcoded synthetic PNG in the BFF and backend, and
+independent pinned variant digests in the storage authority. No user
+files or extra identity are permitted. Its fixed EU object and key
+prefix cannot reset the account object; no renewal/replay of the diagnostic.
+Version 5 permits one separately approved recovery only if the expired v4
+journal is entirely pristine, archives the original state, and denies any
+prior admission or metadata. It cannot reset or retry a consumed file cycle. Successful deletion durably stops it. The ordinary
+v3 release still requires proven resource bounds. The diagnostic uses
+explicitly accepted estimates/reserved headroom, not a provider spend cap;
+unknown hard-free availability observations are not treated as zero
+usage. Route/binding removal and revocation are mandatory after any outcome.

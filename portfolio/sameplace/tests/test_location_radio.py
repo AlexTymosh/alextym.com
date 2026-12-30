@@ -4,7 +4,7 @@ import json
 from types import SimpleNamespace
 
 import pytest
-from sameplace.decor.location_radio import LocationRadio, RadioError
+from sameplace.decor.location_radio import LocationRadio, RadioError, initial_live_seed
 
 
 REGISTRY = {
@@ -42,6 +42,27 @@ def change(state, location, command, token="token", now=3000):
 
 def page(state, location):
     return state.page(location, "token", SEED, REGISTRY, True, 3000)["state"]
+
+
+def test_shared_initial_live_seed_prioritizes_approved_roks_without_mutating_saved_state():
+    seed = dict(SEED, revision=0, playback="stopped", position_ms=0, started_at_ms=0)
+    registry = {key: dict(value) for key, value in REGISTRY.items()}
+    registry["other"] = {"available": True, "mode": "live_radio"}
+    assert initial_live_seed(seed, registry)["source_id"] == "other"
+    registry["radio_roks"]["available"] = True
+    default = initial_live_seed(seed, registry)
+    assert default["source_id"] == "radio_roks" and default["playback"] == "playing"
+    assert seed["source_id"] == "test_disco" and seed["playback"] == "stopped"
+    registry["radio_roks"]["available"] = False
+    registry["other"]["available"] = False
+    default = initial_live_seed(seed, registry)
+    assert default["source_id"] == "radio_roks" and default["playback"] == "stopped"
+    assert initial_live_seed(SEED, registry) == SEED
+    assert initial_live_seed(dict(seed, changed_by="public"), registry)["source_id"] == "test_disco"
+    channel = LocationRadio()
+    channel.current("lounge", seed)
+    assert channel.current("lounge", default)["source_id"] == "test_disco"
+    assert channel.current("gossip", dict(default, playback="playing"))["playback"] == "stopped"
 
 
 def test_initial_defaults_and_independent_channels():

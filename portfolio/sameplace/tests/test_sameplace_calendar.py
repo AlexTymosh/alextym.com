@@ -119,19 +119,13 @@ def test_skills_friend_visibility(fixture):
         cmd(Skills, skills={"unknown": "learn"})
 
 
-def test_catalogue_hides_legacy_card_club():
-    assert len(CREATABLE_BACKGROUNDS) == 11
+def test_catalogue_hides_retired_templates_and_legacy_card_club():
+    assert len(CREATABLE_BACKGROUNDS) == 5
     assert set(CREATABLE_BACKGROUNDS) == {
         "window_house",
-        "memory_wall",
         "memory_wall_v11",
         "gazebo_v19",
-        "art_gallery",
         "bar_counter",
         "matrix",
-        "cars",
-        "umbrellas",
-        "gaming_club",
-        "film_strip",
     }
     assert "card_club" not in CREATABLE_BACKGROUNDS

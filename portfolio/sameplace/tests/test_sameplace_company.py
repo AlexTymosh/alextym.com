@@ -207,3 +207,113 @@ def test_notebook_projection_respects_block_and_presence(company):
     assert len(contacts) == 1 and "presence" not in contacts[0]
     social.friend(b, cmd(m.Friend, target=public_id(a.uid), action="block"))
     assert directory.search(a, "", include_contacts=True)["contacts"] == []
+
+
+def test_explicit_roster_visibility_does_not_revoke_existing_friendship(company):
+    store, _, social, directory, a, b, _, accounts = company
+    hidden = cmd(
+        m.Profile,
+        nickname="Fox",
+        privacy=m.Privacy(),
+        salutation="pani",
+        directory_visibility="hidden",
+    )
+    social.set_profile(b, hidden)
+    assert social.me(b)["directory_visibility"] == "hidden"
+    assert social.me(b)["salutation"] == "pani"
+    for query in ("", "fox", "visitor@example.invalid"):
+        assert directory.search(a, query)["users"] == []
+    with pytest.raises(RoomError, match="PROFILE_NOT_FOUND"):
+        social.friend(a, cmd(m.Friend, target=public_id(b.uid), action="request"))
+    # Old profile forms omit the new preferences and cannot erase them.
+    old = cmd(m.Profile, nickname="New Fox", privacy=m.Privacy())
+    social.set_profile(b, old)
+    assert social.me(b)["directory_visibility"] == "hidden"
+    assert social.me(b)["salutation"] == "pani"
+    assert social.set_profile(b, hidden)["directory_visibility"] == "hidden"
+    social.set_profile(
+        b, cmd(m.Profile, nickname="Fox", privacy=m.Privacy(), directory_visibility="listed")
+    )
+    before = dict(store.records)
+    row = directory.search(a, "fox")["users"][0]
+    assert row["salutation"] == "pani"
+    assert "directory_visibility" not in row and "uid" not in row and "email" not in row
+    assert store.records == before
+    social.friend(a, cmd(m.Friend, target=public_id(b.uid), action="request"))
+    social.set_profile(
+        b, cmd(m.Profile, nickname="Fox", privacy=m.Privacy(), directory_visibility="hidden")
+    )
+    assert directory.search(a, "fox")["users"][0]["status"] == "outgoing"
+    social.friend(b, cmd(m.Friend, target=public_id(a.uid), action="accept"))
+    result = directory.search(a, "", include_contacts=True)
+    assert result["contacts"][0]["public_id"] == public_id(b.uid)
+    assert result["contacts"][0]["salutation"] == "pani"
+    accounts["stranger"] = {"uid": "stranger", "name": "Stranger", "email": ""}
+    assert public_id(b.uid) not in {
+        item["public_id"] for item in directory.search(r.Actor(uid="stranger"), "")["users"]
+    }
+    social.set_profile(b, cmd(m.Profile, nickname="Fox", privacy=m.Privacy(), salutation="unset"))
+    assert social.me(b)["salutation"] == "unset"
+    assert "salutation" not in directory.search(a, "fox")["users"][0]
+    social.friend(b, cmd(m.Friend, target=public_id(a.uid), action="block"))
+    assert directory.search(a, "", include_contacts=True)["contacts"] == []
+
+
+def test_profile_preferences_are_strict_and_old_receipts_remain_valid(company):
+    import json
+    from sameplace.rooms.service import hash_value
+
+    store, _, social, _, _, b, _, _ = company
+    for fields in ({"salutation": "unknown"}, {"directory_visibility": "public"}):
+        with pytest.raises(ValidationError):
+            cmd(m.Profile, nickname="Fox", privacy=m.Privacy(), **fields)
+    old = cmd(m.Profile, nickname="Fox", privacy=m.Privacy())
+    social.set_profile(b, old)
+    key = "command_" + hash_value(b.uid + "\0" + old.request_id)
+    for excludes in (
+        {"salutation", "directory_visibility"},
+        {"salutation", "directory_visibility", "questionnaire"},
+    ):
+        store.records[key]["fingerprint"] = hash_value(
+            json.dumps(
+                ["social.profile", b.uid, old.model_dump(exclude=excludes)],
+                sort_keys=True,
+                ensure_ascii=True,
+            )
+        )
+        assert social.set_profile(b, old)["salutation"] == "unset"
+    with pytest.raises(RoomError, match="REQUEST_CONFLICT"):
+        social.set_profile(b, old.model_copy(update={"salutation": "pan"}))
+
+
+def test_explicit_hidden_preference_also_fences_legacy_opt_in_search(company):
+    store, _, social, _, a, b, _, accounts = company
+
+    def access(uid):
+        return uid in accounts
+
+    legacy = DirectoryService(store, social.hub, access)
+    social.set_profile(
+        b,
+        cmd(
+            m.Profile,
+            nickname="Fox",
+            directory_name="Alias",
+            discoverable=True,
+            privacy=m.Privacy(),
+            directory_visibility="hidden",
+        ),
+    )
+    assert legacy.search(a, "alias")["users"] == []
+    social.set_profile(
+        b,
+        cmd(
+            m.Profile,
+            nickname="Fox",
+            directory_name="Alias",
+            discoverable=True,
+            privacy=m.Privacy(),
+            directory_visibility="listed",
+        ),
+    )
+    assert legacy.search(a, "alias")["users"][0]["public_id"] == public_id(b.uid)

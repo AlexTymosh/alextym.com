@@ -31,6 +31,25 @@ class PredealSeats:
             self.proposal = None
             self.revision += 1
 
+    def sync_selected(self, selected, count):
+        """Modern variable-size launch only; legacy three-seat sync is unchanged."""
+        target = (
+            list(selected)
+            if type(count) is int
+            and 1 <= count <= 10
+            and len(selected) == count
+            and len(set(selected)) == count
+            else []
+        )
+        if set(target) != set(self.order):
+            self.order = target
+            self.dealer = 0
+            self.proposal = None
+            self.revision += 1
+        if self.proposal and self.clock() >= self.proposal["expires"]:
+            self.proposal = None
+            self.revision += 1
+
     def _check(self, revision):
         if type(revision) is not int or revision != self.revision:
             raise ValueError("STALE_VERSION")
@@ -62,7 +81,7 @@ class PredealSeats:
         if self.proposal:
             raise ValueError("VOTE_PENDING")
         if (
-            len(self.order) != 3
+            not 2 <= len(self.order) <= 10
             or actor not in self.order
             or target not in self.order
             or actor == target

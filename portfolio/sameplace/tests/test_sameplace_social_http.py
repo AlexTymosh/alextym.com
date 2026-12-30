@@ -232,3 +232,48 @@ def test_quota_cooldown_shares_core_and_social_router(transport):
     response = client.get(BASE + "/rooms", headers=OWNER)
     assert response.status_code == 503 and response.headers.get("Retry-After")
     assert state["calls"] == calls
+
+
+def test_platform_appearance_is_private_revisioned_and_preserves_profile(transport):
+    client, db, _ = transport
+    path = BASE + "/social/appearance"
+    me = BASE + "/social/me"
+    before = client.get(me, headers=OWNER).json()
+    initial = before["appearance"]
+    assert initial == {"scheme": "blue", "mode": "system", "reduced_effects": False, "revision": 0}
+    payload = {
+        "account_uid": "owner",
+        "scheme": "lime",
+        "mode": "dark",
+        "reduced_effects": True,
+        "revision": 0,
+    }
+    assert client.post(path, json=payload).status_code == 401
+    assert client.post(path, headers=GUEST, json=payload).status_code == 403
+    assert (
+        client.post(path, headers=OWNER, json={**payload, "scheme": "arbitrary"}).status_code == 422
+    )
+    assert (
+        client.post(path, headers=OWNER, json={**payload, "reduced_effects": "true"}).status_code
+        == 422
+    )
+    first = client.post(path, headers=OWNER, json=payload)
+    assert first.status_code == 200, first.text
+    saved = {"scheme": "lime", "mode": "dark", "reduced_effects": True, "revision": 1}
+    assert first.json() == {"appearance": saved, "conflict": False}
+    records = deepcopy(db.records)
+    stale = client.post(path, headers=OWNER, json={**payload, "scheme": "green"})
+    assert stale.json() == {"appearance": saved, "conflict": True}
+    same = client.post(path, headers=OWNER, json={**payload, "revision": 1})
+    assert same.json() == {"appearance": saved, "conflict": False}
+    assert db.records == records
+    after = client.get(me, headers=OWNER).json()
+    assert after["appearance"] == saved
+    assert {k: v for k, v in before.items() if k != "appearance"} == {
+        k: v for k, v in after.items() if k != "appearance"
+    }
+    assert client.get(me, headers=GUEST).json()["appearance"] == initial
+    outsider = client.post(
+        path, headers={"Authorization": "outsider"}, json={**payload, "account_uid": "outsider"}
+    )
+    assert outsider.status_code == 403

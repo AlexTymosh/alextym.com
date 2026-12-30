@@ -2,7 +2,7 @@
 
 from typing import Annotated, Literal
 from pydantic import Field, StringConstraints, field_validator
-from ..rooms.models import Command, Model
+from ..rooms.models import Command, Model, UID
 from ..contracts.transition import TransitionProof
 
 PublicID = Annotated[str, StringConstraints(pattern=r"^[a-f0-9]{32}$")]
@@ -50,6 +50,9 @@ class Profile(Command):
     description: Annotated[str, StringConstraints(strip_whitespace=True, max_length=240)] = ""
 
     questionnaire: dict[Question, Answer] | None = Field(default=None, max_length=14)
+    # Optional additive preferences: absent/null preserves the existing record.
+    salutation: Literal["unset", "pan", "pani"] | None = None
+    directory_visibility: Literal["listed", "hidden"] | None = None
 
     @field_validator("nickname", "directory_name")
     @classmethod
@@ -57,6 +60,21 @@ class Profile(Command):
         if any(ord(c) < 32 for c in value):
             raise ValueError("Invalid nickname")
         return value
+
+
+class Appearance(Model):
+    scheme: Literal["green", "blue", "turquoise", "lime"] = "blue"
+    mode: Literal["system", "light", "dark"] = "system"
+    reduced_effects: bool = False
+    revision: int = Field(default=0, ge=0, le=9007199254740991)
+
+
+class AppearanceUpdate(Model):
+    account_uid: UID
+    scheme: Literal["green", "blue", "turquoise", "lime"]
+    mode: Literal["system", "light", "dark"]
+    reduced_effects: bool
+    revision: int = Field(ge=0, le=9007199254740991)
 
 
 class Friend(Command):

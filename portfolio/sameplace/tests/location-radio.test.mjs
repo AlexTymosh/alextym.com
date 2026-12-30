@@ -21,6 +21,30 @@ const id=c=>c.repeat(32);
 const snapshot=(location="lounge",membership=id("a"),radioRevision=1)=>({meeting_id:id("b"),sequence:10,media_scope:{protocol:2,location_id:location,revision:10,peers:[]},local_chat:{location_id:location,membership_id:membership,connection_id:id("c"),revision:8},local_radio_revision:radioRevision});
 const raw=(membership=id("a"),revision=1,source_id="test_disco")=>({membership_id:membership,state:{revision,source_id,playback:"playing",position_ms:0,started_at_ms:1000,changed_by:null},sources:{test_disco:{id:"test_disco",available:true,mode:"recorded",duration_ms:8000},test_retro:{id:"test_retro",available:true,mode:"recorded",duration_ms:8000}},can_dj:true,server_now_ms:1000});
 function fixture(){const log=[],pending=[];let blocked=0;const node={paused:true,readyState:1,currentTime:0,volume:1,muted:false,src:"",loop:false,pause(){log.push("pause");this.paused=true;},removeAttribute(){log.push("detach");this.src="";},load(){log.push("load");},play(){log.push(`play:${this.src}`);this.paused=false;return new Promise((resolve,reject)=>pending.push({resolve,reject}));}};const controller=new RadioOutput(node,id=>`blob:${id}`,u=>log.push(`release:${u}`),()=>blocked++,()=>1000);return {node,controller,log,pending,blocked:()=>blocked};}
+function livePage(membership=id("a"),url="https://example.invalid/live",playback="playing"){
+ const page=raw(membership,1,"radio_roks");page.state.playback=playback;
+ page.sources.radio_roks={id:"radio_roks",mode:"live_radio",available:true,duration_ms:null,url};return page;
+}
+test("public live decoder parks silently and resumes only after a fresh same-station page",()=>{
+ const f=fixture();f.controller.set("A",livePage());f.controller.enable();const before=f.log.filter(x=>x==="load").length;
+ f.controller.park();assert.equal(f.node.paused,true);assert.equal(f.node.src,"https://example.invalid/live");
+ f.controller.set("B",null,true);f.controller.sync();assert.equal(f.node.paused,true);assert.equal(f.pending.length,1);
+ f.controller.set("B",livePage(id("d")));assert.equal(f.node.paused,false);assert.equal(f.pending.length,2);assert.equal(f.log.filter(x=>x==="load").length,before);f.controller.dispose();assert.equal(f.node.src,"");
+});
+test("different station URL, explicit stop, or absent confirmation cannot resume parked audio",()=>{
+ for(const page of [livePage(id("d"),"https://example.invalid/different"),livePage(id("d"),undefined,"stopped"),null]){
+  const f=fixture();f.controller.set("A",livePage());f.controller.enable();const before=f.log.filter(x=>x==="load").length;f.controller.park();f.controller.set("B",page);
+  assert.ok(f.log.filter(x=>x==="load").length>before);if(!page||page.state.playback==="stopped")assert.equal(f.node.paused,true);f.controller.dispose();
+ }
+});
+test("recorded audio is never parked; an old play rejection cannot revoke the new live selection",async()=>{
+ const f=fixture();f.controller.set("A",raw());f.controller.enable();f.controller.park();assert.equal(f.node.src,"");assert.ok(f.log.includes("release:blob:test_disco"));
+ f.controller.set("B",livePage());f.controller.park();f.controller.set("C",livePage(id("d")));f.pending[1].reject(Error("old"));await Promise.resolve();assert.equal(f.blocked(),0);f.controller.dispose();
+});
+test("parked radio is released by maintenance after the existing view deadline",()=>{
+ let now=1000;const f=fixture();const output=new RadioOutput(f.node,id=>`blob:${id}`,()=>{},()=>{},()=>now);
+ output.set("A",livePage());output.enable();output.park();now+=15000;output.sync();assert.equal(f.node.src,"");assert.equal(f.node.paused,true);output.dispose();
+});
 test("scope is checked against authoritative location and membership; chat revision is independent",()=>{
  const s=radioScope(snapshot());assert.ok(s);assert.equal(s.radioRevision,1);
  assert.equal(radioScope({...snapshot(),local_radio_revision:-1}),null);

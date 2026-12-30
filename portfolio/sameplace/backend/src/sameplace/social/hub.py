@@ -51,6 +51,9 @@ class Person:
     commands: dict[str, tuple[str, dict]] = field(default_factory=dict)
     transitions: TransitionLedger = field(default_factory=TransitionLedger, repr=False)
     assistant_name_consent: bool = False
+    assistant_presence_consent: bool = False
+    assistant_profile_consent: bool = False
+    assistant_experience_consent: bool = False
     quality_reports: dict[str, tuple[float, bool]] = field(default_factory=dict)
 
     @property
@@ -70,10 +73,12 @@ class Meeting:
     room_revision: int = 0
     book: dict | None = None
     activity_revision: int = 0
+    assistant_revision: int = 0
     activity_isolated: bool = False
     activity_session_active: bool = False
     activity_lobby: object | None = None
     activity_space: object | None = None
+    retained_activity_spaces: dict = field(default_factory=dict, repr=False)
     activity_space_mutating: bool = False
     activity_sync_key: tuple | None = None
     activity_sync_busy: bool = False
@@ -99,13 +104,24 @@ class Hub:
         self.public_last_seen: set[str] = set()
         self.handshakes = 0
         self.media_observer = None
+        self.music_lifecycle = None
         self.capacity_edits: set[str] = set()
         self.wakeups = Wakeups()
 
-    def sync_local_chat(self, meeting):
+    def sync_local_chat(self, meeting, *, handoff_uid=None):
         from ..activities.spaces import channel
 
         locations = {uid: channel(meeting, uid) for uid in meeting.people}
+        # Capture only an explicit authorized move, never maintenance/reconnect.
+        # The Room SDK port may omit the optional music integration.
+        music = getattr(self, "music_lifecycle", None)
+        capture = getattr(music, "capture_radio_handoff", None)
+        previous_actor = meeting.local_chat.memberships.get(handoff_uid)
+        candidate = (
+            capture(meeting, locations, handoff_uid)
+            if handoff_uid is not None and capture is not None
+            else None
+        )
         for uid, location in locations.items():
             previous = meeting.local_chat.memberships.get(uid)
             if previous is not None and previous[0] != location:
@@ -113,9 +129,19 @@ class Hub:
         meeting.gossip_recovery.sync(locations, self.clock())
         meeting.local_chat.sync(locations)
         meeting.local_radio.sync(meeting.local_chat)
+        if music is not None:
+            if candidate is not None:
+                music.remember_radio_handoff(meeting, handoff_uid, candidate)
+            complete = getattr(music, "complete_handoff_move", None)
+            if handoff_uid is not None and complete is not None:
+                complete(meeting, handoff_uid, previous_actor)
+            music.sync()
 
-    def _touch(self, meeting):
-        self.sync_local_chat(meeting)
+    def _touch(self, meeting, *, handoff_uid=None):
+        if handoff_uid is None:
+            self.sync_local_chat(meeting)
+        else:
+            self.sync_local_chat(meeting, handoff_uid=handoff_uid)
         meeting.sequence += 1
         self.wakeups.notify(meeting.id)
         if self.media_observer is not None:
@@ -128,6 +154,8 @@ class Hub:
 
     def _cleanup(self):
         now = self.clock()
+        if self.music_lifecycle is not None:
+            self.music_lifecycle.expire_connections(now)
         for key in list(self.tickets):
             if self.tickets[key].expires <= now:
                 del self.tickets[key]
@@ -160,6 +188,8 @@ class Hub:
                 and now - meeting.idle_at >= GRACE_SECONDS
             ):
                 del self.meetings[slug]
+        if self.music_lifecycle is not None:
+            self.music_lifecycle.sync()
 
     def _remove(self, meeting, uid, *, recover_gossip=False):
         person = meeting.people.pop(uid)
@@ -292,6 +322,8 @@ class Hub:
                     del self.tickets[key]
             for key, meeting in self.meetings.items():
                 if slug is None or key == slug:
+                    if self.music_lifecycle is not None:
+                        self.music_lifecycle.invalidate(meeting, uid)
                     meeting.room_revision += 1
                     if uid is None:
                         meeting.gossip_recovery.clear()
@@ -302,11 +334,17 @@ class Hub:
                         if uid is None or user == uid:
                             self._remove(meeting, user)
 
-    def leave(self, slug, uid, connection):
+    def leave(self, slug, uid, connection, *, transient=False):
         with self.lock:
             meeting = self.meetings.get(slug)
             person = meeting.people.get(uid) if meeting else None
             if person and connection in person.connections:
+                if self.music_lifecycle is not None:
+                    self.music_lifecycle.connection_lost(
+                        meeting, uid, connection, transient=transient
+                    )
+                    if not transient and len(person.connections) == 1:
+                        self.music_lifecycle.invalidate(meeting, uid, explicit_departure=True)
                 previous_quality = person.network_bad
                 del person.connections[connection]
                 person.quality_reports.pop(connection, None)
@@ -393,7 +431,22 @@ class Hub:
             from ..media.scope import project_media_scope
 
             self.sync_local_chat(meeting)
+            music = getattr(self, "music_lifecycle", None)
+            hint = (
+                music.hint(slug, uid, connection) if music is not None and music.active() else None
+            )
             return {
+                **(
+                    {
+                        "shared_music": hint,
+                        "shared_music_queue": 1,
+                        "shared_music_continuity": music.continuity_hint(
+                            slug, uid, connection, hint["catalogue_version"]
+                        ),
+                    }
+                    if hint is not None
+                    else {}
+                ),
                 "protocol_version": 1,
                 "type": "room.snapshot",
                 "media_scope": project_media_scope(meeting, uid),
@@ -414,6 +467,11 @@ class Hub:
                 "server_now_ms": self.wall(),
                 "book": project_book(meeting),
                 "assistant_name_consent": meeting.people[uid].assistant_name_consent,
+                "assistant_revision": meeting.assistant_revision,
+                "assistant_consents": {
+                    key: getattr(meeting.people[uid], f"assistant_{key}_consent")
+                    for key in ("presence", "name", "profile", "experience")
+                },
                 "people": [
                     {
                         "id": p.public_id,
@@ -443,30 +501,60 @@ class Hub:
     def assistant_context(self, slug, uid):
         with self.lock:
             meeting = self._meeting(slug, uid)
+            memberships = meeting.local_chat.memberships
+            scope = memberships.get(uid)
+            location = meeting.people[uid].location
+            require(scope is not None and location in {"lounge", "table"}, 409, "RETRY_REALTIME")
+            local = {
+                key: person
+                for key, person in meeting.people.items()
+                if memberships.get(key, (None, None))[0] == scope[0] and person.location == location
+            }
             return {
                 "meeting_id": meeting.id,
                 "room_id": meeting.room_id,
-                "location": meeting.people[uid].location,
+                "location": location,
+                "scope": scope,
+                "assistant_revision": meeting.assistant_revision,
                 "activity": meeting.book.get("activity") if meeting.book else None,
                 "activity_space_member": bool(
-                    meeting.activity_space
+                    location == "table"
+                    and meeting.activity_space
                     and meeting.people[uid].public_id in meeting.activity_space.joined
                 ),
+                # Internal authority data only; never serialize it into the provider context.
+                "present_uids": tuple(sorted(meeting.people)),
                 "people": tuple(
                     sorted(
                         (key, person.nickname, person.assistant_name_consent)
-                        for key, person in meeting.people.items()
+                        for key, person in local.items()
                     )
                 ),
+                "consents": {
+                    key: {
+                        field: getattr(person, f"assistant_{field}_consent")
+                        for field in ("presence", "name", "profile", "experience")
+                    }
+                    for key, person in local.items()
+                },
+                "membership_ids": {key: memberships[key][1] for key in local},
             }
 
-    def assistant_consent(self, slug, uid, enabled):
+    def assistant_consent(self, slug, uid, enabled, kind="name", meeting_id=None):
+        require(kind in {"presence", "name", "profile", "experience"}, 422, "INVALID_REQUEST")
         with self.lock:
             meeting = self._meeting(slug, uid)
+            require(
+                meeting_id == meeting.id or (meeting_id is None and kind == "name"),
+                409,
+                "RETRY_REALTIME",
+            )
             person = meeting.people[uid]
-            changed = person.assistant_name_consent != enabled
-            person.assistant_name_consent = enabled
+            field = f"assistant_{kind}_consent"
+            changed = getattr(person, field) != enabled
+            setattr(person, field, enabled)
             if changed:
+                meeting.assistant_revision += 1
                 self._touch(meeting)
             return meeting.id, changed
 
@@ -564,10 +652,11 @@ class Hub:
             previous = proposal["responses"][person.public_id]
             require(previous in {"pending", answer}, 409, "PROPOSAL_INVALID")
             if previous == "pending":
+                from .gossip import in_game
+
                 if command.accept:
                     require(
-                        not meeting.activity_space
-                        or person.public_id not in meeting.activity_space.joined,
+                        not in_game(meeting, person),
                         409,
                         "ACTIVITY_SLOT_OCCUPIED",
                     )
@@ -588,7 +677,7 @@ class Hub:
                     person.location = proposal["location"]
                     # This is a visit preference, not an allocated game seat.
                     person.role = "watch" if proposal["role"] == "watch" else "visit"
-                self._touch(meeting)
+                self._touch(meeting, handoff_uid=uid if command.accept else None)
             return {"status": answer}
 
     def cancel(self, slug, uid, command):
@@ -646,16 +735,14 @@ class Hub:
         with self.lock:
             meeting = self._meeting(slug, uid)
             person = meeting.people[uid]
-            require(
-                not meeting.activity_space or person.public_id not in meeting.activity_space.joined,
-                409,
-                "ACTIVITY_SLOT_OCCUPIED",
-            )
+            from .gossip import in_game
+
+            require(not in_game(meeting, person), 409, "ACTIVITY_SLOT_OCCUPIED")
             require(command.location != "gossip", 403, "ACCESS_DENIED")
             if person.location != command.location:
                 from .gossip import cancel_departing
 
                 cancel_departing(meeting, person)
                 person.location, person.role = command.location, "visit"
-                self._touch(meeting)
+                self._touch(meeting, handoff_uid=uid)
             return {"ok": True}

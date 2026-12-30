@@ -7,6 +7,7 @@ adapter checks the same scope and room fence immediately before delivery.
 from ..rooms.service import RoomError, require
 from .ports import ActivityError
 from . import defense_hints
+from .social_locations import joined_space
 
 
 def projection_key(snapshot):
@@ -62,7 +63,7 @@ def current(runtime, slug, actor, key):
         meeting = hub.meetings.get(slug)
         if not meeting or meeting.id != key[1] or meeting.room_id != key[0]:
             return False
-        space = meeting.activity_space
+        space = joined_space(meeting, meeting.people[actor.uid].public_id)
         return bool(
             space
             and space.id == key[3]
@@ -115,7 +116,8 @@ def project(runtime, host_factory, actor, slug, key):
         if not current(runtime, slug, actor, key) or epoch != hub.version():
             return None
         meeting = hub.meetings[slug]
-        cache = defense_hints.store(meeting, epoch)
+        focus = meeting.activity_space
+        cache = defense_hints.store(meeting, epoch) if focus and focus.id == key[3] else None
         if cache is not None and cache.remember(actor.uid, packet["view"]):
             defense_hints.notify(hub, meeting)
         return envelope(key, packet)

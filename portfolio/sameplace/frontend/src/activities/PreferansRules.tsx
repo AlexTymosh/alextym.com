@@ -16,3 +16,8 @@ export function PreferansRules({raw,onChange}:{raw:string;onChange:(value:string
   });}
   return <section><label>{t("preferans.dealer")} <select value={typeof current.dealer==="number"?current.dealer:2} onChange={e=>onChange(JSON.stringify({...current,dealer:Number(e.target.value)},null,2))}>{[0,1,2].map(i=><option key={i} value={i}>{i+1}</option>)}</select></label><label>{t("preferans.rule_pool_target")} <input type="number" min={2} max={40} step={2} value={typeof values.pool_target==="number"?values.pool_target:20} onChange={e=>update("parameters","pool_target",Number(e.target.value))}/></label><details><summary>{t("preferans.advanced_rules")}</summary>{fields("parameters",Object.fromEntries(Object.entries(parameters).filter(([key])=>key!=="pool_target")),values)}{fields("policy",policy,timers)}</details></section>;
 }
+
+export function PreferansRulesReview({config}:{config:Record<string,unknown>}){
+  const values={...parameters,...record(config.parameters)},timers={...policy,...record(config.policy)};
+  return <dl>{[...Object.entries(values),...Object.entries(timers)].map(([key,value])=><div key={key}><dt>{t(`preferans.rule_${key}` as MessageKey)}</dt><dd>{Array.isArray(value)?value.join(" / "):String(value)}</dd></div>)}</dl>;
+}

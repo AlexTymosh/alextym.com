@@ -191,7 +191,12 @@ def test_preparation_reentry_does_not_recreate_missing_live_space(monkeypatch):
     # let its normal durable ACL check run, without granting access itself.
     monkeypatch.setattr(space_runtime.rooms, "find", lambda *args: {"activity_id": D})
     monkeypatch.setattr(space_runtime.p, "activity", lambda *args: {"id": D})
-    monkeypatch.setattr(space_runtime, "_can_enter", lambda *args: False)
+
+    def deny_entry(*args, terminal_live=False):
+        assert not terminal_live
+        return False
+
+    monkeypatch.setattr(space_runtime, "_can_enter", deny_entry)
     with pytest.raises(RoomError, match="ROOM_NOT_FOUND"):
         space_runtime.space_action(runtime, host, SimpleNamespace(uid="a"), "room", proof, command)
     assert meeting.activity_space is None and not meeting.activity_space_mutating

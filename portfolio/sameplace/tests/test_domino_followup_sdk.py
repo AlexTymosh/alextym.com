@@ -305,3 +305,36 @@ def test_space_launch_requires_explicit_domino_ready_and_replays_create():
     assert w.record(aid)["lifecycle"] == "running"
     assert w.record(aid)["state_revision"] is not None
     assert all(w.store.records[p.lock_key(uid)]["activity_id"] == aid for uid in members)
+
+
+def test_shared_review_deadline_survives_other_clients_and_settles_only_once():
+    w = DominoWorld()
+    aid = start(w)
+    state, actor = review()
+    inject(w, aid, state)
+    player = next(seat["uid"] for seat in w.record(aid)["seats"] if seat["seat_id"] == actor)
+    command(
+        w, aid, player, "place", {"placements": [{"tile": "2:2", "end": "1:2/0"}], "closed": True}
+    )
+    review_revision = w.record(aid)["revision"]
+    assert w.record(aid)["deadline_ms"] == w.clock + 5_000
+    w.clock += 2_000
+    command(w, aid, "bob", "hold_auto_deal")
+    for uid in ("alice", "bob", "carol"):
+        info = w.view(aid, uid)
+        assert info.view["round_hold_by"] == "seat_2"
+        assert ("shuffle_now" in {a.action for a in info.actions}) == (uid == "bob")
+    revision = w.record(aid)["revision"]
+    deadline = w.record(aid)["deadline_ms"]
+    assert deadline == w.clock + 180_000
+
+    def expire(expected):
+        return w.host.finalize_deadline(w.actor("alice"), "friday", w.proof("alice"), aid, expected)
+
+    w.clock = deadline - 1
+    assert not expire(revision)
+    w.clock += 1
+    assert not expire(review_revision)
+    assert expire(revision)
+    assert not expire(revision)
+    assert w.record(aid)["revision"] == revision + 1

@@ -12,6 +12,10 @@ ActivityId = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_]*$", max_
 RequestId = Annotated[
     str, StringConstraints(min_length=16, max_length=64, pattern=r"^[a-zA-Z0-9-]+$")
 ]
+# Plain catalogue copy, not executable metadata or an access policy.
+DescriptionText = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)
+]
 AvailabilityReason = Literal[
     "not_implemented",
     "not_published",
@@ -67,6 +71,7 @@ class CatalogueItem(PolicyModel):
     can_launch: bool
     # Additive fields, optional for older backend / newer frontend deploys.
     description_key: str | None = None
+    description_text: DescriptionText | None = None
     reason: AvailabilityReason | None = None
 
 
@@ -80,6 +85,8 @@ class CatalogueChange(PolicyModel):
     revision: int = Field(ge=0)
     activity: ActivityId
     policy: EntryPolicy
+    # Omitted means preserve existing copy; explicit null restores the registry default.
+    description_text: DescriptionText | None = None
 
 
 class LicenceChange(PolicyModel):

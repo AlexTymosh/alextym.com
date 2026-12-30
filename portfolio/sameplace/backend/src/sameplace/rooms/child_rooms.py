@@ -109,6 +109,26 @@ def retire(unit, parent_id, child_id, *, terminal):
     return False
 
 
+def retire_empty_batch(unit, parent_id, child_ids, owner):
+    """All-or-nothing Room SDK removal of explicitly selected unbound drafts.
+
+    The runtime caller must reserve live admission and verify actor authority.
+    Recheck the durable binding and ownership in the same transaction.
+    """
+    require(0 < len(child_ids) <= MAX_ROOMS, 422, "INVALID_REQUEST")
+    require(len(set(child_ids)) == len(child_ids), 422, "INVALID_REQUEST")
+    data = load(unit, parent_id)
+    for child in child_ids:
+        row = data["rooms"].get(child)
+        require(row is not None, 404, "ROOM_NOT_FOUND")
+        require(row["activity_id"] is None, 409, "STALE_VERSION")
+        require(row["owner"] == owner and owner in row["grants"])
+    for child in child_ids:
+        del data["rooms"][child]
+    unit.set(key(parent_id), data)
+    return list(child_ids)
+
+
 def prune(unit, parent_id, allowed):
     """Parent ACL changes revoke child grants in the same transaction."""
     data = load(unit, parent_id)

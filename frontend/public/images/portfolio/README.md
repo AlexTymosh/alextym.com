@@ -1,6 +1,6 @@
 # Public portfolio previews
 
-These static screenshots show the existing application interfaces at 1440 by
+The Fleet and Workforce screenshots below show existing application interfaces at 1440 by
 900 pixels. They contain synthetic demonstration data only. They do not grant
 access to the applications or their APIs.
 
@@ -22,3 +22,12 @@ provider credential or live external API response was used.
 The public catalogue describes importing, processing and exporting supported
 datasets. These screenshots continue to show synthetic records only; the short
 demo-bar disclosure stays **Demo v1.0 · Synthetic data only**.
+
+## SamePlace concept artwork
+
+- `sameplace-concept.png`: Owner-approved AI-generated concept illustration,
+  1671 by 941 pixels, with fictional participant portraits. It is not an
+  authenticated screenshot or evidence of live functionality. The illustration includes the shared music design; release acceptance
+  is tracked separately in SP-MUSIC (#403).
+  The public card links to the existing permission-controlled entry point.
+  No private data, credentials or live room content were used.

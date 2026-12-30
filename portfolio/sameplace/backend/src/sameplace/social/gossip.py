@@ -1,11 +1,11 @@
 """Invitation-only, non-durable system conversation scope within a meeting."""
 
 from ..rooms.service import require
+from ..activities.social_locations import joined_space
 
 
 def in_game(meeting, person):
-    space = getattr(meeting, "activity_space", None)
-    return bool(space and person.public_id in space.joined)
+    return joined_space(meeting, person.public_id) is not None
 
 
 def eligible(meeting, person):

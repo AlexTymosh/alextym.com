@@ -14,7 +14,11 @@ const manifest = JSON.parse(read("portfolio/sameplace/project.json"));
 assert.equal(manifest.id, "sameplace");
 assert.equal(manifest.demo.path, "/portfolio/sameplace");
 assert.equal(manifest.demo.apiPrefix, "/api/sameplace");
-assert.equal(manifest.catalog.visible, false, "Publication needs explicit release approval");
+// Owner-approved public case study; all private route and API guards still apply.
+assert.equal(manifest.catalog.visible, true, "The public SamePlace case study must be listed");
+assert.equal(manifest.catalog.featured, false);
+assert.match(read("frontend/content/portfolio.ts"), /sameplace:\s*\{/);
+assert.match(read("frontend/content/portfolio.ts"), /sameplace-concept\.png/);
 const page = read("frontend/app/portfolio/sameplace/page.tsx");
 assert.match(page, /from "\.\/client"/);
 assert.match(read("frontend/app/portfolio/sameplace/client.tsx"), /from "@sameplace"/);

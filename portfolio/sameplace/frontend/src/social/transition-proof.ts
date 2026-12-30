@@ -7,5 +7,5 @@ export function transitionProof(snapshot:Parameters<typeof localChatScope>[0],re
   return {...localChatProof(scope),location_id:scope.locationId,request_id:requestId};
 }
 export function isTransitionAction(action:unknown):boolean{
-  return typeof action==="string"&&["invite","join","answer","leave","close","finish_leave","finish_exit","propose","cancel","move"].includes(action);
+  return typeof action==="string"&&["invite","join","answer","leave","close","retire_drafts","finish_leave","finish_exit","propose","cancel","move"].includes(action);
 }

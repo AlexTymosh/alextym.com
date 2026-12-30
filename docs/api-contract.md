@@ -82,8 +82,72 @@ invalid credentials, 403 for identity/admission/origin failure and 503 when
 admission is unavailable. It never creates users or grants.
 `POST /auth/access/grants` accepts `uid`, `projectId`, `role` and `revision`.
 It requires a recent pinned-Owner session and same-origin JSON. It returns
-200 on an audited update, 409 for a concurrent revision or unavailable account,
-and 401/403 for missing or insufficient authentication.
+200 with revision and expiresAt on an audited update (unchanged grants do not
+write), 409 for a concurrent revision, unavailable account or grant requiring
+review, and 401/403 for missing or insufficient authentication. Individual
+assignment preserves a valid stored expiry; expired or malformed records are
+not silently renewed. Use Bulk access for explicit expiry choices. Revocation
+of an active/expired grant clears expiry.
+
+`POST /auth/access/user-details` is an Owner-only read-only endpoint for one UID.
+`POST /auth/access/overview` accepts exactly `uids` and `projectIds` arrays of
+unique validated UIDs and registered project IDs (maximum 201 users and 1,000
+pairs). Both use an admitted pinned-Owner session, same-origin JSON and private
+no-store responses. Overview has a 64 KiB body limit and returns `observedAt`
+(epoch milliseconds) and `cells` containing `uid`, `projectId`, `role`, `state`
+and `expiresAt`. States are Owner, Assigned, Expired, Revoked, None or Invalid.
+These read-only snapshots never authorize operations. No request writes data.
+Disabled Lab returns 404, missing session 401, non-Owner or invalid origin 403,
+invalid input 400, oversized input 413, and unavailable reads 503. Missing user
+details return 404. A missing grant is not a failed read. Workforce uses the
+mounted project-role policy (View, Test, Admin); operation-specific checks apply
+independently.
+
+`POST /auth/access/organization` accepts exactly `uid`, `groups`, `tags`, and
+`revision`. The Owner must have a current recently authenticated session and
+use same-origin JSON (8 KiB limit). Up to 8 groups and 12 tags, each at most 40
+characters after normalization, are allowed. Duplicate labels within each
+list are rejected case-insensitively. Returns 200 with `organization` (including
+its revision), 400/413 for invalid input, 401/403 for session/origin/Owner failure,
+404 for a missing Auth account or disabled Lab, 409 for stale or invalid data,
+and 503 for storage failure. Writes only organization metadata and its audit
+event in one transaction; unchanged saves do not write. Groups and tags confer
+no permissions. Responses are private and no-store.
+
+`POST /auth/access/bulk` accepts `{action: "preview", input}` or
+`{action: "apply", input, expected}`. Input contains `projectId`, `uids` (1–20
+unique UIDs), `role`, `expiry` (`keep`, `permanent`, `until`), and `expiresAt`
+(epoch milliseconds or null). Preview returns `rows` containing `before`
+(`uid`, `role`, `state`, `expiresAt`, `revision`), `after` (`role`, `expiresAt`)
+and `changed`. Apply requires the exact reviewed `before` rows, recent Owner
+login and revalidation of all recipients/grants in a single transaction.
+Returns `changed` count; 409 means no changes were applied (stale, invalid,
+unavailable or expired plan). A 503/network failure can have an ambiguous
+outcome; inspect fresh grants and audit before any new operation. Revocation
+requires `permanent` and null expiry. Temporary expiry must be 1 minute to
+365 days ahead. A malformed grant or implicit Owner target cannot be changed.
+Existing grant authorization and expiry policies remain unchanged.
+
+`POST /auth/access/audit` accepts exactly `{}` and returns `events` (up to 50
+project-grant and organization event summaries), `omitted` and `limited`.
+The endpoints require the existing Lab feature gate, admitted pinned Owner,
+same-origin JSON (32 KiB bulk, 128-byte audit), and private no-store responses.
+They return 404 disabled, 401 missing session, 403 insufficient permission or
+origin, 400 invalid input, 413 oversized input, and 503 unavailable storage.
+Audit and preview never write or authorize other requests.
+
+`POST /auth/access/lifecycle` accepts exactly `uid`, `action`, `revision` and
+`confirmed: true`. Actions are `suspend`, `restore` and `revoke_sessions` (require
+new platform sign-in). Requires an admitted pinned Owner with recent login,
+same-origin JSON (1 KiB maximum), an eligible non-Owner UID and matching revision.
+Returns 200 with `lifecycle` (`status`, `revision`, `sessionsRevokedAt`), 400/413
+for invalid input, 401/403 for missing/insufficient session or invalid origin,
+404 for disabled Lab/missing Auth account, 409 for stale/ineligible state and
+503 on storage failure. Updates identity admission and audit in one transaction;
+never changes grants, Firebase Auth credentials or provider accounts. Both host
+admission policies reject credentials whose `auth_time` is at or before the
+administrative cutoff. It is platform invalidation at the next admission check,
+not immediate transport teardown or global Firebase token revocation.
 
 `GET /auth/profile` returns the signed-in user's profile and available photos
 from confirmed linked providers. `POST /auth/profile` accepts `firstName`,
@@ -92,11 +156,24 @@ a valid current session and same-origin JSON. The server selects the UID from
 the session. Names are limited to 80 characters each. Uploaded PNG, JPEG and
 WebP images are decoded, stripped of metadata and resized to a 256-pixel WebP.
 The resulting image is limited to 100 KB. Each write rechecks admission and
-the profile revision in a Firestore transaction. Concurrent changes return 409.
-Profiles return `Cache-Control: no-store`.
+the profile revision in a Firestore transaction. Concurrent changes, malformed
+stored revisions, or exhausted safe-integer revisions return 409. An unchanged
+uploaded photo must have a valid stored legacy WebP fallback in that same
+transaction; otherwise supply a new image (400). Explicit provider photo choices
+are matched to the active, approved provider subject in the identity snapshot.
+The self-edit merges only profile fields, preserving administrative and other
+server-owned fields. A valid dormant storage pointer is left untouched for an
+unchanged upload; photo replacement or removal invalidates it. The client cannot
+supply an asset pointer and the read projection remains legacy-only.
+The existing Firestore quota circuit protects the save transaction; it is not
+a hard account-wide storage spending limit. Profiles return `Cache-Control: no-store`.
 The profile's `displayName` uses the available name or falls back to email.
-The browser's avatar editor preserves image proportions, supports cropping and
-fitting the complete photo, and sends only the applied image as `avatarData`.
+The browser's avatar editor accepts local JPEG, PNG and WebP files up to
+20,000,000 bytes and 64 megapixels. It respects camera orientation and scales
+the working copy to at most 4 megapixels and 4096 pixels per edge. Cropping
+and fitting the complete photo preserve the source proportions. Saving the
+profile sends only the applied 320-by-320 PNG as `avatarData`. The original
+stays on the device. Server limits apply independently to the submitted image.
 
 Private password setup links use
 `/auth/action#uid=…&oobCode=…`. The same page handles Firebase email reset
@@ -965,3 +1042,54 @@ they do not exercise live Telegram delivery, Qdrant retrieval, or model behaviou
 `POST /auth/access/preferans-alias` accepts exactly `uid` and `alias` (trimmed, up to 40 characters, empty clears). Owner, recent authenticated session, same-origin bounded JSON and an active account are required. The optional display label is stored on the existing UID-bound profile, not an authentication identifier. Ordinary profile edits preserve it. Game room profile responses may contain an optional `alias` string; other profile fields and permissions are unchanged.
 
 `counter_cancel` is a versioned Preferans room command with empty `args`. Only the seated counter initiator or room administrator (including the seated Owner) may cancel an active counter. Existing reconciliation precedes cancellation and accrued penalties remain. The action is audited and follows the existing idempotency contract.
+
+### Managed account file storage (conditional v3 account pilot)
+
+When explicitly configured for a reviewed finite release, the host mounts
+`/api/platform/files/v1`. Otherwise the gateway is not mounted. The backend
+uses the existing verified personal Firebase identity after durable admission,
+then requires membership in the immutable reviewed cohort (at most eight
+accounts, Owner first). The same-origin settings BFF forwards the existing
+session credential and a fixed allowlist of operations, never a caller UID.
+Only the pinned Owner may execute admin operations. The DO independently
+enforces the cohort, action, and asset ownership for every operation.
+
+| Method and path (relative to prefix) | Result |
+| --- | --- |
+| POST /uploads | Raw JPEG, PNG, or WebP <= 4 MiB; one UUIDv4 Idempotency-Key; 201 private asset receipt |
+| GET /assets/{asset_id} | State and revision of own asset |
+| POST /assets/{asset_id}/variants/{variant}/delivery | Single-use signed JSON read permit, no host media response |
+| DELETE /assets/{asset_id} | Revoke/delete own asset; no quota refund |
+| GET /admin/usage | Owner only: internal counters, hard stops and lease expiry, not provider billing |
+| POST /admin/stop | Owner only: durable irreversible stop for this release |
+
+POST /v3/delivery at the exact storage hostname accepts only the four-field
+envelope (body, time, nonce, signature), with the exact site Origin and
+signed read action. There is no Cloudflare login, session cookie or
+Authorization header on this browser path. Origin is not authentication;
+the bearer permit is short-lived (30-second signature clock window;
+ticket expires within 120 seconds) and bound to one asset, owner, variant
+and action. The DO consumes the ticket once before R2. Response is bounded
+digest-verified WebP with private no-store and non-credentialed exact-origin
+CORS. Other paths remain Access protected; service paths
+/v3/service/managed and GET /v3/service/probe require provider-verified
+Access audience, the latter available only in no-binding probe mode.
+The service never returns media. Upload stays host-validated and re-encoded.
+
+No public object URL, automatic replay, arbitrary paths, cross-user access,
+raw provider errors or automatic profile attachment. Unknown outcomes are
+not proof of absence. Errors are generic; 401/403/404 access, 409 conflict,
+413/415/422 invalid upload, 429 quota/busy, 503 unavailable. Public ingress
+and valid replays can consume Worker/DO limits even without R2 I/O.
+See the [activation runbook](runbooks/PLATFORM_FILE_STORAGE_ACTIVATION.md).
+
+### Owner synthetic storage diagnostic (separate release profile)
+
+The existing managed /api/platform/files/v1 routes and /v3/delivery
+transport are reused, without new public paths. The v4 smoke plan admits
+one configured Owner, one exact built-in PNG upload, one portrait read,
+one deletion, and bounded status/usage/stop operations. Other input
+images and avatar retrieval are denied. A successful delete returns
+the existing deleted state and durably stops the diagnostic. No general
+file upload, profile attachment, member access, or renewal is available.
+The v3 account-pilot API contract is unchanged.

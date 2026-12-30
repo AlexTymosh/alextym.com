@@ -3,11 +3,16 @@
 from copy import deepcopy
 from uuid import uuid4
 
-from ..rooms.service import RoomError, RoomService, can, hash_value, require
+from ..rooms.catalogue_cover import published_cover
+from ..rooms.service import RoomError, RoomService, can, hash_value, require, room_key
 from ..social.service import public_id
 from .catalog import catalogue, preset
+from .retirement import scene_allowed
 from .sources import sources
 from .location_radio import RadioError
+from .music_catalogue import CatalogueError
+from .music_playback import PlaybackError
+from .music_service import legacy_music
 
 MAX_TEMPLATES = 12
 
@@ -107,6 +112,13 @@ class DecorService:
                 "SCENE_CONFLICT",
             )
             require(
+                scene_allowed(
+                    command.scene.model_dump(), state["scenes"][command.location]["scene"]
+                ),
+                409,
+                "TEMPLATE_RETIRED",
+            )
+            require(
                 command.scene.layout != "gazebo_v19"
                 or (
                     command.location == "lounge"
@@ -125,6 +137,11 @@ class DecorService:
                 key: value for key, value in state["scenes"].items() if value["revision"] > 0
             }
             unit.set(self._key(room), state)
+            if command.location == "lounge":
+                # Cache a bounded, trusted artwork snapshot atomically with publication.
+                # It is not a room-version mutation or a runtime/game presentation change.
+                room["catalogue_cover"] = published_cover(command.scene, command.revision + 1)
+                unit.set(room_key(room["id"]), room)
             return self._view(unit, room, actor, registry, now), True
 
         return self.rooms.execute_command(actor, "decor.publish", slug, command, execute)
@@ -150,6 +167,11 @@ class DecorService:
                 require(
                     existing and existing["revision"] == command.revision, 409, "SCENE_CONFLICT"
                 )
+                require(
+                    scene_allowed(command.scene.model_dump(), existing["scene"]),
+                    409,
+                    "TEMPLATE_RETIRED",
+                )
                 existing.update(
                     name=command.name,
                     scene=command.scene.model_dump(),
@@ -157,6 +179,7 @@ class DecorService:
                     updated_at_ms=now,
                 )
             else:
+                require(scene_allowed(command.scene.model_dump()), 409, "TEMPLATE_RETIRED")
                 require(command.revision == 0 and len(items) < MAX_TEMPLATES, 409, "TEMPLATE_LIMIT")
                 items.append(
                     {
@@ -205,9 +228,15 @@ class DecorService:
             require(token == command.membership_id, 409, "RETRY_REALTIME")
             seed = seeds.get(location, seeds["room"])
             now = hub.wall()
-            if not change:
-                return meeting.local_radio.page(location, token, seed, registry, dj, now)
             try:
+                life = getattr(hub, "music_lifecycle", None)
+                if life is not None and life.active():
+                    scope = life.scope_for(slug, actor.uid, command.connection_id)
+                    return legacy_music(
+                        life, scope, meeting, command, seed, registry, dj, change, now
+                    )
+                if not change:
+                    return meeting.local_radio.page(location, token, seed, registry, dj, now)
                 result, changed = meeting.local_radio.change(
                     location,
                     actor.uid,
@@ -218,7 +247,7 @@ class DecorService:
                     meeting.people[actor.uid].public_id,
                     now,
                 )
-            except RadioError as error:
+            except (RadioError, CatalogueError, PlaybackError) as error:
                 raise RoomError(error.status, error.code) from error
             if changed:
                 # No activity revision, media observer, durable write or global

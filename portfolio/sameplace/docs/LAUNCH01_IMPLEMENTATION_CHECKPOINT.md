@@ -1,0 +1,33 @@
+# LAUNCH01 — implementation checkpoint for the single lifecycle PR
+
+Base: `68892ddbd717d07ea4f1ca0f87328c625e883b94` (#397). Product authority: [Lifecycle Standard v2.0](SAMEPLACE_ROOM_ACTIVITY_LIFECYCLE_SPECIFICATION.ru.md). This is an incomplete candidate for the agreed single LAUNCH01 PR, not a release certificate. ROOM02 is out of scope.
+
+## Implemented candidate behavior
+
+- New configured invitations are prepared locally with the existing rule editor before sending. Host validates published configuration before durable child creation. Pending recipients see the published rules, role choices and remaining server time; participation is fenced by the conditions revision. A late play click is rejected rather than silently converting it into spectator consent. The navigator cannot bypass the configured invitation role choice. Old unconfigured invitations and saved-session entry retain legacy behavior.
+- NextGameLobby seeds the published configuration before arrival, accepts explicit play/watch intentions on admission and automatically selects willing participants if the roster fits. Overflow requires explicit organizer choice. A technical acknowledgement is distinct from willingness and is fenced by the current connection and proposal revision. The current implementation blocks an ambiguous multi-tab controller rather than guessing. The trusted adapter must load, but camera and microphone are not required. New configured launches use shared preparation for all three modules, with the existing Preferans table preview and seat exchange retained. The Host retains authorization, room/slot/seat locks, exact receipts, entitlement and controller checks. Legacy direct create is blocked for a configured launch. Existing explicit ready remains for legacy saved/configuring sessions; do not delete its backend guard.
+- Cancellation revokes pending invitations and the preparation, preserving joined members. New configured flows do not expose the legacy occupied-room close action. The follow-up classifies the reviewed Preferans dealer field as nonmaterial, preserves human consent on dealer-only edits, and shows per-player material diffs. Technical acknowledgments remain revision-bound.
+- `early_discard` is a separate organizer-only scoped terminal action. The Host releases the active slot and seat locks, invalidates controller generations, removes result availability and state projection, and marks the record discarded. Normal result/rating code is not called. Ordinary lists omit discarded records; current bound session can still project the terminal notification. The follow-up removes discarded IDs from the ordinary history index and overwrites the current persisted snapshot with a content-free tombstone. Archive pages and terminal metadata retain current server-only storage policy; this is not full physical erasure. Legacy abandon remains for older unscoped paths.
+- A reversible next-party wish is independent of running seats; a configured launch may prepare a new party after a terminal session without unanimous willingness of the entire company. It retains the current room and initializes the next proposal using the published config and explicit wishes. The new party requires its own technical readiness. Terminal controls include staying in the company. Existing game-specific normal-result surfaces remain; discard and Oligarch receive a common notice. Exact organizer/space authority, lost responses, late invitations and old saved sessions still require integration checks.
+
+## Follow-up on PR #398
+
+See [LAUNCH01 consent and discard follow-up](LAUNCH01_CONSENT_DISCARD_FOLLOWUP.md). The active PreferansTable v0.2.0 manifest enables rankings (the v0.1.0 base adapter does not). Its normal settlement explicitly rejects an incomplete pool, and existing house rules do not define a general partial-pool ranking formula. Do not enable early-rated completion using the normal evaluator until a verified partial-result policy exists. Domino and Oligarch do not enable rankings. This corrects the earlier blanket ranking statement below.
+
+See [organizer succession follow-up](LAUNCH01_ORGANIZER_HANDOFF.md) for the next checkpoint and acceptance limits.
+
+See [cross-activity social locations](LAUNCH01_CROSS_ACTIVITY.md) for LAUNCH01E candidate behavior and acceptance limits.
+
+## Acceptance boundary
+
+| Requirement | Status |
+|---|---|
+| L01–L06 | Candidate role-aware invitation, private existing editor, common preparation, launch and late watcher behavior; quick setup, invitation reissue and full integration not verified |
+| L07–L10 | Same config retained; per-player material deltas and reviewed nonmaterial dealer change implemented in follow-up; complete launch recovery and multi-client UI/RTP acceptance outstanding |
+| L11–L14 | Candidate cancellation, next-party and logical discard; physical cleanup/history audit and all terminal views outstanding |
+| L15–L17 | Not implemented. Domino and Oligarch declare rankings=false; the live PreferansTable declares rankings=true but does not yet expose a valid partial-result evaluator. Do not invent ranking formulas or enable early-rated UI until module result policy and unanimous frozen-result vote are implemented and tested. |
+| L18–L19 | Candidate reversible next intent, rematch and terminal cross-game invitation using a bounded retained-social-location registry. Individual consent, scoped media/chat/radio and exact source party fencing; integration and actual RTP acceptance remain open. |
+| L20 | Deputy appointment with explicit consent in modern preparation and scoped sessions; confirmed departure/grace, fresh ACL and module eligibility, automatic deputy handoff or explicit successor claim. Integration/browser acceptance pending; existing explicit transfer remains. |
+| L21–L23 | Legacy paths retained; full backward compatibility, recovery and mixed-release acceptance not verified. |
+
+No changes to media protocol, Room SDK transport, game engines or rating formulas. No new Firestore collection; rule acknowledgment writes use existing logic. Preparation status refresh may add reads; measure before making a cost claim. Full CI, actual UI, multiplayer, RTP and hosted acceptance remain mandatory. Full checkout was not available during candidate generation. Pure policy tests 10/10; six lobby regression tests on the exact pinned lobby source with minimal test contracts 6/6; three pure TS model tests using the exact pinned original and ES5 target 3/3. The rest of the package is not integration-tested. Do not merge this checkpoint as a completed LAUNCH01. Continue the remaining work in the same branch/PR; do not create a separate merge just for this checkpoint.

@@ -48,3 +48,7 @@ See [SP07.5 presentation](SP07_5_PRESENTATION.md) for the live projection transp
 ## SP07.5.1 room dialog and completion contract
 
 Shared RoomDialog is presentation-only. It owns focus, overlay layout and accessible title; it must never decide membership, command legality, scores or results. Modules supply semantic controls from the authorized view. Room setup is a validated, meeting-local draft; a new party does not create a new permanent room. Completion, rematch and sheet animation use server-confirmed transitions; never synthesize a result from an animation or broadcast another player's private projection. See [SP07.5.1 finalization](SP07_5_1_FINALIZATION.md) for acceptance and compatibility constraints.
+
+## Platform design boundary (2026-12-09)
+
+The [Modern Spatial Glass contract](MODERN_SPATIAL_GLASS.md) governs platform controls and supersedes conflicting historical platform style instructions. It does not recolor scene artwork, replace the Room/Activity SDK contracts, or alter the protected Domino and Preferans presentation. Verify scope and baseline screenshots before acceptance.

@@ -14,7 +14,7 @@ after(() => rmSync(out, { recursive: true, force: true }));
 const requireFromHost = createRequire(resolve(root, "frontend/package.json"));
 const tsc = process.env.SAMEPLACE_TEST_TSC || requireFromHost.resolve("typescript/bin/tsc");
 execFileSync(process.execPath, [tsc, "--strict", "--target", "ES2020", "--module", "commonjs", "--outDir", out, source], { stdio: "inherit" });
-const {layoutBoard,readBoard,targets,nearest,free,values,bounds,candidate,returnClearance} = createRequire(join(out,"entry.cjs"))("./geometry.js");
+const {layoutBoard,readBoard,targets,nearest,free,values,bounds,candidate,returnClearance,earlyTurnAllowed,axisAllowed} = createRequire(join(out,"entry.cjs"))("./geometry.js");
 const fixture = JSON.parse(readFileSync(new URL("./domino-geometry.fixture.json", import.meta.url), "utf8"));
 const ports = layout => Object.fromEntries([...layout.ports].map(([id,p])=>[id,p.value]));
 function assertLayout(layout,board){
@@ -27,7 +27,7 @@ function assertLayout(layout,board){
 
 test("real domain board fixtures: three topologies, all prefixes and matching open ends",()=>{
   assert.ok(fixture.length>=100);
-  for(const example of fixture){const board=readBoard(example.board);for(let size=1;size<=board.length;size++)assertLayout(layoutBoard(board.slice(0,size),example.topology),board.slice(0,size));assert.deepEqual(ports(layoutBoard(board,example.topology)),example.ends);}
+  for(const example of fixture){const board=readBoard(example.board);for(let size=1;size<=board.length;size++){const prefix=board.slice(0,size),layout=layoutBoard(prefix,example.topology);assertLayout(layout,prefix);assert.equal(layout.expanded,undefined,JSON.stringify({topology:example.topology,size}));}assert.deepEqual(ports(layoutBoard(board,example.topology)),example.ends);}
 });
 test("second move has a single straight geometry per horizontal logical port",()=>{
   const board=readBoard([{tile:"1:1",parent:null,closed:false}]),layout=layoutBoard(board,"two");
@@ -84,4 +84,18 @@ test("a parallel return leg must leave two tile-width cells clear",()=>{
   const returning={...old,near:{x:2,y:2},far:{x:2,y:1},direction:3,depth:5};
   assert.equal(returnClearance(layout,returning),false);
   assert.equal(returnClearance(layout,{...returning,near:{x:3,y:2},far:{x:3,y:1}}),true);
+});
+
+test("C: central zero, early turns and mandatory seventh horizontal tile",()=>{
+  const board=readBoard([{tile:"1:1",parent:null,closed:false}]);
+  const layout=layoutBoard(board,"two");
+  assert.deepEqual(layout.tiles[0].near,{x:0,y:-.5});
+  assert.deepEqual(layout.tiles[0].far,{x:0,y:.5});
+  assert.equal(earlyTurnAllowed(2,1),false);assert.equal(earlyTurnAllowed(3,1),true);
+  assert.equal(earlyTurnAllowed(3,0),false);assert.equal(earlyTurnAllowed(4,0),true);
+  const row={tile:"1:2",parent:"1:1/1",closed:false};
+  const port={anchor:{x:12,y:0},direction:0,value:1,depth:7,branch:0};
+  assert.equal(axisAllowed(layout,port,row,0),false);
+  assert.equal(axisAllowed(layout,port,row,-1),true);
+  assert.equal(axisAllowed(layout,{...port,anchor:{x:2,y:5},direction:1},row,1),false);
 });

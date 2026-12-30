@@ -18,6 +18,7 @@ from ..rooms.api import PrivateRoute, SlugPath
 from ..rooms.service import RoomError
 from ..rooms.transition_metrics import transition_metrics
 from .ports import ActivityError
+from ..social.company import RosterLimiter
 from .session_models import CreateSession, SessionIntent
 from .templates import TemplateDraft, TemplateLibrary, TemplateRevision
 
@@ -50,6 +51,10 @@ class ListRequest(ConnectionRequest):
     limit: Annotated[int, Field(ge=1, le=20)] = 20
 
 
+class UnfinishedRequest(Contract):
+    offset: Annotated[int, Field(ge=0, le=100)] = 0
+
+
 class TemplateCreateRequest(ConnectionRequest):
     command: TemplateDraft
 
@@ -79,13 +84,17 @@ def make_activity_router(
     router = APIRouter(prefix=prefix, route_class=EnabledRoute, include_in_schema=False)
 
     def execute(actor, host, slug, body, operation, *, mutation=False, activity_id=None):
+        stage = "presence_capture"
         try:
             proof = presence.capture(slug, actor.uid, body.connection_id)
+            stage = "recovery"
             if runtime is not None:
                 runtime.recover(host, actor, slug, proof)
+            stage = "operation"
             if activity_id is not None:
                 proof.require_activity(actor.uid, activity_id)
             result = operation(proof)
+            stage = "response_authorization"
             if isinstance(result, dict) and "session_page" in result:
                 host.authorize_response(actor, slug, result["session_page"])
             if mutation:
@@ -96,17 +105,25 @@ def make_activity_router(
                 except Exception:
                     pass
             if runtime is not None and mutation:
+                stage = "departure"
                 runtime.departure(host, slug, proof.room_id, proof.meeting_id)
+            stage = "response_authorization"
             # Fresh room ACL after commit/read; never return a prior projection to a
             # removed member. The production composition must also invalidate leases.
             host.authorize_response(actor, slug, result)
+            stage = "presence_verify"
             latest = presence.verify(slug, actor.uid, proof)
             if activity_id is not None and proof.scope_members is not None:
                 latest.require_activity(actor.uid, activity_id)
                 if latest.scope_id != proof.scope_id:
                     raise RoomError(409, "RETRY_REALTIME")
             return result
-        except RoomError:
+        except RoomError as error:
+            if error.status in {409, 503}:
+                code = error.code if re.fullmatch(r"[A-Z_]{3,50}", error.code) else "UNKNOWN"
+                logging.getLogger(__name__).info(
+                    "Activity request rejected at %s (%s)", stage, code
+                )
             raise
         except ActivityError as error:
             code = (
@@ -125,7 +142,33 @@ def make_activity_router(
         except Exception as error:
             # Exception text, traceback locals and command data may contain private state.
             logging.getLogger(__name__).warning(
-                "Activity adapter failed (%s)", type(error).__name__
+                "Activity adapter failed at %s (%s)", stage, type(error).__name__
+            )
+            raise RoomError(503, "ACTIVITY_UNAVAILABLE") from None
+
+    unfinished_limiter = RosterLimiter()
+
+    @router.post("/activity/unfinished")
+    def unfinished(
+        body: UnfinishedRequest,
+        actor=Depends(actor_dependency),
+        host=Depends(host_dependency),
+    ):
+        # Account read: no live proof is needed to inspect the actor's own metadata.
+        # Never expose a lifecycle mutation on this path.
+        if runtime is None or not runtime.spaces:
+            raise RoomError(404, "ACTIVITY_NOT_FOUND")
+        if not unfinished_limiter.allow(actor.uid):
+            raise RoomError(429, "RATE_LIMIT")
+        from .unfinished import unfinished_page
+
+        try:
+            return unfinished_page(host, actor, body.offset)
+        except RoomError:
+            raise
+        except Exception as error:
+            logging.getLogger(__name__).warning(
+                "Unfinished directory failed (%s)", type(error).__name__
             )
             raise RoomError(503, "ACTIVITY_UNAVAILABLE") from None
 
@@ -240,6 +283,7 @@ def make_activity_router(
                 offset=body.offset,
                 limit=body.limit,
                 scoped=bool(runtime and runtime.spaces),
+                proof=proof,
             ),
         )
 
@@ -386,7 +430,7 @@ def make_activity_router(
                     LobbyRequest(connection_id=body.connection_id, action="view"),
                 )
                 sessions = host.list_sessions(
-                    actor, slug, include_id=proof.scope_activity, scoped=runtime.spaces
+                    actor, slug, include_id=proof.scope_activity, scoped=runtime.spaces, proof=proof
                 )
                 host.authorize_response(actor, slug, sessions)
                 return {

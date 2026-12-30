@@ -1,0 +1,13 @@
+# Design foundation — candidate 1
+
+Baseline inspected: 68892ddbd717d07ea4f1ca0f87328c625e883b94 (PR #397). Open PR #398 changes activity launch/lifecycle; open PR #370 changes realtime activity and social API. Preserve their work and rebuild any conflicting patch against the merged baseline. Package installer verifies every touched Git blob and rejects overlapping changes before switching branch.
+
+Prepared scope: catalogue-scoped palette/material tokens, green/blue/turquoise/lime and system/light/dark, revision-fenced private preference endpoint, per-account cache and explicit legacy import, reduced-effects toggle, shared primitive starting set, owner-only sample gallery, right account group, owner-only footer and hidden sidebar shortcuts, canonical visual documentation, static guard in CI, expanded theme and HTTP regression tests. No room or game renderer files changed. No new dependencies or recurring network requests.
+
+Not yet verified: full repository TypeScript/lint/build, locked Ruff, actual ASGI tests, full CI, authenticated browser checks, performance measurements and real game screenshot comparisons. This package is a candidate, not release acceptance. The existing browser fixture is synthetic, not a screenshot of a real game. The complete inventory of old page styles and all shared components, actual gallery/browser coverage, protected-game screenshot baseline and remaining migration must be completed before claiming PR 1 is done. Keep old game baselines current with parallel changes, not frozen to this package's commit. Do not merge if any check fails.
+
+## Candidate 2 — continuation of Draft PR #399
+
+Candidate 1 published at `ccaa188747f13006c5fff15fda06db766f783fd3`, with all 33 expected files present and GitHub CI run 48410278018 reporting success. Owner reported local checks green after Ruff formatting. Candidate 2 adds native shared controls, independent gallery sample state, a platform-only palette positioning fix, stylesheet ownership inventory and synthetic browser isolation checks. Do not reset or replace the existing branch or open a second PR. No game renderer, backend command, permission or SDK lifecycle changes in this checkpoint. The new browser checks run after frontend CI; the optional main-baseline comparison is required locally for this design PR.
+
+Open gates: actual local/CI candidate 2 checks, real protected-game screenshot comparison on equivalent states, authenticated profile/theme verification across two accounts/devices, comprehensive inline-style and consumer migration audit, and representative runtime performance measurements. CI for candidate 1 does not establish those results. No production changes or merge authorization implied.

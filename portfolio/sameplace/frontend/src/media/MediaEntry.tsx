@@ -32,5 +32,8 @@ export function MediaEntry({provider,view,audio}:{provider:RefObject<MediaProvid
     if(request.choice.camera&&!view.camera)void request.provider.toggle("video",audio.camera);
   },[state,provider,view.microphone,view.camera,audio.microphone,audio.camera]);
   if(dismissed||!state||state.occupied||state.joined||view.restoring)return null;
-  return <Prompt close={()=>setDismissed(true)} start={choice=>{const current=provider.current;if(!current)return;pending.current={choice,provider:current,meeting:state.meeting_id};setDismissed(true);current.join();}}/>;
+  const start=(choice:Choice)=>{const current=provider.current;if(!current)return;pending.current={choice,provider:current,meeting:state.meeting_id};setDismissed(true);current.join();};
+  // Declining device capture is not leaving the media session. The normal
+  // scoped join admits inbound streams with both local tracks disabled.
+  return <Prompt close={()=>start({mic:false,camera:false})} start={start}/>;
 }

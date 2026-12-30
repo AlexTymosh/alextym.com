@@ -111,3 +111,88 @@ def test_room_grant_and_admin_guard():
         )
     with pytest.raises(ValidationError):
         RoomActivities(included=["preferans"], excluded=["preferans"])
+
+
+def test_catalogue_copy_is_revisioned_and_policy_only_changes_preserve_it():
+    from sameplace.activities.catalogue import CATALOGUE_KEY
+
+    store = MemoryStore()
+    service = CatalogueService(store)
+    policy = EntryPolicy(availability="global", publication="published")
+    command = CatalogueChange(
+        request_id=uuid4().hex,
+        revision=0,
+        activity="preferans",
+        policy=policy,
+        description_text="  Custom game rules  ",
+    )
+
+    def description(result):
+        item = next(item for item in result["items"] if item["id"] == "preferans")
+        return item["description_text"]
+
+    with pytest.raises(RoomError) as error:
+        service.change(Actor(uid="guest"), command)
+    assert error.value.code == "ACCESS_DENIED"
+    assert not store.records
+    result = service.change(OWNER, command)
+    assert description(result) == "Custom game rules"
+    assert access(store).allows_new()
+    before = store.records.copy()
+    assert description(service.change(OWNER, command)) == "Custom game rules"
+    assert store.records == before
+    with pytest.raises(RoomError) as error:
+        service.change(OWNER, command.model_copy(update={"request_id": uuid4().hex}))
+    assert error.value.code == "STALE_VERSION"
+    assert store.records == before
+    assert description(change(service, 1, availability="global", publication="published")) == (
+        "Custom game rules"
+    )
+    clear = CatalogueChange(
+        request_id=uuid4().hex,
+        revision=2,
+        activity="preferans",
+        policy=policy,
+        description_text=None,
+    )
+    assert description(service.change(OWNER, clear)) is None
+    assert store.records[CATALOGUE_KEY]["descriptions"] == {}
+    assert access(store).allows_new()
+
+
+def test_catalogue_policy_only_receipt_keeps_legacy_fingerprint():
+    import json
+
+    from sameplace.rooms.service import hash_value
+
+    store = MemoryStore()
+    service = CatalogueService(store)
+    command = CatalogueChange(
+        request_id=uuid4().hex,
+        revision=0,
+        activity="preferans",
+        policy=EntryPolicy(publication="published"),
+    )
+    service.change(OWNER, command)
+    key = "command_" + hash_value(OWNER.uid + "\0" + command.request_id)
+    legacy = command.model_dump(exclude={"description_text"})
+    expected = hash_value(
+        json.dumps(["catalogue.change", "catalogue", legacy], sort_keys=True, ensure_ascii=True)
+    )
+    assert store.records[key]["fingerprint"] == expected
+    assert service.change(OWNER, command)["revision"] == 1
+    with pytest.raises(RoomError) as error:
+        service.change(OWNER, command.model_copy(update={"description_text": None}))
+    assert error.value.code == "REQUEST_CONFLICT"
+
+
+@pytest.mark.parametrize("value", ["", "   ", "x" * 501, 123, ["bad"]])
+def test_catalogue_copy_rejects_invalid_text(value):
+    with pytest.raises(ValidationError):
+        CatalogueChange(
+            request_id=uuid4().hex,
+            revision=0,
+            activity="preferans",
+            policy=EntryPolicy(),
+            description_text=value,
+        )

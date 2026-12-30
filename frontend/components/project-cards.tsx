@@ -58,9 +58,9 @@ function ProjectCaseStudy({ project }: { project: ProjectCard }) {
       <div>
         {overview && <figure className={styles.preview}>
           <a className={styles.previewLink} href={overview.preview.src} target="_blank" rel="noopener noreferrer"
-            aria-label={`View ${project.title} screenshot (opens in a new tab)`}>
+            aria-label={`View ${project.title} ${overview.preview.kind === "concept" ? "concept artwork" : "screenshot"} (opens in a new tab)`}>
             <Image className={styles.previewImage} src={overview.preview.src} alt={overview.preview.alt}
-              width={1440} height={900} sizes="(max-width: 760px) calc(100vw - 5rem), (max-width: 1100px) 45vw, 480px" />
+              width={overview.preview.width ?? 1440} height={overview.preview.height ?? 900} sizes="(max-width: 760px) calc(100vw - 5rem), (max-width: 1100px) 45vw, 480px" />
           </a>
           <figcaption>{overview.preview.caption} · Select to enlarge</figcaption>
         </figure>}
@@ -72,7 +72,9 @@ function ProjectCaseStudy({ project }: { project: ProjectCard }) {
         <p>{overview.approach}</p>
         <div className={styles.explore}>
           <h3>Inside the demo</h3>
-          <ul>{overview.highlights.map((highlight) => <li key={highlight}>{highlight}</li>)}</ul>
+          <ul>{overview.highlights.map((highlight) => typeof highlight === "string"
+            ? <li key={highlight}>{highlight}</li>
+            : <li key={highlight.label}><strong>{highlight.label}:</strong> {highlight.description}</li>)}</ul>
         </div>
       </div>}
     </div>
@@ -80,10 +82,10 @@ function ProjectCaseStudy({ project }: { project: ProjectCard }) {
       {project.technologies.map((technology) => <li key={technology}>{technology}</li>)}
     </ul>
     <div className={styles.caseFooter}>
-      <span>{project.id === "preferans"
+      <span>{overview?.footer ?? (project.id === "preferans"
         ? "Private beta · Three-player card game · Invitation-only access; no public player data."
-        : "Concept prototype · Synthetic data, with support for importing, processing and exporting your own datasets."}</span>
-      <Link className={styles.demoLink} href={project.path} aria-label={`Open ${project.title} demo`}>
+        : "Concept prototype · Synthetic data, with support for importing, processing and exporting your own datasets.")}</span>
+      <Link className={styles.demoLink} href={project.path} prefetch={project.id === "sameplace" ? false : undefined} aria-label={`Open ${project.title} demo`}>
         Open demo
       </Link>
     </div>

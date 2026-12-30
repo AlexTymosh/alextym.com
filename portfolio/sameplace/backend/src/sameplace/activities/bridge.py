@@ -8,6 +8,7 @@ activation. Never hold the Hub lock across a transaction or external callback.
 from ..rooms.service import require
 from .host import MeetingProof
 from .spaces import space_members
+from .social_locations import joined_space
 
 
 class HubPresence:
@@ -20,6 +21,14 @@ class HubPresence:
         with self.hub.lock:
             require(self.hub.alive(slug, uid, connection), 409, "JOIN_MEETING_REQUIRED")
             meeting = self.hub.meetings[slug]
+            scope = (
+                (
+                    joined_space(meeting, meeting.people[uid].public_id)
+                    or getattr(meeting, "activity_space", None)
+                )
+                if self.spaces
+                else None
+            )
             return MeetingProof(
                 room_id=meeting.room_id,
                 meeting_id=meeting.id,
@@ -31,13 +40,10 @@ class HubPresence:
                     )
                 ),
                 connection=connection,
-                scope_members=tuple(sorted(space_members(meeting))) if self.spaces else None,
-                scope_id=meeting.activity_space.id
-                if self.spaces and meeting.activity_space
-                else None,
-                scope_activity=meeting.activity_space.activity_id
-                if self.spaces and meeting.activity_space
-                else None,
+                scope_members=tuple(sorted(space_members(meeting, scope))) if self.spaces else None,
+                scope_id=scope.id if self.spaces and scope else None,
+                departed_public_ids=scope.confirmed_departures() if self.spaces and scope else (),
+                scope_activity=scope.activity_id if self.spaces and scope else None,
             )
 
     def verify(self, slug, uid, proof):

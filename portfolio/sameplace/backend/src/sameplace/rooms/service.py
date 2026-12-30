@@ -7,6 +7,8 @@ import time
 from collections.abc import Callable
 from uuid import uuid4
 
+from ..decor.retirement import interior_allowed
+from .catalogue_cover import read_cover
 from .store import Store
 
 MAX_MEMBERS = 100
@@ -107,6 +109,10 @@ def view(room, uid):
     from ..activities.catalogue_models import RoomActivities
 
     result["activities"] = RoomActivities.model_validate(room.get("activities", {})).model_dump()
+    if item and room["status"] == "active":
+        cover = read_cover(room.get("catalogue_cover"))
+        if cover is not None:
+            result["catalogue_cover"] = cover
     if item and "video_preferences" in item:
         result["video_preferences"] = item["video_preferences"].copy()
     if own and room.get("place_id"):
@@ -211,8 +217,20 @@ class RoomService:
         now = self.now()
         event = uuid4().hex
         key = "command_" + hash_value(actor.uid + "\0" + command.request_id)
+        payload = command.model_dump()
+        if action == "room.create" and not payload.get("invite_excluded_targets"):
+            payload.pop("invite_excluded_targets", None)
+        if action == "social.profile":
+            # Old clients and receipts lack these optional preferences.
+            for field in ("salutation", "directory_visibility"):
+                if payload.get(field) is None:
+                    payload.pop(field, None)
+        if action == "catalogue.change" and "description_text" not in command.model_fields_set:
+            # Preserve the exact fingerprint of policy-only receipts created by older versions.
+            # Explicit null is a distinct command: it clears the custom description.
+            payload.pop("description_text", None)
         fingerprint = hash_value(
-            json.dumps([action, subject, command.model_dump()], sort_keys=True, ensure_ascii=True)
+            json.dumps([action, subject, payload], sort_keys=True, ensure_ascii=True)
         )
 
         def execute(unit):
@@ -225,7 +243,9 @@ class RoomService:
                     and action in {"room.create", "place.assign"}
                     and getattr(command, "new_place_name", None) is None
                 ):
-                    legacy = command.model_dump(exclude={"new_place_name"})
+                    legacy = {
+                        key: value for key, value in payload.items() if key != "new_place_name"
+                    }
                     matches = previous["fingerprint"] == hash_value(
                         json.dumps([action, subject, legacy], sort_keys=True, ensure_ascii=True)
                     )
@@ -234,7 +254,9 @@ class RoomService:
                     and hasattr(command, "questionnaire")
                     and command.questionnaire is None
                 ):
-                    legacy = command.model_dump(exclude={"questionnaire"})
+                    legacy = {
+                        key: value for key, value in payload.items() if key != "questionnaire"
+                    }
                     matches = previous["fingerprint"] == hash_value(
                         json.dumps([action, subject, legacy], sort_keys=True, ensure_ascii=True)
                     )
@@ -250,7 +272,11 @@ class RoomService:
                             and getattr(command, "new_place_name", None) is not None
                         ):
                             continue
-                        legacy = command.model_dump(exclude=legacy_excludes)
+                        legacy = {
+                            key: value
+                            for key, value in payload.items()
+                            if key not in legacy_excludes
+                        }
                         if previous["fingerprint"] == hash_value(
                             json.dumps([action, subject, legacy], sort_keys=True, ensure_ascii=True)
                         ):
@@ -403,6 +429,7 @@ class RoomService:
                     deny()
                 return view(room, actor.uid), False
             require(actor.platform_owner or index["approved"])
+            require(interior_allowed(command.interior), 409, "TEMPLATE_RETIRED")
             current = policy(unit)
             require(actor.platform_owner or len(index["owned"]) < 3, 409, "OWNER_LIMIT")
             require(len(index["rooms"]) < MAX_INDEX, 409, "MEMBERSHIP_LIMIT")
@@ -434,6 +461,11 @@ class RoomService:
             if command.activities is not None:
                 require(command.activities.known_selection(), 422, "ACTIVITY_NOT_FOUND")
                 room["activities"] = command.activities.model_dump()
+            require(
+                not set(command.invite_targets) & set(command.invite_excluded_targets),
+                422,
+                "INVALID_REQUEST",
+            )
             if (
                 command.invite_groups
                 or command.invite_targets
@@ -480,6 +512,9 @@ class RoomService:
             result_extra = {}
             if action == "update":
                 require(
+                    interior_allowed(command.interior, room["interior"]), 409, "TEMPLATE_RETIRED"
+                )
+                require(
                     command.capacity <= policy(unit)["limits"]["capacity_ceiling"],
                     409,
                     "CAPACITY_LIMIT",
@@ -499,6 +534,9 @@ class RoomService:
                     )
                     room["activities"] = command.activities.model_dump()
             elif action == "design":
+                require(
+                    interior_allowed(command.interior, room["interior"]), 409, "TEMPLATE_RETIRED"
+                )
                 require(
                     command.interior != "gazebo_v19" or room["capacity"] <= 6, 409, "CAPACITY_LIMIT"
                 )

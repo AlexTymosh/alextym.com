@@ -1,5 +1,7 @@
 # Room SDK — implementation and extension contract
 
+> SP-MUSIC is a planned extension of the existing room-owned audio boundary. See [product requirements](SP_MUSIC_REQUIREMENTS.ru.md), [architecture candidate](SP_MUSIC_ARCHITECTURE.md) and [delivery plan](SP_MUSIC_PLAN.md). No wire contract or runtime change is implied by M00.
+
 > Current product standard: [Room & Activity Lifecycle v2.0](SAMEPLACE_ROOM_ACTIVITY_LIFECYCLE_SPECIFICATION.ru.md). ROOM01 (#388) requires individual entry and strict media scope protocol 2; the legacy `isolate` flag no longer enables shared AV. [ROOM01B](ROOM01B_NAVIGATION_AND_MEDIA.md) describes the navigation follow-up. Historical details below that conflict with the approved standard or implementation status must not be used as new contracts.
 
 > ROOM01C adds an independent, bounded meeting-local chat with a fresh live membership generation, separate common history and current-location-only authorization. See [ROOM01C location chat](ROOM01C_LOCATION_CHAT.md). Radio and full transition reconciliation remain outstanding.
@@ -13,6 +15,10 @@
 > ROOM01G adds [bounded private conversation recovery](ROOM01G_GOSSIP_RECOVERY.md). Recovery grants are tied to the original live conversation and authenticated participant, not the generic gossip location.
 
 > ROOM01H adds [multi-tab media ownership checks](ROOM01H_MULTITAB_MEDIA.md). Connection cleanup reconciles media endpoints even when another tab preserves account presence; the current one-publisher policy remains unchanged.
+
+> ROOM01I adds a [real local transport acceptance harness](ROOM01I_RTP_ACCEPTANCE.md) using the production mesh and local ASGI server. This is verification infrastructure, not a certification.
+
+> [LAUNCH01A](LAUNCH01A_CONSENT_FOUNDATION.md) begins the common activity preparation follow-up: unchanged configuration preserves consent, and game masters must explicitly consent. ROOM01 local RTP evidence is recorded without certifying hosted acceptance.
 
 ## 1. Scope
 

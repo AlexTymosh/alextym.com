@@ -8,7 +8,7 @@ const url=s=>"data:text/javascript;base64,"+Buffer.from(s).toString("base64");
 function compile(path){const source=readFileSync(new URL(`../frontend/src/media/${path}`,import.meta.url),"utf8");return ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2020,module:ts.ModuleKind.ESNext}}).outputText;}
 const types=url(compile("types.ts"));
 const effects=url('export const processBackground=(...args)=>globalThis.__r06Effect(...args);');
-const source=compile("mesh.ts").replace('"./types"',JSON.stringify(types)).replace('"./effects"',JSON.stringify(effects)).replace('"./video-policy"',JSON.stringify(url(compile("video-policy.ts")))).replace('"./scope-fence"',JSON.stringify(url(compile("scope-fence.ts"))));
+const source=compile("mesh.ts").replace('"./types"',JSON.stringify(types)).replace('"./effects"',JSON.stringify(effects)).replace('"./video-policy"',JSON.stringify(url(compile("video-policy.ts")))).replace('"./scope-fence"',JSON.stringify(url(compile("scope-fence.ts")))).replace('"./music-quality"',JSON.stringify(url(compile("music-quality.ts"))));
 const {MeshProvider}=await import(url(source));
 const settle=()=>new Promise(resolve=>setTimeout(resolve,0));
 const raw=[];

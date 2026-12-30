@@ -28,6 +28,14 @@
 .history { min-width:0; display:grid; gap:.5rem; }
 .history > div { display:flex; gap:.4rem; flex-wrap:wrap; }
 .history ul { padding-left:1.2rem; margin:.2rem 0; display:grid; gap:.35rem; }
+
+/* UX06A: host owns the anchor and stacking context; passive content never intercepts a pointer. */
+.gamePromptLayer{position:absolute;inset-inline:0;bottom:0;z-index:12;display:flex;flex-direction:column;align-items:flex-start;gap:5px;padding:4px;box-sizing:border-box;min-width:0;max-height:min(42dvh,280px);overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;pointer-events:none;scrollbar-width:thin}
+.gamePromptLayer>*{flex:none;max-width:100%;min-width:0;pointer-events:auto}
+.gamePromptLayer:empty,.gamePromptLayer>*:empty{display:none}
+.gamePrompt{display:grid;gap:6px;box-sizing:border-box;min-width:0;max-width:100%;overflow-wrap:anywhere}
+.gamePrompt[data-game-prompt=hint],.gamePrompt[data-game-prompt=notification],.gamePrompt[data-game-prompt=announcement]{pointer-events:none}
+.gamePrompt button,.gamePrompt select{max-width:100%;white-space:normal}
 .history table { width:100%; border-collapse:collapse; font-size:.78rem; table-layout:auto; }
 .history th,.history td { text-align:left; padding:.2rem; border-bottom:1px solid #826b4766; overflow-wrap:anywhere; }
 
@@ -59,3 +67,9 @@
 .dominoTheme .drawer button,.dominoTheme .drawer summary{border-radius:12px;background:#6240218f;color:#fff0d1}
 .dominoTheme .exit{color:#ff9994!important;border-color:#b9554f99;background:#59241d44}
 @media(max-width:800px){.dominoTheme .menu{gap:5px}.dominoTheme .menu .button,.dominoTheme .menu button,.dominoTheme .exit{padding:6px 8px;font-size:.75rem}.dominoTheme .menuItem:first-child .drawer,.dominoTheme .menuItem:last-child .drawer,.dominoTheme .drawer{position:fixed;top:clamp(60px,15dvh,120px);left:50%;right:auto;width:min(350px,88vw);transform:translateX(-50%)}}
+
+/* Domino-only menu: leave Preferans and generic chrome unchanged. */
+.dominoTheme .menu .button,.dominoTheme .menu .exit{max-width:100%;min-width:0}
+.dominoTheme .menuItem:first-child .drawer{left:0;right:auto;transform:none}
+.dominoTheme .menuItem:last-child .drawer{left:auto;right:0;transform:none}
+@media(max-width:1050px){.dominoTheme .menuItem:first-child .drawer,.dominoTheme .menuItem:last-child .drawer,.dominoTheme .drawer{position:fixed;top:clamp(48px,12dvh,100px);left:50%;right:auto;transform:translateX(-50%);width:min(350px,calc(100vw - 24px));max-height:calc(100dvh - clamp(48px,12dvh,100px) - 16px)}}

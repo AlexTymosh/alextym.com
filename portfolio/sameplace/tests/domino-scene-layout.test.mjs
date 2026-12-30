@@ -13,7 +13,7 @@ after(()=>rmSync(out,{recursive:true,force:true}));
 const host=createRequire(resolve(root,"frontend/package.json"));
 const tsc=process.env.SAMEPLACE_TEST_TSC||host.resolve("typescript/bin/tsc");
 execFileSync(process.execPath,[tsc,"--strict","--target","ES5","--lib","ES2020,DOM","--module","commonjs","--outDir",out,source],{stdio:"inherit"});
-const {opponentPositions,activityScale,insideRect,pickPayload,stockPosition,stockRows,orderHand,displayHalves,mergeHandOrder,moveHandTile,remainingDoubleMoves,enlargeFrame,randomStock,uniqueMove,fixedBoardMetrics,dealSeconds,resolveMatchingMove,canDisplayHand}=createRequire(join(out,"entry.cjs"))("./scene-layout.js");
+const {opponentPositions,activityScale,activityTableScale,activityBoardHeightLimit,activityBoardReferenceWidth,insideRect,pickPayload,stockPosition,stockRows,orderHand,displayHalves,mergeHandOrder,moveHandTile,remainingDoubleMoves,enlargeFrame,randomStock,uniqueMove,fixedBoardMetrics,dealSeconds,resolveMatchingMove,canDisplayHand}=createRequire(join(out,"entry.cjs"))("./scene-layout.js");
 test("all opponent positions are unique, preserve left/right and opposing seat for four",()=>{
   for(let n=1;n<=6;n++){const positions=opponentPositions(n);assert.equal(positions.length,n);assert.equal(new Set(positions).size,n);}
   assert.deepEqual(opponentPositions(2),["leftTop","rightTop"]);
@@ -138,4 +138,19 @@ test("display-only hand requires the current scoped player packet",()=>{
   assert.equal(canDisplayHand(true,true,false,true,"spectator",1,h),false);
   assert.equal(canDisplayHand(false,true,false,true,"player",null,h),false);
   assert.equal(canDisplayHand(false,true,false,true,"player",1,undefined),false);
+});
+
+test("SP-UX2-B2 physical table follows half of the UI scale delta",()=>{
+  for(const [ui,expected] of [[70,.85],[80,.9],[90,.95],[100,1],[110,1.05],[120,1.1],[140,1.2],[160,1.3]])assert.equal(activityTableScale(ui),expected);
+  assert.equal(activityTableScale(undefined),1);assert.equal(activityTableScale(NaN),1);
+  assert.equal(activityBoardHeightLimit(768,340),428);assert.equal(activityBoardHeightLimit(360,300),96);assert.equal(activityBoardHeightLimit(NaN,50),96);
+});
+
+test("R05: nominal canvas width is independent of half-rate physical table scaling and cap",()=>{
+  for(const grid of [320,690,1200])for(const fraction of [.9,1])for(const ui of [70,80,100,120,140,160]){
+    const actual=grid*Math.min(1,fraction*activityTableScale(ui)),canvas=actual-24;
+    assert.ok(Math.abs(activityBoardReferenceWidth(canvas,actual,ui,fraction)-(grid*fraction-24))<1e-8,JSON.stringify({grid,fraction,ui}));
+  }
+  assert.equal(activityBoardReferenceWidth(200,224,100,NaN),200);
+  assert.equal(activityBoardReferenceWidth(0,0,100,.9),1);
 });

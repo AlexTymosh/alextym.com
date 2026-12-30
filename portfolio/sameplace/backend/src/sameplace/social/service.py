@@ -13,10 +13,10 @@ from ..rooms.service import (
     room_key,
     hash_value,
 )
-from .models import Privacy
+from .models import Appearance, Privacy
 from .local_chat import LocalChatError
 from ..rooms.transition_metrics import transition_metrics
-from .directory_policy import eligible, profile_directory, update_directory
+from .directory_policy import directory_listed, eligible, profile_directory, update_directory
 from .company import visible, contact_for
 
 DAY = 86400000
@@ -225,6 +225,7 @@ class SocialService:
                 **public(person),
                 "privacy": person["privacy"],
                 "friends": friends,
+                "appearance": Appearance.model_validate(person.get("appearance", {})).model_dump(),
                 **profile_directory(person),
                 "account_name": account.get("name", ""),
                 "photo_url": account.get("photo_url"),
@@ -235,6 +236,26 @@ class SocialService:
             }
 
         return self.store.run(read)
+
+    def set_appearance(self, actor, command):
+        """Private preference update; no profile broadcast or room revision change."""
+        require(command.account_uid == actor.uid, 403, "ACCESS_DENIED")
+
+        def execute(unit):
+            person = self._scope(unit, actor)
+            current = Appearance.model_validate(person.get("appearance", {}))
+            if command.revision != current.revision:
+                return {"appearance": current.model_dump(), "conflict": True}
+            desired = command.model_dump(exclude={"account_uid"})
+            if current.revision > 0 and desired == current.model_dump():
+                return {"appearance": current.model_dump(), "conflict": False}
+            require(current.revision < 9007199254740991, 409, "STALE_VERSION")
+            desired["revision"] += 1
+            person["appearance"] = desired
+            save(unit, person)
+            return {"appearance": desired, "conflict": False}
+
+        return self.store.run(execute)
 
     def set_profile(self, actor, command):
         def execute(unit, now, previous):
@@ -255,6 +276,10 @@ class SocialService:
                 person["questionnaire"] = {
                     key: value for key, value in command.questionnaire.items() if value
                 }
+            if command.salutation is not None:
+                person["salutation"] = command.salutation
+            if command.directory_visibility is not None:
+                person["directory_visibility"] = command.directory_visibility
             update_directory(unit, actor, person, command, self.directory_access)
             save(unit, person)
             return {
@@ -325,6 +350,7 @@ class SocialService:
             else:
                 require(not blocked(left, right), 404, "PROFILE_NOT_FOUND")
                 if action == "request":
+                    require(directory_listed(right), 404, "PROFILE_NOT_FOUND")
                     require(old is None and reciprocal is None, 409, "FRIEND_STATE")
                     require(
                         len(left["friends"]) < MAX_FRIENDS and len(right["friends"]) < MAX_FRIENDS,

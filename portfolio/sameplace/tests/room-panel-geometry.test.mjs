@@ -1,0 +1,21 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {execFileSync} from "node:child_process";
+import {mkdtempSync,rmSync} from "node:fs";
+import {tmpdir} from "node:os";
+import {join,resolve} from "node:path";
+import {fileURLToPath} from "node:url";
+import {createRequire} from "node:module";
+const root=fileURLToPath(new URL("../../../",import.meta.url)),host=createRequire(resolve(root,"frontend/package.json"));
+const src=resolve(root,"portfolio/sameplace/frontend/src"),out=mkdtempSync(join(tmpdir(),"panel-geometry-"));
+let panelGeometry;
+try{execFileSync(process.execPath,[process.env.SAMEPLACE_TEST_TSC||host.resolve("typescript/bin/tsc"),"--strict","--target","ES2020","--module","commonjs","--rootDir",src,"--outDir",out,join(src,"design-system/room-panel-geometry.ts")]);({panelGeometry}=createRequire(join(out,"loader.cjs"))("./design-system/room-panel-geometry.js"));}finally{rmSync(out,{recursive:true,force:true});}
+const b=(left,top,right,bottom)=>({left,top,right,bottom});
+const view=b(0,0,1440,900);
+test("flush to stage below external header",()=>assert.deepEqual(panelGeometry(b(0,48,1440,900),view,48,1),{top:0,height:852,right:0,width:1440}));
+test("internal overlay header reserves precisely its actual height",()=>assert.deepEqual(panelGeometry(b(20,30,1020,830),view,108,1),{top:78,height:722,right:0,width:1000}));
+test("clip to viewport on both axes",()=>assert.deepEqual(panelGeometry(b(-40,-100,1500,1100),view,20,1),{top:120,height:880,right:60,width:1440}));
+test("CSS zoom 80, 100 and 140 percent",()=>{for(const z of [.8,1,1.4]){const g=panelGeometry(b(0,0,800*z,500*z),view,50*z,z);for(const [k,v] of Object.entries({top:50,height:450,right:0,width:800}))assert.ok(Math.abs(g[k]-v)<1e-8,k);}});
+test("visual viewport offset is respected",()=>assert.deepEqual(panelGeometry(b(0,0,1000,1000),b(100,200,700,800),50,1),{top:200,height:600,right:300,width:600}));
+test("no available vertical space or horizontal space",()=>{assert.equal(panelGeometry(b(0,920,100,1000),view,950,1).height,0);assert.equal(panelGeometry(b(1500,0,1600,500),view,undefined,1).width,0);assert.equal(panelGeometry(b(0,0,100,200),view,300,1).height,0);});
+test("missing header and invalid scale are safe",()=>{for(const z of [0,NaN,-1,Infinity])assert.deepEqual(panelGeometry(b(5,10,105,210),view,undefined,z),{top:0,height:200,right:0,width:100});});

@@ -72,7 +72,9 @@ def access_for(unit, room, uid, ref):
 
 
 def project(unit, room=None):
-    current = catalogue(unit)
+    stored = _stored(unit)
+    current = _effective(stored)
+    descriptions = stored.get("descriptions", {})
     selection = settings(room) if room is not None else None
     user_licences = (
         owner_licences(unit, room)
@@ -99,6 +101,7 @@ def project(unit, room=None):
                 category=spec.category,
                 label=spec.label,
                 description_key=spec.description_key,
+                description_text=descriptions.get(key),
                 **policy.model_dump(),
                 implemented=spec.implemented,
                 enabled=decision.enabled,
@@ -136,7 +139,15 @@ class CatalogueService:
             # Do not materialize other defaults; retain unrecognized entries for rollback.
             entries = dict(stored["entries"])
             entries[command.activity] = command.policy.model_dump()
-            unit.set(CATALOGUE_KEY, {"revision": stored["revision"] + 1, "entries": entries})
+            next_record = {**stored, "revision": stored["revision"] + 1, "entries": entries}
+            if "description_text" in command.model_fields_set:
+                descriptions = dict(stored.get("descriptions", {}))
+                if command.description_text is None:
+                    descriptions.pop(command.activity, None)
+                else:
+                    descriptions[command.activity] = command.description_text
+                next_record["descriptions"] = descriptions
+            unit.set(CATALOGUE_KEY, next_record)
             return project(unit), True
 
         return self.rooms.execute_command(actor, "catalogue.change", "catalogue", command, execute)

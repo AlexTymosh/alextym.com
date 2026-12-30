@@ -162,3 +162,23 @@
 .dominoRecovery>strong{background:rgb(255 237 224 / .15);color:#ffb9b2;text-shadow:0 2px 5px #2c0b08;border-color:#c35d55;box-shadow:0 6px 18px #0004}
 .dominoRecovery .recoveryExit{position:absolute;top:12px;right:14px;color:#ffe5df;background:#4e3326;border:1px solid #a97063;border-radius:7px;padding:8px 12px;text-decoration:none;display:flex;align-items:center;gap:5px;pointer-events:auto;z-index:2}
 .dominoRecovery .recoveryExit svg{width:19px;height:19px}
+
+/* Explicit ordinary-room static portrait only. Never targets game or layered media. */
+.avatarFrame[data-ordinary-portrait] { isolation:isolate;background:#26312f; }
+.avatarFrame[data-ordinary-portrait] .avatar,.avatarFrame[data-ordinary-portrait] .avatarPhoto { animation:none;transform:none; }
+.avatarFrame[data-ordinary-portrait] .staticPortraitBackdrop { position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:blur(12px) brightness(.58);transform:scale(1.12);pointer-events:none; }
+.avatarFrame[data-ordinary-portrait] .avatarPhoto { object-fit:contain;pointer-events:none; }
+.avatarFrame[data-ordinary-portrait] img[hidden] { display:none; }
+.avatarFrame[data-ordinary-portrait]:after { opacity:1;animation:none;background:linear-gradient(180deg,#00000008,transparent 30%,transparent 72%,#00000024); }
+
+/* NAV01: room chrome overlays the existing scene, not a second layout row. */
+.meetingShell[data-unified-room-chrome=true]{position:relative}
+.meetingShell[data-unified-room-chrome=true] .roomMain[data-domino-recovery=true]{min-height:0}
+.meetingShell[data-unified-room-chrome=true] .gossipRoom{border-radius:0}
+
+/* NAV02: preserve composer geometry in the shared conversation panel. */
+.chatPanel{background:transparent!important;color:var(--ink);height:100%;min-height:0;flex:1 1 0;overflow:hidden}
+.chatPanel>.chat{min-height:0;max-height:none;flex:1 1 0;overflow:auto}
+.chatPanel>form{flex:none;margin-top:auto}
+.chatPanel .chatOwn{color:var(--ink);background:color-mix(in srgb,var(--surface) 80%,var(--sp-primary) 20%)}.chatPanel .chatOther{color:var(--ink);background:color-mix(in srgb,var(--surface) 92%,var(--ink) 8%)}
+.chatPanel>p,.chatPanel form small{color:var(--muted,#67736e)}

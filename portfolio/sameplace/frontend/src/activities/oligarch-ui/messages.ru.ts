@@ -1,5 +1,15 @@
 /** Module-owned presentation copy. Host locale remains independent. */
 export const MESSAGES = {
+  "room_manage_game": {
+    "ru": "Управление партией",
+    "en": "Game management",
+    "uk": "Керування партією"
+  },
+  "room_game_settings": {
+    "ru": "Настройки игровой области",
+    "en": "Game area settings",
+    "uk": "Налаштування ігрової області"
+  },
   "participants": {
     "ru": "Участники игры",
     "en": "Game participants",

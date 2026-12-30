@@ -152,10 +152,13 @@ test("SP05 controller uses one offer, explicit capture, moderator mute and teard
   class Track {constructor(kind){this.kind=kind;this.readyState="live";}stop(){this.readyState="ended";}}
   class Stream {constructor(tracks=[]){this.tracks=tracks;}getTracks(){return this.tracks;}addTrack(track){this.tracks.push(track);}}
   class FakePeer {
-    constructor(){this.transceivers=[];this.remoteDescription=null;this.connectionState="new";this.closed=false;peers.push(this);}
-    addTransceiver(kind){this.transceivers.push({direction:"sendrecv",receiver:{track:{kind}},sender:{track:null,async replaceTrack(track){this.track=track;},getParameters(){return {encodings:[{}]};},async setParameters(){}}});}
+    constructor(){this.transceivers=[];this.localDescription=null;this.remoteDescription=null;this.connectionState="new";this.closed=false;peers.push(this);}
+    addTransceiver(kind){this.transceivers.push({mid:null,direction:"sendrecv",receiver:{track:new Track(kind)},sender:{track:null,async replaceTrack(track){this.track=track;},getParameters(){return {encodings:[{}]};},async setParameters(){}}});}
     getTransceivers(){return this.transceivers;}
-    async createOffer(){return {type:"offer",sdp:"v=0"};}async setLocalDescription(){}async setRemoteDescription(value){this.remoteDescription=value;}
+    // Model the two legacy m-lines and negotiated MID assignment, not a real ICE exchange.
+    async createOffer(){return {type:"offer",sdp:"v=0\r\n"+this.transceivers.map((t,i)=>`m=${t.receiver.track.kind} 9 UDP/TLS/RTP/SAVPF ${i===0?111:96}\r\na=mid:${i}\r\na=sendrecv\r\n`).join("")};}
+    async setLocalDescription(value){this.localDescription=value;this.transceivers.forEach((t,i)=>{t.mid=String(i);});}
+    async setRemoteDescription(value){this.remoteDescription=value;}
     async addIceCandidate(){}async getStats(){return new Map();}close(){this.closed=true;}
   }
   Object.defineProperty(globalThis,"navigator",{configurable:true,value:{mediaDevices:{getUserMedia:async constraints=>{captures++;const track=new Track(constraints.audio?"audio":"video");if(release===null)return new Promise(resolve=>{release=()=>resolve(new Stream([track]));});return new Stream([track]);}}}});
@@ -168,11 +171,14 @@ test("SP05 controller uses one offer, explicit capture, moderator mute and teard
     provider.applyRoomScope({protocol:2,location_id:"lounge",revision:1,peers:[pid]},mid,1);
     provider.receive(mediaState());
     await new Promise(resolve=>setImmediate(resolve));assert.equal(captures,0);assert.equal(sent.filter(f=>f.signal?.kind==="offer").length,1);
+    const offer=sent.find(f=>f.signal?.kind==="offer");
+    assert.deepEqual([...offer.signal.sdp.matchAll(/^m=(audio|video) /gm)].map(m=>m[1]),["audio","video"]);
+    assert.deepEqual(peers[0].transceivers.map(t=>t.mid),["0","1"]);assert.deepEqual(view.remoteMusic,{});
     await provider.toggle("audio");const track=view.local.getTracks()[0];assert.equal(captures,1);assert.equal(view.microphone,true);
     provider.receive(mediaState({muted:true}));assert.equal(track.readyState,"ended");assert.equal(view.microphone,false);
     provider.receive(mediaState());assert.equal(view.microphone,false);assert.equal(captures,1);
     release=null;const pending=provider.toggle("video");assert.equal(captures,2);provider.transport(null);release();await pending;
-    assert.equal(view.camera,false);assert.equal(view.local,null);assert.equal(peers[0].closed,true);assert.deepEqual(view.remote,{});
+    assert.equal(view.camera,false);assert.equal(view.local,null);assert.equal(peers[0].closed,true);assert.deepEqual(view.remote,{});assert.ok(peers[0].transceivers.every(t=>t.receiver.track.readyState==="ended"));
   }finally{provider.dispose();for(const [key,descriptor] of saved){if(descriptor)Object.defineProperty(globalThis,key,descriptor);else delete globalThis[key];}}
 });
 test("SP05.1 discovery and direct invitation allowlist is method-scoped",()=>{

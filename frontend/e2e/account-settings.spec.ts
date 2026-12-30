@@ -7,7 +7,11 @@ const emulator = "http://127.0.0.1:19099";
 const project = "demo-portfolio-lab";
 const password = "Demo123!";
 const enabled = process.env.LAB_EMULATOR_E2E === "true" &&
-  process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID === project && process.env.PLAYWRIGHT_BASE_URL === site;
+  process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID === project && process.env.PLAYWRIGHT_BASE_URL === site &&
+  process.env.FIREBASE_PROJECT_ID === project &&
+  process.env.FIREBASE_AUTH_EMULATOR_HOST === "127.0.0.1:19099" &&
+  process.env.FIRESTORE_EMULATOR_HOST === "127.0.0.1:18080" &&
+  process.env.NEXT_PUBLIC_FIREBASE_AUTH_EMULATOR_URL === emulator;
 
 async function register(page: Page) {
   const email = "account-" + randomBytes(8).toString("hex") + "@example.test";
@@ -65,6 +69,12 @@ test.describe("Site account settings", () => {
     await expect(page).toHaveURL(site + "/settings");
     await expect(page.getByRole("status")).toContainText("No access has been assigned");
     const tabs = page.getByRole("navigation", { name: "Settings sections" });
+    // Storage administration is Owner-only, including direct navigation.
+    await expect(tabs.getByRole("link", { name: "File storage", exact: true })).toHaveCount(0);
+    await page.goto("/settings/storage");
+    await expect(page.getByRole("heading", { name: "File storage", exact: true })).toHaveCount(0);
+    await page.goto("/settings");
+
     await tabs.getByRole("link", { name: "Profile", exact: true }).click();
     await page.getByLabel("First name", { exact: true }).fill("Taylor");
     await page.getByLabel("Last name", { exact: true }).fill("Example");
@@ -117,6 +127,191 @@ test.describe("Site account settings", () => {
     expect(other.displayName).toBe(other.email);
     expect(other.avatarUrl).toBeNull();
     expect(other.email).not.toBe(email);
+  });
+
+  test("profile CAS preserves unrelated and server-owned storage fields in the local emulator", async ({ page }) => {
+    const email = await register(page);
+    // All endpoints are fixed local demo emulators; never use a deployed project.
+    const login = await page.request.post(emulator + "/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=" + project, {
+      data: { email, password, returnSecureToken: true },
+    });
+    expect(login.ok()).toBeTruthy();
+    const { localId: uid } = await login.json();
+    expect(typeof uid).toBe("string");
+    const document = "http://127.0.0.1:18080/v1/projects/" + project +
+      "/databases/(default)/documents/portfolio_lab_profiles/" + encodeURIComponent(uid);
+    const adminHeaders = { Authorization: "Bearer owner" }; // Firestore emulator only.
+    const before = await (await page.request.get("/auth/profile")).json();
+    const image = await sharp({ create: { width: 16, height: 16, channels: 3, background: "#447799" } }).png().toBuffer();
+    const save = await page.request.post("/auth/profile", {
+      headers: { Origin: site },
+      data: { firstName: "Before", lastName: "Example", avatarSource: "upload", revision: before.revision,
+        avatarData: "data:image/png;base64," + image.toString("base64") },
+    });
+    expect(save.status()).toBe(200);
+    const { revision } = await save.json();
+    const link = { mapValue: { fields: {
+      asset_id: { stringValue: "1234567812344abc8abc123456789abc" },
+      revision: { integerValue: String(revision) },
+    } } };
+    const unrelated = { stringValue: "server-owned fixture" };
+    const seeded = await page.request.patch(document + "?updateMask.fieldPaths=avatar_storage&updateMask.fieldPaths=storage_fixture_field", {
+      headers: adminHeaders, data: { fields: { avatar_storage: link, storage_fixture_field: unrelated } },
+    });
+    expect(seeded.ok()).toBeTruthy();
+    const change = { firstName: "After", lastName: "Example", avatarSource: "upload", revision };
+    const contenders = await Promise.all(["After A", "After B"].map(firstName => page.request.post("/auth/profile", {
+      headers: { Origin: site }, data: { ...change, firstName, avatar_storage: { asset_id: "forged" } },
+    })));
+    expect(contenders.map(response => response.status()).sort()).toEqual([200, 409]);
+    const after = await (await page.request.get("/auth/profile")).json();
+    expect(after.firstName).toBe(contenders[0].status() === 200 ? "After A" : "After B");
+    expect(after.revision).toBe(revision + 1);
+    expect(after.avatarUrl).toMatch(/^data:image\/webp;base64,/);
+    expect(after).not.toHaveProperty("avatar_storage");
+    const read = await page.request.get(document, { headers: adminHeaders });
+    expect(read.ok()).toBeTruthy();
+    expect((await read.json()).fields).toMatchObject({ avatar_storage: link, storage_fixture_field: unrelated });
+    expect((await page.request.post("/auth/profile", { headers: { Origin: site }, data: change })).status()).toBe(409);
+    // A stored pointer cannot justify keeping a missing legacy image.
+    const damaged = await page.request.patch(document + "?updateMask.fieldPaths=avatar_data_url", {
+      headers: adminHeaders, data: { fields: { avatar_data_url: { nullValue: null } } },
+    });
+    expect(damaged.ok()).toBeTruthy();
+    expect((await page.request.post("/auth/profile", {
+      headers: { Origin: site }, data: { ...change, revision: after.revision },
+    })).status()).toBe(400);
+    const intact = await page.request.get(document, { headers: adminHeaders });
+    expect(intact.ok()).toBeTruthy();
+    expect((await intact.json()).fields).toMatchObject({
+      avatar_storage: link, storage_fixture_field: unrelated, revision: { integerValue: String(after.revision) },
+    });
+    expect((await page.request.post("/auth/profile", {
+      headers: { Origin: site }, data: { ...change, avatarSource: "none", revision: after.revision },
+    })).status()).toBe(200);
+    const removed = await page.request.get(document, { headers: adminHeaders });
+    expect(removed.ok()).toBeTruthy();
+    const fields = (await removed.json()).fields;
+    expect(fields).not.toHaveProperty("avatar_storage");
+    expect(fields.storage_fixture_field).toEqual(unrelated);
+  });
+
+  test("photo selection reveals the crop or a specific error even with unreliable file types", async ({ page }) => {
+    await register(page);
+    await page.goto("/settings/profile");
+    const input = page.getByLabel("Profile photo", { exact: true });
+    const editor = page.getByRole("heading", { name: "Adjust your photo" });
+    const alert = page.locator("form [role=alert]");
+    const use = page.getByRole("button", { name: "Use photo", exact: true });
+    const save = page.getByRole("button", { name: "Save profile", exact: true });
+    const photo = sharp({ create: { width: 1122, height: 1402, channels: 3, background: "#4499aa" } });
+    const buffer = await photo.clone().webp().toBuffer();
+    const file = { name: "\u0444\u043e\u0442\u043e.webp", mimeType: "application/octet-stream", buffer };
+    let writes = 0;
+    page.on("request", request => {
+      if (request.method() === "POST" && new URL(request.url()).pathname === "/auth/profile") writes++;
+    });
+    await expect(input).toBeEnabled();
+    await input.setInputFiles(file);
+    await expect(editor).toBeInViewport();
+    await expect(use).toBeEnabled();
+    await expect(page.locator(".nav-account")).toBeVisible();
+    await expect.poll(() => editor.evaluate(element => {
+      const rect = element.getBoundingClientRect();
+      return document.elementFromPoint(rect.x + 5, rect.y + 5) === element;
+    })).toBe(true);
+    await expect(page.getByRole("img", { name: "Avatar crop preview" })).toBeInViewport();
+    await expect(save).toBeDisabled();
+    await input.setInputFiles({ ...file, mimeType: "image/webp", buffer: Buffer.from("invalid") });
+    await expect(editor).toHaveCount(0);
+    await expect(alert).toContainText("PNG, JPEG or WebP");
+    await expect(alert).toBeInViewport();
+    await input.evaluate(element => {
+      const field = element as HTMLInputElement;
+      const selection = new DataTransfer();
+      selection.items.add(new File([new Uint8Array(20_000_001)], "oversize.jpg", { type: "image/jpeg" }));
+      field.files = selection.files;
+      field.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await expect(alert).toContainText("exceeds 20 MB");
+    await expect(alert).toBeInViewport();
+    await input.setInputFiles({ ...file, buffer: buffer.subarray(0, 12) });
+    await expect(alert).toContainText("could not be opened");
+    await expect(alert).toBeInViewport();
+    await expect(editor).toHaveCount(0);
+    await input.setInputFiles({ name: "photo.jpg", mimeType: "image/pjpeg", buffer: await photo.clone().jpeg().toBuffer() });
+    await expect(use).toBeEnabled();
+    await page.getByRole("button", { name: "Cancel crop" }).click();
+    await input.setInputFiles(file);
+    await expect(alert).toHaveCount(0);
+    await use.click();
+    await expect(save).toBeEnabled();
+    expect(writes).toBe(0);
+    await save.click();
+    await expect(page.locator("form").getByRole("status")).toHaveText("Profile saved.");
+    expect(writes).toBe(1);
+    await page.reload();
+    await expect(page.locator("form img")).toHaveAttribute("src", /^data:image\/webp;base64,/);
+  });
+
+  test("large photos open in either orientation and only the applied crop reaches the API", async ({ page }) => {
+    await register(page);
+    await page.goto("/settings/profile");
+    const input = page.getByLabel("Profile photo", { exact: true });
+    const use = page.getByRole("button", { name: "Use photo", exact: true });
+    await expect(input).toBeEnabled();
+    for (const [width, height] of [[800, 1200], [1200, 800]]) {
+      const png = await sharp({ create: { width, height, channels: 3, background: "#266166" } })
+        .png({ compressionLevel: 0 }).toBuffer();
+      expect(png.length).toBeGreaterThan(2_000_000);
+      await input.setInputFiles({ name: "large.png", mimeType: "image/png", buffer: png });
+      await expect(use).toBeEnabled();
+      await page.getByRole("button", { name: "Cancel crop" }).click();
+    }
+
+    // The JPEG is small on disk but has more than 16 million pixels.
+    const portrait = await sharp(Buffer.from('<svg width="4000" height="6000">' +
+      '<rect width="4000" height="6000" fill="green"/><rect width="4000" height="1500" fill="red"/>' +
+      '<rect y="4500" width="4000" height="1500" fill="blue"/></svg>')).jpeg().toBuffer();
+    await input.setInputFiles({ name: "portrait.jpg", mimeType: "image/jpeg", buffer: portrait });
+    const vertical = page.getByRole("slider", { name: "Vertical position" });
+    const pixel = (y: number) => page.locator("form canvas").evaluate((canvas, row) =>
+      Array.from((canvas as HTMLCanvasElement).getContext("2d")!.getImageData(160, row, 1, 1).data), y);
+    await vertical.press("Home");
+    await expect.poll(async () => (await pixel(40))[0]).toBeGreaterThan(220);
+    await vertical.press("End");
+    await expect.poll(async () => (await pixel(280))[2]).toBeGreaterThan(220);
+    await page.getByRole("button", { name: "Fit whole photo" }).click();
+    await use.click();
+    const request = page.waitForRequest(r => r.method() === "POST" && new URL(r.url()).pathname === "/auth/profile");
+    await page.getByRole("button", { name: "Save profile" }).click();
+    const body = (await request).postDataJSON();
+    const payload = Buffer.from(body.avatarData.split(",")[1], "base64");
+    expect(await sharp(payload).metadata()).toMatchObject({ format: "png", width: 320, height: 320 });
+    await expect(page.locator("form").getByRole("status")).toHaveText("Profile saved.");
+    const profile = await (await page.request.get("/auth/profile")).json();
+    const saved = Buffer.from(profile.avatarUrl.split(",")[1], "base64");
+    expect(await sharp(saved).metadata()).toMatchObject({ format: "webp", width: 256, height: 256 });
+    const { info } = await sharp(saved).trim({ background: "#00000000" }).toBuffer({ resolveWithObject: true });
+    expect(info.height / info.width).toBeCloseTo(1.5, 1);
+  });
+
+  test("portrait photo with a camera rotation is upright in the preview", async ({ page }) => {
+    await register(page);
+    await page.goto("/settings/profile");
+    const file = await sharp(Buffer.from('<svg width="1200" height="600">' +
+      '<rect width="600" height="600" fill="red"/><rect x="600" width="600" height="600" fill="blue"/></svg>'))
+      .withMetadata({ orientation: 6 }).jpeg().toBuffer();
+    const input = page.getByLabel("Profile photo", { exact: true });
+    await expect(input).toBeEnabled();
+    await input.setInputFiles({ name: "phone.jpg", mimeType: "image/jpeg", buffer: file });
+    await page.getByRole("button", { name: "Fit whole photo" }).click();
+    await expect.poll(() => page.locator("form canvas").evaluate(canvas => {
+      const context = (canvas as HTMLCanvasElement).getContext("2d")!;
+      return context.getImageData(160, 70, 1, 1).data[0] > 220 &&
+        context.getImageData(160, 250, 1, 1).data[2] > 220 &&
+        context.getImageData(50, 160, 1, 1).data[3] === 0;
+    })).toBe(true);
   });
 
   test("avatar cropping preserves proportions, respects framing and can be cancelled", async ({ page }, info) => {

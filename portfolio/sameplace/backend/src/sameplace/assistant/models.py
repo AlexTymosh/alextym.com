@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import StringConstraints
 
@@ -14,6 +14,8 @@ class Ask(Command):
 
 class NameConsent(Command):
     enabled: bool
+    kind: Literal["presence", "name", "profile", "experience"] = "name"
+    meeting_id: Annotated[str, StringConstraints(min_length=1, max_length=64)] | None = None
 
 
 @dataclass(frozen=True)

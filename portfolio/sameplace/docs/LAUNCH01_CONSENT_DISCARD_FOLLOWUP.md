@@ -1,0 +1,29 @@
+# LAUNCH01 follow-up — material consent and discard retention
+
+Base: PR #398, `3eff54e596b79bba56877703af5dda30d38aedfc`. This is a follow-up checkpoint on the same branch, not a release or merge authorization. Product authority: [Lifecycle Standard v2.0](SAMEPLACE_ROOM_ACTIVITY_LIFECYCLE_SPECIFICATION.ru.md).
+
+## Material consent (L07/L08/L09)
+
+The live PreferansTable v0.2.0 contract (state/rules schema 2) explicitly treats dealer position as setup rather than a ranking rule (`ranking_config`). Only that exact reviewed contract's `config.dealer` is excluded from material conditions. Unknown module versions and all other rule changes remain material by default. Existing seat-swap consent remains independent. Other modules' configurations are not guessed or given blanket exemptions.
+
+- Nonmaterial dealer changes preserve explicit play intentions and manual roster; current predeal dealer is updated. Technical acknowledgments are refreshed automatically, not by another user click.
+- A material change clears play intentions and selection, not a guest's non-playing intention. Existing watchers keep the same disclosure policy only; a change to spectator policy removes the watch marker. Each affected player receives differences from their own last accepted normalized conditions, not from the latest organizer edit. The original baseline persists across repeated edits until explicit new consent. Role switches to company, departure, cancellation, expiry and successful promotion clear the appropriate baseline. A return to the original rules after a material change does not silently restore previously revoked willingness.
+- Old invitation/revision commands remain fenced. The new readiness envelope requires the condition revision captured before asynchronous adapter loading, in addition to the ordinary lobby revision and live connection. A mixed release with a missing revision fails closed; no migration of durable session data. Regenerate/check `wire.generated.ts` using existing SDK contract test.
+
+All consent baselines are bounded to live lobby members in RAM. No new Firestore writes or collections for consent. Changes are projected only to the requesting participant, as plain JSON values rendered as text. The full rules remain available separately.
+
+## Discard retention (L14)
+
+The existing organizer-only `early_discard` releases current exact controller locks and the slot, retains a terminal record/receipt and current child binding, and creates no result or ranking rows. This follow-up removes the discarded ID from the user-history index in the same transaction. Thus a discard no longer consumes the 200-session history limit or crowds out earlier completed history. Status may include the current bound terminal record outside the history index only with an exact child grant; after rematch resets the binding, the record disappears from that projection. Direct receipt semantics are retained.
+
+The current persisted engine snapshot is replaced with a content-free tombstone in the same transaction, not merely hidden from the UI. Existing Store has `get/set`, not deletion, so this uses the existing transaction and one additional document write for a previously persisted state. It does not scan notebooks, erase other sessions, change normal result writes or touch rankings. Previously archived notebook pages/reversal indexes and terminal metadata remain under current server-only storage policy; ordinary game and result projections deny discarded content. This is not a physical erasure or backup-retention guarantee. A bounded retention/cleanup policy for archive documents remains open; do not add an unbounded batch to a foreground finish transaction. No production migration is assumed for discarded records created only during draft testing.
+
+## Early-rated audit (L15–L17 remain open)
+
+Correction: `games/preferans_activity/table.py` registers the production `PreferansTable` v0.2.0 and sets `capabilities.rankings = True`. Its base v0.1.0 adapter does not. Domino and Oligarch currently declare rankings=false. Existing Preferans `domain/history.py::final_result` rejects an incomplete pool except for the distinct sheet-discard penalty outcome. `domain/settlement.py::pairwise_results` reconciles hills and vists for a closed ledger; it does not value unequal unfinished pools. `HOUSE_RULES.ru.md` sections on finish and history require all three pools closed for ordinary rankings; the sheet-discard outcome is a separate sanction, not the agreed unanimous early finish. `ranking_delta` also requires confirmed punch elections. No approved formula was found for unequal incomplete pools, or for elections in this new mode. Do not fake closure, write synthetic pool points, apply the sheet-discard penalty or reuse normal ranking on incomplete state. The UI explains unavailable early rating. Unanimous vote, trusted partial-result hook and actual module-specific accounting remain to be implemented after the partial-result rule is determined.
+
+## Verification boundary
+
+Six new material-consent regressions plus the previous sixteen isolated policy/lobby checks pass on byte-identical original lobby/launch_policy sources with the existing minimal Pydantic test fixture. The new Host/MemoryStore integration and request-model regressions are included for the full checkout; not executed in the package build environment. Source blob and replacement anchor preflight is strict. Full CI, TypeScript application typecheck, generated-wire parity, actual media and L01–L23 acceptance remain pending on this new commit.
+
+Remaining: approved partial-result policy and early-rated voting; archive retention policy; deputy/authorized handoff; independent social locations and cross-activity voluntary switch; comprehensive acceptance. Keep #398 Draft. ROOM02 remains separate.

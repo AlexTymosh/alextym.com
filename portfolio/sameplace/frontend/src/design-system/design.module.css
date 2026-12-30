@@ -10,3 +10,17 @@
 .paletteOptions button[data-preview=cool]{--swatch-1:#f1f4f7;--swatch-2:#fff;--swatch-3:#42678b}
 .paletteOptions button[data-preview=dark]{--swatch-1:#191f1d;--swatch-2:#252e29;--swatch-3:#8eb69a}
 .paletteOptions button[data-preview=neutral]{--swatch-1:#f7f7f7;--swatch-2:#fff;--swatch-3:#333}
+
+/* Platform picker is anchored to the positioned header, never to the first account button. */
+.palettePicker[data-platform-picker=true] { position: static; }
+.palettePicker[data-platform-picker=true] summary { border-radius: var(--hub-radius-pill); }
+.palettePicker[data-platform-picker=true] summary:focus-visible { outline: 2px solid var(--hub-focus); outline-offset: 2px; }
+.palettePicker[data-platform-picker=true] .palettePopup {
+  inset: calc(100% + 4px) 8px auto auto;
+  width: min(360px, calc(100vw - 16px)); max-height: min(58dvh, 460px); overflow-y: auto;
+  background: var(--hub-surface); border-color: var(--hub-border); color: var(--hub-ink);
+  border-radius: var(--hub-radius-dialog); box-shadow: var(--hub-shadow);
+}
+
+.palettePicker[data-platform-picker=true] [data-choices=schemes] { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.palettePicker[data-platform-picker=true] [data-choices=schemes] button { overflow-wrap: anywhere; }

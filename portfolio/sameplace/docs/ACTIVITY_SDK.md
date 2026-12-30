@@ -2,6 +2,14 @@
 
 **Status: DESIGN / not implemented by this documentation commit.** Read [start](SP06_START_HERE.md), [plan](SP06_IMPLEMENTATION_PLAN.md), [presentation](SP06_PRESENTATION_CONTRACT.md), [persistence](STATE_COMPATIBILITY.md) and [acceptance](SP06_ACCEPTANCE_MATRIX.md). Normative product scope: canonical requirements §§4, 8–10, 12–13, 15, 17–21 and SP06 addendum. The existing `ActivityManifest` is not a loader or executable game. This is an incremental extension, not a second room/realtime framework.
 
+### Implemented presentation extension: UX06A GamePrompt
+
+`GameChrome.ru.tsx` exports `GamePrompt` (action, confirmation, hint, notification, announcement) and `GamePromptLayer`. The host supplies a positioned anchor and stacking context. These are presentation-only components: callers decide visibility from the current authorized projection, retain local draft/revision semantics, supply localized accessible labels and dispatch through existing command fences. Non-modal interactive prompts expose a group; passive text exposes status and must not contain controls. Critical dialogs retain the existing dialog implementation and focus/escape policy. Empty layer space does not intercept input; content can wrap and exceptional overflow can scroll. Domino is the first consumer; other games are not migrated by UX06A. No change to wire contracts or game engines.
+
+## UX08 local animation extension
+
+Domino consumes the existing authorized committed presentation events, not private game state. The local GoatSequence accepts only adjacent same-scope revisions and the public place/pass event kinds. It confirms the unchanged active roster, direction, round and board, zero stock, each distinct intervening pass, and return to the mover. Missing, stale, non-pass or terminal states discard the candidate. The existing AnimationRuntime owns cancellation and dedupe; only a local verified decorative event is synthesized. No new backend event, storage schema, command, or per-frame network traffic. The original SVG scene and procedural audio use the current table/seat anchors and local sound/animation settings; reduced motion presents a static announcement. A faster confirmed next revision cancels the effect.
+
 ## 1. Domain ownership
 
 | Concept | Owner / invariants |

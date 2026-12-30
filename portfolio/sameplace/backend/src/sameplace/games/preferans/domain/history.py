@@ -10,11 +10,11 @@ import hashlib
 import json
 from typing import Any
 
+from .early_settlement import pool_adjusted_pairs
 from .ledger import EntryKind, ScoreState
 from .settlement import (
     discard_sheet_penalties,
     discard_sheet_placements,
-    net_results,
     pair_punishments,
     pairwise_results,
     placements,
@@ -62,10 +62,17 @@ def placement_outcome(
 
 
 def final_result(
-    room: dict, score: ScoreState, finished_ms: int, *, sheet_loser: int | None = None
+    room: dict,
+    score: ScoreState,
+    finished_ms: int,
+    *,
+    sheet_loser: int | None = None,
+    early: bool = False,
 ) -> dict[str, Any]:
     """Snapshot final accounting, excluding unrevealed hands and Firebase UIDs."""
-    if not score.closed and sheet_loser is None:
+    if early and (score.closed or sheet_loser is not None):
+        raise ValueError("Early settlement requires an open, non-discarded ledger")
+    if not early and not score.closed and sheet_loser is None:
         raise ValueError("An incomplete game cannot enter the ranking")
     if type(finished_ms) is not int or finished_ms < 0:
         raise ValueError("Invalid server finish time")
@@ -75,12 +82,13 @@ def final_result(
     start = room.get("started_at_ms")
     if start is not None and (type(start) is not int or start > finished_ms or start < 0):
         raise ValueError("Invalid server-recorded start time")
-    values = net_results(score) if sheet_loser is None else (0, 0, 0)
-    outcome = placement_outcome(
-        values,
-        sheet_loser=sheet_loser,
-        pairs=pairwise_results(score) if sheet_loser is None else None,
-    )
+    pairs = pairwise_results(score) if sheet_loser is None else None
+    if early:
+        pairs = pool_adjusted_pairs(pairs, score.pool)
+    values = tuple(sum(row) for row in pairs) if pairs is not None else (0, 0, 0)
+    if sum(values) != 0:
+        raise AssertionError("Settlement must be zero-sum")
+    outcome = placement_outcome(values, sheet_loser=sheet_loser, pairs=pairs)
     punches = outcome["punches"]
     entries = score.entries
     players = []
@@ -121,7 +129,9 @@ def final_result(
         "started_at_ms": start,
         "duration_ms": finished_ms - start if start is not None else None,
         "active_ms": None,
-        "reason": "sheet_discarded" if sheet_loser is not None else "pool_closed",
+        "reason": "early_rated"
+        if early
+        else ("sheet_discarded" if sheet_loser is not None else "pool_closed"),
         "deal_count": score.version,
         "ruleset_hash": score.ruleset.sha256,
         "ruleset_version": score.ruleset.rules.version,

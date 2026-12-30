@@ -1,0 +1,21 @@
+# REVIEW TEMPLATE ONLY. Not discovered by default Wrangler commands.
+# No public route, previews, R2 binding, credentials or automatic deployment.
+# Owner must verify Workers Free, independent account allowance, stable namespace
+# and provisioning plan before creating a reviewed isolated configuration.
+name = "platform-storage-admission-dev"
+main = "pilot_worker_entry.mjs"
+compatibility_date = "2026-12-15"
+workers_dev = false
+preview_urls = false
+
+[vars]
+PFS_AUTHORITY_ENABLED = "false"
+PFS_PILOT_MODE = "off"
+
+[[durable_objects.bindings]]
+name = "PFS_AUTHORITY"
+class_name = "PilotAdmissionObject"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["PilotAdmissionObject"]

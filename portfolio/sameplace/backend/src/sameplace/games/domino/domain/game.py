@@ -105,7 +105,10 @@ def validate_state(s):
         normalized.pop("counter_enabled")
     require(s["rules"] == normalized)
     # Old saved rounds did not record the first player. Never invent it.
-    require((set(s) - {"undo_feedback"}) | {"first_player"} == set(create(s["rules"], s["seats"])))
+    optional = {"undo_feedback", "round_hold_by"}
+    require((set(s) - optional) | {"first_player"} == set(create(s["rules"], s["seats"])))
+    if "round_hold_by" in s:
+        require(s["phase"] in ("review", "between") and s["round_hold_by"] in s["active"])
     feedback = s.get("undo_feedback")
     if feedback is not None:
         require(
@@ -474,7 +477,7 @@ def administrative_actions(s, organizer=True):
     phase = s["phase"]
     if phase in ("review", "between", "playing") and journal_room(s, 4, 24576):
         result.append("score_adjust")
-    if organizer:
+    if organizer and not s.get("round_hold_by"):
         if phase == "review":
             result.append("confirm_round")
         elif phase == "between" and journal_room(s, 9, 32768):
@@ -493,13 +496,16 @@ def actions(s, actor, organizer=False, *, scorekeeper=False):
     active = actor in s["active"]
     vote = s["vote"]
     if vote:
-        return (
+        vote_actions = (
             ("cancel_vote",)
             if actor == vote["actor"]
             else ("vote",)
             if actor in vote["eligible"] and actor not in vote["accepted"]
             else ()
         )
+        if s.get("round_hold_by") == actor:
+            return (*vote_actions, "shuffle_now")
+        return vote_actions
     result = list(administrative_actions(s)) if organizer else []
     if not active:
         return tuple(result)
@@ -534,7 +540,18 @@ def actions(s, actor, organizer=False, *, scorekeeper=False):
         and journal_room(s, 3, 16384)
     ):
         result.append("undo_request")
-    if s["round"] == 1 and phase == "dealing" and not any(s["hands"].values()):
+    if phase == "review" or (phase == "between" and journal_room(s, 9, 32768)):
+        holder = s.get("round_hold_by")
+        if holder is None:
+            result.append("hold_auto_deal")
+        if holder is None or actor == holder:
+            result.append("shuffle_now")
+    if (
+        len(s["active"]) > 2
+        and s["round"] == 1
+        and phase == "dealing"
+        and not any(s["hands"].values())
+    ):
         result.extend(["swap_request", "shuffle_seats"])
     return tuple(result)
 
@@ -590,13 +607,15 @@ def _confirm(s):
         s.update(phase="between", result=None)
 
 
-def advance_automatically(state, seed):
-    """Trusted host deadline, never a browser command. Settle exactly once.
-
-    Leave an exceptional storage-budget stop recoverable through management.
-    """
-    require(state["phase"] in ("review", "between") and not state["vote"])
+def advance_round(state, seed):
+    """Shared settlement for an authorized shuffle or an elapsed host deadline."""
+    require(state["phase"] in ("review", "between"))
     s = deepcopy(state)
+    # A vote during an extended review cannot freeze the agreed time limit.
+    if s["vote"]:
+        require(s.get("round_hold_by") and s["vote"]["kind"] == "undo_request")
+        s["vote"] = None
+    s.pop("round_hold_by", None)
     if s["phase"] == "review":
         _confirm(s)
     if s["phase"] == "between" and journal_room(s, 9, 32768):
@@ -621,7 +640,13 @@ def apply(
         and action in actions(state, actor, organizer, scorekeeper=scorekeeper)
     )
     s = deepcopy(state)
-    if action == "place":
+    if action == "hold_auto_deal":
+        require(not payload)
+        s["round_hold_by"] = actor
+    elif action == "shuffle_now":
+        require(not payload)
+        return advance_round(s, seed)
+    elif action == "place":
         _place(s, actor, payload, now)
     elif action == "deal_pick":
         _pick(s, actor, payload, seed, dealing=True)
@@ -721,6 +746,7 @@ def apply(
                         _ledger(
                             s, "undo", vote["actor"], now, delta, reverses=s["journal"][-1]["id"]
                         )
+                    s.pop("round_hold_by", None)
                     s.update(deepcopy(saved), undo=None)
                     s["undo_feedback"] = {"actor": vote["actor"], "approved": True, "at_ms": now}
                     if not s["board"]:

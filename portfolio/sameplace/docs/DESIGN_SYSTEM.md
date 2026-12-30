@@ -1,5 +1,7 @@
 # SamePlace Design System
 
+**Current normative contract:** [Modern Spatial Glass](MODERN_SPATIAL_GLASS.md). The sections below are retained as historical SP07/SH01-SH03 decisions and are superseded for the platform where they conflict with that contract. Legacy room presentation remains unchanged.
+
 ## 1. Direction
 
 Modern, calm platform controls around atmospheric interiors. Use readable system sans typography with Inter/Geist if already supplied by the host, no new network font dependency. The default theme is warm; every user can choose Warm, Cool, Dark or Neutral. Theme is a personal preference stored locally in the browser (`sameplace:palette:v1`), not shared room state. Cross-device account sync is not enabled. Invalid or unavailable storage falls back safely to Warm. Theme selection lives in the common header and applies to the scoped SamePlace shell, never the host website or frozen Preferans project.

@@ -18,6 +18,8 @@ def prepare_invitations(unit, actor, room, command, now, access):
     require(eligible(unit, actor.uid, access, actor.platform_owner))
     own = profile(unit, actor.uid)
     selected = set(command.invite_targets)
+    excluded = set(command.invite_excluded_targets)
+    require(not selected & excluded, 422, "INVALID_REQUEST")
     known = set()
     targets = []
     for uid, status in own["friends"].items():
@@ -26,6 +28,8 @@ def prepare_invitations(unit, actor, room, command, now, access):
         other = profile(unit, uid)
         public_id = other["public_id"]
         known.add(public_id)
+        if public_id in excluded:
+            continue
         category = contact_for(own, uid).get("circle", "friend")
         if (
             public_id not in selected
@@ -43,7 +47,9 @@ def prepare_invitations(unit, actor, room, command, now, access):
             require(public_id not in selected, 403, "NOTIFICATION_CONSENT")
             continue
         pending = [item for item in other.get("direct_invites", []) if item["expires_at_ms"] > now]
-        require(len(pending) < 30, 409, "INBOX_LIMIT")
+        if len(pending) >= 30:
+            require(public_id not in selected, 409, "INBOX_LIMIT")
+            continue
         targets.append((uid, other, pending))
     require(selected <= known, 403, "NOTIFICATION_CONSENT")
     require(len(targets) <= 40, 409, "INVITE_LIMIT")

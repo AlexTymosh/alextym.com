@@ -64,6 +64,10 @@ def test_actual_composition_mounts_reviewed_routes_and_disables_requests_without
                 assert client.post(doubled, json={}).status_code == 404, name
                 assert client.get(doubled).status_code == 404, name
 
+        for client in (default, registered):
+            assert client.post("/sameplace/activity/unfinished", json={}).status_code == 404
+            assert client.get("/sameplace/activity/unfinished").status_code == 405
+
         # The real realtime route rejects disabled handshakes before provider access.
         for client in (default, registered):
             with pytest.raises(WebSocketDisconnect) as caught:

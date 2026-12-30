@@ -126,3 +126,16 @@
 
 /* Friends catalogue only: let the physical spread use the available workspace. */
 .content.friendsContent{max-width:1980px;padding:clamp(10px,1.4vw,24px);gap:12px;}
+
+/* Platform shell only: do not change selectors for the active room or activity. */
+.shell[data-social-hub][data-hub-mode] .topbar {
+  background: var(--hub-glass); color: var(--hub-ink); border-color: var(--hub-border);
+  backdrop-filter: blur(var(--hub-blur)); box-shadow: var(--hub-shadow);
+}
+.shell[data-social-hub][data-hub-mode] .account { margin-inline-start: auto; flex: 0 1 auto; justify-content: flex-end; }
+.shell[data-social-hub][data-hub-mode] .topbar button { border-radius: var(--hub-radius-pill); }
+.shell[data-social-hub][data-hub-mode] .topbar button:hover:not(:disabled) { box-shadow: var(--hub-glow); }
+.shell[data-social-hub][data-hub-mode] .topbar button:focus-visible { outline: 2px solid var(--hub-focus); outline-offset: 2px; }
+@media(max-width:650px) {
+  .shell[data-social-hub][data-hub-mode] .account { flex-basis: 100%; flex-wrap: wrap; }
+}
