@@ -619,3 +619,19 @@ v3 release still requires proven resource bounds. The diagnostic uses
 explicitly accepted estimates/reserved headroom, not a provider spend cap;
 unknown hard-free availability observations are not treated as zero
 usage. Route/binding removal and revocation are mandatory after any outcome.
+
+### Prepared diagnostic
+
+The optional host challenge and launch use separate request/response
+HMAC domains, an expiring timestamp and random challenge. The production
+frontend forwards only an opaque proof and a challenge-bound digest. It
+never receives the signing key or Access credentials. The open command
+also binds the specific process nonce. Do not log request headers, proof,
+cycle grants, cookies or private operator files. The local check establishes
+configuration agreement, not provider authentication or billing status.
+
+The ephemeral browser grant is issued once after Owner authentication.
+Keep it in memory, only for same-origin operations. Direct delivery uses
+only the existing one-use portrait permit. No authority, bucket or identity
+reset is permitted. A missing, ambiguous or nonzero prior journal blocks
+handoff, even if the provider dashboard looks empty.

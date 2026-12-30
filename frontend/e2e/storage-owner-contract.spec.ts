@@ -1,10 +1,11 @@
+import { ownerCycle } from "../lib/portfolio-lab/storage-cycle";
 import { createHash } from "node:crypto";
 import { expect, test } from "@playwright/test";
 import { retrievePortrait, storageOriginForSite, validDeliveryPermit } from "../lib/portfolio-lab/storage-direct-delivery";
 import { matchesSyntheticSmoke, storagePilotMode, syntheticSmokeBytes } from "../lib/portfolio-lab/storage-smoke";
 import { STORAGE_LANGUAGE_COOKIE, storageAssetState, storageLanguage, storageMessage, type StorageMessage } from "../lib/portfolio-lab/storage-language";
 import storageRussian from "../lib/portfolio-lab/storage-messages.ru.json";
-import { storageOwnerReadiness, storagePilotRole } from "../lib/portfolio-lab/storage-owner-readiness";
+import { preparedBinding, storageOwnerReadiness, storagePilotRole } from "../lib/portfolio-lab/storage-owner-readiness";
 
 test("only a verified pinned Owner can receive the disabled readiness contract", () => {
   expect(storageOwnerReadiness("member", "owner")).toBeNull();
@@ -129,4 +130,67 @@ test("storage asset states stay machine-readable and only their presentation is 
   expect(storageAssetState("en", "unknown-future-state")).toBe("Unknown");
   expect(storageAssetState("ru", null)).toBe(storageMessage("ru", "Unknown"));
   expect(storageMessage("ru", "Asset state: {0} — diagnostic stopped.", storageAssetState("ru", "deleted"))).not.toContain("{0}");
+});
+
+test("preparation binds the production build, Owner and both origins to a fresh challenge", () => {
+  const actor = createHash("sha256").update("pfs-owner-v1\0owner").digest("hex");
+  const env = {
+    NODE_ENV: "production", VERCEL_ENV: "production", VERCEL_GIT_COMMIT_SHA: "a".repeat(40),
+    PORTFOLIO_LAB_OWNER_UID: "owner", PFS_MANAGED_ACTORS: actor, PFS_PREPARE_OWNER_SMOKE: "true",
+    PLATFORM_STORAGE_ACCOUNT_SMOKE_UI: "false", PLATFORM_STORAGE_ACCOUNT_PILOT_UI: "false",
+    PFS_SITE_ORIGIN: "https://example.org", PORTFOLIO_LAB_ORIGIN: "https://example.org",
+    PLATFORM_STORAGE_ACCOUNT_PILOT_ORIGIN: "https://storage.example.org",
+  } as const;
+  const command = "check.1700000000000." + "b".repeat(64) + ".0.0.0";
+  expect(preparedBinding(env, command)).toBe("17d4cf4963b8088d93578ecd45bd709c210a54ca654184c7743e5c5d19063caf");
+  for (const change of [
+    { PFS_MANAGED_ACTORS: "f".repeat(64) }, { PORTFOLIO_LAB_ORIGIN: "" }, { VERCEL_ENV: "preview" },
+    { PLATFORM_STORAGE_ACCOUNT_SMOKE_UI: "true" }, { PLATFORM_STORAGE_ACCOUNT_PILOT_UI: "true" },
+    { VERCEL_GIT_COMMIT_SHA: "" }, { PFS_PREPARE_OWNER_SMOKE: "false" },
+  ]) expect(preparedBinding({ ...env, ...change }, command)).toBeNull();
+  expect(preparedBinding(env, "open")).toBeNull();
+});
+
+test("prepared Owner runs one ordered cycle and stops at any uncertain result", async () => {
+  const site = "https://example.org", storage = "https://storage.example.org";
+  const original = globalThis.fetch;
+  const expiry = Date.now() + 600_000;
+  const steps = ["owner-ready", "upload", "read", "portrait", "delete", "usage"];
+  try {
+    for (const failure of [...steps, "none"]) {
+      const log: string[] = [];
+      let id = "";
+      globalThis.fetch = async (input, init) => {
+        const url = new URL(String(input), site);
+        const op = url.searchParams.get("op") || "portrait";
+        log.push(op);
+        expect(init?.redirect).toBe("error");
+        if (op === failure && op !== "portrait") return new Response(null, { status: 503 });
+        if (op === "owner-ready") return Response.json({ expires_ms: expiry, grant: "d".repeat(64) });
+        expect(new Headers(init?.headers).get("x-pfs-cycle")).toBe(op === "portrait" ? null : "d".repeat(64));
+        if (op === "upload") {
+          expect(new Headers(init?.headers).get("idempotency-key")).toBe(id);
+          expect(await new Response(init?.body).arrayBuffer()).toEqual(syntheticSmokeBytes().buffer);
+          return Response.json({ asset_id: id, state: "ready" }, { status: 201 });
+        }
+        if (op === "read") return Response.json({
+          body: "{}", time: "1700000000000", nonce: id, signature: "a".repeat(64),
+        });
+        if (op === "portrait") {
+          expect(url.origin).toBe(storage);
+          expect(init?.credentials).toBe("omit");
+          const portrait = Buffer.from("UklGRjgAAABXRUJQVlA4ICwAAADwAQCdASoCAAIAAQAcJaACdLoB+AAFQIAAm//PTNeYP8nP/nYNiXa8AAAAAA==", "base64");
+          if (failure === "portrait") portrait[0] ^= 1;
+          return new Response(portrait, { headers: { "content-type": "image/webp" } });
+        }
+        if (op === "delete") return Response.json({ asset_id: id, state: "deleted" });
+        return Response.json({ stopped: true, expires_ms: expiry, usage: { calls: 3, emergency: 1, r2_a: 8, r2_b: 4 } });
+      };
+      const cycle = ownerCycle(storage, site, value => { id = value; });
+      if (failure === "none") await expect(cycle).resolves.toMatchObject({ stopped: true });
+      else await expect(cycle).rejects.toThrow();
+      expect(log).toEqual(failure === "none" ? steps : steps.slice(0, steps.indexOf(failure) + 1));
+      expect(Boolean(id)).toBe(failure !== "owner-ready");
+    }
+  } finally { globalThis.fetch = original; }
 });

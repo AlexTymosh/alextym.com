@@ -2,10 +2,11 @@ import { notFound, redirect } from "next/navigation";
 import { cookies } from "next/headers";
 import { currentLabSession } from "../../../lib/portfolio-lab/project-access-server";
 import { getOwnerUid, isLabEnabled } from "../../../lib/portfolio-lab/firebase-server";
-import { storageOwnerReadiness, storagePilotRole } from "../../../lib/portfolio-lab/storage-owner-readiness";
+import { preparedOwner, storageOwnerReadiness, storagePilotRole } from "../../../lib/portfolio-lab/storage-owner-readiness";
 import styles from "../../../components/settings.module.css";
 import { storageOriginForSite } from "../../../lib/portfolio-lab/storage-direct-delivery";
 import { storagePilotMode } from "../../../lib/portfolio-lab/storage-smoke";
+import StoragePreparedCycle from "../../../components/storage-prepared-cycle";
 import StorageOwnerPilot from "../../../components/storage-owner-pilot";
 import { StorageLocalePanel, StorageText } from "../../../components/storage-locale";
 import { STORAGE_LANGUAGE_COOKIE, storageLanguage } from "../../../lib/portfolio-lab/storage-language";
@@ -22,9 +23,11 @@ export default async function StorageSettingsPage() {
 
   const storageOrigin = storageOriginForSite(process.env.PFS_SITE_ORIGIN || "", process.env.PLATFORM_STORAGE_ACCOUNT_PILOT_ORIGIN || "");
   const mode = storagePilotMode(process.env.PLATFORM_STORAGE_ACCOUNT_PILOT_UI, process.env.PLATFORM_STORAGE_ACCOUNT_SMOKE_UI);
-  const smoke = mode === "smoke";
+  const preparing = (process.env.PFS_PREPARE_OWNER_SMOKE ?? "false") !== "false";
+  const prepared = preparedOwner(process.env);
+  const smoke = prepared || mode === "smoke";
   const role = storagePilotRole(session.uid, getOwnerUid(), process.env.PFS_MANAGED_ACTORS, smoke);
-  const showPilot = mode !== null && storageOrigin !== null && role !== null;
+  const showPilot = (preparing ? prepared : mode !== null) && storageOrigin !== null && role !== null;
   if (!readiness) {
     if (smoke || !showPilot || !storageOrigin || role !== "member") notFound();
     return <StorageLocalePanel initial={language}>
@@ -35,7 +38,8 @@ export default async function StorageSettingsPage() {
 
   const conflictingFlags = process.env.PLATFORM_STORAGE_ACCOUNT_PILOT_UI === "true" &&
     process.env.PLATFORM_STORAGE_ACCOUNT_SMOKE_UI === "true";
-  const pilotConfigIssue = conflictingFlags ? "Conflicting storage modes; both must not be enabled." :
+  const pilotConfigIssue = preparing && !showPilot ? "Owner diagnostic preparation is incomplete. No operation is available." :
+    conflictingFlags ? "Conflicting storage modes; both must not be enabled." :
     mode !== null && !storageOrigin ? "Storage origin is invalid; check deployment configuration." :
     mode !== null && role !== "owner" ? "Reviewed storage identity does not match the configured Owner account." :
     null;
@@ -63,6 +67,6 @@ export default async function StorageSettingsPage() {
       </div>)}
     </dl>
     <h3><StorageText message="Administration"/></h3>
-    {showPilot && storageOrigin ? <StorageOwnerPilot storageOrigin={storageOrigin} admin={true} smoke={smoke}/> : <p className={styles.description}><StorageText message="Usage, dry-run reconciliation and emergency stop are unavailable through this page. Activation and restart remain unavailable. No quota or billing guarantee is implied by the displayed policy."/></p>}
+    {showPilot && storageOrigin ? (prepared ? <StoragePreparedCycle storageOrigin={storageOrigin}/> : <StorageOwnerPilot storageOrigin={storageOrigin} admin={true} smoke={smoke}/>) : <p className={styles.description}><StorageText message="Usage, dry-run reconciliation and emergency stop are unavailable through this page. Activation and restart remain unavailable. No quota or billing guarantee is implied by the displayed policy."/></p>}
   </StorageLocalePanel>;
 }

@@ -110,25 +110,28 @@ export async function authenticate(request, env, internal = false) {
       request.headers.get("content-type") !== "application/json" || request.headers.has("content-encoding"))
     throw Error("Invalid ingress");
   const mode = env.PFS_MANAGED_MODE;
-  if (!["bootstrap", "serve"].includes(mode)) throw Error("Disabled");
+  const control = mode === "bootstrap" || mode === "handoff";
+  if (!control && mode !== "serve") throw Error("Disabled");
   const p = policy(env);
   const now = Date.now();
   if (now < p.observed_ms || (isSmoke(p) && now >= p.expires_ms) ||
-      (mode === "bootstrap" && (now >= p.expires_ms || now - p.observed_ms > 900_000)))
+      (control && (now >= p.expires_ms || now - p.observed_ms > 900_000)))
     throw Error("Review expired");
   const ts = request.headers.get("x-pfs-time");
   const nonce = request.headers.get("x-pfs-nonce");
   const sig = request.headers.get("x-pfs-signature");
   if (!/^\d{13}$/.test(ts ?? "") || Math.abs(now - Number(ts)) > 30_000 || !uuid(nonce) || !hash(sig))
     throw Error("Invalid request");
-  if (!hash(env.PFS_MANAGED_KEY) || (mode === "bootstrap" &&
+  if (!hash(env.PFS_MANAGED_KEY) || (control &&
       (!hash(env.PFS_MANAGED_BOOTSTRAP_KEY) || env.PFS_MANAGED_KEY === env.PFS_MANAGED_BOOTSTRAP_KEY)))
     throw Error("Invalid keys");
   const bytes = await bounded(request);
-  const key = mode === "bootstrap" ? env.PFS_MANAGED_BOOTSTRAP_KEY : env.PFS_MANAGED_KEY;
+  const key = control ? env.PFS_MANAGED_BOOTSTRAP_KEY : env.PFS_MANAGED_KEY;
   if (!equal(sig, await sign(key, ts, nonce, bytes))) throw Error("Signature denied");
   const msg = JSON.parse(decoder.decode(bytes));
-  if (!msg || msg.epoch !== p.epoch || (mode === "bootstrap") !== (msg.action === "bootstrap"))
+  if (!msg || msg.epoch !== p.epoch || (mode === "bootstrap") !== (msg.action === "bootstrap") ||
+      (mode === "handoff") !== (msg.action === "handoff") ||
+      (mode === "handoff" && (p.v !== 5 || env.PFS_MEDIA)))
     throw Error("Release mismatch");
   return { p, now, nonce, msg, bytes };
 }

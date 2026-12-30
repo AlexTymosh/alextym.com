@@ -3295,3 +3295,87 @@ the user's full checkout.
 - No provider requests, credential changes, activation or paid usage.
   Next: publish follow-up to PR #441 and confirm green CI; then merge with
   storage disabled. Continue the pristine-only recovery checkpoint above.
+
+## 2026-12-30 — Owner diagnostic v5 closed before site acceptance
+
+- Control branch main, 37166d88572b1f016db1a7ceca1250a91efe5cb1, PR #441
+  merged. GitHub push CI 52575900810 succeeded. This is an operational
+  checkpoint only. Public uploads and profile migration remain disabled.
+- The first v5 report showed a successful protected probe, a control API
+  error, no bootstrap or serve attempt, route removed and physical off.
+  The precise failing endpoint was not recorded. A separately gated local
+  continuation preserved the previous markers, checked the old report and
+  expired plan, and reached the Render prompt after the v5 initialization
+  receipt and serve checks. Treat that recovery as consumed. Never replay
+  bootstrap or erase the durable history, namespace or local receipts.
+- Local checks: 32 offline continuation tests passed. The Windows helper
+  to replace the signing key was tested with mocked API responses. The
+  operator reported completing the Render step; no independent comparison
+  of secret values was performed. The live backend deployment completed
+  at 03:35 UTC. The Windows clipboard handoff proved unreliable.
+- The diagnostic could not proceed through the site. Production Vercel
+  had an old actor hash shared with Preview. The plan matched the hash of
+  the configured production Owner UID. The existing Vercel actor did not.
+  The two storage UI flags were false and no new frontend deployment was
+  observed. The host setup deadline elapsed before the UI was enabled.
+  Production actor configuration was separated and corrected through
+  Vercel, then verified by readback. Preview retained its prior value;
+  no new deployment or activation was requested on Vercel.
+- Closure: Render managed mode disabled; temporary key, Access fields,
+  approval, epoch and expiry cleared. Off deployment live at 03:39 UTC.
+  Cloudflare showed Worker off, no R2 binding, no signing secrets, no
+  attached custom domains or routes. Service token disabled. EU bucket
+  displayed zero objects, 0 B, and USD 0 billed at inspection. This is
+  not delayed billing confirmation or proof of zero durable admissions.
+- Final continuation report reconciled on 2026-12-30. The control commit,
+  previous report digest and review expiry match. The runner confirmed
+  v5 bootstrap, entered serve mode, removed the route and verified shutdown.
+  It advanced past Render and timed out waiting for local confirmation of
+  the Vercel settings at 03:38:29 UTC, seven minutes before expiry. The
+  stale Owner setting was a separate issue. The final HTTP 200 covered
+  only the Worker domain inventory. No site upload, retrieval, deletion
+  or final usage response was verified. Do not replay either helper.
+- Pending: confirm deployment-token revocation or expiry and review
+  delayed billing. The corrected Production setting takes effect on the
+  next deployment. Keep smoke and pilot flags off.
+- Next engineering checkpoint: validate both host identities and deployed
+  settings before any timed test. Prepare a single reviewable change
+  that separates host preparation from timed operation and verifies
+  readiness without dispatching media requests. Design a bounded path
+  for a previously provisioned v5 authority with no admitted operations,
+  retaining audit evidence and fail-closed rejection of any ambiguous
+  outcome. No active release or new data cycle is authorized by this note.
+
+## 2026-12-30 — Prepare both production hosts before the Owner window
+
+- Branch fix/platform-storage-host-preflight. Reviewed main checkpoint
+  37166d88572b1f016db1a7ceca1250a91efe5cb1. The publishing tool appends
+  the actual integrated base and the implementation commit below.
+- Added opt-in preparation on both hosts, signed configuration agreement,
+  a process-bound dormant gate, one Owner grant, a single synthetic
+  browser action and an operator with automatic physical shutdown.
+  No user files, ordinary pilot or profile changes. No production deploy.
+- The existing expired v5 object is eligible for one handoff only after
+  durable inspection of intact v4/v5 history and zero admissions. Any
+  inconsistent state, extra key, timeout or stop blocks continuation.
+  No re-bootstrap, new epoch, namespace change or renewal of a used lease.
+- Local checks on selected sources passed: 32 Python cases, 21 portable
+  Worker cases, one native workerd SQLite and simulated R2 lifecycle,
+  12 Playwright contract cases, targeted TypeScript, ESLint, Ruff 0.15.20
+  and eight source hygiene cases. Provider deployments mocked. Full build,
+  locked repository suite and remote CI on the proposed branch pending.
+- Publishing via the GitHub integration returned 403 on create-tree.
+  The local package uses the operator's Git credentials for one Draft PR.
+  No production credentials were created, read from a host or changed.
+- Next: verify the Draft PR and its CI, then review and merge with all flags
+  off. Reconcile previous key expiry and delayed billing. Stage production
+  with the same commit and validate the signed host check before collecting
+  fresh evidence. Explicit approval is required for one real synthetic test.
+  No successful site lifecycle or public photo storage release is claimed.
+
+### Local publication checks
+
+- Branch fix/platform-storage-host-preflight, integrated main 37166d88572b1f016db1a7ceca1250a91efe5cb1.
+- Implementation checkpoint 649ad436856847df555f23e3434a802fea521af6. Locked targeted Python, Ruff,
+  portable and native Worker, frontend contracts, ESLint and hygiene passed.
+  GitHub CI and live acceptance pending. Storage remains disabled.

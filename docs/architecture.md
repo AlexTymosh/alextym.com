@@ -591,3 +591,15 @@ v4 state with zero admissions, usage, emergency and metadata; the same fixed
 object archives the original state and rejects subsequent recovery. No reset,
 new namespace, or renewal. The existing account object and strict proof-of-bounds review stay unchanged.
 See docs/runbooks/PLATFORM_FILE_STORAGE_ACTIVATION.md.
+
+### Pre-staged Owner diagnostic
+
+Two production builds can be prepared with ordinary storage disabled.
+A signed, non-media challenge through the website checks that both hosts
+agree with the reviewed commit, single Owner, origins and private session.
+The operator then collects fresh evidence. One independently signed,
+binding-free transaction may hand off an expired, unused v5 window in
+the existing EU object. It retains all history and the original policy
+identity. Only after verifying the serve deployment does the operator
+open a bounded in-memory window on the checked backend process. A restart
+returns the host to dormant state. See the storage activation runbook.

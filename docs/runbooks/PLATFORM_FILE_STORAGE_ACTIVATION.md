@@ -608,3 +608,59 @@ physical off/credential revocation/billing review are unchanged.
 
 Do not proceed without fresh explicit approval for the bounded file
 cycle. The retired attempt is not evidence of successful R2 delivery.
+
+### Prepared v5 hosts
+
+This path is only for the confirmed v5 bootstrap followed by a local
+Vercel confirmation timeout with verified physical shutdown. Old helpers
+are retired. Do not use any bootstrap command. Do not rotate the epoch,
+create another namespace, reset counters or delete old receipts.
+
+1. Before staging, confirm independent off, empty bucket, revocation of
+   previous credentials, delayed billing, exclusive access, fresh limited
+   credentials and approval for this particular trial. Confirm reviewed
+   green main. Keep the original private directory and closing report.
+2. Stage at leisure. Set PFS_PREPARE_OWNER_SMOKE=true on both hosts.
+   On production Vercel set both account pilot and smoke UI flags to false.
+   Pin PORTFOLIO_LAB_ORIGIN, PFS_SITE_ORIGIN, PLATFORM_STORAGE_ACCOUNT_PILOT_ORIGIN
+   and PFS_MANAGED_ACTORS. Keep Preview unchanged. On Render set
+   PLATFORM_STORAGE_MANAGED_ENABLED, PLATFORM_STORAGE_ENABLED and
+   STORAGE_ALLOW_PAID_USAGE to false. Clear PFS_MANAGED_RELEASE_APPROVAL
+   and PFS_MANAGED_EXPIRES_MS. Use the original v5 PFS_MANAGED_EPOCH,
+   single PFS_MANAGED_ACTORS value, PFS_SITE_ORIGIN, PFS_MANAGED_WORKER_ORIGIN,
+   fresh PFS_MANAGED_KEY and scoped PFS_ACCESS_CLIENT_ID / PFS_ACCESS_CLIENT_SECRET.
+   Use one process and one instance. Both hosts must expose their system
+   commit variables and existing authenticated Owner configuration. Wait
+   for deployments. No media operation is possible at this stage.
+3. In a private terminal in backend, supply only the last three secret
+   variables via a private, unsynced external environment. Never put
+   secrets in argv, a PR or a review file. The default command below
+   discovers the prior plan and receipt, checks both deployed hosts
+   through the production alias, then exits without contacting storage.
+
+       uv run --locked python -m scripts.storage_host_window
+
+4. With separate approval use the same command with --run. Provide the
+   temporary scoped deployment token locally. Confirm only when ready.
+   The runner waits without a countdown for Downloads/PFS-host-review.json.
+   An independent reviewer supplies control_commit and review, following
+   the existing recovery schema, same epoch and identity. Only collect
+   current facts after host verification. No timestamps are refreshed
+   automatically. Require evidence at most five minutes old and at least
+   24 minutes remaining at acceptance. Retain the original free-tier
+   reserve, 70/90 limits, no intentional paid usage and 30 minute ceiling.
+5. The runner verifies off, writes an exclusive marker, deploys handoff
+   without R2, rechecks the same host process, submits once and requires
+   acknowledgement before removing the control key and deploying serve.
+   It checks serve before sending open. No host edit, new build, clipboard
+   handoff or manual key rotation occurs inside the window. From the
+   authenticated Owner page select the single synthetic test. The browser
+   checks the returned portrait digest, deletion and stopped counters.
+   Record the actual result separately. Enter in the operator terminal
+   requests early shutdown. Otherwise shutdown starts five minutes before
+   expiry. Keep the terminal open until physical off is verified.
+6. On any ambiguous result stop and inspect. No automatic data retry.
+   Check the private result, domain, Worker bindings and bucket, disable
+   preparation on both hosts, clear temporary secrets and revoke both
+   temporary tokens. Verify delayed usage separately. Neither a zero
+   object count nor a successful process exit proves site acceptance.

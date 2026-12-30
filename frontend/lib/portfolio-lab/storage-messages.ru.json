@@ -69,5 +69,12 @@
   "Deleting": "Удаляется",
   "Deleted": "Удалён",
   "Outcome unknown": "Результат неизвестен",
-  "Deletion outcome unknown": "Результат удаления неизвестен"
+  "Deletion outcome unknown": "Результат удаления неизвестен",
+  "Owner diagnostic preparation is incomplete. No operation is available.": "Подготовка диагностики не завершена. Операции недоступны.",
+  "One synthetic image. This checks upload, retrieval, deletion and internal usage. No personal photos.": "Проверим загрузку, чтение и удаление одного тестового изображения, затем сверим счётчики. Личные фотографии не используются.",
+  "Run one synthetic test": "Запустить одну проверку",
+  "Image verified and deleted. Diagnostic stopped. Billing is checked separately.": "Изображение проверено и удалено. Тест остановлен. Начисления проверяются отдельно.",
+  "Outcome uncertain. Do not repeat. Keep the asset ID for inspection.": "Результат неизвестен. Сохрани ID файла для проверки. Не повторяй запуск.",
+  "Window unavailable. No upload was attempted.": "Тест пока недоступен. Загрузка не начиналась.",
+  "Checking storage…": "Проверяем хранилище…"
 }
