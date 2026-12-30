@@ -1,5 +1,13 @@
 # SamePlace — Session notes and implementation roadmap
 
+## Battle of Captains — main synchronization (2026-12-30)
+
+- Local merge commit `f825fe2` on `feat/sameplace-battle-of-captains` merged `origin/main` (`37166d8`) as a merge commit (no rebase or force-push). Branch is not pushed yet; PR #370 remains open and needs its own update after Owner approval.
+- Conflicts resolved while preserving Captains realtime integration and the new main launch flow: `host.py`, `space_runtime.py`, `storage_metrics.py`, `ActivityPanel.tsx`, `ActivitySpaces.tsx`, `client-adapters.tsx`, `MeetingPanel.tsx`, `LocationNavigator.ru.tsx`.
+- Captains now participates in `defaultConfig`, `preloadActivitySurface`, module-aware `ResultCard` (early-rated notice and eligibility), solo launch `players.allowed.includes(1)`, and realtime-aware departure confirmations.
+- Local verification: targeted pytest 408 passed, 2 skipped (Captains, realtime, launch, host/spaces, storage and music metrics); `npm run typecheck`; `npm run lint` (only pre-existing Fleet warnings); `npm run build`; SamePlace frontend contract tests; `task repo:cyrillic-check`.
+- Step 1 done. Next: full regression and CI-equivalent checks on the merged branch, then PR #370 production-pilot preparation only after explicit approval. BOC07 release gates remain open (real users/AV/WAN, art acceptance, 60 FPS with visible AV, 4-5 hour six-player session and separate 8-player/spectator session, hosted quotas/Firestore rules, and a documented stop path for an active realtime match).
+
 ## SP-UX2-D - Domino gameplay
 
 Candidate on `feat/sameplace-sp-ux2-d`, based on PR #431 (`fbca4242`). The five-second review and one 180-second hold run through the existing host deadline. Controls, in-hand prompts and table results follow the authoritative projection. See [SP-UX2 progress](docs/SP_UX2_PROGRESS.md) for all eleven requirements, verification and remaining production acceptance.
