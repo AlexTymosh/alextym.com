@@ -1093,3 +1093,19 @@ images and avatar retrieval are denied. A successful delete returns
 the existing deleted state and durably stops the diagnostic. No general
 file upload, profile attachment, member access, or renewal is available.
 The v3 account-pilot API contract is unchanged.
+
+### Pre-staged synthetic Owner workflow
+
+Only in explicit prepared mode, POST /settings/storage/operation accepts
+two extra operations. host-check is a cookie-free operator request with
+a signed check or open command, forwarded to POST /api/platform/files/v1/host-check.
+Only check is read-only. Neither spends a storage ticket. The response is
+an opaque signed receipt. owner-ready requires the active window and
+independent Owner authentication on both hosts. POST /api/platform/files/v1/owner-ready
+returns the expiry and a single in-memory cycle grant. Subsequent prepared
+requests also require X-PFS-Cycle and normal session verification.
+No grant is sent to direct delivery. Neither endpoint is a health probe.
+
+The protected Worker accepts action handoff only in a separate non-media
+deployment, signed with the independent control key, with exact previous
+review and expiry. It cannot initialize an object or serve media.
