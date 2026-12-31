@@ -635,3 +635,12 @@ Keep it in memory, only for same-origin operations. Direct delivery uses
 only the existing one-use portrait permit. No authority, bucket or identity
 reset is permitted. A missing, ambiguous or nonzero prior journal blocks
 handoff, even if the provider dashboard looks empty.
+
+The final-handoff control transaction is separately bounded and only
+accepts an expired four-key pristine history; it archives a fifth key
+and cannot be repeated. The local browser uses a fresh private context,
+normal Owner authentication, one click and fixed state signals. No
+cookies, session state, credentials, screenshots or traces are exported.
+The browser subprocess receives no deployment or storage secrets.
+Page uncertainty, a missed deadline or any incomplete result causes
+physical shutdown without data retries.

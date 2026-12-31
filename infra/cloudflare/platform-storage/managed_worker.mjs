@@ -43,21 +43,27 @@ export class ManagedController {
       p.v, p.epoch, p.account_scope, p.a_multiplier, p.b_multiplier, p.actors,
       ...["r2_bytes", "r2_a", "r2_b", "calls"].map(k => p.allocation[k]),
     ])));
-    if (msg.action === "handoff") {
-      // No reset or new epoch. Both prior journals must be intact. Never
+    if (msg.action === "handoff" || msg.action === "final-handoff") {
+      const final = msg.action === "final-handoff";
+      // No reset or new epoch. All prior journals must be intact. Never
       // carry an admission, asset, ambiguous attempt or stop into a new window.
       if (p.v !== 5 || this.bucket || !exact(msg, ["epoch", "action", "review", "expiry"]) ||
           msg.epoch !== p.epoch || now < p.observed_ms || now >= p.expires_ms ||
           now - p.observed_ms > 900_000) return deny();
       const response = this.tx(s => {
-        const entries = new Map(s.list({ limit: 4 }));
+        const entries = new Map(s.list({ limit: 5 }));
         const state = entries.get("state"), history = entries.get("smoke-recovery-history");
-        if (entries.size !== 3 || entries.get("provisioned") !== policyHash ||
+        const earlier = entries.get("smoke-host-handoff");
+        if (entries.size !== (final ? 4 : 3) || entries.get("provisioned") !== policyHash ||
             !pristine(state, policyHash, p.observed_ms) || state.review !== msg.review ||
             state.expiry !== msg.expiry || !exact(history, ["version", "state", "provisioned"]) ||
             history.version !== 4 || history.provisioned === policyHash ||
-            !pristine(history.state, history.provisioned, state.review)) return deny();
-        s.put("smoke-host-handoff", { version: 5, state });
+            (final && (!exact(earlier, ["version", "state"]) || earlier.version !== 5 ||
+              !pristine(earlier.state, policyHash, state.review))) ||
+            !pristine(history.state, history.provisioned, final ? earlier.state.review : state.review)) return deny();
+        // One additional window is available only after an entirely unused,
+        // expired handoff. An extra/unknown key permanently denies another.
+        s.put(final ? "smoke-final-handoff" : "smoke-host-handoff", { version: 5, state });
         s.put("state", { ...state, review: p.observed_ms, expiry: p.expires_ms, last: now });
         return json({ handed_off: true, expires_ms: p.expires_ms });
       });

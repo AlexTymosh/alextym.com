@@ -3379,3 +3379,50 @@ the user's full checkout.
 - Implementation checkpoint 649ad436856847df555f23e3434a802fea521af6. Locked targeted Python, Ruff,
   portable and native Worker, frontend contracts, ESLint and hygiene passed.
   GitHub CI and live acceptance pending. Storage remains disabled.
+
+## 2026-12-31 — Protected host window confirmed; site action not executed
+
+- Reviewed main: 877c7c7cd0f486c90d63e1598847a4d3b043cbee (#442);
+  prior GitHub CI green. Both host preparations and the no-R2 Access
+  probe passed. The one-time handoff was acknowledged and the window
+  opened. The Owner did not click/see the website test control.
+- Received private result confirms off_verified, route_removed,
+  access_probe_confirmed, handoff_confirmed and
+  site_cycle=operator_finished_unverified. HTTP 200 was the final control
+  domain inventory, not an image operation. Independently verified off,
+  removed temporary host values and disabled/revoked temporary tokens.
+  Bucket dashboard displayed zero objects/bytes and USD 0.00, but
+  delayed billing remains unverified. No user photo was uploaded.
+- New branch fix/platform-storage-final-acceptance; base above. Adds
+  final-handoff, solely for an entirely pristine, expired previously
+  acknowledged window, retaining every prior journal in the same EU
+  namespace. Neither prior admission nor an extra key is recoverable
+  through this path. The new fifth key permanently prevents a repeat.
+- Automates the existing Owner-authenticated website action, with
+  page readiness before any lease, no new login method, no exported
+  browser state, one click and strict completion evidence. Physical
+  shutdown still occurs on every outcome. Free allocations, 90% hard
+  stop, exclusive fixed synthetic image, credential and billing
+  requirements are unchanged. Ordinary storage remains disabled.
+- Selected local checks: 37 Python cases, 23 Worker controller cases,
+  three browser-runner cases, native local workerd persisted SQLite
+  and simulated R2 lifecycle (including final-handoff), targeted ESLint.
+  Full pinned Ruff/pytest and GitHub CI on the new branch pending.
+  No cloud changes or additional production request were made by this
+  implementation. Direct GitHub branch creation was denied (403);
+  local publisher uses the existing Git credentials.
+- Next: publish and review one PR, merge with flags off. Following
+  fresh separate approval and current account evidence, stage both hosts
+  and prepare the authenticated Owner browser without a timed lease.
+  Execute the one approved synthetic lifecycle automatically; verify
+  off, empty bucket, host cleanup, revocation and delayed billing.
+  This is not yet a production photo-upload release. Once acceptance
+  is verified, Friends Notebook Premium can consume the storage service
+  after its distinct application authorization/release gates.
+
+### Local publication checks
+
+- Branch fix/platform-storage-final-acceptance, integrated main 877c7c7cd0f486c90d63e1598847a4d3b043cbee.
+- Implementation checkpoint 25ffe1c092cf3aac33ef229454f772734a4b365c. Locked targeted Python, Ruff,
+  portable Worker, browser driver and hygiene passed.
+  GitHub CI and live acceptance pending. Storage remains disabled.
