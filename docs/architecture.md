@@ -603,3 +603,11 @@ the existing EU object. It retains all history and the original policy
 identity. Only after verifying the serve deployment does the operator
 open a bounded in-memory window on the checked backend process. A restart
 returns the host to dormant state. See the storage activation runbook.
+
+An expired unused handoff can be continued once through final-handoff,
+only after the exact four-key journal is proven pristine under the original
+immutable policy. The retained fifth key prevents a second continuation.
+The private local browser operator verifies the real authenticated Owner
+settings page before activation, then invokes the existing synthetic cycle
+once, checks its terminal result and initiates physical shutdown. The
+ordinary account storage release and legacy profile remain unchanged.

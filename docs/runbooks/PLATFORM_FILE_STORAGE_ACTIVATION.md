@@ -664,3 +664,42 @@ create another namespace, reset counters or delete old receipts.
    preparation on both hosts, clear temporary secrets and revoke both
    temporary tokens. Verify delayed usage separately. Neither a zero
    object count nor a successful process exit proves site acceptance.
+
+### Automated final unused-handoff diagnostic
+
+This is not a retry of a data cycle. It applies only after the exact
+previous handoff was acknowledged, physically shut down and its lease
+expired without any admitted data or control operation. Preserve the
+original private evidence and the previous window's attempt, confirmed
+receipt and result. Do not reset a namespace or any journal.
+
+With fresh separate approval, the existing preparation and cleanup rules
+above apply unchanged. Install the locked frontend dependencies locally
+before the procedure (Microsoft Edge on Windows); no extra hosted service
+is needed. After staging both hosts, the private operator can use:
+
+    uv run --locked python -m scripts.storage_host_window --final --run
+
+The operator validates the previous local receipts and opens an isolated
+browser. Sign in as the existing Owner if needed and leave the storage
+settings page open. Do not click the diagnostic button. There is no
+running lease while waiting for this page or for independently collected
+fresh evidence in Downloads/PFS-automated-review.json. The local browser
+must report its one idle, enabled control before activation, and is
+checked again before the irreversible handoff. No tokens, cookies or
+session records are included in the browser IPC.
+
+The runner performs a no-R2 Access probe, uses final-handoff in the
+non-media control deployment, then binds the existing EU bucket only
+after the durable transaction proves the exact pristine history. Once
+the signed host opens the window, the browser automatically clicks once.
+Only its verified digest, deletion and stopped usage response can produce
+site_cycle=verified_synthetic_lifecycle in the private report. Missing,
+failed or timed-out results remain unverified. Physical shutdown begins
+automatically, at least five minutes before expiry; verify off, empty
+bucket, host cleanup, revoked tokens and delayed billing separately.
+
+A fifth durable journal key prevents any further handoff. A previous
+admission, including a usage request, permanently disqualifies this path.
+Do not try to bypass that refusal. Keep ordinary photo uploads disabled
+until the separate account release gates are fulfilled.

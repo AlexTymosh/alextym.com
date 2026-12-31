@@ -1109,3 +1109,11 @@ No grant is sent to direct delivery. Neither endpoint is a health probe.
 The protected Worker accepts action handoff only in a separate non-media
 deployment, signed with the independent control key, with exact previous
 review and expiry. It cannot initialize an object or serve media.
+
+The control-only handoff deployment additionally accepts final-handoff with
+the same signed fields. It is restricted to one previously completed but
+entirely unused and expired handoff. The exact original v4 and two v5
+journals must be present, pristine and chronologically ordered. The
+transaction archives the immediately preceding state; any extra key,
+admission, counter or stop denies it. This does not add a public endpoint
+or relax the Owner session, grant, media or expiry checks.
