@@ -19,7 +19,8 @@ from pathlib import Path
 
 import httpx
 
-from app.platform_storage.activation_operator import _read, _write, config
+from app.platform_storage.activation_operator import _read, _write, config, probe_once
+from app.platform_storage.activation_review import compile_smoke_review
 from app.platform_storage.domain import Disabled, StorageError
 from app.platform_storage.host_operator import HostOperator, handoff_config, now_ms
 from app.platform_storage.managed_client import (
@@ -30,6 +31,7 @@ from app.platform_storage.managed_client import (
     valid_origin,
 )
 from app.platform_storage.prepared_smoke import COMMIT
+from scripts.storage_owner_browser import OwnerBrowser
 
 WORKER = "platform-storage-managed"
 VERSION = "4.176.1"
@@ -122,13 +124,29 @@ def wait_review(path, operator, prior):
         time.sleep(1)
 
 
-def deploy(operator, previous, receipt, account, token, private, wrangler_entry, evidence, plan):
+def deploy(
+    operator,
+    previous,
+    receipt,
+    account,
+    token,
+    private,
+    wrangler_entry,
+    evidence,
+    plan,
+    *,
+    browser=None,
+):
     site, origin = operator.site, operator.host.origin
     host = origin.removeprefix("https://")
     audience = receipt["access_aud"]
     base = f"/accounts/{account}/workers"
     script = f"{base}/scripts/{WORKER}"
-    marker = private / "owner-host-window-attempt.json"
+    marker = private / (
+        "owner-storage-automated-final-attempt.json"
+        if browser
+        else "owner-host-window-attempt.json"
+    )
     work = private / ("host-" + secrets.token_hex(8))
     work.mkdir()
     report = work / "result.json"
@@ -371,9 +389,26 @@ def deploy(operator, previous, receipt, account, token, private, wrangler_entry,
             handoff_config(account, origin, plan, receipt, site=site, audience=audience),
         )
         require(operator.plan(previous, evidence) == plan, "Review changed")
+        if browser:
+            browser.check()
         _write(work / "review.json", evidence)
         _write(marker, {"commit": operator.commit, "work": work.name, "result": "attempted"})
         try:
+            if browser:
+                _write(
+                    work / "probe.json",
+                    config(account, origin, "probe", site_origin=site, access_aud=audience),
+                )
+                record["result"] = "access_probe_attempted"
+                write_json(report, record)
+                wrangler("deploy", "--config", str(work / "probe.json"))
+                check("probe", zone)
+                time.sleep(60)
+                probe_once(origin, site, operator.host.access_id, operator.host.access_secret)
+                record["access_probe_confirmed"] = True
+                write_json(report, record)
+                operator.plan(previous, evidence, deploying=True)
+                browser.check()
             record["result"] = "handoff_attempted"
             write_json(report, record)
             for name, value in (("PFS_MANAGED_KEY", shared), ("PFS_MANAGED_BOOTSTRAP_KEY", boot)):
@@ -381,7 +416,9 @@ def deploy(operator, previous, receipt, account, token, private, wrangler_entry,
             wrangler("deploy", "--config", str(work / "handoff.json"))
             check("handoff", zone, plan, ("PFS_MANAGED_KEY", "PFS_MANAGED_BOOTSTRAP_KEY"))
             time.sleep(60)
-            operator.handoff(previous, evidence, boot, work / "handoff-attempt.json")
+            operator.handoff(
+                previous, evidence, boot, work / "handoff-attempt.json", final=browser is not None
+            )
             record["handoff_confirmed"] = True
             write_json(report, record)
             wrangler(
@@ -405,9 +442,18 @@ def deploy(operator, previous, receipt, account, token, private, wrangler_entry,
             operator.open()
             record["result"] = "window_open"
             write_json(report, record)
-            print("Ready. Use the single test button at", site + "/settings/storage", flush=True)
-            if wait_until(plan["expires_ms"] - 300_000):
-                record["site_cycle"] = "operator_finished_unverified"
+            if browser:
+                record["site_cycle"] = "browser_attempted_unverified"
+                write_json(report, record)
+                browser.run(plan["expires_ms"] - 300_000)
+                record["site_cycle"] = "verified_synthetic_lifecycle"
+                write_json(report, record)
+            else:
+                print(
+                    "Ready. Use the single test button at", site + "/settings/storage", flush=True
+                )
+                if wait_until(plan["expires_ms"] - 300_000):
+                    record["site_cycle"] = "operator_finished_unverified"
         except BaseException:
             record["failure_stage"] = record["result"]
             raise
@@ -461,9 +507,67 @@ def previous_directory():
     return private / match.group(1)
 
 
+def previous_handoff(private: Path, original: dict) -> dict:
+    """Require the completed, expired, unused-or-unverified local handoff receipt.
+
+    The durable transaction independently rejects any earlier data admission.
+    """
+    marker_path = private / "owner-host-window-after-access-denial.json"
+    final_marker = private / "owner-storage-automated-final-attempt.json"
+    require(not marker_path.is_symlink() and not final_marker.exists(), "Existing final attempt")
+    marker = _read(marker_path)
+    work = marker.get("work", "")
+    commit = marker.get("commit", "")
+    require(
+        re.fullmatch(r"host-[a-f0-9]{16}", work)
+        and COMMIT.fullmatch(commit)
+        and marker == {"commit": commit, "work": work, "result": "attempted"},
+        "Previous handoff marker differs",
+    )
+    folder = private / work
+    names = ("result.json", "review.json", "handoff-attempt.json", "handoff-attempt.confirmed.json")
+    require(
+        not folder.is_symlink() and not any((folder / name).is_symlink() for name in names),
+        "Unexpected journal location",
+    )
+    report, evidence, attempt, confirmed = (_read(folder / name) for name in names)
+    require(
+        report
+        == {
+            "control_commit": commit,
+            "branch": "main",
+            "version": 5,
+            "result": "physical_off_verified_site_closure_pending",
+            "off_verified": True,
+            "site_cycle": "operator_finished_unverified",
+            "billing": "requires_delayed_review",
+            "last_control_endpoint": "worker_domains",
+            "last_control_method": "GET",
+            "last_control_http_status": 200,
+            "access_probe_confirmed": True,
+            "handoff_confirmed": True,
+            "route_removed": True,
+        },
+        "Previous closure not eligible",
+    )
+    plan = compile_smoke_review(evidence, now_ms=evidence["observed_ms"])
+    require(
+        attempt == {"result": "attempted", "commit": commit, "plan": plan}
+        and confirmed == {"result": "handed_off", "plan": plan}
+        and {**plan, "observed_ms": original["observed_ms"], "expires_ms": original["expires_ms"]}
+        == original
+        and original["expires_ms"] <= plan["observed_ms"] < plan["expires_ms"] < now_ms(),
+        "Prior handoff receipt, identity or expiry mismatch",
+    )
+    return plan
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--run", action="store_true")
+    parser.add_argument(
+        "--final", action="store_true", help="Automated final handoff after unused expired window"
+    )
     parser.add_argument("--prior", type=Path, help="Private directory of the confirmed v5 receipt")
     args = parser.parse_args()
     require(sys.stdin.isatty() and not os.getenv("CI"), "Private terminal required")
@@ -471,7 +575,8 @@ def main():
     prior = directory.resolve(strict=True)
     private = prior.parent
     require(
-        not directory.is_symlink() and not (private / "owner-host-window-attempt.json").exists(),
+        not directory.is_symlink()
+        and (args.final or not (private / "owner-host-window-attempt.json").exists()),
         "Existing attempt or invalid directory",
     )
     previous = _read(prior / "plan.json")
@@ -498,6 +603,8 @@ def main():
         < now_ms(),
         "Prior expiry mismatch",
     )
+    if args.final:
+        previous = previous_handoff(private, previous)
     commit = git("rev-parse", "HEAD")
     require(
         COMMIT.fullmatch(commit)
@@ -552,12 +659,37 @@ def main():
     )
     print("provider lag and free service exhaustion risks accepted. Keep this terminal open.")
     require(input("Type RUN to authorize after independent review: ") == "RUN", "Cancelled")
-    path = Path.home() / "Downloads" / "PFS-host-review.json"
-    evidence, plan = wait_review(path, operator, previous)
-    require(
-        commit == git("rev-parse", "HEAD") and not git("status", "--porcelain"), "Checkout changed"
-    )
-    return deploy(operator, previous, receipt, account, token, private, entry, evidence, plan)
+
+    def run(browser=None):
+        path = (
+            Path.home()
+            / "Downloads"
+            / ("PFS-automated-review.json" if browser else "PFS-host-review.json")
+        )
+        # Recheck hosts after the Owner is ready, before any timed evidence.
+        operator.check()
+        evidence, plan = wait_review(path, operator, previous)
+        require(
+            commit == git("rev-parse", "HEAD") and not git("status", "--porcelain"),
+            "Checkout changed",
+        )
+        return deploy(
+            operator,
+            previous,
+            receipt,
+            account,
+            token,
+            private,
+            entry,
+            evidence,
+            plan,
+            browser=browser,
+        )
+
+    if args.final:
+        with OwnerBrowser(site) as browser:
+            return run(browser)
+    return run()
 
 
 if __name__ == "__main__":
