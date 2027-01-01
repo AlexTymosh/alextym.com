@@ -3379,3 +3379,122 @@ the user's full checkout.
 - Implementation checkpoint 649ad436856847df555f23e3434a802fea521af6. Locked targeted Python, Ruff,
   portable and native Worker, frontend contracts, ESLint and hygiene passed.
   GitHub CI and live acceptance pending. Storage remains disabled.
+
+## 2026-12-31 — Protected host window confirmed; site action not executed
+
+- Reviewed main: 877c7c7cd0f486c90d63e1598847a4d3b043cbee (#442);
+  prior GitHub CI green. Both host preparations and the no-R2 Access
+  probe passed. The one-time handoff was acknowledged and the window
+  opened. The Owner did not click/see the website test control.
+- Received private result confirms off_verified, route_removed,
+  access_probe_confirmed, handoff_confirmed and
+  site_cycle=operator_finished_unverified. HTTP 200 was the final control
+  domain inventory, not an image operation. Independently verified off,
+  removed temporary host values and disabled/revoked temporary tokens.
+  Bucket dashboard displayed zero objects/bytes and USD 0.00, but
+  delayed billing remains unverified. No user photo was uploaded.
+- New branch fix/platform-storage-final-acceptance; base above. Adds
+  final-handoff, solely for an entirely pristine, expired previously
+  acknowledged window, retaining every prior journal in the same EU
+  namespace. Neither prior admission nor an extra key is recoverable
+  through this path. The new fifth key permanently prevents a repeat.
+- Automates the existing Owner-authenticated website action, with
+  page readiness before any lease, no new login method, no exported
+  browser state, one click and strict completion evidence. Physical
+  shutdown still occurs on every outcome. Free allocations, 90% hard
+  stop, exclusive fixed synthetic image, credential and billing
+  requirements are unchanged. Ordinary storage remains disabled.
+- Selected local checks: 37 Python cases, 23 Worker controller cases,
+  three browser-runner cases, native local workerd persisted SQLite
+  and simulated R2 lifecycle (including final-handoff), targeted ESLint.
+  Full pinned Ruff/pytest and GitHub CI on the new branch pending.
+  No cloud changes or additional production request were made by this
+  implementation. Direct GitHub branch creation was denied (403);
+  local publisher uses the existing Git credentials.
+- Next: publish and review one PR, merge with flags off. Following
+  fresh separate approval and current account evidence, stage both hosts
+  and prepare the authenticated Owner browser without a timed lease.
+  Execute the one approved synthetic lifecycle automatically; verify
+  off, empty bucket, host cleanup, revocation and delayed billing.
+  This is not yet a production photo-upload release. Once acceptance
+  is verified, Friends Notebook Premium can consume the storage service
+  after its distinct application authorization/release gates.
+
+### Local publication checks
+
+- Branch fix/platform-storage-final-acceptance, integrated main 877c7c7cd0f486c90d63e1598847a4d3b043cbee.
+- Implementation checkpoint 25ffe1c092cf3aac33ef229454f772734a4b365c. Locked targeted Python, Ruff,
+  portable Worker, browser driver and hygiene passed.
+  GitHub CI and live acceptance pending. Storage remains disabled.
+
+## 2027-01-01 — PFS Owner live acceptance passed; temporary access closed
+
+- Branch: main. Reviewed and deployed control commit:
+  f853876ec8e3c315d914c6a99e8f84803adfe599 (PR #444).
+  GitHub CI on the main push was independently checked: completed/success.
+  This checkpoint is an append-only documentation update; no runtime code
+  change, additional storage attempt, namespace reset, or new release.
+- The Windows operator initially failed before activation because its
+  browser could not launch. A local compatibility launcher (outside the
+  repository) supplied the Windows browser-discovery paths, allowed
+  Edge/Chrome/Chromium launch fallback before any navigation, reused the
+  exact reviewed browser readiness and one-shot functions, and prepared
+  the Owner's authenticated browser before collecting credentials.
+  The three temporary credentials were transferred as one X25519/HKDF/
+  AES-GCM encrypted block to an ephemeral local key; no secret was put
+  into the project, report, chat plaintext, or distributed archive.
+  Cross-runtime encryption and mocked browser fallback/one-shot protocol
+  tests passed; the real Windows browser and signed host check then passed.
+- Current cloud evidence observed 2027-01-01 01:43:45 UTC. One private
+  EU Standard pilot bucket, zero objects/bytes, 188 Class A and 30 Class B
+  operations, USD 0.00 displayed. Workers and DO free resource limits,
+  Firebase Spark and the Render/Vercel free plans were reviewed, with
+  conservative lag/competition reserve and prior larger observations as
+  applicable. The one 30-minute lease retained the original allocation,
+  90% stop, immutable Owner cohort and epoch. No intentional paid usage.
+- The received local operator result for host-71f9a973afbf8f3e confirms:
+  access_probe_confirmed=true, handoff_confirmed=true,
+  site_cycle=verified_synthetic_lifecycle, off_verified=true,
+  route_removed=true, result=physical_off_verified_site_closure_pending.
+  This is the first verified real website synthetic lifecycle:
+  authenticated synthetic image upload, retrieval/integrity verification,
+  deletion and final internal usage verification, followed by the
+  physical off sequence. No personal photo was used. The final HTTP 200
+  is the domain-inventory control response, not a media response.
+- Independently checked closure: Worker workers.dev disabled, no custom
+  domains or routes, exactly one remaining DO binding and no R2 binding.
+  The existing namespace and journals were retained. Cloudflare Access
+  service token pfs-storage-444-automated is Disabled; temporary deployment
+  API token pfs-deploy-444-automated was deleted (No API tokens shown).
+  R2 overview after closure: one pilot bucket, 0 objects, 0 B, 194 Class A,
+  34 Class B, USD 0.00 displayed. The observed changes (+6 and +4) are
+  dashboard deltas, not an exact attributed invoice or guaranteed final
+  charged count.
+- Render: temporary PFS_ACCESS_CLIENT_ID, PFS_ACCESS_CLIENT_SECRET,
+  PFS_MANAGED_KEY and PFS_PREPARE_OWNER_SMOKE were removed and their
+  absence verified by rereading the environment page. Off deployment
+  dep-dcrgejss728c73ci1jrg is Live on the same main commit (finished
+  2027-01-01 01:55:26 UTC). Vercel: Production PFS_PREPARE_OWNER_SMOKE
+  set false; off deployment dpl_N54oruq4Nr5uk5T9wuj4CM8j6QZa is READY on
+  that same commit. Ordinary storage and paid-use flags remain off.
+- Status: infrastructure integration and one real Owner synthetic
+  acceptance COMPLETE; physical shutdown, revocation and empty bucket
+  independently confirmed. Billing remains provisional until delayed
+  provider statistics settle; no provider-enforced zero-dollar invoice
+  cap has been established. Do not repeat the accepted diagnostic,
+  regenerate the final-handoff epoch, or delete the DO namespace.
+- Next: review delayed R2/host billing read-only (no new provider data
+  test). Proceed with Friends Notebook Premium application engineering
+  against the storage service contract. Ordinary user uploads, privacy
+  authorization, image policy, quotas and the distinct production
+  release gate must be implemented/verified in that feature; existing
+  profile photos remain on the legacy service until expressly migrated.
+  This success is not a grant for unrestricted or paid production traffic.
+
+### Documentation-only publication
+
+- Publication branch: docs/platform-storage-live-acceptance; reviewed base
+  f853876ec8e3c315d914c6a99e8f84803adfe599. Only this progress document
+  is changed. The local publication patch is append-only; GitHub CI on the
+  documentation branch is pending. No additional deployment or R2 test was
+  requested by this documentation change.

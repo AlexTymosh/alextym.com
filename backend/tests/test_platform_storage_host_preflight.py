@@ -130,7 +130,8 @@ def test_staged_settings_require_exclusive_dormant_release(field, value):
         PreparedSmoke({**ENV, field: value})
 
 
-def test_preflight_is_required_before_evidence_and_handoff(tmp_path):
+@pytest.mark.parametrize("final", [False, True])
+def test_preflight_is_required_before_evidence_and_handoff(tmp_path, final):
     stage, client = prepared()
     op = operator(stage, client)
     with pytest.raises(Disabled):
@@ -153,7 +154,7 @@ def test_preflight_is_required_before_evidence_and_handoff(tmp_path):
     def dispatch(request):
         assert marker.exists()
         assert json.loads(request.content) == {
-            "action": "handoff",
+            "action": "final-handoff" if final else "handoff",
             "epoch": EPOCH,
             "review": previous["observed_ms"],
             "expiry": previous["expires_ms"],
@@ -163,7 +164,14 @@ def test_preflight_is_required_before_evidence_and_handoff(tmp_path):
             200, headers={"content-type": "application/json"}, stream=httpx.ByteStream(body)
         )
 
-    op.handoff(previous, evidence, "ac" * 32, marker, transport=httpx.MockTransport(dispatch))
+    op.handoff(
+        previous,
+        evidence,
+        "ac" * 32,
+        marker,
+        final=final,
+        transport=httpx.MockTransport(dispatch),
+    )
     with pytest.raises(Disabled):
         stage.active()
     op.open()
@@ -209,7 +217,10 @@ def test_unknown_handoff_cannot_open_or_repeat(tmp_path):
 
 
 @pytest.mark.parametrize("interrupted", [True, False])
-def test_deploy_always_shuts_down_and_never_asks_for_host_edits(tmp_path, monkeypatch, interrupted):
+@pytest.mark.parametrize("automated", [False, True])
+def test_deploy_always_shuts_down_and_never_asks_for_host_edits(
+    tmp_path, monkeypatch, interrupted, automated
+):
     from datetime import datetime, timezone
     from pathlib import Path
     from types import SimpleNamespace
@@ -238,7 +249,7 @@ def test_deploy_always_shuts_down_and_never_asks_for_host_edits(tmp_path, monkey
         if args[2] == "deploy":
             mode = Path(args[-1]).stem
             deployments.append(mode)
-            if mode == "handoff":
+            if mode in {"probe", "handoff"} and not domain:
                 domain.append(
                     dict(
                         service=runner.WORKER,
@@ -304,19 +315,102 @@ def test_deploy_always_shuts_down_and_never_asks_for_host_edits(tmp_path, monkey
     monkeypatch.setattr(runner.subprocess, "run", run)
     monkeypatch.setattr(runner.time, "sleep", lambda _: None)
     monkeypatch.setattr(runner, "wait_until", lambda _: True)
+    probe = Mock()
+    monkeypatch.setattr(runner, "probe_once", probe)
     monkeypatch.setattr(httpx.Client, "request", control)
     args = (op, prior, receipt, ACCOUNT, "fake", tmp_path, tmp_path / "wrangler", evidence, plan)
+    browser = Mock() if automated else None
+    prefix = ["probe"] if automated else []
     if interrupted:
         with pytest.raises(Disabled):
-            runner.deploy(*args)
+            runner.deploy(*args, browser=browser)
         op.open.assert_not_called()
-        assert deployments == ["handoff", "off"]
+        assert deployments == prefix + ["handoff", "off"]
     else:
-        assert runner.deploy(*args) == 0
+        assert runner.deploy(*args, browser=browser) == 0
         op.open.assert_called_once()
-        assert deployments == ["handoff", "serve", "off"]
+        assert deployments == prefix + ["handoff", "serve", "off"]
     assert not keys and not domain
     report = json.loads(next(tmp_path.glob("host-*/result.json")).read_text())
     assert report["off_verified"] is True and report["route_removed"] is True
+    if browser:
+        probe.assert_called_once()
+        if interrupted:
+            browser.run.assert_not_called()
+        else:
+            browser.run.assert_called_once_with(plan["expires_ms"] - 300_000)
+            assert report["site_cycle"] == "verified_synthetic_lifecycle"
     with pytest.raises(FileExistsError):
-        runner.deploy(*args)
+        runner.deploy(*args, browser=browser)
+
+
+def test_previous_handoff_requires_exact_expired_receipt_and_preserves_files(tmp_path):
+    from scripts import storage_host_window as runner
+
+    _, evidence = review()
+    evidence["observed_ms"] -= 3_600_000
+    evidence["expires_ms"] -= 3_600_000
+    plan = compile_smoke_review(evidence, now_ms=evidence["observed_ms"])
+    original = {
+        **plan,
+        "observed_ms": plan["observed_ms"] - 1_800_000,
+        "expires_ms": plan["observed_ms"] - 1,
+    }
+    work = tmp_path / ("host-" + "ab" * 8)
+    work.mkdir()
+    marker = tmp_path / "owner-host-window-after-access-denial.json"
+    marker.write_text(json.dumps({"commit": COMMIT, "work": work.name, "result": "attempted"}))
+    report = {
+        "control_commit": COMMIT,
+        "branch": "main",
+        "version": 5,
+        "result": "physical_off_verified_site_closure_pending",
+        "off_verified": True,
+        "site_cycle": "operator_finished_unverified",
+        "billing": "requires_delayed_review",
+        "last_control_endpoint": "worker_domains",
+        "last_control_method": "GET",
+        "last_control_http_status": 200,
+        "access_probe_confirmed": True,
+        "handoff_confirmed": True,
+        "route_removed": True,
+    }
+    records = {
+        "result.json": report,
+        "review.json": evidence,
+        "handoff-attempt.json": {"result": "attempted", "commit": COMMIT, "plan": plan},
+        "handoff-attempt.confirmed.json": {"result": "handed_off", "plan": plan},
+    }
+    for name, value in records.items():
+        (work / name).write_text(json.dumps(value))
+    assert runner.previous_handoff(tmp_path, original) == plan
+    for name, value in records.items():
+        assert json.loads((work / name).read_text()) == value
+    with pytest.raises(runner.Refused):
+        runner.previous_handoff(tmp_path, {**original, "epoch": uuid4().hex})
+    (work / "result.json").write_text(json.dumps({**report, "site_cycle": "verified"}))
+    with pytest.raises(runner.Refused):
+        runner.previous_handoff(tmp_path, original)
+    (work / "result.json").write_text(json.dumps(report))
+    (tmp_path / "owner-storage-automated-final-attempt.json").write_text("{}")
+    with pytest.raises(runner.Refused):
+        runner.previous_handoff(tmp_path, original)
+
+
+def test_browser_operator_never_sends_a_second_run():
+    from io import StringIO
+    from unittest.mock import Mock
+
+    from scripts.storage_owner_browser import OwnerBrowser
+
+    browser = OwnerBrowser(SITE)
+    browser.ready = True
+    browser.process = Mock(stdin=StringIO())
+    browser.process.poll.return_value = None
+    browser.results.put("FAILED")
+    deadline = int(time.time() * 1000) + 180_000
+    with pytest.raises(Disabled):
+        browser.run(deadline)
+    with pytest.raises(Disabled):
+        browser.run(deadline)
+    assert browser.process.stdin.getvalue() == f"RUN {deadline}\n"

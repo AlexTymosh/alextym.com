@@ -1009,3 +1009,9 @@ setting is needed for a normal release. When explicitly preparing the
 diagnostic, use one backend process, production-only variables and the
 same reviewed main commit on both hosts. Never change host settings under
 the short lease. See the [operator procedure](runbooks/PLATFORM_FILE_STORAGE_ACTIVATION.md#prepared-v5-hosts).
+
+The final unused-handoff workflow can be operated with the authenticated
+Owner browser prepared before collecting fresh evidence. The local
+runner does not read session credentials. It uses the installed Playwright
+dependency and Edge on Windows. There is no additional production
+service, environment variable or public deployment route.

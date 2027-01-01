@@ -488,3 +488,54 @@ test("a handoff cannot change policy or reuse uncertain or non-pristine v5 state
   const h = await stagedFixture();
   assert.equal((await h.handoff(h.plan, h.msg, h.bucket)).status, 403);
 });
+
+async function finalFixture() {
+  const h = await stagedFixture();
+  assert.equal((await h.handoff()).status, 200);
+  const plan = { ...h.plan, observed_ms: h.plan.expires_ms + 1, expires_ms: h.plan.expires_ms + 600_000 };
+  const msg = { ...h.msg, action: "final-handoff", review: h.plan.observed_ms, expiry: h.plan.expires_ms };
+  const final = (p = plan, message = msg, bucket) => h.handoff(p, message, bucket);
+  return { ...h, final, finalPlan: plan, finalMsg: msg };
+}
+
+test("final handoff preserves all three expired journals, once, without storage operations", async () => {
+  const h = await finalFixture(), before = structuredClone(h.storage.data);
+  const results = await Promise.all([h.final(), h.final()]);
+  assert.deepEqual(results.map(r => r.status).sort(), [200, 403]);
+  for (const key of ["smoke-host-handoff", "smoke-recovery-history", "provisioned"])
+    assert.deepEqual(h.storage.data.get(key), before.get(key));
+  assert.deepEqual(h.storage.data.get("smoke-final-handoff"), { version: 5, state: before.get("state") });
+  assert.deepEqual(h.bucket.attempts, []);
+  const admit = { action: "admit", operation: "upload" };
+  assert.equal((await h.invoke(h.plan, h.plan.observed_ms, admit)).status, 403);
+  assert.equal((await h.invoke(h.finalPlan, h.finalPlan.observed_ms, admit)).status, 200);
+  assert.equal((await h.invoke(h.finalPlan, h.finalPlan.observed_ms, admit)).status, 429);
+});
+
+test("final handoff refuses any earlier admission, expired evidence mismatch or additional key", async () => {
+  for (const alter of [
+    h => { h.finalPlan.observed_ms = h.plan.expires_ms - 1; },
+    h => { h.finalMsg.review++; },
+    h => { h.finalMsg.expiry++; },
+    h => { h.finalPlan.account_scope = other; },
+    h => { h.storage.data.get("state").usage.calls = 1; },
+    h => { h.storage.data.get("state").stopped = true; },
+    h => { h.storage.data.get("state").smokeAdmissions.upload = 1; },
+    h => { h.storage.data.get("smoke-host-handoff").state.usage.r2_b = 1; },
+    h => { h.storage.data.get("smoke-host-handoff").state.expiry = h.plan.observed_ms + 1; },
+    h => { h.storage.data.get("smoke-recovery-history").state.emergency = 1; },
+    h => { h.storage.data.delete("smoke-host-handoff"); },
+    h => { h.storage.data.set("smoke-final-handoff", {}); },
+    h => { h.storage.data.set("ticket:unknown", {}); },
+    h => h.invoke(h.plan, h.plan.observed_ms, { action: "admit", operation: "usage" }),
+  ]) {
+    const h = await finalFixture();
+    await alter(h);
+    const before = structuredClone(h.storage.data);
+    assert.equal((await h.final()).status, 403);
+    assert.deepEqual(h.storage.data, before);
+    assert.deepEqual(h.bucket.attempts, []);
+  }
+  const h = await finalFixture();
+  assert.equal((await h.final(h.finalPlan, h.finalMsg, h.bucket)).status, 403);
+});
