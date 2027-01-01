@@ -21,6 +21,13 @@ test("SP06 activity transport allows exact paths only",()=>{
       assert.equal(roomOperation("POST",[...parts,"unexpected"]),null);
     }
     assert.equal(roomOperation("POST",["activity","unfinished"]),"activity/unfinished");
+    for(const action of ["captains_match","captains_stop"]){
+      const parts=["admin",action];
+      assert.equal(roomOperation("POST",parts),parts.join("/"));
+      assert.equal(roomOperation("GET",parts),null);
+      assert.equal(roomOperation("POST",[...parts,"extra"]),null);
+      assert.equal(roomOperation("POST",["rooms","friday","activity",action]),null);
+    }
     assert.equal(roomOperation("GET",["activity","unfinished"]),null);
     assert.equal(roomOperation("POST",["activity","unfinished","extra"]),null);
     assert.equal(roomOperation("POST",["activity","discard"]),null);

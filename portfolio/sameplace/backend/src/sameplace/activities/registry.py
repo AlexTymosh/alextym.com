@@ -133,6 +133,15 @@ class Registry:
     def has_modules(self) -> bool:
         return bool(self._entries)
 
+    @property
+    def has_realtime_modules(self) -> bool:
+        """Trusted installed capability, not a publication or user access grant."""
+        return any(
+            manifest.kind == "realtime"
+            and getattr(entry.module, "supports_realtime_lifecycle", False) is True
+            for manifest, entry in self._entries.values()
+        )
+
     def catalogue(self, access_for: Callable[[ModuleRef], Access]) -> tuple[ActivityManifest, ...]:
         return tuple(
             manifest.model_copy(deep=True)

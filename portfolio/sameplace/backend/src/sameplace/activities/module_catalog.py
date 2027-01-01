@@ -49,6 +49,12 @@ def _oligarch():
     return oligarch_registration()
 
 
+def _captains():
+    from ..games.battle_of_captains_activity.module import captains_registration
+
+    return captains_registration()
+
+
 # Only this static list defines the installed catalogue and its default policy.
 # Existing persisted policies are independent; a new module is never auto-published.
 SPECS = (
@@ -77,6 +83,15 @@ SPECS = (
         "games.oligarch_description",
         _oligarch,
         ("oligarch_classic",),
+        requires_room_grant_for_new=True,
+    ),
+    ModuleSpec(
+        "battle_of_captains",
+        "games",
+        "skill.game_battle_of_captains",
+        "games.battle_of_captains_description",
+        _captains,
+        ("captains_classic",),
         requires_room_grant_for_new=True,
     ),
     ModuleSpec("chess", "games", "skill.game_chess", "games.chess_description"),

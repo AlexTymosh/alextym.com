@@ -4,6 +4,7 @@ import {lazy,Suspense,useState,type ComponentType} from "react";
 import type {MessageKey} from "../i18n/messages";
 import {t} from "../social/helpers";
 import type {WorkspaceMedia} from "./PreferansSurface.ru";
+import type {RealtimeBoardProps} from "./RealtimeParty.ru";
 import PreferansLobby from "./PreferansLobby.ru";
 import {publicPreferansProjection} from "./live-projection";
 import {retainAuthorizedPresentation} from "./entry-policy";
@@ -11,6 +12,7 @@ import {PreferansRules,PreferansRulesReview} from "./PreferansRules";
 import {DominoQuickReview,PreferansQuickReview,OligarchQuickReview} from "./LaunchQuickReview.ru";
 import {defaultRules as defaultDominoRules} from "./domino-ui/rules-model";
 import {defaultConfig as defaultOligarchConfig} from "./oligarch-ui/rules-model";
+import {captainsPresentation} from "./battle-of-captains-ui/candidate-adapter";
 import {DominoRules,DominoRulesReview,forPlayerCount} from "./domino-ui/DominoRules.ru";
 import {DominoConsent} from "./domino-ui/DominoConsent.ru";
 import {readTemplate,validateRules} from "./domino-ui/rules-model";
@@ -27,6 +29,8 @@ type ConsentProps={slug:string;connection:string;activityId:string};
 export type ClientAdapter={
   moduleVersion:string;loaderKey:string;label:MessageKey;description:MessageKey;art:readonly string[];
   Surface:ComponentType<SurfaceProps>;Waiting?:ComponentType<WaitingProps>;requiresWorkspace?:boolean;
+  RealtimeBoard?:ComponentType<RealtimeBoardProps>;
+  Result?:ComponentType<{result:Record<string,JsonValue>;eligibility:string}>;
   Rules:ComponentType<RuleProps>;Review?:ComponentType<RuleReviewProps>;Consent?:ComponentType<ConsentProps>;
   defaultConfig?:()=>Config;QuickReview?:ComponentType<{config:Config}>;preparationKind?:"domino";
   preferredCount?:number;confirmConfig?:boolean;organizerMustPlay?:boolean;ownsGameChrome?:boolean;
@@ -42,6 +46,7 @@ const loadPreferans=()=>loadingPreferans??=(import("./PreferansSurface.ru").then
 const LazyPreferans=lazy(loadPreferans);
 const loadDomino=()=>import("./domino-ui/DominoSurface.ru");
 const loadOligarch=()=>import("./oligarch-ui/OligarchSurface.ru");
+const loadCaptains=()=>import("./battle-of-captains-ui/CaptainsBoard");
 const LazyDomino=lazy(loadDomino);
 const LazyOligarch=lazy(loadOligarch);
 export function preloadPreferansSurface(){return loadPreferans().then(()=>true,()=>false);}
@@ -49,7 +54,7 @@ export function preloadPreferansSurface(){return loadPreferans().then(()=>true,(
 export function preloadActivitySurface(ref:ModuleRef):Promise<boolean>{
   const adapter=adapterFor(ref);
   if(!adapter)return Promise.resolve(false);
-  const loader=adapter.loaderKey==="preferans_classic"?loadPreferans:adapter.loaderKey==="domino_classic"?loadDomino:adapter.loaderKey==="oligarch_classic"?loadOligarch:null;
+  const loader=adapter.loaderKey==="preferans_classic"?loadPreferans:adapter.loaderKey==="domino_classic"?loadDomino:adapter.loaderKey==="oligarch_classic"?loadOligarch:adapter.loaderKey==="captains_classic"?loadCaptains:null;
   return loader?loader().then(()=>true,()=>false):Promise.resolve(false);
 }
 
@@ -77,6 +82,7 @@ export const CLIENT_ADAPTERS:Readonly<Record<string,ClientAdapter>>=Object.freez
   preferans:{moduleVersion:"0.2.0",loaderKey:"preferans_classic",label:"skill.game_preferans",description:"games.preferans_description",art:["\u2660","\u2665","\u2663"],Surface:PreferansAdapter,Waiting:PreferansWaiting,requiresWorkspace:true,Rules:PreferansRules,Review:PreferansRulesReview,QuickReview:PreferansQuickReview,defaultConfig:()=>({dealer:2,parameters:{pool_target:20}})},
   domino:{moduleVersion:"0.1.0",loaderKey:"domino_classic",label:"skill.game_domino",description:"games.domino_description",art:["\u2683","\u2685"],Surface:DominoAdapter,Rules:DominoRules,Review:DominoRulesReview,QuickReview:DominoQuickReview,defaultConfig:defaultDominoRules,preparationKind:"domino",Consent:DominoConsent,preferredCount:4,confirmConfig:true,organizerMustPlay:true,ownsGameChrome:true,resizeRules:forPlayerCount,validateRules,readTemplate},
   oligarch:{moduleVersion:"0.1.0",loaderKey:"oligarch_classic",label:"activities.oligarch.name",description:"games.oligarch_description",art:["\u265c","\u25a3"],Surface:OligarchAdapter,Rules:OligarchRules,Review:OligarchRulesReview,QuickReview:OligarchQuickReview,defaultConfig:()=>({...defaultOligarchConfig()}),preferredCount:4,confirmConfig:true,organizerMustPlay:true,requiresWorkspace:true,validateRules:validateOligarchRules,activeSeats:oligarchActiveSeats},
+  battle_of_captains:{moduleVersion:"0.1.0",loaderKey:"captains_classic",...captainsPresentation},
 });
 export function adapterForId(id:string):ClientAdapter|undefined{
   return Object.prototype.hasOwnProperty.call(CLIENT_ADAPTERS,id)?CLIENT_ADAPTERS[id]:undefined;

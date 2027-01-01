@@ -1,0 +1,260 @@
+{
+  "schema_version": 1,
+  "status": "procedural candidate, not final artistic acceptance",
+  "source": "portfolio/sameplace/frontend/src/activities/battle-of-captains-ui/maritime-art.ts",
+  "source_bytes": 21164,
+  "source_sha256": "238163697461f19803ea0fa047bda5f23da566c11ce5e9f20487f8578a97ffef",
+  "provenance": "Original project-authored procedural vector and pixel functions. No reference crops or third-party asset files. Project repository license applies.",
+  "checksum_scope": "UTF-8 LF source file; runtime pixels can vary by browser implementation. No independent file or pixel checksum claimed.",
+  "material_cache_pixels_max": 376832,
+  "resources": [
+    {
+      "id": "water",
+      "generator": "water",
+      "format": "Canvas RGBA8",
+      "dimensions_px": [
+        256,
+        256
+      ],
+      "alpha": false,
+      "repeat_world": [
+        8,
+        8
+      ],
+      "mask": "whole authoritative board"
+    },
+    {
+      "id": "paper",
+      "generator": "grain",
+      "format": "Canvas RGBA8",
+      "dimensions_px": [
+        128,
+        128
+      ],
+      "alpha": true,
+      "repeat_world": [
+        3.3,
+        3.3
+      ],
+      "mask": "owned cells and clipped land"
+    },
+    {
+      "id": "territory-anchor",
+      "generator": "pattern",
+      "variant": {
+        "seat": 0,
+        "color": "#df645b",
+        "motif": "anchor"
+      },
+      "format": "Canvas RGBA8",
+      "dimensions_px": [
+        192,
+        192
+      ],
+      "alpha": true,
+      "repeat_world": [
+        5.4,
+        5.4
+      ],
+      "mask": "exact owner-cell spans"
+    },
+    {
+      "id": "territory-fish",
+      "generator": "pattern",
+      "variant": {
+        "seat": 1,
+        "color": "#438bc8",
+        "motif": "fish"
+      },
+      "format": "Canvas RGBA8",
+      "dimensions_px": [
+        192,
+        192
+      ],
+      "alpha": true,
+      "repeat_world": [
+        5.4,
+        5.4
+      ],
+      "mask": "exact owner-cell spans"
+    },
+    {
+      "id": "territory-shell",
+      "generator": "pattern",
+      "variant": {
+        "seat": 2,
+        "color": "#e6ad35",
+        "motif": "shell"
+      },
+      "format": "Canvas RGBA8",
+      "dimensions_px": [
+        192,
+        192
+      ],
+      "alpha": true,
+      "repeat_world": [
+        5.4,
+        5.4
+      ],
+      "mask": "exact owner-cell spans"
+    },
+    {
+      "id": "territory-leaf",
+      "generator": "pattern",
+      "variant": {
+        "seat": 3,
+        "color": "#70aa57",
+        "motif": "leaf"
+      },
+      "format": "Canvas RGBA8",
+      "dimensions_px": [
+        192,
+        192
+      ],
+      "alpha": true,
+      "repeat_world": [
+        5.4,
+        5.4
+      ],
+      "mask": "exact owner-cell spans"
+    },
+    {
+      "id": "territory-waves",
+      "generator": "pattern",
+      "variant": {
+        "seat": 4,
+        "color": "#a176cb",
+        "motif": "waves"
+      },
+      "format": "Canvas RGBA8",
+      "dimensions_px": [
+        192,
+        192
+      ],
+      "alpha": true,
+      "repeat_world": [
+        5.4,
+        5.4
+      ],
+      "mask": "exact owner-cell spans"
+    },
+    {
+      "id": "territory-wheel",
+      "generator": "pattern",
+      "variant": {
+        "seat": 5,
+        "color": "#dc8754",
+        "motif": "wheel"
+      },
+      "format": "Canvas RGBA8",
+      "dimensions_px": [
+        192,
+        192
+      ],
+      "alpha": true,
+      "repeat_world": [
+        5.4,
+        5.4
+      ],
+      "mask": "exact owner-cell spans"
+    },
+    {
+      "id": "territory-compass",
+      "generator": "pattern",
+      "variant": {
+        "seat": 6,
+        "color": "#45afb6",
+        "motif": "compass"
+      },
+      "format": "Canvas RGBA8",
+      "dimensions_px": [
+        192,
+        192
+      ],
+      "alpha": true,
+      "repeat_world": [
+        5.4,
+        5.4
+      ],
+      "mask": "exact owner-cell spans"
+    },
+    {
+      "id": "territory-lifebuoy",
+      "generator": "pattern",
+      "variant": {
+        "seat": 7,
+        "color": "#696da5",
+        "motif": "lifebuoy"
+      },
+      "format": "Canvas RGBA8",
+      "dimensions_px": [
+        192,
+        192
+      ],
+      "alpha": true,
+      "repeat_world": [
+        5.4,
+        5.4
+      ],
+      "mask": "exact owner-cell spans"
+    },
+    {
+      "id": "vessel",
+      "generator": "paintVessel",
+      "format": "Canvas RGBA8 via PixiJS cache; direct Canvas2D fallback",
+      "dimensions_px": [
+        128,
+        128
+      ],
+      "alpha": true,
+      "variants": {
+        "seats": 8,
+        "headings": 16,
+        "max": 128
+      },
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "world_extent": [
+        4,
+        4
+      ],
+      "mask": "board clip; server boat collision unchanged"
+    },
+    {
+      "id": "island",
+      "generator": "paintLand",
+      "format": "procedural canvas paths",
+      "dimensions_px": null,
+      "alpha": false,
+      "mask": "exact contiguous land component"
+    },
+    {
+      "id": "lighthouse",
+      "generator": "lighthouse",
+      "format": "procedural canvas paths",
+      "dimensions_px": null,
+      "alpha": true,
+      "pivot": "world site anchor",
+      "mask": "land component, eligible interior 3x3 patch"
+    },
+    {
+      "id": "cabin",
+      "generator": "cabin",
+      "format": "procedural canvas paths",
+      "dimensions_px": null,
+      "alpha": true,
+      "pivot": "world site anchor",
+      "mask": "land component, eligible interior 3x3 patch"
+    },
+    {
+      "id": "net",
+      "generator": "paintNet",
+      "format": "procedural canvas path",
+      "dimensions_px": null,
+      "alpha": true,
+      "mask": "board clip; actual anchor/path and suspended endpoint"
+    }
+  ]
+}

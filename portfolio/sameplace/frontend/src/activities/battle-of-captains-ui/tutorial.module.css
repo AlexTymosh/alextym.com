@@ -1,0 +1,9 @@
+.lesson{min-width:0;margin:6px 0;color:inherit}
+.body{display:grid;gap:8px;padding:10px;border:1px solid #b48c60;border-radius:8px;background:#f7ead1;color:#392b21}
+.body p{margin:0;line-height:1.4}
+.note{font-size:.82rem}
+.field{max-width:420px;width:100%;margin:auto;overflow:hidden;border:4px solid #8c5f3c;border-radius:6px;background:#398e9b}
+.field svg{display:block;width:100%;height:auto}
+.field:focus-visible{outline:3px solid #215970;outline-offset:2px}
+.keys{display:flex;flex-wrap:wrap;gap:6px}
+.body button{max-width:100%;white-space:normal}

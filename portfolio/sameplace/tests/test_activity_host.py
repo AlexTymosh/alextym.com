@@ -66,6 +66,7 @@ class World:
             "id": rid,
             "slug": slug,
             "status": "active",
+            "version": 1,
             "owner_uid": "alice",
             "capacity": 4,
             "members": {
