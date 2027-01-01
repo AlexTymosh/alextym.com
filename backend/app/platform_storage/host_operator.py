@@ -130,6 +130,7 @@ class HostOperator:
         key: str,
         marker: Path,
         *,
+        final: bool = False,
         transport: httpx.BaseTransport | None = None,
     ) -> dict:
         p = self.plan(previous, evidence, deploying=True)
@@ -142,7 +143,9 @@ class HostOperator:
         _write(marker, {"result": "attempted", "commit": self.commit, "plan": p})
         control = replace(self.host, secret=key, expires_ms=p["expires_ms"])
         reply = ManagedClient(control, transport=transport).request(
-            "handoff", review=previous["observed_ms"], expiry=previous["expires_ms"]
+            "final-handoff" if final else "handoff",
+            review=previous["observed_ms"],
+            expiry=previous["expires_ms"],
         )
         if reply.status != 200 or json.loads(reply.body) != {
             "handed_off": True,

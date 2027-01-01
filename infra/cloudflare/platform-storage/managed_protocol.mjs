@@ -130,7 +130,7 @@ export async function authenticate(request, env, internal = false) {
   if (!equal(sig, await sign(key, ts, nonce, bytes))) throw Error("Signature denied");
   const msg = JSON.parse(decoder.decode(bytes));
   if (!msg || msg.epoch !== p.epoch || (mode === "bootstrap") !== (msg.action === "bootstrap") ||
-      (mode === "handoff") !== (msg.action === "handoff") ||
+      (mode === "handoff") !== (msg.action === "handoff" || msg.action === "final-handoff") ||
       (mode === "handoff" && (p.v !== 5 || env.PFS_MEDIA)))
     throw Error("Release mismatch");
   return { p, now, nonce, msg, bytes };

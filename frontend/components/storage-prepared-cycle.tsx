@@ -29,11 +29,11 @@ export default function StoragePreparedCycle({ storageOrigin }: { storageOrigin:
 
   return <section>
     <p>{t("One synthetic image. This checks upload, retrieval, deletion and internal usage. No personal photos.")}</p>
-    <button type="button" disabled={state !== "idle" && state !== "waiting"} onClick={() => void run()}>
+    <button data-testid="storage-synthetic-run" type="button" disabled={state !== "idle" && state !== "waiting"} onClick={() => void run()}>
       {t("Run one synthetic test")}
     </button>
     {asset && <p>{t("Asset ID")} <code>{asset}</code></p>}
-    <p role="status">{state === "done" ? t("Image verified and deleted. Diagnostic stopped. Billing is checked separately.") :
+    <p role="status" data-testid="storage-synthetic-state" data-state={state}>{state === "done" ? t("Image verified and deleted. Diagnostic stopped. Billing is checked separately.") :
       state === "failed" ? t("Outcome uncertain. Do not repeat. Keep the asset ID for inspection.") :
       state === "waiting" ? t("Window unavailable. No upload was attempted.") :
       state === "running" ? t("Checking storage…") : t("No live request sent.")}</p>
