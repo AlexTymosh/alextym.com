@@ -15,6 +15,7 @@ const fixtures=Object.freeze({
  winamp:"music-winamp-entry.ru.mjs",
  navigation:"navigation-acceptance-entry.ru.mjs",
  panels:"panel-acceptance-entry.ru.mjs",
+ captainsAdmin:"captains-admin-entry.mjs",
 });
 
 export async function buildMusicBrowserFixture(kind){

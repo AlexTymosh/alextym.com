@@ -85,11 +85,33 @@ def test_observed_ack_and_observer_never_sends_input():
             profile.observe_peer(spectator, 1, end, ("a", "e")),
         )
         assert p["input_sent"] == p["ack_ms"]["count"] >= 1
+        assert p["last_input_seq"] == player.sent[-1]["seq"]
+        assert s["last_input_seq"] is None
         assert p["pending_at_end"] == 0
         assert s["snapshots"] == 1 and not spectator.sent
         assert p["pongs"] == s["pongs"] == 1
 
     asyncio.run(exercise())
+
+
+def test_pending_input_must_be_acknowledged_by_the_exact_match_before_forced_finish():
+    class Peer:
+        checked = False
+
+        async def until(self, predicate, timeout):
+            frame = {"type": profile.FRAME + "snapshot", "activity_id": "a", "epoch": "e", "ack": 7}
+            assert not predicate({**frame, "ack": 6})
+            assert not predicate({**frame, "epoch": "old"})
+            assert not predicate({**frame, "activity_id": "other"})
+            assert predicate(frame)
+            self.checked = True
+
+    peer = Peer()
+    row = {"pending_at_end": 1, "last_input_seq": 7}
+    asyncio.run(profile.confirm_pending(peer, ("a", "e"), {"pending_at_end": 0}))
+    assert not peer.checked
+    asyncio.run(profile.confirm_pending(peer, ("a", "e"), row))
+    assert peer.checked and row["pending_at_end"] == 1
 
 
 def test_store_deltas_and_memory_probe():

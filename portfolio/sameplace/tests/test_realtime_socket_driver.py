@@ -89,6 +89,40 @@ def test_real_owner_start_attach_input_and_latest_snapshot(monkeypatch):
     asyncio.run(exercise())
 
 
+def test_control_during_grant_renewal_preserves_only_the_current_epoch():
+    async def exercise():
+        w, aid, start, clock, hub, _, _, driver = scenario_driver()
+        cursor = SocketCursor()
+        args = (w.actor("alice"), "friday", "alice_one", cursor)
+        assert await driver.receive(*args, start_frame(w, aid)) is None
+        fence = cursor.fence
+        frame = {
+            "type": PREFIX + "input",
+            "activity_id": aid,
+            "epoch": fence.epoch,
+            "seq": 1,
+            "payload": {"heading": 3, "boost": False},
+        }
+        with policy_change_guard(hub):
+            assert await driver.latest(*args) is None
+            assert cursor.fence == fence and cursor.grant is None
+            assert cursor.take_notice()["code"] == "RETRY_REALTIME"
+            pending = await driver.receive(*args, frame)
+            assert pending["code"] == "RETRY_REALTIME"
+            wrong = await driver.receive(*args, {**frame, "epoch": "old"})
+            assert wrong["code"] == "STALE_FENCE"
+            assert start.session(fence).controllers[0].received == -1
+        clock.now += 1_100_000_000
+        packet = await driver.latest(*args)
+        assert packet and json.loads(packet.text)["ack"] == -1
+        assert cursor.fence == fence and cursor.grant is not None
+        assert await driver.receive(*args, frame) is None
+        assert start.session(fence).controllers[0].received == 1
+        await driver.close()
+
+    asyncio.run(exercise())
+
+
 def test_reconnect_keeps_scoped_admission_and_old_packet_is_rejected():
     async def exercise():
         w, aid, start, clock, hub, meeting, _, driver = scenario_driver()

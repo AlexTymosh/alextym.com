@@ -13,8 +13,9 @@ from time import monotonic
 from pydantic import ValidationError
 
 from ...contracts.realtime import CONTROL_MODELS
-from ...rooms.service import RoomError
+from ...rooms.service import RoomError, require
 from ..ports import ActivityError
+from ..social_locations import remove_empty
 from .departures import reset_departures
 from .match_owner import MatchOwner
 from .metrics import WORKER_NAMES, realtime_metrics
@@ -181,6 +182,15 @@ class SocketDriver:
             self.owner = MatchOwner(self.hub, StartOwner(self.host_factory()))
         return self.owner
 
+    async def stop_match(self, actor, command, run):
+        from .administration import stop_match
+
+        def execute():
+            require(not self.closed and self.enabled(), 503, "REALTIME_DISABLED")
+            return stop_match(self.host_factory(), self.owner, actor, command)
+
+        return await self._run(run, execute)
+
     def _fence(self, actor, slug, connection, activity_id):
         owner = self._ensure_owner()
         match = owner.matches.get(activity_id)
@@ -251,13 +261,12 @@ class SocketDriver:
             cursor.attach(fence, self._grant(actor, slug, connection, fence))
         else:
             fence, grant = cursor.fence, cursor.grant
-            if (
-                fence is None
-                or grant is None
-                or aid != fence.activity_id
-                or frame.get("epoch") != fence.epoch
-            ):
+            if fence is None or aid != fence.activity_id or frame.get("epoch") != fence.epoch:
                 raise RuntimeErrorCode("STALE_FENCE")
+            if grant is None:
+                # A control can cross an in-flight renewal. Reject it without
+                # making the client discard its subscription to this epoch.
+                raise RuntimeErrorCode("RETRY_REALTIME")
             if kind == PREFIX + "input":
                 self.owner.submit(grant, fence, frame)
             else:
@@ -322,6 +331,9 @@ class SocketDriver:
                     if scope and scope[0] in finalized and meeting.id == meetings.get(scope[0]):
                         meeting.realtime_scope = None
                         reset_departures(meeting, None)
+                        space = meeting.activity_space
+                        if space is not None and space.activity_id == scope[0]:
+                            remove_empty(meeting, space)
                         meeting.activity_session_active = False
                         meeting.activity_revision += 1
                         self.hub._touch(meeting)
@@ -361,6 +373,8 @@ class SocketDriver:
         fence = cursor.fence
         if fence.activity_id not in self.owner.matches:
             cursor.clear("SESSION_TERMINAL")
+            return None
+        if self.owner.start_owner.session(fence).phase == "interrupted":
             return None
         try:
             if cursor.grant is None:

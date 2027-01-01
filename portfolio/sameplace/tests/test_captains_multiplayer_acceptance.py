@@ -365,6 +365,18 @@ def exercise_full_roster(monkeypatch, human_count, bots, *, provider=None):
                             }
 
                         if old_aid is not None:
+                            stale = await client.post(
+                                "/sameplace/admin/captains_stop",
+                                headers={"Authorization": "alice"},
+                                json={
+                                    "slug": "friday",
+                                    "activity_id": old_aid,
+                                    "epoch": old_epoch,
+                                    "request_id": uuid4().hex,
+                                },
+                            )
+                            assert stale.status_code == 409, stale.text
+                            assert stale.json()["detail"] == "STALE_VERSION"
                             await peers["alice"].send(steering(old_aid, old_epoch, 50))
                             await expect_error(peers["alice"], "STALE_FENCE")
                         for uid in humans:
@@ -442,6 +454,11 @@ def exercise_full_roster(monkeypatch, human_count, bots, *, provider=None):
                             await verify_multitab_media(app, hub, world, peers, aid)
                             # Media ownership changes must not require a new
                             # gameplay controller, generation or input sequence.
+                            # As in RealtimeChannel, steer only after a live
+                            # snapshot when the room revision has changed.
+                            live = await snapshot("bob", aid)
+                            assert live["epoch"] == epoch and live["seat"] == 1
+                            assert live["ack"] == 1
                             await peers["bob"].send(steering(aid, epoch, 2))
                             still_running = await snapshot("bob", aid, lambda f: f.get("ack") == 2)
                             assert still_running["epoch"] == epoch

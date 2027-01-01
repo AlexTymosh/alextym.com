@@ -251,6 +251,7 @@ async def observe_peer(peer, index, deadline, activity=None, *, steer=False):
         "snapshots": frames,
         "snapshot_payload_bytes": bytes_received,
         "input_sent": sends,
+        "last_input_seq": seq - 1 if sends else None,
         "ack_ms": distribution(delays),
         "coalesced": coalesced,
         "pending_at_end": len(pending),
@@ -260,6 +261,19 @@ async def observe_peer(peer, index, deadline, activity=None, *, steer=False):
         "pongs": pongs,
         "unavailable_notices": unavailable,
     }
+
+
+async def confirm_pending(peer, activity, row):
+    """Keep the forced deadline outside the measured window and after all input."""
+    if row["pending_at_end"]:
+        await peer.until(
+            lambda frame: (
+                frame["type"] == FRAME + "snapshot"
+                and (frame["activity_id"], frame["epoch"]) == activity
+                and frame.get("ack") == row["last_input_seq"]
+            ),
+            timeout=10,
+        )
 
 
 class Profile:
@@ -392,5 +406,10 @@ class Profile:
             assert all(row["stale_frames"] == 0 for row in result["peers"])
             assert all(row["ack_ms"]["count"] > 0 for row in result["peers"] if row["input_sent"])
             assert sum(row["input_sent"] > 0 for row in result["peers"]) == self.count
+            # The last input can still be in the ASGI inbox at the cutoff.
+            # Preserve measured delays and outstanding counts exactly as sampled.
+            async with asyncio.TaskGroup() as group:
+                for peer, row in zip(peers.values(), results, strict=True):
+                    group.create_task(confirm_pending(peer, activity, row))
         result["passed"] = True
         self.save()

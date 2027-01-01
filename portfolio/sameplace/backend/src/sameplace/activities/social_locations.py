@@ -59,6 +59,11 @@ def remove_empty(meeting, space):
     if space.busy or space.joined or space.invited:
         return False
     if meeting.activity_space is space:
+        # The realtime scheduler still needs the scope to consume the last
+        # confirmed departure and commit the engine's terminal decision.
+        scope = getattr(meeting, "realtime_scope", None)
+        if scope and scope[0] == space.activity_id:
+            return False
         meeting.activity_space = None
         return True
     if is_retained(meeting, space):

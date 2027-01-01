@@ -20,9 +20,51 @@ Only the game deadline is accelerated; synthetic identities and no actual
 browser or RTP in this provider test. Existing MemoryStore profile is not
 run for the emulator. Cleanup targets only the unique demo project.
 
-Run both normal regression cases and both emulator cases explicitly; require
-zero skips/failures in the opt-in cases. No production configuration changes,
-public release, or automatic PR merge. Emulator evidence does not certify
-Firebase quotas, WAN, real media, Firestore security rules (Admin adapter),
+Two more isolated demo projects exercise the actual room/admin HTTP and
+WebSocket composition with an owner and a second player. Check both an
+active match and a paused match after the launch grant is removed, including
+exact retry, stale confirmation, audit, seat locks and camera signalling.
+The fifth test sends anonymous REST list, get and write requests to the
+configured `demo-captains-rules` project. Each must return 403
+`PERMISSION_DENIED`. The privileged SDK tests alone cannot verify rules.
+
+Run the normal MemoryStore regressions and all five opt-in cases explicitly.
+Use a fresh ignored working directory so that Firebase CLI never opens an
+existing `firestore-debug.log`. Example in a disposable PowerShell process
+from the repository root with the emulator and locked environment installed:
+
+```powershell
+$work = New-Item -ItemType Directory -Path (".tmp/boc07-" + [guid]::NewGuid().ToString("N"))
+Push-Location $work.FullName
+try {
+    $env:SAMEPLACE_FIRESTORE_EMULATOR = "1"
+    $env:GCLOUD_PROJECT = "demo-captains-rules"
+    firebase emulators:exec --only firestore --project demo-captains-rules --config ../../infra/firebase/firebase.json 'uv run --directory ../../backend --locked --no-sync --extra dev python -m pytest -q -rs --tb=short ../portfolio/sameplace/tests/test_captains_firestore_emulator.py'
+    if ($LASTEXITCODE -ne 0) { throw "Captains emulator verification failed" }
+} finally {
+    Pop-Location
+}
+```
+
+Require five passes and zero skips. Verify the emulator stopped and remove
+only the temporary outputs created by that run. No production configuration
+changes, public release or automatic PR merge. Local evidence does not certify
+signed-in client access, deployed rules, Firebase quotas, WAN, real media,
 full app, hosted monitoring, artwork or 4–5h physical-device acceptance.
-These remain mandatory gates unless explicitly deferred by Owner.
+The remaining release gates require verification or explicit Owner deferral.
+
+## Local checkpoint, 1 January 2027
+
+The initial six-human run failed after the observer joined and the media
+tab changed. A control arrived with the correct activity and epoch during
+the one-second authorization retry interval. The socket had no active grant
+and incorrectly returned `STALE_FENCE`, which ends the client subscription.
+The deterministic regression in `test_realtime_socket_driver.py` reproduced
+the error. The driver now refuses that control with `RETRY_REALTIME`, keeps
+the subscription and accepts new input only after authorization. Wrong
+epochs are still rejected. The ASGI scenario waits for a live snapshot
+and checks the original seat and acknowledgement before further steering.
+
+After the fix, all five emulator cases passed with no skips. A second cold
+start passed both multiplayer cases again. The emulator was stopped after
+each run. The existing root debug log was left untouched.

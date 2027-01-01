@@ -9,6 +9,7 @@ from sameplace.activities.realtime.departures import (
     reset_departures,
 )
 from sameplace.activities.realtime.runtime import SECOND, Binding, RuntimeErrorCode
+from sameplace.activities.social_locations import remove_empty
 
 from test_realtime_runtime import A, B, EPOCH, make
 
@@ -52,6 +53,20 @@ def test_missing_pinned_human_is_departure_but_retained_admission_is_not():
     assert departed_participants(room, "activity") == {"b"}
     room.realtime_scope = None
     assert not departed_participants(room, "activity")
+
+
+@pytest.mark.parametrize("scope_after", [None, ("other", frozenset())])
+def test_only_the_pinned_activity_retains_an_empty_space_until_finalization(scope_after):
+    room = meeting()
+    space = room.activity_space
+    space.busy = False
+    space.invited = set()
+    space.joined.clear()
+    assert not remove_empty(room, space)
+    assert departed_participants(room, "activity") == {"a", "b"}
+    room.realtime_scope = scope_after
+    assert remove_empty(room, space)
+    assert room.activity_space is None
 
 
 @pytest.mark.parametrize("at", [30 * SECOND - 1, 30 * SECOND, 30 * SECOND + 1])

@@ -19,6 +19,13 @@ from .input_pump import InputPump, InputOverload
 from ..activities import live_projection
 from ..activities.singleflight import InflightReads
 from ..activities.projection_retry import ProjectionRetry
+from ..activities.realtime.administration import (
+    MatchQuery,
+    MatchTarget,
+    StopMatch,
+    StopResult,
+    inspect_match,
+)
 from ..activities.realtime.socket_driver import (
     PREFIX,
     SocketCursor,
@@ -209,6 +216,17 @@ def make_social_router(
                 hub, activity_host, lambda: enabled() and realtime_enabled()
             )
             router.add_event_handler("shutdown", realtime_driver.close)
+
+            @router.post("/admin/captains_match", response_model=MatchTarget)
+            def captains_match(query: MatchQuery, current=Depends(actor)):
+                require(current.platform_owner)
+                require(realtime_enabled(), 503, "REALTIME_DISABLED")
+                return run(lambda: inspect_match(activity_host(), current, query))
+
+            @router.post("/admin/captains_stop", response_model=StopResult)
+            async def captains_stop(command: StopMatch, current=Depends(actor)):
+                require(current.platform_owner)
+                return await realtime_driver.stop_match(current, command, run)
 
     def assistant_service():
         def build():

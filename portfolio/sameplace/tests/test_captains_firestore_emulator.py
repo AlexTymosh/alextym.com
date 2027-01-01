@@ -5,9 +5,11 @@ import re
 from collections.abc import Mapping
 from uuid import uuid4
 
+import httpx
 import pytest
 from sameplace.rooms.store import FirestoreStore
 
+from test_captains_catalogue_launch import exercise_catalogue_launch
 from test_captains_multiplayer_acceptance import exercise_full_roster
 
 pytestmark = pytest.mark.skipif(
@@ -35,12 +37,17 @@ class ProviderRecords(Mapping):
         return sum(1 for _ in self)
 
 
-@pytest.mark.parametrize("human_count,bots", [(6, ["Normal", "Hard"]), (8, [])])
-def test_captains_lifecycle_on_firestore(monkeypatch, human_count, bots):
+def emulator_host():
     host = os.getenv("FIRESTORE_EMULATOR_HOST", "")
     matched = re.fullmatch(r"(?:127\.0\.0\.1|localhost):([0-9]{1,5})", host)
     assert matched and 1 <= int(matched[1]) <= 65535, "Local emulator only"
     assert not os.getenv("RENDER") and not os.getenv("VERCEL"), "Local execution only"
+    return host
+
+
+@pytest.fixture
+def local_provider():
+    emulator_host()
 
     from google.auth.credentials import AnonymousCredentials
     from google.cloud import firestore
@@ -60,7 +67,7 @@ def test_captains_lifecycle_on_firestore(monkeypatch, human_count, bots):
         return store
 
     try:
-        exercise_full_roster(monkeypatch, human_count, bots, provider=provider)
+        yield provider
     finally:
         # The randomly generated demo project belongs only to this test.
         try:
@@ -68,3 +75,33 @@ def test_captains_lifecycle_on_firestore(monkeypatch, human_count, bots):
                 snapshot.reference.delete(timeout=10)
         finally:
             db.close()
+
+
+@pytest.mark.parametrize("human_count,bots", [(6, ["Normal", "Hard"]), (8, [])])
+def test_captains_lifecycle_on_firestore(monkeypatch, human_count, bots, local_provider):
+    exercise_full_roster(monkeypatch, human_count, bots, provider=local_provider)
+
+
+@pytest.mark.parametrize("scenario", ["admin_stop", "admin_stop_paused"])
+def test_captains_stop_on_firestore(monkeypatch, caplog, scenario, local_provider):
+    exercise_catalogue_launch(monkeypatch, 2, scenario, caplog, provider=local_provider)
+
+
+@pytest.mark.skipif(
+    os.getenv("GCLOUD_PROJECT") != "demo-captains-rules",
+    reason="Launch the rules emulator for demo-captains-rules",
+)
+def test_captains_client_rules():
+    """Probe the configured rules project directly, without Admin SDK privileges."""
+    host = emulator_host()
+    collection = "sameplace_room_core_v1"
+    path = f"/v1/projects/demo-captains-rules/databases/(default)/documents/{collection}"
+    document = f"{path}/activity_{uuid4().hex}"
+    with httpx.Client(base_url=f"http://{host}", trust_env=False, timeout=10) as client:
+        for response in (
+            client.get(path),
+            client.get(document),
+            client.patch(document, json={"fields": {"test": {"booleanValue": True}}}),
+        ):
+            assert response.status_code == 403
+            assert response.json()["error"]["status"] == "PERMISSION_DENIED"

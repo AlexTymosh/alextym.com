@@ -51,6 +51,66 @@ or p95 >50 ms are investigation flags rather than release approval; the
 60/30 FPS goals have not changed. No claim of WAN, TURN, provider, full
 MeetingPanel, actual network loss, or 4–5h physical-device acceptance.
 
+## Stopping a private session (free room pilot)
+
+1. The platform owner revokes the **room** grant for `battle_of_captains`
+   in the catalogue using the pilot room slug. To block new starts in every
+   room, change this module's publication to `disabled` instead. Preserve the
+   licensing and availability settings. Verify that Captains is absent from
+   new launch choices after refresh. An existing match can still accept input.
+2. For a normal stop, let the round finish and do not start another. For a
+   coordinated early exit, ask each remaining player to confirm leaving the
+   game for the lounge, organizer last. A player forfeits their seat on exit.
+   Leaving the browser triggers reconnect grace; pausing leaves the match live.
+3. Verify the active slot clears, players can still use the room and a new
+   invitation is denied. In the tested two-player cases, a surviving bot led
+   to `abandoned` / `interrupted` with no result. Without bots the engine
+   completed with `no_survivors` and no winners. Account for both outcomes
+   when reviewing results. In an isolated single-match test, check that
+   `sameplace_realtime_matches` and `sameplace_realtime_reservations` return
+   to baseline and `sameplace_realtime_scheduler_failures_total` does not
+   rise. These counters cover the whole process; verify the specific room
+   separately. Do not clear locks or edit stored records manually.
+4. If an immediate stop is needed, use the procedure below. Do not revoke
+   room membership, archive a room or restart the shared service as a routine
+   stop mechanism.
+
+### Administrative interruption
+
+Before the pilot, verify that the platform Owner owns the pilot room and has
+a grant to the match's child room and saved game access. The Owner need not
+be playing. Without these permissions the administrative stop is unavailable.
+
+1. To end the pilot, first block new launches as in step 1 above. To stop
+   just one round, leave admission unchanged.
+2. In platform management, open the Captains match panel, enter the room
+   slug, find the current match and verify the slug and short match ID before
+   confirming. The server checks the full ID and epoch. A running or paused
+   game becomes `abandoned` / `interrupted` without a result.
+3. On an uncertain response, retry the same stop without editing the slug
+   or starting another lookup. After a conflict, review the current room
+   status; never confirm a replacement match by assumption. On access denial,
+   storage failure or unavailable runtime, keep admission closed and escalate.
+4. Verify the active slot, locks, room connectivity and metrics as above.
+   Players stay in the same location and may return to the lounge themselves.
+   Confirm camera, microphone, chat and radio on actual devices.
+
+Local evidence (1 January 2027): `test_captains_catalogue_launch.py` uses
+the composed room/admin HTTP routes, two ASGI sockets and MemoryStore. It
+checks denied non-owner policy changes, continued steering after a policy
+change, explicit exits while running or paused, lock and slot release, room
+heartbeats, camera signalling and denial of a new invitation. The scheduler
+retains the matching empty space until it commits the terminal decision.
+Previously the last exit discarded that space early and caused `STALE_FENCE`.
+The same fixture exercises administrative interruption, including a paused
+match after grant revocation. `test_captains_administration.py` covers access
+changes and simulated lost responses. `test_captains_multiplayer_acceptance.py`
+rejects an old stop during a rematch. Run
+`node portfolio/sameplace/tests/captains-admin-browser-check.ru.mjs` for
+the isolated React panel with simulated HTTP, including cancellation, changed
+room, identical retry and stale target. Real RTP, hosted timing and live
+provider failure handling remain open.
+
 ## Release gates still open
 
 - Review the exact final PR diff and keep shared SDK recovery/ACL contracts.

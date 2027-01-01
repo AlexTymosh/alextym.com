@@ -84,6 +84,20 @@ test("retry notice clears board; same epoch may renew without replay",()=>{
   assert.equal(sent.at(-1).seq,1);
 });
 
+test("an input crossing a grant renewal does not cancel the subscription",()=>{
+  const {client,sent,advance}=live();
+  assert.ok(client.input({heading:1}));
+  client.receive({type:"activity.realtime.error",code:"RETRY_REALTIME"});
+  assert.equal(client.state.snapshot,null);
+  assert.equal(client.input({heading:2}),false);
+  client.receive(frame({tick:4,ack:-1}));
+  assert.equal(client.state.phase,"live");
+  assert.equal(sent.length,2);
+  advance(40);
+  assert.ok(client.input({heading:3}));
+  assert.equal(sent.at(-1).seq,1);
+});
+
 test("definitive denial or malformed frame blocks late snapshots",()=>{
   const {client}=live();client.receive({type:"activity.realtime.unavailable",activity_id:"activity",code:"REALTIME_REVOKED"});
   client.receive(frame({tick:4}));assert.equal(client.state.snapshot,null);

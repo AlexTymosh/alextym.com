@@ -1,10 +1,11 @@
-"""Production registry and real admission/HTTP/WS path against MemoryStore.
+"""Production registry and real admission/HTTP/WS path against a local store.
 
 Only provider/identity are substituted. Publication and room selection changes
 are confined to a synthetic room; no live deployment or external storage.
 """
 
 import asyncio
+import json
 from uuid import uuid4
 
 import httpx
@@ -13,13 +14,12 @@ from fastapi import FastAPI, HTTPException
 from sameplace.activities import persistence as p
 from sameplace.activities.catalogue import CatalogueService, project
 from sameplace.activities.catalogue_models import CatalogueChange, EntryPolicy, LicenceChange
-from sameplace.activities.runtime import ActivityRuntime
+from sameplace.activities.realtime.lifecycle import Terminal
 from sameplace.games.registration import production_configuration
+from sameplace.rooms import api as room_api
 from sameplace.rooms.models import Actor
-from sameplace.rooms.quota import QuotaCircuit
-from sameplace.rooms.rate_limit import RequestLimiter
 from sameplace.rooms.service import RoomError
-from sameplace.social import api
+from sameplace.social import api, composition
 from sameplace.social.hub import Hub
 
 from test_activity_host import World
@@ -114,14 +114,193 @@ def test_captains_installed_but_not_published_or_enabled_by_default():
     world.store.run(verify)
 
 
-@pytest.mark.parametrize(("humans", "departure"), [(1, None), (2, "bob"), (2, "alice")])
-def test_catalogue_admission_lobby_and_realtime_start(monkeypatch, humans, departure):
+async def join_media(peers):
+    for peer in peers.values():
+        await peer.send({"type": "media.join", "scope_protocol": 2})
+        await peer.until(lambda f: f["type"] == "media.state" and f["joined"])
+    await peers["alice"].until(lambda f: f["type"] == "media.state" and f["peers"])
+
+
+async def verify_released(peers, world, aid):
+    index = world.store.records["activity_index_" + world.record(aid)["room_id"]]
+    assert index["active"] is None and aid not in index["unfinished"]
+    for uid, peer in peers.items():
+        assert world.store.records[p.lock_key(uid)] == {"activity_id": None}
+        await peer.send({"type": "ping"})
+        await peer.until(lambda f: f["type"] == "pong")
+    await peers["bob"].send({"type": "media.tracks", "microphone": True, "camera": True})
+    await peers["alice"].until(
+        lambda f: (
+            f["type"] == "media.state"
+            and f["joined"]
+            and any(item["id"] == p.public_id("bob") and item["camera"] for item in f["peers"])
+        )
+    )
+
+
+async def verify_admin_stop(client, peers, hub, world, first, paused):
+    aid, epoch = first["activity_id"], first["epoch"]
+    alice = peers["alice"]
+    await join_media(peers)
+    if paused:
+        await asyncio.sleep(0.3)
+        await alice.send(
+            {"type": PREFIX + "pause", "activity_id": aid, "epoch": epoch, "paused": True}
+        )
+        await alice.until(lambda f: f["type"] == PREFIX + "snapshot" and f["phase"] == "paused")
+
+    async def admin(action, body, expected=200, uid="alice"):
+        response = await client.post(
+            "/sameplace/admin/" + action, headers={"Authorization": uid}, json=body
+        )
+        assert response.status_code == expected, response.text
+        assert response.headers["cache-control"] == "no-store"
+        return response.json()
+
+    query = {"slug": "friday"}
+    await admin("captains_match", query, 403, "bob")
+    target = await admin("captains_match", query)
+    assert target == {"activity_id": aid, "epoch": epoch}
+    stop = {**query, **target, "request_id": uuid4().hex}
+    if paused:
+        await admin(
+            "activity_licence",
+            {**query, "request_id": uuid4().hex, "activity": MODULE, "granted": False},
+        )
+        assert await admin("captains_match", query) == target
+    else:
+        await admin("captains_match", {"slug": "elsewhere"}, 404)
+        await admin("captains_stop", {**stop, "platform_owner": True}, 422)
+        await admin("captains_stop", {**stop, "slug": "elsewhere"}, 404)
+    await admin("captains_stop", stop, 403, "bob")
+    for key in ("activity_id", "epoch"):
+        await admin("captains_stop", {**stop, key: uuid4().hex}, 409)
+    assert world.record(aid)["lifecycle"] == "running"
+    assert await admin("captains_stop", stop) == {"stopped": True}
+    await alice.until(
+        lambda f: f["type"] == PREFIX + "unavailable" and f["code"] == "SESSION_TERMINAL"
+    )
+    meeting = hub.meetings["friday"]
+    assert meeting.realtime_scope is None and not meeting.activity_session_active
+    assert meeting.activity_space.joined == {p.public_id(uid) for uid in peers}
+    record = world.record(aid)
+    assert record["lifecycle"] == "abandoned"
+    assert record["realtime_marker"]["terminal"] == Terminal("interrupted").record()
+    assert "activity_result_" + aid not in world.store.records
+    revision = record["revision"]
+    assert await admin("captains_stop", stop) == {"stopped": True}
+    await admin("captains_stop", {**stop, "request_id": uuid4().hex}, 409)
+    await admin("captains_stop", {**stop, "epoch": uuid4().hex}, 409)
+    await admin("captains_match", query, 404)
+    assert world.record(aid)["revision"] == revision
+    audit_count = sum(
+        key.startswith("audit_") and value["action"] == "captains.stop"
+        for key, value in world.store.records.items()
+    )
+    assert audit_count == 1
+    await verify_released(peers, world, aid)
+
+
+async def verify_pilot_drain(client, post, peers, hub, world, space_id, first, scenario):
+    """Use the admin policy routes and explicit exits while both room sockets stay open."""
+    aid, epoch = first["activity_id"], first["epoch"]
+    alice = peers["alice"]
+    await join_media(peers)
+    if scenario == "disable_paused":
+        route = "activity_catalogue"
+        fields = {"revision": 1, "policy": {"publication": "disabled"}}
+    else:
+        route = "activity_licence"
+        fields = {"slug": "friday", "granted": False}
+    meeting = hub.meetings["friday"]
+    revision = meeting.room_revision
+    for uid, expected in (("bob", 403), ("alice", 200)):
+        response = await client.post(
+            "/sameplace/admin/" + route,
+            headers={"Authorization": uid},
+            json={"request_id": uuid4().hex, "activity": MODULE, **fields},
+        )
+        assert response.status_code == expected, response.text
+        current = await post("status")
+        assert (MODULE in {m["module_id"] for m in current["modules"]}) == (uid == "bob")
+        assert current["session_page"]["active"]["activity_id"] == aid
+
+    # Wait for renewed authority before steering with the original epoch.
+    await alice.until(lambda f: f["type"] == "room.snapshot" and f["room_revision"] > revision)
+    await alice.until(lambda f: f["type"] == PREFIX + "snapshot" and f["epoch"] == epoch)
+    await alice.send(
+        {
+            "type": PREFIX + "input",
+            "activity_id": aid,
+            "epoch": epoch,
+            "seq": 2,
+            "payload": {"heading": 5, "boost": False},
+        }
+    )
+    await alice.until(
+        lambda f: f["type"] == PREFIX + "snapshot" and f["epoch"] == epoch and f["ack"] == 2
+    )
+    if scenario == "disable_paused":
+        await asyncio.sleep(0.3)  # Non-input controls have a 250 ms minimum interval.
+        await alice.send(
+            {"type": PREFIX + "pause", "activity_id": aid, "epoch": epoch, "paused": True}
+        )
+        await alice.until(lambda f: f["type"] == PREFIX + "snapshot" and f["phase"] == "paused")
+
+    await post("space", "bob", action="leave", space_id=space_id)
+    remaining = await alice.until(
+        lambda f: (
+            f["type"] == PREFIX + "snapshot" and f["projection"]["boats"][1]["status"] == "dnf"
+        )
+    )
+    assert remaining["phase"] == ("paused" if scenario == "disable_paused" else "running")
+    assert world.store.records[p.lock_key("bob")] == {"activity_id": None}
+    await post("space", "alice", action="leave", space_id=space_id)
+    await alice.until(lambda f: f["type"] == "room.snapshot" and meeting.realtime_scope is None)
+    assert not meeting.activity_session_active
+    assert meeting.activity_space is None
+    record = world.record(aid)
+    if scenario == "revoke_no_bots":
+        assert record["lifecycle"] == "completed"
+        result = json.loads(world.store.records["activity_result_" + aid]["result_json"])
+        assert result["reason"] == "no_survivors" and result["winners"] == []
+    else:
+        assert record["lifecycle"] == "abandoned"
+        assert record["realtime_marker"]["terminal"] == Terminal("interrupted").record()
+        assert "activity_result_" + aid not in world.store.records
+    await verify_released(peers, world, aid)
+
+
+@pytest.mark.parametrize(
+    ("humans", "scenario"),
+    [
+        (1, None),
+        (2, "bob"),
+        (2, "alice"),
+        (2, "revoke"),
+        (2, "disable_paused"),
+        (2, "revoke_no_bots"),
+        (2, "admin_stop"),
+        (2, "admin_stop_paused"),
+    ],
+)
+def test_catalogue_admission_lobby_and_realtime_start(monkeypatch, humans, scenario, caplog):
+    exercise_catalogue_launch(monkeypatch, humans, scenario, caplog)
+
+
+def exercise_catalogue_launch(monkeypatch, humans, scenario, caplog, *, provider=None):
     async def exercise():
         world = World()
-        registry, access = production_configuration()
+        if provider is not None:
+            world.store = provider(world.store.records)
+        drain = scenario in {"revoke", "disable_paused", "revoke_no_bots"}
+        admin_stop = scenario in {"admin_stop", "admin_stop_paused"}
+        bots = [] if scenario == "revoke_no_bots" else ["Easy"]
+        registry, _ = production_configuration()
         hub = Hub()
-        runtime = ActivityRuntime(hub, registry, access, targeted=True, spaces=True)
+        monkeypatch.setattr(composition, "Hub", lambda: hub)
         monkeypatch.setattr(api, "FirestoreStore", lambda *_: world.store)
+        monkeypatch.setattr(room_api, "FirestoreStore", lambda *_: world.store)
 
         def identify(request):
             uid = request.headers.get("authorization")
@@ -131,17 +310,15 @@ def test_catalogue_admission_lobby_and_realtime_start(monkeypatch, humans, depar
 
         app = FastAPI()
         app.include_router(
-            api.make_social_router(
+            composition.make_room_router(
                 identify,
                 lambda: (None, None),
                 lambda: True,
                 lambda: True,
                 lambda origin: origin == ORIGIN,
-                hub,
-                QuotaCircuit(),
-                RequestLimiter(),
-                media_enabled=lambda: False,
-                activity_runtime=runtime,
+                media_enabled=lambda: drain or admin_stop,
+                ice_servers=lambda: [],
+                media_capacity=lambda: 10,
             )
         )
         alice, bob = Peer(app, hub, "alice"), Peer(app, hub, "bob")
@@ -225,7 +402,7 @@ def test_catalogue_admission_lobby_and_realtime_start(monkeypatch, humans, depar
                         configuration={
                             "module": ref,
                             "player_count": humans,
-                            "config": {"bots": ["Easy"]},
+                            "config": {"bots": bots},
                             "spectator_mode": "public_board",
                             "game_master": None,
                         },
@@ -269,8 +446,9 @@ def test_catalogue_admission_lobby_and_realtime_start(monkeypatch, humans, depar
                     )
                     first = await alice.until(lambda f: f["type"] == PREFIX + "snapshot")
                     assert first["role"] == "player" and first["seat"] == 0
-                    assert len(first["projection"]["boats"]) == humans + 1
-                    assert first["projection"]["boats"][-1]["bot"] == "Easy"
+                    assert len(first["projection"]["boats"]) == humans + len(bots)
+                    roster = [b["bot"] for b in first["projection"]["boats"]]
+                    assert roster == [None] * humans + bots
                     if humans == 2:
                         await bob.send({"type": PREFIX + "attach", "activity_id": aid})
                         second = await bob.until(lambda f: f["type"] == PREFIX + "snapshot")
@@ -292,7 +470,18 @@ def test_catalogue_admission_lobby_and_realtime_start(monkeypatch, humans, depar
                         lambda f: f["type"] == PREFIX + "snapshot" and f["ack"] == 1
                     )
                     assert advanced["tick"] > first["tick"]
-                    if departure == "alice":
+                    if admin_stop:
+                        await verify_admin_stop(
+                            client, peers, hub, world, first, scenario == "admin_stop_paused"
+                        )
+                        assert "Realtime scheduler failures" not in caplog.text
+                    elif drain:
+                        await verify_pilot_drain(
+                            client, post, peers, hub, world, space_id, first, scenario
+                        )
+                        await post("space", expected=404, **invite)
+                        assert "Realtime scheduler failures" not in caplog.text
+                    elif scenario == "alice":
                         # Exercise the production catalogue, real room API, socket
                         # cursor and durable organizer transfer without a provider.
                         # Non-input controls have a 250 ms minimum interval.
@@ -337,7 +526,7 @@ def test_catalogue_admission_lobby_and_realtime_start(monkeypatch, humans, depar
                         )
                         assert resumed["epoch"] == first["epoch"]
                         assert world.record(aid)["lifecycle"] == "running"
-                    elif departure == "bob":
+                    elif scenario == "bob":
                         # The existing room API commits explicit departure. A
                         # quick return to the same room does not restore control.
                         await post("space", "bob", action="leave", space_id=space_id)
@@ -354,7 +543,8 @@ def test_catalogue_admission_lobby_and_realtime_start(monkeypatch, humans, depar
                 finally:
                     for peer in reversed(list(peers.values())):
                         await peer.close()
-        assert world.record(aid)["lifecycle"] == "abandoned"
+        expected = "completed" if scenario == "revoke_no_bots" else "abandoned"
+        assert world.record(aid)["lifecycle"] == expected
         for uid in peers:
             assert world.store.records[p.lock_key(uid)] == {"activity_id": None}
 
