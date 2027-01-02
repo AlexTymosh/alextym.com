@@ -71,6 +71,13 @@ No global administrator secret override: player/master/spectator projections and
 
 Only platform Owner changes publication/licences; only room Owner changes room settings. Existing site grants, current active membership and live meeting proof still apply. A user licence grants access in rooms currently owned by its holder, never in arbitrary rooms where the holder is a guest. Explicit room grants are separate. New activity creation requires both policy and entitlement; saved sessions remain under entitlement and exact-version checks. Licence revocation does not delete records. Only organizer sends an addressed invitation, selects consenting players and promotes; public observer mode never grants a seat or a private hand. Current friend relationship and blocks limit skill disclosure. Invitations are meeting-local, expire, and are cleared on policy or relevant room ACL change. No new public endpoints, payment provider, notification provider or credentials.
 
+All games follow the same [catalogue policy](API_CONTRACT.md#sp071--catalogue-endpoints).
+Review existing published policies before deployment: free global games become
+available in inheriting rooms, including Oligarch and Battle of Captains.
+Free opt-in permits any room owner to select the game. To stop new starts,
+disable publication or exclude the game in the room. Revoking an activity
+licence only affects paid access. Child-room admission remains independent.
+
 ## SH02 private group projection
 
 A group is a private organization preference, never a grant. All writes use authenticated actor scope and transactionally verified revision/active membership. Both add/remove require current authorized room; group deletion is independent of hidden references. Catalogue projection intersects current authorized active IDs, with no private room details exposed. Mutations return a fresh filtered projection. Inspector loads one authorized detail on explicit selection and existing management revalidates actions. No role inference from platform ownership or group membership.

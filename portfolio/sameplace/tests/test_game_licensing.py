@@ -1,4 +1,4 @@
-"""Explicit room grants gate new Oligarch sessions without a paid licence."""
+"""All installed games use the platform policy, room selection and licence scope."""
 
 from types import SimpleNamespace
 from uuid import uuid4
@@ -12,7 +12,7 @@ from sameplace.activities.catalogue_models import (
     LicenceChange,
     RoomActivities,
 )
-from sameplace.activities.module_catalog import MODULES
+from sameplace.activities.module_catalog import MODULES, installed_games
 from sameplace.activities.ports import ActivityError
 from sameplace.activities.registry import module_ref
 from sameplace.games.registration import production_configuration
@@ -37,11 +37,11 @@ ROOM = {
 @pytest.mark.parametrize("publication", ["coming_soon", "published", "disabled"])
 @pytest.mark.parametrize("availability", ["global", "room_opt_in"])
 @pytest.mark.parametrize("licensing", ["free", "paid"])
-@pytest.mark.parametrize("selection", [{}, {"included": ["oligarch"]}, {"excluded": ["oligarch"]}])
+@pytest.mark.parametrize("selection", ["inherit", "include", "exclude", "no_inheritance"])
 @pytest.mark.parametrize("room_grant", [False, True])
 @pytest.mark.parametrize("owner_grant", [False, True])
 @pytest.mark.parametrize("active_member", [False, True])
-def test_pilot_policy_matrix(
+def test_platform_policy_matrix(
     module_id,
     publication,
     availability,
@@ -52,29 +52,29 @@ def test_pilot_policy_matrix(
     active_member,
 ):
     spec = MODULES[module_id]
-    selection = {key: [module_id for _ in values] for key, values in selection.items()}
-    assert spec.requires_room_grant_for_new
+    settings = RoomActivities(
+        inherit_global=selection != "no_inheritance",
+        included=[module_id] if selection == "include" else [],
+        excluded=[module_id] if selection == "exclude" else [],
+    )
     verdict = decide(
         spec,
         EntryPolicy(publication=publication, availability=availability, licensing=licensing),
-        RoomActivities.model_validate(selection),
+        settings,
         active_member=active_member,
         room_grant=room_grant,
         owner_grant=owner_grant,
     )
     saved = active_member and (licensing == "free" or room_grant or owner_grant)
-    new = (
-        active_member
-        and publication == "published"
-        and bool(selection.get("included"))
-        and room_grant
-    )
+    enabled = selection == "include" or (selection == "inherit" and availability == "global")
+    new = saved and publication == "published" and enabled
+    assert verdict.enabled == enabled
     assert verdict.access.permits() == saved
     assert verdict.access.allows_new() == new
     assert (verdict.reason == "available") == new
 
 
-def test_pilot_admin_grants_and_saved_decoder():
+def test_paid_admin_grants_and_saved_decoder():
     store = MemoryStore()
     service = CatalogueService(store)
     registry, _ = production_configuration()
@@ -100,7 +100,7 @@ def test_pilot_admin_grants_and_saved_decoder():
                 request_id=uuid4().hex,
                 revision=revision,
                 activity="oligarch",
-                policy=EntryPolicy(publication=publication),
+                policy=EntryPolicy(publication=publication, licensing="paid"),
             ),
         )
 
@@ -132,21 +132,37 @@ def test_pilot_admin_grants_and_saved_decoder():
     publish(2, "published")
     service.licence(OWNER, grant(False))
     room_value = room()
-    assert access().permits() and not access().allows_new()
+    assert not access().permits() and not access().allows_new()
     assert registry.resolve_saved(ref) is not None
     assert item()["reason"] == "licence_required"
     with pytest.raises(ActivityError):
         registry.activate(ref, access())
 
 
-def test_existing_modules_keep_legacy_policy():
-    for module_id in ("preferans", "domino"):
-        spec = MODULES[module_id]
-        assert not spec.requires_room_grant_for_new
-        decision = decide(
-            spec,
-            EntryPolicy(publication="published"),
-            RoomActivities(included=[module_id]),
-            active_member=True,
+@pytest.mark.parametrize("module_id", installed_games())
+def test_free_room_selection_survives_removal_of_obsolete_licence(module_id):
+    store = MemoryStore()
+    service = CatalogueService(store)
+    room = {**ROOM, "activities": {"included": [module_id]}}
+    store.run(
+        lambda u: (u.set("slug_pilot-room", {"id": room["id"]}), u.set(room_key(room["id"]), room))
+    )
+    service.change(
+        OWNER,
+        CatalogueChange(
+            request_id=uuid4().hex,
+            revision=0,
+            activity=module_id,
+            policy=EntryPolicy(publication="published"),
+        ),
+    )
+    for grant in (True, False):
+        service.licence(
+            OWNER,
+            LicenceChange(
+                request_id=uuid4().hex, slug=room["slug"], activity=module_id, granted=grant
+            ),
         )
-        assert decision.access.allows_new()
+        status = store.run(lambda u: project(u, u.get(room_key(room["id"]))))
+        item = next(row for row in status["items"] if row["id"] == module_id)
+        assert item["enabled"] and item["entitled"] and item["can_launch"]

@@ -88,6 +88,7 @@ def test_seed_parity_and_validation_do_not_write():
 
 def test_owner_isolation_cross_room_and_grant_revocation():
     store, library, alice, bob = world()
+    store.records["activity_catalogue_v1"]["entries"]["oligarch"]["licensing"] = "paid"
     package = draft(library, alice)
     receipt = library.save(alice, "friday", save_request(package))
     key = ReadRequest(library_id=receipt["library_id"], revision=1)

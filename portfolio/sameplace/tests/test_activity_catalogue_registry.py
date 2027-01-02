@@ -49,6 +49,45 @@ def test_installed_catalogue_registry_frontend_translations_and_metric_labels_ma
     assert len(GAMES) <= MAX_ACTIVITIES
 
 
+def test_platform_publication_updates_existing_room_and_launch_menu_without_grants():
+    store = MemoryStore()
+    catalogue = CatalogueService(store)
+    owner = Actor(uid="owner", platform_owner=True)
+    registry, access = production_configuration()
+    room = {"status": "active", "owner_uid": owner.uid, "members": {"guest": {"status": "active"}}}
+    games = set(installed_games())
+
+    def menus(unit):
+        items = project(unit, room)["items"]
+        manifests = registry.catalogue(lambda ref: access(unit, room, "guest", ref))
+        available = {item["id"] for item in items if item["can_launch"]}
+        assert available == {m.module_id for m in manifests}
+        return available
+
+    def publish(game, **policy):
+        catalogue.change(
+            owner,
+            CatalogueChange(
+                request_id=uuid4().hex,
+                revision=catalogue.read(owner)["revision"],
+                activity=game,
+                policy=EntryPolicy(publication="published", availability="global", **policy),
+            ),
+        )
+
+    for game in games:
+        publish(game)
+    assert store.run(menus) == games
+    room["activities"] = {"inherit_global": False}
+    assert store.run(menus) == set()
+    room["activities"] = {"excluded": ["oligarch"]}
+    assert store.run(menus) == games - {"oligarch"}
+    publish("battle_of_captains", licensing="paid")
+    assert store.run(menus) == games - {"oligarch", "battle_of_captains"}
+    publish("battle_of_captains", licensing="free")
+    assert store.run(menus) == games - {"oligarch"}
+
+
 @pytest.mark.parametrize("publication", ["published", "coming_soon", "disabled"])
 @pytest.mark.parametrize("availability", ["global", "room_opt_in"])
 @pytest.mark.parametrize("licensing", ["free", "paid"])

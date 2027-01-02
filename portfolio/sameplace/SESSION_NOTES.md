@@ -1,5 +1,13 @@
 # SamePlace — Session notes and implementation roadmap
 
+## Game availability controlled by the platform (2027-01-02)
+
+- Owner merged PR #370 at `4de7023`; post-merge CI and CodeQL passed. The public health endpoints responded, but the exact deployed backend revision and live room settings were not verified.
+- Follow-up `fix/sameplace-platform-game-access` based on that main commit. Reproduced the missing Oligarch and Captains entries with all four games published, global and free. Removed the forced per-game room selection/licence override. Existing global inheritance, exclusions, paid licence scope, saved access and membership checks apply. No data changes, migration or production actions.
+- The new regression initially returned only Domino and Preferans. After the change, the room catalogue and registry offer all four games to a member and none to a nonmember. Room checkbox tests passed. Local Firestore Emulator: Captains 5/5, Oligarch 5/5 including the library. Oligarch multiplayer (2 players, 12 moves) passed 9 stages; two optional idle checks were off.
+- Backend lint, format, imports, compilation and tests passed (5379 passed, 34 skipped, one warning). Frontend contracts, lint (7 warnings), typecheck, build, Playwright (805 passed, 63 skipped), Pixi/Canvas and portfolio checks passed. Owner authorized commit, normal push and a new PR against `main`. Verify checks on the published revision; the Owner handles the squash merge.
+- Before deploying, review persisted policies. Published global free games will be inherited immediately. Free opt-in allows any room owner to select the game. Disable publication to block all new starts, or deselect the game for one room. After deployment, verify the existing room menu and actual starts. Real-device acceptance and performance checks remain open.
+
 ## Battle of Captains — PR #370 verification (2027-01-01)
 
 - Pushed `feat/sameplace-battle-of-captains` through `486c901` on 2026-12-30, including merge `f825fe2` from `main` (`37166d8`). Two subsequent remote merges brought in `main` through `b63e988` without changing `portfolio/sameplace`. Authorized fast-forward to `0400953` on 2027-01-01 preserved all 27 local files byte for byte.

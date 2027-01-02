@@ -137,6 +137,14 @@ In the existing gated `/rooms/{slug}/activity/` POST namespace, `result` and `pr
 
 Authenticated `GET /sameplace/activities/catalogue`; platform Owner-only `POST /sameplace/admin/activity_catalogue` (request ID, catalogue revision, activity ID, three policy fields) and `POST /sameplace/admin/activity_licence` (request ID, exactly one room slug or owner UID, activity ID, granted boolean). Room create/update accept optional `activities` with `inherit_global`, `included`, `excluded`; missing field preserves legacy behavior. Existing `/rooms/{slug}/activity/lobby` adds `invite` (configuration, recipients, isolate), `cancel`, `watch_active`, and intent `watch`. Current meeting and expected lobby revision required. `status` includes room catalogue, scoped lobby and eligible skill summaries. Existing socket exposes only a recipient-specific pending invitation ID; never skill or configuration broadcast. Production direct session create and roster reconfiguration routes are rejected to preserve targeted consent. Exact BFF allowlist updated; no direct browser Firestore writes.
 
+For all installed games, room `status` derives `enabled` from explicit inclusion
+or `global` with `inherit_global` (default true), subject to explicit exclusion.
+`room_opt_in` requires explicit inclusion. `entitled` is true for `free`, or
+for `paid` with a room licence or a licence held by the current room owner.
+New starts require `published`, an implemented game, selection and entitlement.
+The platform catalogue alone has no room context (`enabled: null`).
+Stored policies take effect without rewriting rooms or granting licences.
+
 ## SH02 — personal groups
 
 `GET social/catalogue` includes optional `room_groups: {revision,groups:[{id,name,room_ids}]}` and authorized `place_name`. `POST social/room_groups` accepts `request_id`, `revision`, `action` and exact action arguments: create(name), rename(group_id,name), delete(group_id), add/remove(group_id,room_id), move(group_id,direction). Returns current projected group snapshot. Scope is the authenticated actor, no caller UID. 409 stale revision or name/limit conflict; 404 unavailable group/room. Exact replays use existing durable receipt, returning current authorized projection. No GET per group. See SOCIAL_HUB_SH02.

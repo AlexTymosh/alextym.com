@@ -65,14 +65,14 @@ class ProductionWorld(OligarchWorld):
             }
         )
 
-    def publish(self, publication):
+    def publish(self, publication, *, licensing="free"):
         CatalogueService(self.store).change(
             Actor(uid="alice", platform_owner=True),
             CatalogueChange(
                 request_id=uuid4().hex,
                 revision=self.store.run(project)["revision"],
                 activity="oligarch",
-                policy=EntryPolicy(publication=publication, availability="room_opt_in"),
+                policy=EntryPolicy(publication=publication, licensing=licensing),
             ),
         )
 
@@ -94,7 +94,7 @@ def test_production_policy_trade_and_recovery(count):
     w = ProductionWorld()
     with pytest.raises((RoomError, ActivityError), match="ACTIVITY_NOT_FOUND"):
         w.create(uids=PEOPLE[:count])
-    w.publish("published")
+    w.publish("published", licensing="paid")
     with pytest.raises((RoomError, ActivityError), match="ACTIVITY_NOT_FOUND"):
         w.create(uids=PEOPLE[:count])
     w.grant()
@@ -152,10 +152,10 @@ def test_production_policy_trade_and_recovery(count):
     assert w.timed(aid) == before
     # Grant the other room so this checks publication independently of entitlement.
     w.grant("sunday")
-    w.publish("disabled")
+    w.publish("disabled", licensing="paid")
     with pytest.raises((RoomError, ActivityError), match="ACTIVITY_NOT_FOUND"):
         w.create("sunday", uids=PEOPLE[:count])
-    w.grant(granted=False)
+    # Disable new starts but preserve entitlement to the paused game.
     assert not w.view(aid, "alice").actions
     w.clock += 3_600_000
     w.ready(aid)
@@ -177,7 +177,6 @@ def test_production_policy_trade_and_recovery(count):
 def test_production_bankruptcy_releases_seat_then_completes_once():
     w = ProductionWorld(express_ms=None)
     w.publish("published")
-    w.grant()
     aid = w.start_players(3)
     ed = w.edition
     seats = ("seat_1", "seat_2", "seat_3")
@@ -228,7 +227,7 @@ def test_production_bankruptcy_releases_seat_then_completes_once():
 
 def test_production_revoked_grant_blocks_prepared_start():
     w = ProductionWorld()
-    w.publish("published")
+    w.publish("published", licensing="paid")
     w.grant()
     aid = w.create()
     w.ready(aid)

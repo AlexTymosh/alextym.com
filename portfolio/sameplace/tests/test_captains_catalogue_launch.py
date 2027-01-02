@@ -28,26 +28,28 @@ from test_realtime_asgi import ORIGIN, PREFIX, Peer
 MODULE = "battle_of_captains"
 
 
-def publish(store):
+def publish(store, *, availability="room_opt_in", licensing="free"):
     CatalogueService(store).change(
         Actor(uid="alice", platform_owner=True),
         CatalogueChange(
             request_id=uuid4().hex,
             revision=0,
             activity=MODULE,
-            policy=EntryPolicy(publication="published", availability="room_opt_in"),
+            policy=EntryPolicy(
+                publication="published", availability=availability, licensing=licensing
+            ),
         ),
     )
 
 
-def grant_pilot(world, *, uid="alice", platform_owner=True, granted=True):
+def grant_licence(world, *, uid="alice", platform_owner=True, granted=True):
     CatalogueService(world.store).licence(
         Actor(uid=uid, platform_owner=platform_owner),
         LicenceChange(request_id=uuid4().hex, slug="friday", activity=MODULE, granted=granted),
     )
 
 
-def opt_in(world, *, grant=True):
+def opt_in(world):
     key = "room_" + world.store.records["slug_friday"]["id"]
 
     def write(unit):
@@ -56,15 +58,13 @@ def opt_in(world, *, grant=True):
         unit.set(key, room)
 
     world.store.run(write)
-    if grant:
-        grant_pilot(world)
 
 
-def test_captains_pilot_grant_is_admin_only_and_revocable():
+def test_captains_paid_licence_is_admin_only_and_revocable():
     world = World()
     registry, access = production_configuration()
-    publish(world.store)
-    opt_in(world, grant=False)
+    publish(world.store, licensing="paid")
+    opt_in(world)
     key = "room_" + world.store.records["slug_friday"]["id"]
 
     def can_launch():
@@ -86,11 +86,11 @@ def test_captains_pilot_grant_is_admin_only_and_revocable():
 
     assert not can_launch()
     with pytest.raises(RoomError):
-        grant_pilot(world, uid="bob", platform_owner=False)
+        grant_licence(world, uid="bob", platform_owner=False)
     assert not can_launch()
-    grant_pilot(world)
+    grant_licence(world)
     assert can_launch()
-    grant_pilot(world, granted=False)
+    grant_licence(world, granted=False)
     assert not can_launch()
 
 
@@ -164,8 +164,13 @@ async def verify_admin_stop(client, peers, hub, world, first, paused):
     stop = {**query, **target, "request_id": uuid4().hex}
     if paused:
         await admin(
-            "activity_licence",
-            {**query, "request_id": uuid4().hex, "activity": MODULE, "granted": False},
+            "activity_catalogue",
+            {
+                "request_id": uuid4().hex,
+                "activity": MODULE,
+                "revision": 1,
+                "policy": {"publication": "disabled"},
+            },
         )
         assert await admin("captains_match", query) == target
     else:
@@ -206,17 +211,14 @@ async def verify_pilot_drain(client, post, peers, hub, world, space_id, first, s
     aid, epoch = first["activity_id"], first["epoch"]
     alice = peers["alice"]
     await join_media(peers)
-    if scenario == "disable_paused":
-        route = "activity_catalogue"
-        fields = {"revision": 1, "policy": {"publication": "disabled"}}
-    else:
-        route = "activity_licence"
-        fields = {"slug": "friday", "granted": False}
+    # Switching a globally inherited game to opt-in blocks new starts in this room.
+    publication = "disabled" if scenario == "disable_paused" else "published"
+    fields = {"revision": 1, "policy": {"publication": publication, "availability": "room_opt_in"}}
     meeting = hub.meetings["friday"]
     revision = meeting.room_revision
     for uid, expected in (("bob", 403), ("alice", 200)):
         response = await client.post(
-            "/sameplace/admin/" + route,
+            "/sameplace/admin/activity_catalogue",
             headers={"Authorization": uid},
             json={"request_id": uuid4().hex, "activity": MODULE, **fields},
         )
@@ -260,7 +262,7 @@ async def verify_pilot_drain(client, post, peers, hub, world, space_id, first, s
     assert not meeting.activity_session_active
     assert meeting.activity_space is None
     record = world.record(aid)
-    if scenario == "revoke_no_bots":
+    if scenario == "opt_in_no_bots":
         assert record["lifecycle"] == "completed"
         result = json.loads(world.store.records["activity_result_" + aid]["result_json"])
         assert result["reason"] == "no_survivors" and result["winners"] == []
@@ -277,9 +279,9 @@ async def verify_pilot_drain(client, post, peers, hub, world, space_id, first, s
         (1, None),
         (2, "bob"),
         (2, "alice"),
-        (2, "revoke"),
+        (2, "opt_in"),
         (2, "disable_paused"),
-        (2, "revoke_no_bots"),
+        (2, "opt_in_no_bots"),
         (2, "admin_stop"),
         (2, "admin_stop_paused"),
     ],
@@ -293,9 +295,9 @@ def exercise_catalogue_launch(monkeypatch, humans, scenario, caplog, *, provider
         world = World()
         if provider is not None:
             world.store = provider(world.store.records)
-        drain = scenario in {"revoke", "disable_paused", "revoke_no_bots"}
+        drain = scenario in {"opt_in", "disable_paused", "opt_in_no_bots"}
         admin_stop = scenario in {"admin_stop", "admin_stop_paused"}
-        bots = [] if scenario == "revoke_no_bots" else ["Easy"]
+        bots = [] if scenario == "opt_in_no_bots" else ["Easy"]
         registry, _ = production_configuration()
         hub = Hub()
         monkeypatch.setattr(composition, "Hub", lambda: hub)
@@ -374,12 +376,15 @@ def exercise_catalogue_launch(monkeypatch, humans, scenario, caplog, *, provider
                     before = await status()
                     assert MODULE not in {m["module_id"] for m in before["modules"]}
                     await post("space", expected=404, **invite)
-                    publish(world.store)
-                    await post("space", expected=404, **invite)
-                    opt_in(world, grant=False)
-                    await post("space", expected=404, **invite)
-                    grant_pilot(world)
+                    if humans == 1 or scenario in {"opt_in", "opt_in_no_bots"}:
+                        publish(world.store, availability="global")
+                    else:
+                        publish(world.store)
+                        await post("space", expected=404, **invite)
+                        opt_in(world)
                     available = await status()
+                    item = next(i for i in available["catalogue"]["items"] if i["id"] == MODULE)
+                    assert item["can_launch"] and item["reason"] == "available"
                     assert MODULE in {m["module_id"] for m in available["modules"]}
                     # Empty invitation remains unavailable to tabletop modules.
                     if humans == 1:
@@ -543,7 +548,7 @@ def exercise_catalogue_launch(monkeypatch, humans, scenario, caplog, *, provider
                 finally:
                     for peer in reversed(list(peers.values())):
                         await peer.close()
-        expected = "completed" if scenario == "revoke_no_bots" else "abandoned"
+        expected = "completed" if scenario == "opt_in_no_bots" else "abandoned"
         assert world.record(aid)["lifecycle"] == expected
         for uid in peers:
             assert world.store.records[p.lock_key(uid)] == {"activity_id": None}
