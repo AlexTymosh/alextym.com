@@ -111,6 +111,11 @@ class CaptainsActivity:
     def project_result(self, result):
         return project_result(result)
 
+    def project_result_summary(self, result):
+        summary = project_result(result)
+        summary.pop("chart", None)
+        return summary
+
     def rule_excerpt(self, config):
         return (
             "\u0412\u043e\u0437\u0432\u0440\u0430\u0449\u0430\u0439\u0441\u044f \u0432 \u0441\u0432\u043e\u044e \u0430\u043a\u0432\u0430\u0442\u043e\u0440\u0438\u044e, \u0447\u0442\u043e\u0431\u044b \u0437\u0430\u043c\u043a\u043d\u0443\u0442\u044c \u0441\u0435\u0442\u044c \u0438 \u0437\u0430\u0445\u0432\u0430\u0442\u0438\u0442\u044c \u0442\u0435\u0440\u0440\u0438\u0442\u043e\u0440\u0438\u044e. "

@@ -1957,9 +1957,13 @@ class ActivityHost:
                 or self._master(record, actor.uid)
                 or record["spectator_mode"] in {"public_summary", "public_board"}
             ):
-                content = module.project_result(
-                    p.JSON_OBJECT.validate_json(saved["result_json"], strict=True)
-                )
+                project = module.project_result
+                if (
+                    not self._historical_seat(record, actor.uid)
+                    and record["spectator_mode"] != "public_board"
+                ):
+                    project = getattr(module, "project_result_summary", project)
+                content = project(p.JSON_OBJECT.validate_json(saved["result_json"], strict=True))
                 p.checked_json(content, max_nodes=512, max_text=8192)
             return {
                 "activity_id": activity_id,

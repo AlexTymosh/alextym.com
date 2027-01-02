@@ -4,6 +4,7 @@ from collections import deque
 from dataclasses import dataclass
 from fractions import Fraction
 from functools import cached_property
+from math import isqrt
 
 NEUTRAL = -1
 LAND = -2
@@ -27,6 +28,18 @@ HEADINGS = (
     (181, -181),
     (237, -98),
 )
+
+
+def course_vector(heading):
+    """Interpolate compass sectors and normalise using integer arithmetic."""
+    sector = int(heading)
+    fraction = int((heading - sector) * UNIT)
+    if not fraction:
+        return HEADINGS[sector]
+    a, b = HEADINGS[sector], HEADINGS[(sector + 1) % len(HEADINGS)]
+    x, y = (u * (UNIT - fraction) + v * fraction for u, v in zip(a, b, strict=True))
+    length = isqrt(x * x + y * y)
+    return round(x * UNIT / length), round(y * UNIT / length)
 
 
 @dataclass(frozen=True)
@@ -98,11 +111,15 @@ class Arena:
     def neighbors(self, cell):
         return self.adjacency[cell]
 
+    @cached_property
+    def coastline(self):
+        # Inland islands cannot turn an enclosed pocket into exterior water.
+        border = {i for i in range(self.size) if len(self.neighbors(i)) < 4}
+        outside = flood(self, set(self.land), border)
+        return border | {n for i in outside for n in self.neighbors(i) if n not in self.land}
+
     def edge(self, cell):
-        return cell % self.width in (0, self.width - 1) or cell // self.width in (
-            0,
-            self.height - 1,
-        )
+        return cell in self.coastline
 
 
 def flood(arena, allowed, seeds):

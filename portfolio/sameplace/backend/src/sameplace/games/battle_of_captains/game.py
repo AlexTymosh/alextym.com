@@ -10,6 +10,7 @@ from .geometry import (
     UNIT,
     Arena,
     capture_candidates,
+    course_vector,
     crossings,
     slide,
     swept_near,
@@ -26,7 +27,7 @@ class Rules:
     early_percent: int | None = 50
     mode: str = "aggressive"
     lives: int | None = None
-    speed: int = 96  # fixed units per tick; provisional tuning
+    speed: int = 82  # nearest whole fixed unit to 85% of 96
 
     def __post_init__(self):
         if type(self.duration) is not int or not 30 <= self.duration <= 900:
@@ -45,11 +46,15 @@ class Rules:
 
 @dataclass(frozen=True)
 class Input:
-    heading: int
+    heading: float
     boost: bool = False
 
     def __post_init__(self):
-        if type(self.heading) is not int or not 0 <= self.heading < len(HEADINGS):
+        if (
+            type(self.heading) not in (int, float)
+            or not 0 <= self.heading < len(HEADINGS)
+            or self.heading * UNIT % 1
+        ):
             raise ValueError("heading")
         if type(self.boost) is not bool:
             raise ValueError("boost")
@@ -59,8 +64,8 @@ class Input:
 class Boat:
     seat: int
     position: tuple[int, int]
-    heading: int
-    desired: int
+    heading: float
+    desired: float
     bot: str | None = None
     status: str = "alive"
     remaining: int | None = None
@@ -348,10 +353,12 @@ def retire(match, seat):
 
 
 def _turn(current, target):
-    diff = (target - current) % len(HEADINGS)
-    if not diff:
-        return current
-    return (current + (1 if diff <= len(HEADINGS) // 2 else -1)) % len(HEADINGS)
+    # 8.4375 degrees per tick, with no overshoot on short turns.
+    circle = len(HEADINGS)
+    diff = (target - current) % circle
+    if diff > circle / 2:
+        diff -= circle
+    return (current + max(-0.375, min(0.375, diff))) % circle
 
 
 def _trunc(n, d):
@@ -494,7 +501,7 @@ def advance(match, inputs=None):
         moves = {}
         for b in alive:
             speed = match.rules.speed * (3 if match.tick < b.boost_until else 2)
-            hx, hy = HEADINGS[b.heading]
+            hx, hy = course_vector(b.heading)
             d = 2 * UNIT * SUBSTEPS
             delta = tuple(
                 _trunc(v * speed * (step + 1), d) - _trunc(v * speed * step, d) for v in (hx, hy)

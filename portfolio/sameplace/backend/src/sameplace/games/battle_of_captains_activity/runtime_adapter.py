@@ -59,7 +59,19 @@ class CaptainsEngine:
         return game.project(state)
 
     def result(self, state: game.Match) -> dict:
-        return game.result(state)
+        result = game.result(state)
+        # Single bounded public end position. No identities, seed or input log.
+        result["chart"] = {
+            "width": state.arena.width,
+            "height": state.arena.height,
+            "owners": "d1:" + "".join(str(owner + 2) for owner in state.owners),
+            "protected": sorted(state.arena.protected),
+            "poses": [
+                [*boat.position, boat.heading] if boat.status == "alive" else None
+                for boat in state.boats
+            ],
+        }
+        return result
 
 
 def create_session(
