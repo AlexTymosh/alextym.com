@@ -1,4 +1,12 @@
-import type {CatalogueItem} from "./wire.generated";
+import type {CatalogueItem,RoomActivities} from "./wire.generated";
+
+// Mirror availability.selected for the unsaved room draft. The server checks
+// publication, membership and licences separately when authorizing a launch.
+export function selectedActivity(room:Required<RoomActivities>,item:CatalogueItem){
+  return !room.excluded.includes(item.id)&&(
+    room.included.includes(item.id)||(room.inherit_global&&item.availability==="global")
+  );
+}
 
 // The server supplies the policy reason. The fallback supports independent old
 // backend deployments. Missing manifest/adapter is a separate client concern.

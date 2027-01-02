@@ -22,7 +22,7 @@ run for the emulator. Cleanup targets only the unique demo project.
 
 Two more isolated demo projects exercise the actual room/admin HTTP and
 WebSocket composition with an owner and a second player. Check both an
-active match and a paused match after the launch grant is removed, including
+active match and a paused match after publication is disabled, including
 exact retry, stale confirmation, audit, seat locks and camera signalling.
 The fifth test sends anonymous REST list, get and write requests to the
 configured `demo-captains-rules` project. Each must return 403
