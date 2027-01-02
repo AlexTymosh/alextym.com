@@ -133,6 +133,19 @@ Strict DTOs are implemented in `contracts/activity_runtime.py` with generated TS
 
 In the existing gated `/rooms/{slug}/activity/` POST namespace, `result` and `presentations` accept `connection_id, activity_id`. `template_list` accepts `connection_id`; `template_create` and `template_revise` accept `connection_id, command` with strict validated rule draft, request id and expected revision on edit; `template_read` accepts `connection_id, template_id, revision`. Templates belong to the requesting organizer, not a public room catalogue. `lobby/configure` is the `lobby` POST action with `configuration` (module, config, player_count, spectator_mode, game_master), with legacy roster input retained. `intent` adds replacement proposal/accept/decline with target and seat on proposal, and optional separate master on roster. Summary includes role-specific vote/review/transfer flags and bounded config. All use existing BFF allowlist, authenticated actor, verified live connection and server grants. No new socket. Status/result/history/projection use fresh checks; errors remain bounded generic codes. Production registration is still disabled by empty registry.
 
+### Realtime match snapshots and reconnects
+
+For a viewer joined to an active realtime match, `room.snapshot.activity_runtime.live_views`
+is `false`: the existing room socket carries `activity.realtime.snapshot` instead of
+`activity.update`. Missing turn-based projections must not trigger a room reconnect.
+Other spaces and the lounge retain their normal behaviour. The flag returns to
+`true` when the scheduler releases the match.
+
+After losing the last socket, a returning player who still belongs to the pinned
+match receives `people[].location = "table"` in the first room snapshot. Chat
+and media keep using the joined space ID. Reattaching the controller still requires
+fresh authorisation. An explicit departure is never undone on reconnect.
+
 ## SP07.1 — Catalogue endpoints
 
 Authenticated `GET /sameplace/activities/catalogue`; platform Owner-only `POST /sameplace/admin/activity_catalogue` (request ID, catalogue revision, activity ID, three policy fields) and `POST /sameplace/admin/activity_licence` (request ID, exactly one room slug or owner UID, activity ID, granted boolean). Room create/update accept optional `activities` with `inherit_global`, `included`, `excluded`; missing field preserves legacy behavior. Existing `/rooms/{slug}/activity/lobby` adds `invite` (configuration, recipients, isolate), `cancel`, `watch_active`, and intent `watch`. Current meeting and expected lobby revision required. `status` includes room catalogue, scoped lobby and eligible skill summaries. Existing socket exposes only a recipient-specific pending invitation ID; never skill or configuration broadcast. Production direct session create and roster reconfiguration routes are rejected to preserve targeted consent. Exact BFF allowlist updated; no direct browser Firestore writes.

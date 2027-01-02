@@ -1,5 +1,12 @@
 # SamePlace — Session notes and implementation roadmap
 
+## Captains room recovery (2027-01-02)
+
+- Owner merged #446 at `e2dd87a` and confirmed room availability. Follow-up branch: `fix/sameplace-captains-recovery` from that revision. The Owner reported a status wait soon after start, followed by a split lounge and board.
+- Reproduced two inconsistent room snapshots in the ASGI tests: `live_views=true` while the socket suppresses `activity.update`, and a returning joined player in `lounge` while chat and media point to the game. `activities/runtime.py` now advertises the correct stream for the joined pinned match. `social/hub.py` and `activities/spaces.py` restore existing player presence before publishing the first snapshot. Explicit leave and controller authorisation remain separate. Updated `docs/API_CONTRACT.md` and the realtime ASGI, catalogue launch and multiplayer acceptance tests.
+- `task backend:check`: 5379 passed, 34 skipped, one warning. 58 targeted client tests, `task repo:check` and `task portfolio:check` passed. A synthetic solo game ran past 400 ticks and reattached to the same match. Temporary Chromium replay of the room components with a stub board and local ASGI frames reproduced both symptoms with the old flags. With the fix, one socket at 14.5 s and only the game visible after forced reconnect. Removed the temporary harness.
+- Owner authorised a commit, normal push and PR against `main`. Check CI on the published revision; the Owner handles the squash merge. After deployment, verify a solo game, a reconnect and an explicit exit. The observed roughly two-second delay has not been independently reproduced; the room recovery timer runs for at least 12 seconds from a missing projection. No production changes.
+
 ## Game availability controlled by the platform (2027-01-02)
 
 - Owner merged PR #370 at `4de7023`; post-merge CI and CodeQL passed. The public health endpoints responded, but the exact deployed backend revision and live room settings were not verified.

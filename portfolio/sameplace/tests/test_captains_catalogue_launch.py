@@ -451,6 +451,7 @@ def exercise_catalogue_launch(monkeypatch, humans, scenario, caplog, *, provider
                     )
                     first = await alice.until(lambda f: f["type"] == PREFIX + "snapshot")
                     assert first["role"] == "player" and first["seat"] == 0
+                    assert alice.last_room["activity_runtime"]["live_views"] is False
                     assert len(first["projection"]["boats"]) == humans + len(bots)
                     roster = [b["bot"] for b in first["projection"]["boats"]]
                     assert roster == [None] * humans + bots
@@ -475,7 +476,22 @@ def exercise_catalogue_launch(monkeypatch, humans, scenario, caplog, *, provider
                         lambda f: f["type"] == PREFIX + "snapshot" and f["ack"] == 1
                     )
                     assert advanced["tick"] > first["tick"]
-                    if admin_stop:
+                    if humans == 1:
+                        # Reconnect the only human, with no other socket keeping
+                        # a Person alive. The first room frame must agree with chat.
+                        await alice.close()
+                        alice = peers["alice"] = Peer(app, hub, "alice")
+                        connections["alice"] = await alice.connect()
+                        restored = alice.last_room
+                        assert restored["activity_runtime"]["space"]["activity_id"] == aid
+                        assert restored["activity_runtime"]["live_views"] is False
+                        assert restored["local_chat"]["location_id"] == space_id
+                        assert restored["people"][0]["location"] == "table"
+                        await alice.send({"type": PREFIX + "attach", "activity_id": aid})
+                        resumed = await alice.until(lambda f: f["type"] == PREFIX + "snapshot")
+                        assert resumed["epoch"] == first["epoch"] and resumed["seat"] == 0
+                        assert resumed["generation"] == first["generation"] + 1
+                    elif admin_stop:
                         await verify_admin_stop(
                             client, peers, hub, world, first, scenario == "admin_stop_paused"
                         )
@@ -531,6 +547,15 @@ def exercise_catalogue_launch(monkeypatch, humans, scenario, caplog, *, provider
                         )
                         assert resumed["epoch"] == first["epoch"]
                         assert world.record(aid)["lifecycle"] == "running"
+                        # A voluntary departure must survive a fresh room socket.
+                        await alice.close()
+                        alice = peers["alice"] = Peer(app, hub, "alice")
+                        connections["alice"] = await alice.connect()
+                        returned = alice.last_room
+                        assert returned["activity_runtime"]["space"] is None
+                        assert returned["local_chat"]["location_id"] == "lounge"
+                        person = next(p for p in returned["people"] if p["self"])
+                        assert person["location"] == "lounge"
                     elif scenario == "bob":
                         # The existing room API commits explicit departure. A
                         # quick return to the same room does not restore control.

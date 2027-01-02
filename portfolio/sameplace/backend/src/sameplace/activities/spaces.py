@@ -384,11 +384,15 @@ class ActivitySpace:
 def sync_joined_locations(space, people):
     """Keep presence/media location separate from the consent roster."""
     space.departures.arrive(space.joined)
-    location = "lounge" if space.preparing_in_lounge else "table"
     for person in people:
-        if person.public_id in space.joined:
-            person.location = location
-            person.role = "watch" if person.public_id in space.watchers else "visit"
+        sync_joined_location(space, person)
+
+
+def sync_joined_location(space, person):
+    """Project existing admission without joining a space or claiming a controller."""
+    if person.public_id in space.joined:
+        person.location = "lounge" if space.preparing_in_lounge else "table"
+        person.role = "watch" if person.public_id in space.watchers else "visit"
 
 
 def space_members(meeting, space=None):
