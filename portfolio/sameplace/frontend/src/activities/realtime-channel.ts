@@ -112,9 +112,13 @@ export class RealtimeChannel {
     this.listeners.add(listener);
     return () => { this.listeners.delete(listener); };
   };
+  /** Identity only, for retaining room media while revisions change. Never authorises play. */
+  matchesLocation(scope: RealtimeScope): boolean {
+    return !this.disposed && !!this.scope && sameScope(this.scope, scope);
+  }
   matchesScope(scope: RealtimeScope): boolean {
     const current = this.scope;
-    return !this.disposed && !!current && sameScope(current, scope) &&
+    return !!current && this.matchesLocation(scope) &&
       current.roomRevision === scope.roomRevision && current.activityRevision === scope.activityRevision;
   }
   private publish(phase: RealtimeState["phase"], snapshot: RealtimeSnapshot | null, error: string | null = null) {

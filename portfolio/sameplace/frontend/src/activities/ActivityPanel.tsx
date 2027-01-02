@@ -163,14 +163,15 @@ export function SessionCard({session,people,self,module,slotFree,disabled,intent
   </article>;
 }
 
-type ResultCardProps={slug:string;connection:string;id:string;module?:SessionSummary["module"];close:()=>void};
+type ResultCardProps={slug:string;connection:string;id:string;module?:SessionSummary["module"];close:()=>void;onResult?:(value:unknown)=>void};
 export function ResultCard(props:ResultCardProps){
   // Revoke the old presentation synchronously on a different result/scope.
   return <LoadedResultCard key={JSON.stringify([props.slug,props.connection,props.id,props.module??null])} {...props}/>;
 }
-function LoadedResultCard({slug,connection,id,module,close}:ResultCardProps){
+function LoadedResultCard({slug,connection,id,module,close,onResult}:ResultCardProps){
   const Result=module?adapterFor(module)?.Result:undefined;
   const [result,setResult]=useState<{result:Record<string,JsonValue>;eligibility:string;completion_mode?:string}|null>(null),[error,setError]=useState("");
+  useEffect(()=>{if(result)onResult?.(result.result);},[result,onResult]);
   useEffect(()=>{const abort=new AbortController();void roomRequest<{result:Record<string,JsonValue>;eligibility:string;completion_mode?:string}>(`rooms/${slug}/activity/result`,{connection_id:connection,activity_id:id},abort.signal).then(value=>{if(!abort.signal.aborted)setResult(value);}).catch(cause=>{if(!abort.signal.aborted)setError(failure(cause));});return()=>abort.abort();},[slug,connection,id]);
   return <section className={styles.panel}><h4>{t("activity.result")}</h4>{result?<>{Result?<Result result={result.result} eligibility={result.eligibility}/>:<><pre>{JSON.stringify(result.result,null,2)}</pre><p>{t(result.eligibility==="human_only"?"activity.human_rank":"activity.unrated")}</p></>}{result.completion_mode==="early_rated"&&<p>{"\u0414\u043e\u0441\u0440\u043e\u0447\u043d\u044b\u0439 \u0440\u0435\u0439\u0442\u0438\u043d\u0433\u043e\u0432\u044b\u0439 \u0440\u0435\u0437\u0443\u043b\u044c\u0442\u0430\u0442"}</p>}</>:<p role="status">{error||t("activity.loading_view")}</p>}<button type="button" onClick={close}>{t("company.close")}</button></section>;
 }

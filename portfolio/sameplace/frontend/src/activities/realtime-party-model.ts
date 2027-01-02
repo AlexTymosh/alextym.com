@@ -7,13 +7,20 @@ export function partyPolicy(channel:RealtimeChannel|null,scope:RealtimeScope|nul
   const preparing=!!session&&["configuring","ready"].includes(session.lifecycle);
   const mine=session?.seats.find(seat=>seat.participant_id===self);
   const eligible=!!mine||watching;
+  const ending=active&&state.code==="SESSION_TERMINAL";
+  // A room revision can reach the socket before React receives the new scope.
+  // Keep only the media container; the adapter must clear all game data and input.
+  const mediaOnly=!!((!valid||ending)&&scope&&session&&self&&eligible&&session.compatible!==false&&
+    session.activity_id===scope.activity&&(active||session.lifecycle==="completed")&&
+    (state.code==="SESSION_TERMINAL"||state.phase==="attaching"||state.phase==="live")&&
+    channel?.matchesLocation(scope));
   const snapshot=valid&&active&&eligible&&state.phase==="live"&&state.snapshot?.activity_id===session?.activity_id?state.snapshot:null;
-  return {valid,active,preparing,mine,showBoard:valid&&active&&eligible,
+  return {valid,active,preparing,mine,mediaOnly,ending,showBoard:valid&&active&&eligible&&!ending,
     canReady:valid&&preparing&&!!mine&&!busy&&state.phase!=="attaching",
     canStart:valid&&session?.lifecycle==="ready"&&session.can_organize&&!busy&&state.phase!=="live",
-    canAttach:valid&&active&&eligible&&!busy&&state.phase!=="live",
+    canAttach:valid&&active&&eligible&&!ending&&!busy&&state.phase!=="live",
     autoAttach:valid&&active&&eligible&&!busy&&state.phase==="idle",
-    canWatch:valid&&active&&!eligible&&!busy,
+    canWatch:valid&&active&&!eligible&&!ending&&!busy,
     canPause:!!snapshot&&!!session?.can_organize&&!busy,
     paused:snapshot?.phase==="paused"};
 }

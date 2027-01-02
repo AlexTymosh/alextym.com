@@ -16,10 +16,10 @@ function noise(x:number,y:number,seed:number){
 /** Periodic, deterministic waves. Opposite edges share the same continuous signal. */
 export function waterTone(x:number,y:number):number {
   const a=x*TAU,b=y*TAU;
-  const warp=.45*Math.sin(a+2*b)+.22*Math.cos(3*a-b);
+  const warp=1.9*Math.sin(a+2*b)+.9*Math.cos(3*a-b)+.35*Math.sin(7*a+4*b);
   const ripple=Math.pow(Math.max(0,Math.cos(3*a+8*b+warp)),12);
   const cross=Math.pow(Math.max(0,Math.cos(5*a-3*b-warp)),18);
-  return 5*Math.sin(a+2*b)+3*Math.sin(2*a-3*b)+8*ripple+3*cross;
+  return 4*Math.sin(a+2*b+warp)+3*Math.sin(2*a-3*b)+11*ripple+5*cross;
 }
 function circle(c:CanvasRenderingContext2D,x:number,y:number,r:number){c.beginPath();c.arc(x,y,r,0,TAU);}
 function line(c:CanvasRenderingContext2D,...points:number[]){c.beginPath();c.moveTo(points[0],points[1]);for(let i=2;i<points.length;i+=2)c.lineTo(points[i],points[i+1]);c.stroke();}
@@ -57,12 +57,12 @@ function repeating(c:CanvasRenderingContext2D,source:HTMLCanvasElement,worldSize
   const pattern=c.createPattern(source,"repeat");if(!pattern)return null;
   pattern.setTransform(new DOMMatrix().scale(worldSize/source.width));return pattern;
 }
-function water(){
+export function water(){
   if(waterTile)return waterTile;
   const n=ART_RESOURCES.water.pixels,t=tile(n),c=t.getContext("2d")!,data=c.createImageData(n,n);
   for(let y=0;y<n;y++)for(let x=0;x<n;x++){
     const v=waterTone(x/n,y/n)+(noise(x,y,37)-.5)*3;
-    const i=(y*n+x)*4;data.data[i]=29+v*.75;data.data[i+1]=119+v;data.data[i+2]=145+v*.9;data.data[i+3]=255;
+    const i=(y*n+x)*4;data.data[i]=30+v;data.data[i+1]=130+v*1.4;data.data[i+2]=154+v*1.2;data.data[i+3]=255;
   }c.putImageData(data,0,0);waterTile=t;return t;
 }
 function grain(){
@@ -126,7 +126,7 @@ export function boundaryLoops(grid:Grid,owner:number):number[][][] {
 /** Round corners only within a fraction of one logical cell. Ownership fill
  * remains an exact mask; the rounded path is a decorative edge, not a hitbox. */
 function roundedEdges(grid:Grid,owner:number):Path2D {
-  const path=new Path2D(),radius=.20;
+  const path=new Path2D(),radius=.42;
   for(const loop of boundaryLoops(grid,owner)){
     const count=loop.length-1;
     for(let i=0;i<count;i++){
@@ -170,6 +170,31 @@ function paintLand(c:CanvasRenderingContext2D,grid:Grid){
       const adjacent=[x>0?i-1:-1,x+1<w?i+1:-1,y>0?i-w:-1,y+1<h?i+w:-1];
       for(const n of adjacent)if(n>=0&&owners[n]===-2&&!seen.has(n)){seen.add(n);cells.push(n);}
     }
+    if(cells.length>12&&(left===0||right===w||top===0||bottom===h)){
+      // Reefs around the polygon share a continuous sandy shelf. Avoid
+      // repeating the same miniature island once per blocked cell.
+      c.save();c.clip(shape);
+      const cx=left===0?left:right,cy=top===0?top:bottom;
+      const shore=c.createRadialGradient(cx,cy,0,cx,cy,Math.max(bottom-top,right-left));
+      shore.addColorStop(0,"#446b46");shore.addColorStop(.36,"#86ac56");
+      shore.addColorStop(.57,"#ffe2a4");shore.addColorStop(.88,"#d2aa72");
+      c.fillStyle=shore;c.fillRect(left,top,right-left,bottom-top);
+      for(const i of cells){
+        const x=i%w+noise(i,4,11),y=Math.floor(i/w)+noise(i,7,42);
+        const d=Math.hypot((x-cx)/(right-left),(y-cy)/(bottom-top));
+        if(d>.65||noise(i,19,14)<.82)continue;
+        const size=.48+noise(i,21,13)*1.65;
+        ellipse(c,x+.21,y+.32,size*1.05,size*.89,"#433e2355");
+        for(let k=0;k<7;k++){
+          const a=k*TAU/7,px=x+Math.cos(a)*size*.56,py=y+Math.sin(a)*size*.42;
+          const foliage=c.createRadialGradient(px-.16,py-.2,.04,px,py,size*.68);
+          foliage.addColorStop(0,"#d5da6a");foliage.addColorStop(.48,"#7fa442");foliage.addColorStop(1,"#315f3f");
+          c.fillStyle=foliage;circle(c,px,py,size*.64);c.fill();
+        }
+      }
+      c.fillStyle=repeating(c,grain(),ART_RESOURCES.paper.world)??"transparent";
+      c.fillRect(left,top,right-left,bottom-top);c.restore();continue;
+    }
     c.save();c.clip(shape);const shade=c.createLinearGradient(left,top,right,bottom);shade.addColorStop(0,"#f3d4a2");shade.addColorStop(.55,"#c5a27d");shade.addColorStop(1,"#81674f");c.fillStyle=shade;c.fillRect(left,top,right-left,bottom-top);
     // A sandy perimeter remains visible as blocked land; rocky miniature
     // relief is clipped to the exact same component, with no fake water cells.
@@ -196,38 +221,56 @@ function paintLand(c:CanvasRenderingContext2D,grid:Grid){
       if(site!==undefined){const x=site%w+.5,y=Math.floor(site/w)+.65;if(landmarks===0)lighthouse(c,x,y,1.35);else cabin(c,x,y,1.45);landmarks++;}}
     c.restore();
   }
-  const shore=roundedEdges(grid,-2);c.strokeStyle="rgba(240,254,239,.43)";c.lineWidth=.22;c.stroke(shore);c.strokeStyle="rgba(249,236,200,.93)";c.lineWidth=.115;c.stroke(shore);
+  const shore=roundedEdges(grid,-2);c.strokeStyle="rgba(124,255,233,.49)";c.lineWidth=.78;c.stroke(shore);c.strokeStyle="rgba(255,246,219,.95)";c.lineWidth=.26;c.stroke(shore);
 }
-export function paintTerrain(c:CanvasRenderingContext2D,grid:Grid){
-  const {width:w,height:h,owners}=grid;c.save();c.clearRect(0,0,w,h);c.fillStyle=repeating(c,water(),ART_RESOURCES.water.world)??"#247b90";c.fillRect(0,0,w,h);
+export function paintCoast(c:CanvasRenderingContext2D,grid:Grid){
+  const {width:w,height:h}=grid;c.save();c.clearRect(0,0,w,h);c.fillStyle=repeating(c,water(),ART_RESOURCES.water.world)??"#247b90";c.fillRect(0,0,w,h);
   const light=c.createLinearGradient(0,0,w,h);light.addColorStop(0,"rgba(133,229,207,.23)");light.addColorStop(1,"rgba(7,44,69,.21)");c.fillStyle=light;c.fillRect(0,0,w,h);
-  // A faint nautical chart grid is a decorative aid, not a new rule.
-  c.strokeStyle="rgba(206,244,236,.10)";c.lineWidth=.035;c.beginPath();for(let x=0;x<=w;x+=3){c.moveTo(x,0);c.lineTo(x,h);}for(let y=0;y<=h;y+=3){c.moveTo(0,y);c.lineTo(w,y);}c.stroke();
+  // Short broken highlights keep the surface legible beneath the nets.
+  c.lineCap="round";c.strokeStyle="#dcfffb66";c.lineWidth=.05;
+  for(let i=0;i<w*h/5;i++){
+    const x=w*noise(i,7,3),y=h*noise(i,3,17);
+    line(c,x,y,x+.16,y-.035,x+.34,y);
+  }
+  paintLand(c,grid);
+  c.restore();
+}
+export function paintTerrain(c:CanvasRenderingContext2D,grid:Grid,coast?:HTMLCanvasElement){
+  const {width:w,height:h,owners}=grid;
+  c.save();
+  if(coast)c.drawImage(coast,0,0,w,h);else paintCoast(c,grid);
   for(let seat=0;seat<MARITIME_COLORS.length;seat++){
     const shape=new Path2D();let any=false;
     // Horizontal spans reduce path complexity and avoid fill seams.
     for(let y=0;y<h;y++)for(let x=0;x<w;){if(owners[y*w+x]!==seat){x++;continue;}const start=x;while(x<w&&owners[y*w+x]===seat)x++;shape.rect(start,y,x-start,1);any=true;}
     if(!any)continue;
-    c.fillStyle=MARITIME_COLORS[seat];c.fill(shape);c.save();c.clip(shape);
-    const paperLight=c.createLinearGradient(0,0,w,h);paperLight.addColorStop(0,"#fff0c529");paperLight.addColorStop(.48,"#ffffff00");paperLight.addColorStop(1,"#44291c24");c.fillStyle=paperLight;c.fillRect(0,0,w,h);
-    c.fillStyle=repeating(c,pattern(seat),ART_RESOURCES.motif.world)??MARITIME_COLORS[seat];c.fillRect(0,0,w,h);
-    c.fillStyle=repeating(c,grain(),ART_RESOURCES.paper.world)??"transparent";c.fillRect(0,0,w,h);c.restore();
+    // Fill spans directly. Clipping a board-sized texture for each small patch
+    // can rasterise the full chart three times per player on software Canvas.
+    c.fillStyle=MARITIME_COLORS[seat];c.fill(shape);
+    const paperLight=c.createLinearGradient(0,0,w,h);paperLight.addColorStop(0,"#fff0c529");paperLight.addColorStop(.48,"#ffffff00");paperLight.addColorStop(1,"#44291c24");c.fillStyle=paperLight;c.fill(shape);
+    c.fillStyle=repeating(c,pattern(seat),ART_RESOURCES.motif.world)??MARITIME_COLORS[seat];c.fill(shape);
+    c.fillStyle=repeating(c,grain(),ART_RESOURCES.paper.world)??"transparent";c.fill(shape);
     const edge=roundedEdges(grid,seat);
-    c.lineCap="round";c.lineJoin="round";c.strokeStyle="rgba(12,44,53,.38)";c.lineWidth=.26;c.save();c.translate(.035,.07);c.stroke(edge);c.restore();
-    c.strokeStyle="#d1a772";c.lineWidth=.24;c.stroke(edge);c.strokeStyle="#fff0cc";c.lineWidth=.13;c.stroke(edge);
+    c.lineCap="round";c.lineJoin="round";c.strokeStyle="rgba(12,44,53,.38)";c.lineWidth=.42;c.save();c.translate(.06,.16);c.stroke(edge);c.restore();
+    c.strokeStyle="#d1a772";c.lineWidth=.32;c.stroke(edge);c.strokeStyle="#fff0cc";c.lineWidth=.22;c.stroke(edge);
   }
-  paintLand(c,grid);
+  c.save();c.strokeStyle="#ffebbead";c.lineWidth=.16;c.setLineDash([.32,.48]);c.strokeRect(.08,.08,w-.16,h-.16);c.restore();
   c.lineWidth=.10;c.strokeStyle="#f9e5af";for(const i of grid.protected)c.strokeRect(i%w+.12,Math.floor(i/w)+.12,.76,.76);
   c.restore();
 }
 function center(i:number,width:number):[number,number]{return [i%width+.5,Math.floor(i/width)+.5];}
 export function paintNet(c:CanvasRenderingContext2D,boat:Vessel,width:number){
   if(boat.anchor===null||!boat.path.length)return;
-  c.save();c.lineJoin=c.lineCap="round";c.beginPath();c.moveTo(...center(boat.anchor,width));for(const i of boat.path)c.lineTo(...center(i,width));
+  c.save();c.lineJoin=c.lineCap="round";c.beginPath();c.moveTo(...center(boat.anchor,width));
+  for(let j=0;j<boat.path.length;j++){
+    const [x,y]=center(boat.path[j],width);
+    if(j===boat.path.length-1)c.lineTo(x,y);
+    else{const [nx,ny]=center(boat.path[j+1],width);c.quadraticCurveTo(x,y,(x+nx)/2,(y+ny)/2);}
+  }
   if(boat.position&&!boat.suspended)c.lineTo(boat.position[0]/CELL_UNIT,boat.position[1]/CELL_UNIT);
   c.lineWidth=.36;c.strokeStyle="rgba(10,52,67,.34)";c.stroke();c.lineWidth=.12;c.strokeStyle="#e7d3ab";c.stroke();
-  c.setLineDash([.38,.23]);c.lineWidth=.34;c.strokeStyle=MARITIME_COLORS[boat.seat];c.stroke();
-  c.setLineDash([.30,.31]);c.lineWidth=.11;c.strokeStyle="rgba(255,255,226,.76)";c.stroke();c.setLineDash([]);
+  c.setLineDash([.65,.54]);c.lineWidth=.44;c.strokeStyle=MARITIME_COLORS[boat.seat];c.stroke();
+  c.setLineDash([.65,.54]);c.lineWidth=.14;c.strokeStyle="rgba(255,255,226,.76)";c.stroke();c.setLineDash([]);
   if(boat.suspended){const [x,y]=center(boat.path[boat.path.length-1],width);circle(c,x,y,.19);c.fillStyle="#fff0cc";c.fill();c.strokeStyle=MARITIME_COLORS[boat.seat];c.lineWidth=.09;c.stroke();}c.restore();
 }
 function hull(c:CanvasRenderingContext2D){c.beginPath();c.moveTo(.88,0);c.bezierCurveTo(.49,-.38,.03,-.46,-.58,-.36);c.quadraticCurveTo(-.87,0,-.58,.36);c.bezierCurveTo(.03,.46,.49,.38,.88,0);c.closePath();}

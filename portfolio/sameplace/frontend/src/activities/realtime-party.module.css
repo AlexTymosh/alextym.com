@@ -1,0 +1,23 @@
+.party{display:flex;flex-direction:column;min-width:0;flex:1}
+.party>button{align-self:center}
+@media(min-width:1200px){
+  .party[data-realtime-party] [data-navigation-header=room][data-nav-density][data-nav-social=false] [data-compact-group=context] [data-game-menu]>div{flex:none;min-width:82px}
+  .party [data-game-label]{flex:none}
+}
+.play{position:relative;flex:1;min-width:0}
+.glass{position:absolute;z-index:5;top:54%;left:50%;transform:translate(-50%,-50%);width:min(780px,95%);box-sizing:border-box;max-height:84%;overflow:auto;padding:14px;color:#152f3b;background:linear-gradient(140deg,#ffffffdf,#d3edf1b8);border:1px solid #fff;border-radius:24px;backdrop-filter:blur(18px) saturate(145%);box-shadow:0 18px 58px #082f465c,inset 0 2px 4px #fff;overscroll-behavior:contain}
+.glass:not([hidden]){display:flex;flex-wrap:wrap;align-items:center;justify-content:center}
+.glass>strong,.glass [data-captains-result],.glass p{flex-basis:100%}
+.glass [data-realtime-rematch],.glass>section:not([data-captains-result]){display:contents}
+.glass [data-realtime-rematch] p{font-size:.8rem;text-align:center}
+.glass button{order:1}
+.glass>section{background:transparent;color:inherit;border:0;padding:0;margin:6px 0}
+.glass>section>h4{display:none}
+.glass button,.restore{background:#134860;color:white;padding:9px 15px;border-radius:20px;border:1px solid #ffffff85;margin:4px;cursor:pointer}
+.glass button:disabled{opacity:.55;cursor:default}
+.glass p{margin:5px}
+.restore{position:absolute;left:50%;bottom:12%;transform:translateX(-50%);z-index:4}
+@media(max-height:820px){
+  .glass{padding:10px}
+  .glass [data-captains-result] td,.glass [data-captains-result] th{padding-block:2px}
+}

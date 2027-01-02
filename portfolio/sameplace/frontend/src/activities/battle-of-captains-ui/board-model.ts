@@ -31,10 +31,11 @@ export function activeSeat(frame:BoardFrame|null):number|null {
 export function authority(frame:BoardFrame|null):string|null {
   return activeSeat(frame)===null||!frame?null:JSON.stringify([frame.epoch,frame.seat,frame.generation]);
 }
-/** Screen y increases downward, exactly like the server's 16 headings. */
+/** Clockwise from east. 256 subdivisions in each of 16 compass sectors. */
+function course(value:number){return ((Math.round(value*256)%4096+4096)%4096)/256;}
 export function heading(dx:number,dy:number):number|null {
   if(!Number.isFinite(dx)||!Number.isFinite(dy)||(dx===0&&dy===0))return null;
-  return (Math.round(Math.atan2(dy,dx)*8/Math.PI)+16)%16;
+  return course(Math.atan2(dy,dx)*8/Math.PI);
 }
 const KEYS:Readonly<Record<string,readonly [number,number]>>={ArrowRight:[1,0],KeyD:[1,0],ArrowLeft:[-1,0],KeyA:[-1,0],ArrowUp:[0,-1],KeyW:[0,-1],ArrowDown:[0,1],KeyS:[0,1]};
 export function directionKey(code:string):boolean {return Object.prototype.hasOwnProperty.call(KEYS,code);}
@@ -44,11 +45,11 @@ export function keyHeading(keys:ReadonlySet<string>):number|null {
   return heading(Number(right)-Number(left),Number(down)-Number(up));
 }
 export type Rect = {left:number;top:number;width:number;height:number};
-export type Fit = {x:number;y:number;scale:number};
-export function fit(width:number,height:number,columns:number,rows:number):Fit|null {
+export type Fit = {x:number;y:number;scale:number;tilt?:number};
+export function fit(width:number,height:number,columns:number,rows:number,tilt=1):Fit|null {
   if(![width,height,columns,rows].every(v=>Number.isFinite(v)&&v>0))return null;
-  const scale=Math.min(width/columns,height/rows);
-  return {x:(width-columns*scale)/2,y:(height-rows*scale)/2,scale};
+  const scale=Math.min(width/columns,height/(rows*tilt));
+  return {x:(width-columns*scale)/2,y:(height-rows*scale*tilt)/2,scale,...(tilt===1?{}:{tilt})};
 }
 export type AvatarPose={seat:number;x:number;y:number;size:number};
 /** CSS pixels in the canvas, not backing-store pixels. Clamp inside the viewport. */
@@ -56,16 +57,16 @@ export function avatarPose(seat:number,position:readonly [number,number],area:Fi
   if(![width,height,backingWidth,backingHeight,area.scale].every(v=>Number.isFinite(v)&&v>0)||!position.every(Number.isFinite))return null;
   const sx=width/backingWidth,sy=height/backingHeight;
   const scale=area.scale*Math.min(sx,sy),size=Math.min(width,height,Math.max(26,Math.min(48,scale*2.5)));
-  const x=(area.x+position[0]*area.scale)*sx,y=(area.y+position[1]*area.scale)*sy;
+  const x=(area.x+position[0]*area.scale)*sx,y=(area.y+position[1]*area.scale*(area.tilt??1))*sy;
   const r=size/2;
-  // Flip below the vessel if there is no room above it.
-  const above=y-scale-r-2;
+  // Tuck the portrait closer to the mast near the northern coast.
+  const above=Math.max(y-scale-r-2,Math.min(r,y-r-3));
   return {seat,x:Math.max(r,Math.min(width-r,x)),y:Math.max(r,Math.min(height-r,above>=r?above:y+scale+r+2)),size};
 }
-export function pointerHeading(rect:Rect,columns:number,rows:number,position:readonly [number,number],clientX:number,clientY:number):number|null {
-  const area=fit(rect.width,rect.height,columns,rows);
+export function pointerHeading(rect:Rect,columns:number,rows:number,position:readonly [number,number],clientX:number,clientY:number,tilt=1):number|null {
+  const area=fit(rect.width,rect.height,columns,rows,tilt);
   if(!area)return null;
-  const x=(clientX-rect.left-area.x)/area.scale,y=(clientY-rect.top-area.y)/area.scale;
+  const x=(clientX-rect.left-area.x)/area.scale,y=(clientY-rect.top-area.y)/(area.scale*tilt);
   if(x<0||x>=columns||y<0||y>=rows)return null;
   const dx=x-position[0]/CELL_UNIT,dy=y-position[1]/CELL_UNIT;
   return Math.hypot(dx,dy)<0.3?null:heading(dx,dy);
@@ -79,27 +80,46 @@ export class SteeringInput {
   private desired:number|null=null;
   private lastSent:number|null=null;
   private boost=false;
+  private turnAt:number|null=null;
+  private tap=0;
   private fence:string|null=null;
   setAuthority(value:string|null):void {
     if(value===this.fence)return;
     this.clear();this.fence=value;
   }
-  clear():void {this.keys.clear();this.desired=null;this.lastSent=null;this.boost=false;}
+  clear():void {this.keys.clear();this.desired=null;this.lastSent=null;this.boost=false;this.turnAt=null;this.tap=0;}
+  private rudder(){
+    return Number(this.keys.has("KeyD")||this.keys.has("ArrowRight"))-Number(this.keys.has("KeyA")||this.keys.has("ArrowLeft"));
+  }
   keyDown(code:string,repeat=false):boolean {
     if(!this.fence)return false;
     if(code==="Space") {if(!repeat)this.boost=true;return true;}
     if(!directionKey(code))return false;
-    this.keys.add(code);this.desired=keyHeading(this.keys);return true;
+    if(repeat||this.keys.has(code))return true;
+    this.keys.add(code);
+    if(KEYS[code][0]){this.tap=this.rudder();this.turnAt=null;}
+    else this.desired=keyHeading(this.keys);
+    return true;
   }
   keyUp(code:string):boolean {
     if(!directionKey(code))return code==="Space"&&this.fence!==null;
-    this.keys.delete(code);this.desired=keyHeading(this.keys);return this.fence!==null;
+    if(this.keys.delete(code)&&KEYS[code][0])this.turnAt=null;
+    return this.fence!==null;
   }
   point(value:number|null):void {
-    if(this.fence&&value!==null&&Number.isInteger(value)&&value>=0&&value<16){this.keys.clear();this.desired=value;}
+    if(this.fence&&value!==null&&Number.isInteger(value*256)&&value>=0&&value<16){this.keys.clear();this.tap=0;this.turnAt=null;this.desired=value;}
   }
-  flush(currentHeading:number,send:(input:Steering)=>boolean):boolean {
-    if(!this.fence||!Number.isInteger(currentHeading)||currentHeading<0||currentHeading>15)return false;
+  flush(currentHeading:number,send:(input:Steering)=>boolean,time=performance.now()):boolean {
+    if(!this.fence||!Number.isInteger(currentHeading*256)||currentHeading<0||currentHeading>=16)return false;
+    const turn=this.rudder()||this.tap;
+    if(turn){
+      const elapsed=this.turnAt===null?1000/TICK_HZ:time-this.turnAt;
+      if(elapsed>=1000/TICK_HZ){
+        const base=this.turnAt===null?currentHeading:this.desired??currentHeading;
+        this.desired=course(base+turn*Math.min(100,elapsed)*.008);
+        this.turnAt=time;this.tap=0;
+      }
+    }
     const next=this.desired??this.lastSent??currentHeading;
     const boost=this.boost;this.boost=false;
     if(!boost&&(this.desired===null||next===this.lastSent))return false;

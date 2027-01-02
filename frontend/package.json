@@ -29,13 +29,15 @@
     "pixi.js": "8.23.0",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
-    "sharp": "0.35.5"
+    "sharp": "0.35.5",
+    "three": "0.188.0"
   },
   "devDependencies": {
     "@playwright/test": "^1.66.1",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
+    "@types/three": "0.188.0",
     "autoprefixer": "^10.7.1",
     "eslint": "^9.39.5",
     "eslint-config-next": "^16.4.4",

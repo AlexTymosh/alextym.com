@@ -59,12 +59,13 @@ export async function createPixiSurface(input:HTMLCanvasElement):Promise<GpuSurf
     world.visible=false;
   }catch(error){try{dispose();}catch{/* fallback remains available */}throw error;}
   function vesselTexture(boat:GpuFrame["board"]["boats"][number]){
-    const key=boat.seat*16+boat.heading;let texture=boatTextures.get(key);if(texture)return texture;
+    const heading=Math.round(boat.heading)%16;
+    const key=boat.seat*16+heading;let texture=boatTextures.get(key);if(texture)return texture;
     if(boatTextures.size>=MAX_BOAT_TEXTURES)throw Error("Vessel texture budget exceeded");
     const source=document.createElement("canvas");source.width=source.height=BOAT_PIXELS;
     const ctx=context(source),scale=BOAT_PIXELS/BOAT_WORLD;ctx.setTransform(scale,0,0,scale,BOAT_PIXELS/2,BOAT_PIXELS/2);
     // The local/protection ring is separate, so every seat needs at most 16 textures.
-    paintVessel(ctx,{...boat,protected_ticks:0},[0,0],false);
+    paintVessel(ctx,{...boat,heading,protected_ticks:0},[0,0],false);
     texture=Texture.from(source,true);boatTextures.set(key,texture);return texture;
   }
   function draw(frame:GpuFrame){
@@ -100,6 +101,7 @@ export async function createPixiSurface(input:HTMLCanvasElement):Promise<GpuSurf
     rings.clear();for(const sprite of boats)sprite.visible=false;
     for(const {boat,position} of frame.vessels){
       const sprite=boats[boat.seat],texture=vesselTexture(boat);sprite.texture=texture;sprite.width=BOAT_WORLD;sprite.height=BOAT_WORLD;
+      sprite.rotation=(boat.heading-Math.round(boat.heading))*Math.PI/8;
       sprite.position.set(position[0],position[1]);sprite.visible=true;
       if(frame.seat===boat.seat||boat.protected_ticks){rings.circle(position[0],position[1],.94).stroke({width:.09,color:frame.seat===boat.seat?0xfff1c8:0xffffff,alpha:frame.seat===boat.seat?1:.7});}
     }

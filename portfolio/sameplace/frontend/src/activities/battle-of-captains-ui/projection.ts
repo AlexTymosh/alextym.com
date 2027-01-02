@@ -44,7 +44,7 @@ function fullBoat(value:unknown,index:number,width:number,height:number,area:num
     if(!Array.isArray(position)||position.length!==2||!integer(position[0],0,width*UNIT-1)||!integer(position[1],0,height*UNIT-1))return false;
   }else if(position!==null)return false;
   return (b.bot===null||b.bot==="Easy"||b.bot==="Normal"||b.bot==="Hard") &&
-    integer(b.heading,0,15) && b.area===area && indices(b.path,width*height) &&
+    typeof b.heading==="number" && integer(b.heading*UNIT,0,16*UNIT-1) && b.area===area && indices(b.path,width*height) &&
     (b.anchor===null||integer(b.anchor,0,width*height-1)) && typeof b.suspended==="boolean" &&
     (b.remaining_lives===null||integer(b.remaining_lives,0,10)) &&
     [b.protected_ticks,b.respawn_ticks,b.boost_ticks,b.cooldown_ticks,b.deaths].every(v=>integer(v));
