@@ -53,11 +53,11 @@ MeetingPanel, actual network loss, or 4–5h physical-device acceptance.
 
 ## Stopping a private session (free room pilot)
 
-1. The platform owner revokes the **room** grant for `battle_of_captains`
-   in the catalogue using the pilot room slug. To block new starts in every
-   room, change this module's publication to `disabled` instead. Preserve the
-   licensing and availability settings. Verify that Captains is absent from
-   new launch choices after refresh. An existing match can still accept input.
+1. To block new starts in one room, the room owner deselects Captains in
+   room settings and saves. To block new starts everywhere, the platform
+   owner sets publication to `disabled`, preserving licensing and availability.
+   A free game ignores activity licences. Verify that Captains is absent
+   from new launch choices after refresh. An existing match can still accept input.
 2. For a normal stop, let the round finish and do not start another. For a
    coordinated early exit, ask each remaining player to confirm leaving the
    game for the lounge, organizer last. A player forfeits their seat on exit.
@@ -102,8 +102,8 @@ change, explicit exits while running or paused, lock and slot release, room
 heartbeats, camera signalling and denial of a new invitation. The scheduler
 retains the matching empty space until it commits the terminal decision.
 Previously the last exit discarded that space early and caused `STALE_FENCE`.
-The same fixture exercises administrative interruption, including a paused
-match after grant revocation. `test_captains_administration.py` covers access
+The updated fixture exercises administrative interruption, including a paused
+match after publication is disabled. `test_captains_administration.py` covers access
 changes and simulated lost responses. `test_captains_multiplayer_acceptance.py`
 rejects an old stop during a rematch. Run
 `node portfolio/sameplace/tests/captains-admin-browser-check.ru.mjs` for
@@ -121,7 +121,6 @@ provider failure handling remain open.
   realtime metrics; no public or general activation to gather evidence.
 - Artistic sign-off and 6-person 4–5h session, plus separate 8-person/observer
   session on real devices, using agreed isolated/closed pilot conditions.
-- Keep module disabled and retain PR #370 until Owner approves merge/rollout.
-  No automatic main merge or release in this package. If a matched isolated
-  full-room environment cannot be used, document that blocker explicitly;
-  do not treat local component/ASGI evidence as a replacement.
+- PR #370 merged on 1 January 2027. Check actual publication and room
+  selection before testing. Local component and ASGI evidence cannot
+  certify real-device acceptance.

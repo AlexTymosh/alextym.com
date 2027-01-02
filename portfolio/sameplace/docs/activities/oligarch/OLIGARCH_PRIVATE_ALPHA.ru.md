@@ -22,7 +22,7 @@
 | AV/browser | 2 и 6 синтетических peers, функциональная приёмка; шестиклиентный 300 s soak; очистка 72 наблюдавшихся tracks | При AV rAF ~30 FPS, без AV ~60; реальное качество связи и 5h стабильность |
 | Firestore | 4/4 opt-in игрового движка ранее; 12/12 библиотека с Emulator (7.42s, warning Starlette) | Hosted provider quotas, новый freeze SHA, фактический деплой |
 | Тесты OLI05 | 59 Python, 9 Node, typecheck; последующий CI библиотеки зелёный | Полная визуальная приёмка редактора (не нужна для пилота, т.к. отключён) |
-| ACL | Явный room grant, выбор комнаты, publication gate; deny ungranted launch, сохранённый decoder | Проверки реального deployment, текущие persisted policy/grant, revocation |
+| ACL | Публикация, выбор комнаты и лицензия для платного режима; сохранённый декодер | Проверить настройки на сервере, выдачу и отзыв лицензий |
 
 Источники: [OLI04.3](OLI04_CHECKPOINT_3.md), [OLI04.4](OLI04_CHECKPOINT_4.md), [browser](OLI04_CHECKPOINT_2C.md), [симуляции](OLI04_CHECKPOINT_2B.md), [OLI05](OLI05_CHECKPOINT.md), [library](OLI05_LIBRARY_CHECKPOINT.md), предоставленные локальные отчёты и CI. Старые checkpoints сохраняют исторический статус, текущие результаты фиксировать в этом runbook или отдельных отчётах.
 
@@ -65,7 +65,7 @@ uv run --locked --extra dev python -m pytest -q --tb=short `
     ../portfolio/sameplace/tests/test_oligarch_authoring_freeze.py `
     ../portfolio/sameplace/tests/test_oligarch_edition_library.py `
     ../portfolio/sameplace/tests/test_oligarch_registration.py `
-    ../portfolio/sameplace/tests/test_oligarch_pilot.py `
+    ../portfolio/sameplace/tests/test_game_licensing.py `
     ../portfolio/sameplace/tests/test_oligarch_production_lifecycle.py `
     ../portfolio/sameplace/tests/test_sameplace_room_core.py
 ```
@@ -120,10 +120,10 @@ try {
 
 Требуются действующая identity, platform owner, invite-only тестовая комната, проверенный roster, роль organizer у ведущего. Использовать существующие Admin catalogue/licence controls; не подменять документы напрямую в Firestore и не выдавать user-wide grant. Сначала подтвердить текущую политику и отсутствие других grants. При несовпадении названий UI с документацией сверить актуальные API/UI, не угадывать.
 
-1. Оставить licensing `free`, availability `room_opt_in`, publication пока `coming_soon` (или `disabled`). Не менять остальные модули.
-2. Выдать **room grant** только выбранной комнате; лицензия здесь техническое разрешение, не платная покупка.
-3. Установить `published` для Oligarch в каталоге и явно включить Oligarch в этой комнате. Открыть игры, выбрать Запорожье, проверить правила и число мест. Даже при глобальной политике explicit selection + room grant обязательны по статическому ограничению; не выбирать глобальный режим.
-4. Проверить отрицательные сценарии: другая комната с explicit selection без grant не стартует; nonmember не видит состояние и не отправляет команды; nonadmin не выдаёт grant; private offers/held cards/financial history не утекают наблюдателям. Проверить room revoke блокирует новую и prepared-but-not-started игру, после теста вернуть grant только по разрешению. Проверки доступа выполнять тестовыми учётными записями, не обходить auth.
+1. С 02.01.2027 «Олигарх» использует [общие настройки каталога](../../API_CONTRACT.md#sp071--catalogue-endpoints). Перед обновлением проверить сохранённые настройки. При `published`, `free` и `global` игра автоматически появится во всех комнатах с наследованием, кроме явно исключивших игру.
+2. В режиме `free` лицензия не нужна. При `room_opt_in` игру может добавить владелец любой комнаты. Для изолированного испытания выбрать закрытый стенд, если доступ других комнат недопустим.
+3. Для проверки `room_opt_in` включить опубликованную игру в настройках комнаты и сохранить. Открыть игры, выбрать Запорожье, проверить правила и число мест.
+4. Проверить, что в комнате без выбора при `room_opt_in` запуск запрещён. В режиме `paid` проверить отказ без лицензии комнаты или её владельца, выдачу и отзыв лицензии. Убедиться, что посторонние не видят состояние, обычный участник не выдаёт лицензии, а наблюдатели не видят приватные предложения, карты и финансовую историю.
 5. Уведомить участников об Alpha, объяснить правила, право выйти из теста и что мониторинг не записывает частные разговоры/токены. Не включать автоматическую запись/снимки, не собирать личный контент без согласия. Записать дату, actual deployment SHA, комнату в приватном отчёте, версию/digest и тестовый roster под псевдонимами.
 
 ## 6. План испытаний
@@ -175,7 +175,7 @@ Game scopes `command`, `projection` и общие `activity_host`, `game_project
 ## 9. Отключение/откат
 
 1. Через existing platform admin установить Oligarch publication `disabled` (перед production изменением получить отдельное разрешение, кроме заранее согласованной emergency процедуры). Убедиться, что новый launch и prepared start заблокированы. `coming_soon` тоже закрывает новые старты, но для incident предпочтительнее `disabled`.
-2. Текущие игры под free policy не прекращаются автоматически. Безопасно завершить или штатно поставить на паузу; не удалять room/сессии/журнал. Отозвать room grant. Убедиться, что free saved decoder и разрешённые участники остаются совместимыми; отзыв доступа к самой комнате — отдельный moderation flow.
+2. Текущие бесплатные игры не прекращаются автоматически. Безопасно завершить или поставить на паузу, сохранить комнату, сессии и журнал. Чтобы закрыть новые старты только в одной комнате, снять галочку игры в настройках комнаты. Отзыв лицензии не блокирует бесплатную игру.
 3. Не делать rollback backend до сборки, не знающей сохранённые Oligarch state/version, если уже есть такие партии. Проверить retention и совместимость. При общем сбое планировать rollback вместе с другими SamePlace модулями; предпочтительнее выключение admission и forward fix.
 4. После исправления повторить smoke, affected regression и gates; вернуть grant/publication только после Owner approval. Сохранить событие и решения в PR/issue.
 

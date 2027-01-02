@@ -9,8 +9,8 @@ real WAN/AV, art sign-off, production resource and soak evidence remain open.
 
 Use the existing token-protected metrics endpoint, SamePlace storage telemetry
 payload and provisioned Grafana directory. No new endpoint, provider,
-dependency, remote data sink, Firestore access, client protocol or game rule. The separate pilot admission change below reuses
-the existing platform-admin room-grant policy. The `sameplace_realtime_*` families are process-local shared
+dependency, remote data sink, Firestore access, client protocol or game rule.
+The `sameplace_realtime_*` families are process-local shared
 realtime SDK metrics (currently Captains), not per-room or per-game attribution.
 Only constant allowlisted operation/outcome labels; never activity IDs, room
 slugs, participant IDs, payload contents or media data. Counters reset on
@@ -55,21 +55,19 @@ increase quotas or capacity. No speculative simulation/network optimisation
 before a baseline. In particular the eight-client local loopback takes much
 longer than six; real WAN evidence and separate per-client CPU are needed.
 
-## Restricted room pilot
+## Platform-controlled access (2 January 2027)
 
-Captains now opts into the existing `requires_room_grant_for_new` policy,
-identical to the Oligarch restricted preview. Publication plus room opt-in alone
-is insufficient; a platform administrator must grant the specific room.
-This is a free preview, not a paid licence. No new ACL, provider or environment
-variable. The existing policy deliberately gates new launches, not access to
-saved free sessions: removing the grant is not an emergency termination of
-an active match. Review existing grants and overrides before deploying.
-Tests extend the existing shared policy matrix and real Captains catalogue/ASGI
-admission: publication and opt-in without a grant fail, ordinary room members
-cannot grant, an admin grant enables launch, removal blocks new starts.
-The existing multiplayer fixture explicitly grants its synthetic room.
+Captains and Oligarch follow the [shared catalogue policy](../../API_CONTRACT.md#sp071--catalogue-endpoints).
+Check persisted publication, availability and licensing before deployment.
+Free games require no activity licence. With `room_opt_in` any room owner can
+select a published free game. With `global` it is inherited unless excluded
+or inheritance is off. For new starts, use the [stop procedure](BOC07_LOCAL_SOAK.md#stopping-a-private-session-free-room-pilot).
+The platform setting does not interrupt an active match.
 
 ## Superseded early-merge recommendation (historical only)
+
+PR #370 was merged on 1 January 2027. The following historical release
+sequence and pilot grant instructions are superseded by the policy above.
 
 The Owner has explicitly retained the original release order. The early-merge
 proposal below is not authorized. Complete BOC06 and mandatory BOC07
