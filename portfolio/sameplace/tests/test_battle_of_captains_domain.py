@@ -246,6 +246,45 @@ def test_g21_map_roster_seed(slots):
     assert m.category == ("training" if slots == 1 else "mixed")
 
 
+@pytest.mark.parametrize("slots", [3, 5, 6, 7])
+def test_full_human_roster_on_authoritative_coast(slots):
+    arena = tropical(slots)
+    match = game.create(arena, game.Rules(), (None,) * slots, 17)
+    assert match.category == "human_only"
+    if slots in (3, 5, 6):
+        w, h = arena.width, arena.height
+        assert all(c in arena.land for c in (0, w - 1, w * (h - 1), w * h - 1))
+        spans = [sum(y * w + x not in arena.land for x in range(w)) for y in range(h)]
+        assert spans[0] < spans[-1] if slots == 5 else spans[0] == spans[-1]
+        # The central island interrupts the widest rows of a hexagon.
+        assert any(y * w not in arena.land and (y + 1) * w - 1 not in arena.land for y in range(h))
+        rim = next(i for i in range(w, 2 * w) if i not in arena.land)
+        assert arena.edge(rim)
+        distances = [
+            ((min(base) % w + 1 - w / 2) ** 2 + (min(base) // w + 1 - h / 2) ** 2) ** 0.5
+            for base in arena.bases
+        ]
+        assert max(distances) - min(distances) <= 1
+    for step in range(90):
+        game.advance(match, {s: game.Input((s + step // 10) % 16) for s in range(slots)})
+    assert match.tick == 90 and sum(match.areas()) <= arena.water_count
+
+
+def test_fine_steering_crosses_zero_and_preserves_the_selected_course():
+    match = game.create(tropical(2), game.Rules(), (None, None), 7)
+    boat = match.boats[0]
+    boat.heading = boat.desired = 15.75
+    game.advance(match, {0: game.Input(0.625)})
+    assert 0 < boat.heading < 0.625
+    for _ in range(4):
+        game.advance(match)
+    assert boat.heading == 0.625
+    assert game.project(match)["boats"][0]["heading"] == 0.625
+    for invalid in (True, -0.5, 16, float("nan"), float("inf"), 0.00001):
+        with pytest.raises(ValueError):
+            game.Input(invalid)
+
+
 @pytest.mark.parametrize("mode", ["aggressive", "guest"])
 @pytest.mark.parametrize("seed", [1, 47, 123])
 def test_g22_seeded_replay(mode, seed):

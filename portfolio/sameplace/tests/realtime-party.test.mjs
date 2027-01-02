@@ -30,6 +30,27 @@ test("same start revision reuses request ID but new scope or revision does not",
 test("external-store subscriptions are removable and do not own a connection",()=>{const {channel}=setup();let calls=0;const stop=channel.subscribe(()=>calls++);channel.attach();channel.receive(snap());assert.equal(calls,2);assert.equal(channel.getSnapshot(),channel.state);stop();channel.dispose();assert.equal(calls,2);assert.equal(channel.matchesScope(scope),false);});
 test("scope changes immediately deny board and new authorization is required",()=>{const {channel,policy}=setup();channel.attach();channel.receive(snap());assert.equal(policy(running).showBoard,true);channel.setScope({...scope,activityRevision:2});assert.equal(channel.state.snapshot,null);assert.equal(policy(running).showBoard,false);channel.setScope({...scope,activity:"different"});assert.equal(channel.state.phase,"idle");assert.equal(policy(running).showBoard,false);});
 
+test("status refresh keeps media only in the same admitted location and fails closed on revocation",()=>{
+  const {channel,policy}=setup();
+  channel.attach();channel.receive(snap());
+  channel.setScope({...scope,activityRevision:2});
+  assert.equal(policy(running).mediaOnly,true);
+  assert.equal(policy(running).showBoard,false);
+  channel.receive({type:"activity.realtime.unavailable",activity_id:"activity",code:"SESSION_TERMINAL"});
+  const ending=policy(running,{scope:{...scope,activityRevision:2}});
+  assert.equal(ending.canAttach,false);
+  assert.equal(ending.canWatch,false);
+  assert.equal(ending.mediaOnly,true);
+  const waiting=policy(running,{scope:{...scope,activityRevision:2},fresh:false});
+  assert.equal(waiting.mediaOnly,true);
+  for(const key of ["showBoard","canAttach","autoAttach","canPause"])assert.equal(waiting[key],false);
+  for(const key of ["room","meeting","space","activity","connection"])
+    assert.equal(policy(running,{scope:{...scope,[key]:"other"}}).mediaOnly,false);
+  assert.equal(policy(running,{self:"other"}).mediaOnly,false);
+  channel.setScope(null);
+  assert.equal(policy(running,{fresh:false}).mediaOnly,false);
+});
+
 test("realtime rematch waits for all joined people, including spectators",()=>{
   const done={...ready,lifecycle:"completed"},members=["player","other","watcher"];
   assert.equal(nextLobbyAction(done,"player",members,[],true,true),"again");

@@ -50,7 +50,7 @@ window.runChecks=async()=>{
   check(firstPixel.join(",")!==Array.from(artCtx.getImageData(8,8,1,1).data).join(","),"changed ownership repaints");
   artCtx.clearRect(0,0,4,4);paintNet(artCtx,{seat:1,heading:0,protected_ticks:0,anchor:0,path:[1],position:[896,128],suspended:true},4);
   check(artCtx.getImageData(56,8,1,1).data[3]===0&&artCtx.getImageData(24,8,1,1).data[3]>0,"suspended net stops at its endpoint");
-  const textureCanvas=document.createElement("canvas");textureCanvas.width=384;textureCanvas.height=192;const textureCtx=textureCanvas.getContext("2d");textureCtx.scale(16,16);
+  const textureCanvas=document.createElement("canvas");textureCanvas.width=384;textureCanvas.height=192;const textureCtx=textureCanvas.getContext("2d",{willReadFrequently:true});textureCtx.scale(16,16);
   const textured={width:24,height:12,owners:Array.from({length:288},(_,i)=>Math.floor((i%24)/3)),protected:[]};
   for(let y=4;y<7;y++)for(let x=10;x<13;x++)textured.owners[y*24+x]=-2;
   textured.owners[3*24+1]=-1;
@@ -58,6 +58,11 @@ window.runChecks=async()=>{
   paintTerrain(textureCtx,textured);const materialA=textureCtx.getImageData(0,0,384,192).data;
   paintTerrain(textureCtx,textured);const materialB=textureCtx.getImageData(0,0,384,192).data;
   check(materialA.every((v,i)=>v===materialB[i]),"material repaint is deterministic within the browser");
+  const coast=document.createElement("canvas");coast.width=384;coast.height=192;
+  const base=coast.getContext("2d",{willReadFrequently:true});base.scale(16,16);load("art").paintCoast(base,textured);
+  paintTerrain(textureCtx,textured,coast);
+  const cachedMaterial=textureCtx.getImageData(0,0,384,192).data;
+  check(materialA.every((v,i)=>v===cachedMaterial[i]),"cached coast preserves water, land and territory pixels");
   check(JSON.stringify(textured)===materialBefore,"all eight materials and island preserve input grid");
   check(materialB.every((v,i)=>i%4!==3||v===255),"terrain remains opaque even at pattern cut-outs");
   const samples=Array.from({length:8},(_,seat)=>Array.from(textureCtx.getImageData((seat*3+1.5)*16,16,1,1).data).join(","));
@@ -78,7 +83,7 @@ window.runChecks=async()=>{
   channel.receive(snapshot(frames[2],{generation:2}));await sleep(70);check(inputs().length===2,'no old steering after generation change');
   const rect=board.getBoundingClientRect(),p=frames[2].boats[0].position,scale=Math.min(rect.width/frames[2].width,rect.height/frames[2].height),x=(rect.width-frames[2].width*scale)/2+p[0]/256*scale,y=(rect.height-frames[2].height*scale)/2+p[1]/256*scale;
   const east=p[0]/256<frames[2].width-2;
-  board.dispatchEvent(new PointerEvent('pointermove',{clientX:rect.left+x+(east?scale:-scale),clientY:rect.top+y,bubbles:true}));
+  board.dispatchEvent(new PointerEvent('pointerdown',{clientX:rect.left+x+(east?scale:-scale),clientY:rect.top+y,bubbles:true}));
   await until(()=>inputs().length===3,'pointer steering missing');check(inputs()[2].payload.heading===(east?0:8)&&inputs()[2].seq===0,'pointer direction and generation reset');
   document.getElementById('outside').focus();key('keydown','KeyS');await sleep(60);check(inputs().length===3,'unfocused board input blocked');
   channel.setScope({...scope,roomRevision:2});mounted.update();check(alpha()===0&&root.children[2].children.length===0,'revocation clears old board immediately');check(poses.length===0,'revocation clears avatar poses immediately');

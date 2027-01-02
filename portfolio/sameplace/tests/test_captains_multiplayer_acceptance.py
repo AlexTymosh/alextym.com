@@ -123,12 +123,15 @@ async def verify_multitab_media(app, hub, world, peers, aid):
         await media_view(peer, lambda f: not f["joined"] and not f["occupied"])
 
 
-@pytest.mark.parametrize("human_count,bots", [(6, ["Normal", "Hard"]), (8, [])])
+@pytest.mark.parametrize("human_count,bots", [(3, []), (5, []), (6, ["Normal", "Hard"]), (8, [])])
 def test_full_roster_observer_and_two_rounds_in_same_room(monkeypatch, human_count, bots):
     exercise_full_roster(monkeypatch, human_count, bots)
 
 
 def exercise_full_roster(monkeypatch, human_count, bots, *, provider=None):
+    boat_count = human_count + len(bots)
+    spectator_mode = "public_summary" if human_count == 3 else "public_board"
+
     async def exercise():
         world = World()
         profile = (
@@ -286,7 +289,7 @@ def exercise_full_roster(monkeypatch, human_count, bots, *, provider=None):
                                 "module": ref,
                                 "player_count": human_count,
                                 "config": {"bots": bots, "early_percent": None},
-                                "spectator_mode": "public_board",
+                                "spectator_mode": spectator_mode,
                                 "game_master": None,
                             },
                         )
@@ -341,7 +344,7 @@ def exercise_full_roster(monkeypatch, human_count, bots, *, provider=None):
                         playing = runtime.snapshot("friday", "alice", connections["alice"])
                         assert playing["activity_runtime"]["space"]["activity_id"] == aid
                         assert playing["activity_runtime"]["live_views"] is False
-                        assert len(first["projection"]["boats"]) == 8
+                        assert len(first["projection"]["boats"]) == boat_count
                         assert [b["bot"] for b in first["projection"]["boats"]] == [
                             None
                         ] * human_count + bots
@@ -366,7 +369,7 @@ def exercise_full_roster(monkeypatch, human_count, bots, *, provider=None):
                                 "activity_id": activity_id,
                                 "epoch": match_epoch,
                                 "seq": seq,
-                                "payload": {"heading": 4, "boost": False},
+                                "payload": {"heading": 4.125, "boost": False},
                             }
 
                         if old_aid is not None:
@@ -452,7 +455,10 @@ def exercise_full_roster(monkeypatch, human_count, bots, *, provider=None):
                         watching = await snapshot(observer, aid)
                         assert watching["role"] == "spectator" and watching["epoch"] == epoch
                         assert "seat" not in watching and "generation" not in watching
-                        assert len(watching["projection"]["boats"]) == 8
+                        assert len(watching["projection"]["boats"]) == boat_count
+                        assert ("owners" in watching["projection"]) == (
+                            spectator_mode == "public_board"
+                        )
                         await peers[observer].send(steering(aid, epoch, 1))
                         await expect_error(peers[observer], "ACCESS_DENIED")
                         assert len(world.record(aid)["seats"]) == human_count
@@ -508,7 +514,7 @@ def exercise_full_roster(monkeypatch, human_count, bots, *, provider=None):
                             await peers["bob"].send(steering(aid, epoch, 1))
                             resumed = await snapshot("bob", aid, lambda f: f.get("ack") == 1)
                             assert resumed["generation"] == rebound["generation"]
-                            assert len(resumed["projection"]["boats"]) == 8
+                            assert len(resumed["projection"]["boats"]) == boat_count
 
                         if profile is not None and round_index == 1:
                             await profile.window("game", peers, humans, (aid, epoch))
@@ -533,8 +539,12 @@ def exercise_full_roster(monkeypatch, human_count, bots, *, provider=None):
                         )
                         for uid in ("alice", observer):
                             result = await post("result", uid, activity_id=aid)
-                            assert result["result"] == json.loads(saved["result_json"])
-                            assert len(result["result"]["players"]) == 8
+                            expected = json.loads(saved["result_json"])
+                            assert "chart" in expected
+                            if uid == observer and spectator_mode == "public_summary":
+                                del expected["chart"]
+                            assert result["result"] == expected
+                            assert len(result["result"]["players"]) == boat_count
                             assert result["result"]["category"] == (
                                 "mixed" if bots else "human_only"
                             )

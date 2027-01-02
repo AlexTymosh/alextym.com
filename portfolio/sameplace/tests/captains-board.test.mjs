@@ -8,9 +8,10 @@ import {fileURLToPath} from "node:url";
 import {createRequire} from "node:module";
 const root=fileURLToPath(new URL("../../../",import.meta.url)),src=resolve(root,"portfolio/sameplace/frontend/src");
 const host=createRequire(resolve(root,"frontend/package.json")),out=mkdtempSync(join(tmpdir(),"sameplace-captains-board-"));
-let model,channelModule,avatars,art,SurfaceLifecycle,effectsModule,audioModule;
+let model,channelModule,avatars,art,SurfaceLifecycle,effectsModule,audioModule,finalBoard;
 try{
-  execFileSync(process.execPath,[process.env.SAMEPLACE_TEST_TSC||host.resolve("typescript/bin/tsc"),"--strict","--target","ES5","--module","commonjs","--lib","ES2020,DOM","--rootDir",src,"--outDir",out,join(src,"activities/battle-of-captains-ui/board-view.ts"),join(src,"activities/realtime-channel.ts"),join(src,"activities/battle-of-captains-ui/avatar-model.ts"),join(src,"activities/battle-of-captains-ui/game-audio.ts")]);
+  execFileSync(process.execPath,[process.env.SAMEPLACE_TEST_TSC||host.resolve("typescript/bin/tsc"),"--strict","--target","ES5","--module","commonjs","--lib","ES2020,DOM","--rootDir",src,"--outDir",out,join(src,"activities/battle-of-captains-ui/board-view.ts"),join(src,"activities/realtime-channel.ts"),join(src,"activities/battle-of-captains-ui/avatar-model.ts"),join(src,"activities/battle-of-captains-ui/game-audio.ts"),join(src,"activities/battle-of-captains-ui/final-board.ts")]);
+  ({finalBoard}=createRequire(import.meta.url)(join(out,"activities/battle-of-captains-ui/final-board.js")));
   const req=createRequire(import.meta.url);model=req(join(out,"activities/battle-of-captains-ui/board-model.js"));channelModule=req(join(out,"activities/realtime-channel.js"));avatars=req(join(out,"activities/battle-of-captains-ui/avatar-model.js"));art=req(join(out,"activities/battle-of-captains-ui/maritime-art.js"));({SurfaceLifecycle}=req(join(out,"activities/battle-of-captains-ui/surface-lifecycle.js")));effectsModule=req(join(out,"activities/battle-of-captains-ui/visual-effects.js"));audioModule=req(join(out,"activities/battle-of-captains-ui/game-audio.js"));
 }finally{rmSync(out,{recursive:true,force:true});}
 const {boardFrame,activeSeat,authority,heading,keyHeading,fit,pointerHeading,waterArea,SteeringInput,SEAT_COLORS}=model;
@@ -40,6 +41,19 @@ test("contour holes and diagonally touching territories remain separate",()=>{
 const board=()=>({tick:3,remaining_ticks:3597,paused:false,finished:false,map_revision:0,width:4,height:4,owners:[0,0,-2,-1,...Array(12).fill(-1)],protected:[0,1],boats:[{seat:0,bot:null,status:"alive",position:[128,128],heading:0,area:2,path:[3],anchor:1,suspended:false,remaining_lives:null,protected_ticks:0,respawn_ticks:0,boost_ticks:0,cooldown_ticks:0,kills:0,deaths:0}]});
 const snap=(projection=board(),extra={})=>({type:"activity.realtime.snapshot",activity_id:"activity",epoch:"epoch",tick:3,phase:"running",role:"player",seat:0,generation:1,ack:-1,projection,...extra});
 const state=snapshot=>({phase:"live",code:null,snapshot});
+test("review accepts the saved dense chart without input authority; summaries and malformed poses stay blank",()=>{
+  const result={ticks:3600,water:15,winners:[0],category:"training",reason:"time",
+    players:[{seat:0,bot:null,status:"alive",area:2,peak:2,largest:0,kills:0,deaths:0}]};
+  const chart={width:4,height:4,protected:[0,1],owners:"d1:220"+"1".repeat(13),poses:[[128,128,1.25]]};
+  assert.equal(finalBoard(result,"a"),null);
+  const frame=finalBoard({...result,chart},"a");
+  assert.equal(frame.projection.board.boats[0].heading,1.25);
+  assert.deepEqual(frame.projection.board.owners,board().owners);
+  assert.equal(frame.projection.board.finished,true);
+  assert.equal(authority(frame),null);
+  for(const poses of [[],[null],[[128,128,16]],[[128,128,0,42]],[[128,128,0.1]]])
+    assert.equal(finalBoard({...result,chart:{...chart,poses}},"a"),null);
+});
 const scope={room:"room",meeting:"meeting",connection:"conn",space:"space",activity:"activity",roomRevision:1,activityRevision:1};
 
 test("all 16 server headings are clockwise from east",()=>{for(let i=0;i<16;i++)assert.equal(heading(Math.cos(i*Math.PI/8),Math.sin(i*Math.PI/8)),i);assert.equal(heading(0,0),null);assert.equal(heading(NaN,0),null);});
@@ -51,11 +65,20 @@ test("no data crosses activity, phase or tick fences",()=>{assert.ok(boardFrame(
 test("spectator summary cannot become an input authority",()=>{const projection={tick:3,remaining_ticks:3597,areas:[2],boats:[{seat:0,status:"alive",kills:0}]};const summary={type:"activity.realtime.snapshot",activity_id:"activity",epoch:"epoch",tick:3,phase:"running",role:"spectator",projection};const f=boardFrame(state(summary),"activity");assert.equal(f.projection.kind,"summary");assert.equal(activeSeat(f),null);assert.equal(authority(f),null);assert.equal(boardFrame(state(snap(projection)),"activity"),null);});
 test("full board spectator is read only; a bot cannot be a human seat",()=>{const b=board();const s={type:"activity.realtime.snapshot",activity_id:"activity",epoch:"epoch",tick:3,phase:"running",role:"spectator",projection:b};assert.equal(activeSeat(boardFrame(state(s),"activity")),null);b.boats[0].bot="Easy";assert.equal(boardFrame(state(snap(b)),"activity"),null);});
 test("pause, respawn, finished or retirement blocks steering",()=>{assert.equal(activeSeat(boardFrame(state(snap(board(),{phase:"paused"})),"activity")),null);for(const status of ["respawning","eliminated","dnf"]){const b=board();b.boats[0].status=status;b.boats[0].position=null;assert.equal(activeSeat(boardFrame(state(snap(b)),"activity")),null);}const b=board();b.finished=true;assert.equal(activeSeat(boardFrame(state(snap(b)),"activity")),null);});
-test("deduplicates steering; releasing all keys does not send stop",()=>{const input=new SteeringInput(),sent=[];const send=x=>{sent.push(x);return true;};input.setAuthority("a");input.keyDown("KeyD");assert.ok(input.flush(8,send));input.keyDown("KeyD",true);assert.equal(input.flush(8,send),false);input.keyUp("KeyD");assert.equal(input.flush(8,send),false);assert.deepEqual(sent,[{heading:0,boost:false}]);});
+test("hold turns relative to current course; release keeps the latest heading",()=>{
+  const input=new SteeringInput(),sent=[];const send=x=>{sent.push(x);return true;};
+  input.setAuthority("a");input.keyDown("KeyD");assert.ok(input.flush(8,send,0));
+  input.keyDown("KeyD",true);assert.equal(input.flush(8,send,10),false);
+  assert.ok(input.flush(8,send,50));input.keyUp("KeyD");assert.equal(input.flush(8,send,100),false);
+  assert.equal(sent.length,2);assert.ok(sent[0].heading>8&&sent[1].heading>sent[0].heading&&sent[1].heading<9);
+  input.point(15.75);assert.ok(input.flush(8.125,send));assert.equal(sent.at(-1).heading,15.75);
+  const target=pointerHeading({left:0,top:0,width:400,height:316},40,40,[5120,5120],300,197.5,.79);
+  assert.equal(target,heading(10,5));assert.ok(!Number.isInteger(target));
+});
 test("retries only latest heading after backpressure; drops rejected boost",()=>{const input=new SteeringInput(),sent=[];input.setAuthority("a");input.keyDown("KeyD");input.keyDown("Space");assert.equal(input.flush(8,()=>false),false);input.keyUp("KeyD");input.keyDown("KeyW");assert.ok(input.flush(8,x=>{sent.push(x);return true;}));assert.deepEqual(sent,[{heading:12,boost:false}]);});
 test("one boost per press; keyboard repeat cannot boost again",()=>{const input=new SteeringInput(),sent=[];input.setAuthority("a");input.keyDown("Space");input.flush(4,x=>{sent.push(x);return true;});input.keyDown("Space",true);assert.equal(input.flush(4,()=>true),false);assert.deepEqual(sent,[{heading:4,boost:true}]);});
 test("fence changes and focus clear cancel pending local input",()=>{const input=new SteeringInput();input.setAuthority("a");input.keyDown("KeyA");input.keyDown("Space");input.setAuthority("b");assert.equal(input.flush(8,()=>true),false);input.keyDown("KeyS");input.clear();assert.equal(input.flush(8,()=>true),false);input.setAuthority(null);assert.equal(input.keyDown("KeyD"),false);});
-test("actual RealtimeChannel receives commands with correct generation/seq; never replays on revision",()=>{let now=0;const sent=[];const channel=new RealtimeChannel(x=>{sent.push(x);return true;},undefined,()=>now);channel.setScope(scope);channel.attach();channel.receive(snap());const input=new SteeringInput();input.setAuthority(authority(boardFrame(channel.state,"activity")));input.keyDown("KeyD");assert.ok(input.flush(8,x=>channel.input(x)));assert.deepEqual(sent.at(-1).payload,{heading:0,boost:false});assert.equal(sent.at(-1).seq,0);channel.setScope({...scope,roomRevision:2});input.setAuthority(authority(boardFrame(channel.state,"activity")));now+=100;assert.equal(input.flush(8,x=>channel.input(x)),false);channel.receive(snap(board(),{generation:2}));input.setAuthority(authority(boardFrame(channel.state,"activity")));assert.equal(input.flush(8,x=>channel.input(x)),false);input.keyDown("KeyW");assert.ok(input.flush(8,x=>channel.input(x)));assert.equal(sent.at(-1).seq,0);assert.equal(sent.at(-1).epoch,"epoch");});
+test("actual RealtimeChannel receives commands with correct generation/seq; never replays on revision",()=>{let now=0;const sent=[];const channel=new RealtimeChannel(x=>{sent.push(x);return true;},undefined,()=>now);channel.setScope(scope);channel.attach();channel.receive(snap());const input=new SteeringInput();input.setAuthority(authority(boardFrame(channel.state,"activity")));input.keyDown("KeyD");assert.ok(input.flush(8,x=>channel.input(x)));assert.deepEqual(sent.at(-1).payload,{heading:8+68/256,boost:false});assert.equal(sent.at(-1).seq,0);channel.setScope({...scope,roomRevision:2});input.setAuthority(authority(boardFrame(channel.state,"activity")));now+=100;assert.equal(input.flush(8,x=>channel.input(x)),false);channel.receive(snap(board(),{generation:2}));input.setAuthority(authority(boardFrame(channel.state,"activity")));assert.equal(input.flush(8,x=>channel.input(x)),false);input.keyDown("KeyW");assert.ok(input.flush(8,x=>channel.input(x)));assert.equal(sent.at(-1).seq,0);assert.equal(sent.at(-1).epoch,"epoch");});
 
 test("avatar mapping uses authoritative human order, never bots",()=>{
   const b=board();b.boats.push({...b.boats[0],seat:1,bot:"Easy",area:0,path:[],anchor:null});

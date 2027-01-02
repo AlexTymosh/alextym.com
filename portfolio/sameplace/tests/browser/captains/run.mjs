@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Local-only actual React/PixiJS and WebRTC test, no credentials, site or provider.
+// Local-only actual React/Three.js and WebRTC test, no credentials, site or provider.
 import assert from "node:assert/strict";
 import {installPeerProbe,measureBrowserWindow,measureIdleCadence} from "./browser-profile.mjs";
 import {spawn,execFileSync} from "node:child_process";
@@ -28,7 +28,9 @@ const counts=(args[1]??"2,6,8").split(",").map(Number);assert.ok(counts.length&&
 const host=createRequire(join(frontend,"package.json")),{chromium}=host("@playwright/test"),next=host.resolve("next/dist/bin/next");
 const git=(...a)=>execFileSync("git",a,{cwd:root,encoding:"utf8"}).trim();
 const out=join(root,".tmp","sameplace-captains-acceptance");mkdirSync(out,{recursive:true});
-const path=join(out,`report-${new Date().toISOString().replace(/[:.]/g,"-")}.json`),report={version:1,kind:"isolated-production-component-loopback",head:git("rev-parse","HEAD"),tree:git("write-tree"),dirty:!!git("status","--porcelain"),counts,passed:false,stages:[],limitations:["Synthetic board frames and authorization; not real backend gameplay or full MeetingPanel.","Real React, PixiJS, shared MeshProvider and RTP using Chromium virtual devices; loopback relay, no TURN, external Internet or physical device claim.","Radio uses local demo WAV via real RadioOutput; no external station or live chat UI.","Optional foreground frame cadence and WebRTC statistics; no FPS or soak certification. No production activation."]};
+const path=join(out,`report-${new Date().toISOString().replace(/[:.]/g,"-")}.json`),report={version:1,kind:"isolated-production-component-loopback",head:git("rev-parse","HEAD"),tree:git("write-tree"),dirty:!!git("status","--porcelain"),counts,passed:false,stages:[],limitations:["Synthetic board frames and authorization; not real backend gameplay or full MeetingPanel.","Real React, Three.js, shared MeshProvider and RTP using Chromium virtual devices; loopback relay, no TURN, external Internet or physical device claim.","Radio uses local demo WAV via real RadioOutput; no external station or live chat UI.","Optional foreground frame cadence and WebRTC statistics; no FPS or soak certification. No production activation."]};
+const foregroundOnly=process.env.CAPTAINS_BROWSER_FOREGROUND_ONLY==="1";
+if(foregroundOnly)report.limitations.push("Only the foreground player renders the board during video checks. Other clients provide real AV, and the observer mounts its own board during role checks.");
 const save=()=>writeFileSync(path,JSON.stringify(report,null,2)+"\n");save();
 async function check(name,fn){const t=performance.now();try{const detail=await fn();report.stages.push({name,passed:true,ms:Math.round(performance.now()-t),detail:detail??null});}catch(e){report.stages.push({name,passed:false,ms:Math.round(performance.now()-t),error:String(e).slice(0,3000)});throw e;}finally{save();}}
 let temp,server,browser;
@@ -39,6 +41,8 @@ async function build(){
   temp=mkdtempSync(join(tmpdir(),"sameplace-captains-browser-"));
   cpSync(join(root,"portfolio/sameplace/frontend/src"),join(temp,"src"),{recursive:true});
   cpSync(join(root,"portfolio/sameplace/tests/captains-board.fixture.json"),join(temp,"board.json"));
+  cpSync(join(root,"portfolio/sameplace/tests/captains-coasts.fixture.json"),join(temp,"coasts.json"));
+  mkdirSync(join(temp,"public"));cpSync(join(frontend,"public/sameplace-mark.svg"),join(temp,"public/sameplace-mark.svg"));
   symlinkSync(join(frontend,"node_modules"),join(temp,"node_modules"),"junction");
   for(const f of ["package.json","package-lock.json"])cpSync(join(frontend,f),join(temp,f));
   mkdirSync(join(temp,"app"));cpSync(join(here,"fixture.jsx"),join(temp,"app/page.jsx"));
@@ -71,7 +75,11 @@ async function scenario(origin,count){
   const stateOf=p=>p.evaluate(()=>window.captainsFixture.state());
   async function ready(p,n){await p.waitForFunction(n=>{const s=window.captainsFixture.state(),healthy=ts=>["audio","video"].every(k=>ts.some(t=>t.kind===k&&t.ready==="live"&&!t.muted));return s.camera&&s.microphone&&s.connections.length===n&&s.connections.every(x=>x==="connected")&&Object.values(s.remote).length===n&&Object.values(s.remote).every(healthy)&&healthy(s.local);},n,{timeout:90000});}
   const page=()=>pages[0];const panel='[data-captains-score-seat] video',boat='[data-captains-boat-seat] video';
-  async function mode(top,floating,expected=count){const p=page();await p.getByLabel("\u0410\u0432\u0430\u0442\u0430\u0440\u044b \u0432 \u043f\u0430\u043d\u0435\u043b\u0438",{exact:true}).setChecked(top);await p.getByLabel("\u0410\u0432\u0430\u0442\u0430\u0440\u044b \u043d\u0430\u0434 \u043b\u043e\u0434\u043a\u0430\u043c\u0438",{exact:true}).setChecked(floating);
+  async function mode(top,floating,expected=count){const p=page();
+    const settings=p.locator("[data-captains-board] details summary");
+    await settings.click();
+    await p.getByLabel("\u0410\u0432\u0430\u0442\u0430\u0440\u044b \u0432 \u043f\u0430\u043d\u0435\u043b\u0438",{exact:true}).setChecked(top);await p.getByLabel("\u0410\u0432\u0430\u0442\u0430\u0440\u044b \u043d\u0430\u0434 \u043b\u043e\u0434\u043a\u0430\u043c\u0438",{exact:true}).setChecked(floating);
+    await settings.click();
     await p.waitForFunction(({top,floating,expected,panel,boat})=>{const good=(sel,n)=>{const a=[...document.querySelectorAll(sel)];return a.length===n&&a.every(v=>v.videoWidth>0&&!v.paused&&v.getBoundingClientRect().width>0&&v.getVideoPlaybackQuality().totalVideoFrames>0);};return good(panel,top?expected:0)&&good(boat,floating?expected:0)&&document.querySelectorAll("[data-captains-score-seat]").length===8;},{top,floating,expected,panel,boat},{timeout:30000});
     // The SDK voice sinks are independent of both video layouts. Radio is one node.
     await p.waitForFunction(n=>{const a=[...document.querySelectorAll('[data-test-voices] audio')];return a.length===n&&a.every(v=>!v.paused&&v.readyState>=2&&v.currentTime>0);},count-1,{timeout:30000});
@@ -125,7 +133,73 @@ async function scenario(origin,count){
   function trackIds(s){return JSON.stringify({local:s.local.map(t=>t.id).sort(),remote:Object.entries(s.remote).sort().map(([k,v])=>[k,v.map(t=>t.id).sort()])});}
   try{
     await context.route("**/*",route=>{const u=new URL(route.request().url());if(u.origin===origin||["data:","blob:"].includes(u.protocol))return route.continue();unexpected.push(u.origin);return route.abort();});
-    await check(`${count}:boot`,async()=>{for(let i=0;i<count;i++){const p=await context.newPage();pages.push(p);p.on("pageerror",e=>errors.push(String(e).slice(0,300)));await p.exposeFunction("captainsRelay",f=>relay(i,f));await p.goto(origin);await p.waitForFunction(()=>!!window.captainsFixture);await p.evaluate(a=>window.captainsFixture.boot(...a),[count,i]);}await scope();await Promise.all(pages.map(p=>p.evaluate(()=>window.captainsFixture.enable())));await Promise.all(pages.map(p=>ready(p,count-1)));await page().bringToFront();await page().waitForFunction(()=>document.querySelector('[data-captains-renderer="pixi-webgl"]'),null,{timeout:30000});return {peers:count-1};});
+    await check(`${count}:boot`,async()=>{
+      for(let i=0;i<count;i++){
+        const p=await context.newPage();pages.push(p);
+        p.on("pageerror",e=>errors.push(String(e).slice(0,300)));
+        await p.exposeFunction("captainsRelay",f=>relay(i,f));
+        await p.goto(origin);await p.waitForFunction(()=>!!window.captainsFixture);
+        await p.evaluate(a=>window.captainsFixture.boot(...a),[count,i,foregroundOnly&&i>0]);
+      }
+      await scope();await Promise.all(pages.map(p=>p.evaluate(()=>window.captainsFixture.enable())));
+      await Promise.all(pages.map(p=>ready(p,count-1)));await page().bringToFront();
+      // Connected tracks can precede the React commit and first decoded frame.
+      await page().waitForFunction(({count,panel,boat})=>{
+        const live=sel=>{
+          const videos=[...document.querySelectorAll(sel)];
+          return videos.length===count&&videos.every(v=>!v.paused&&v.videoWidth>0&&v.getVideoPlaybackQuality().totalVideoFrames>0);
+        };
+        return document.querySelector('[data-captains-renderer="three-webgl"]')&&live(panel)&&live(boat);
+      },{count,panel,boat},{timeout:30000});
+      return {peers:count-1};
+    });
+    await check(`${count}:shared-header-and-terminal-board`,async()=>{
+      const p=page(),before=await stateOf(p);
+      assert.equal(await p.locator("[data-room-home]").count(),1);
+      assert.equal(await p.locator("[data-game-menu]").count(),1);
+      assert.ok(await p.locator("[data-game-label]").first().evaluate(el=>el.scrollWidth<=el.clientWidth+1),"truncated game menu");
+      const menu=p.locator("[data-game-menu] button[aria-expanded]").first();
+      await menu.click();await p.locator("[data-game-drawer]").waitFor();
+      await p.keyboard.press("Escape");await p.locator("[data-game-drawer]").waitFor({state:"hidden"});
+      assert.ok(await p.locator("[data-captains-score-seat]").last().evaluate(el=>el.getBoundingClientRect().right<=el.parentElement.getBoundingClientRect().right+1),"last score card cropped");
+      const surface=await p.locator("[data-captains-three]").elementHandle();
+      const avatar=await p.locator(panel).first().elementHandle();
+      await p.screenshot({path:path.replace(/\.json$/,`-${count}-default.png`)});
+      await p.evaluate(()=>window.captainsFixture.finishing());
+      await p.waitForFunction(()=>document.querySelector('[data-captains-board]')?.closest('[inert]')&&!document.querySelector('[data-captains-renderer="three-webgl"]'));
+      assert.ok(await avatar.evaluate(el=>el.isConnected&&!el.paused),"status refresh replaced the player video");
+      assert.equal(await p.locator('[data-captains-result]').count(),0);
+      assert.equal(trackIds(await stateOf(p)),trackIds(before));
+      await p.evaluate(()=>window.captainsFixture.finish());
+      await p.locator('[role="dialog"] [data-captains-result]').waitFor();
+      await p.waitForFunction(n=>document.querySelectorAll("[data-captains-boat-seat] video").length===n&&document.querySelector('[data-captains-renderer="three-webgl"]'),count);
+      assert.ok(await surface.evaluate(el=>el.isConnected),"terminal review remounted the renderer");
+      assert.ok(await avatar.evaluate(el=>el.isConnected&&!el.paused),"terminal review replaced the player video");
+      assert.equal(trackIds(await stateOf(p)),trackIds(before));
+      assert.ok(await p.locator('[role="dialog"]').evaluate(el=>el.scrollHeight<=el.clientHeight+1),"desktop result actions require scrolling");
+      await p.screenshot({path:path.replace(/\.json$/,`-${count}-review.png`)});
+      await p.locator("[data-test-close]").click();
+      await p.locator('[role="dialog"]').waitFor({state:"hidden"});
+      await p.locator('[data-captains-board] canvas[tabindex="0"]').focus();
+      await p.keyboard.press("KeyA");await p.keyboard.press("Space");
+      assert.equal((await stateOf(p)).inputs,before.inputs);
+      await p.locator('[data-realtime-party] > div > button').click();
+      await p.locator('[data-realtime-rematch] button').click();
+      await p.waitForFunction(()=>!document.querySelector("[data-captains-result]")&&document.querySelector('[data-captains-renderer="three-webgl"]'));
+      assert.equal(trackIds(await stateOf(p)),trackIds(before));
+    });
+    if(count===2)await check("polygon-boards",async()=>{
+      const p=page();
+      for(const n of [3,5,6,"contested"]){
+        const previous=await p.locator("[data-captains-three]").elementHandle();
+        await p.evaluate(n=>window.captainsFixture.coast(n),n);
+        await p.waitForFunction(el=>!el.isConnected,previous);
+        await p.waitForFunction(n=>document.querySelectorAll("[data-captains-score-seat]").length===n&&document.querySelector('[data-captains-renderer="three-webgl"]')&&[...document.querySelectorAll("[data-captains-score-seat] video")].every(v=>v.videoWidth>0&&v.getVideoPlaybackQuality().totalVideoFrames>0),n==="contested"?6:n);
+        await p.screenshot({path:path.replace(/\.json$/,`-coast-${n}.png`)});
+      }
+      await p.evaluate(()=>window.captainsFixture.rematch());
+      await p.waitForFunction(()=>document.querySelectorAll("[data-captains-score-seat]").length===8);
+    });
     await check(`${count}:four-video-modes-and-RTP`,async()=>{
       const p=page(),before=trackIds(await stateOf(p)),details=[];
       for(const [top,floating] of [[true,false],[true,true],[false,true],[false,false],[true,false]]){
@@ -152,17 +226,18 @@ async function scenario(origin,count){
     });
     await check(`${count}:desktop-layout`,async()=>{
       const p=page(),details=[];
-      // Require the input canvas, actual Pixi surface and help to remain visible.
+      // Require the input canvas, actual Three.js surface and help to remain visible.
       // Capture measured geometry on failures, not just a generic assertion.
       const measure=()=>{
         const root=document.querySelector('[data-captains-board]');
-        const input=root?.querySelector('canvas[tabindex="0"]'),gpu=root?.querySelector('[data-captains-pixi]'),help=root?.querySelector('[data-captains-help]');
+        const space=root?.closest('[data-activity-workspace]');
+        const input=root?.querySelector('canvas[tabindex="0"]'),gpu=root?.querySelector('[data-captains-three]'),help=root?.querySelector('[data-captains-help]');
         const box=el=>{if(!el)return null;const r=el.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height,right:r.right,bottom:r.bottom};};
-        const canvas=box(input),pixi=box(gpu),hint=box(help);
+        const canvas=box(input),surface=box(gpu),hint=box(help);
         const visible=r=>!!r&&r.width>0&&r.height>0&&r.x>=0&&r.y>=0&&r.right<=innerWidth+2&&r.bottom<=innerHeight+2;
-        const aligned=!!canvas&&!!pixi&&['x','y','width','height'].every(k=>Math.abs(canvas[k]-pixi[k])<=1);
-        return {width:innerWidth,height:innerHeight,canvas,pixi,hint,scrollWidth:document.documentElement.scrollWidth,
-          ok:visible(canvas)&&visible(pixi)&&visible(hint)&&aligned&&canvas.height>=160&&getComputedStyle(gpu).visibility==='visible'&&document.documentElement.scrollWidth<=innerWidth+2};
+        const aligned=!!canvas&&!!surface&&['x','y','width','height'].every(k=>Math.abs(canvas[k]-surface[k])<=1);
+        return {width:innerWidth,height:innerHeight,canvas,surface,hint,scrollWidth:document.documentElement.scrollWidth,
+          ok:visible(canvas)&&visible(surface)&&visible(hint)&&aligned&&canvas.height>=160&&hint.bottom>=innerHeight-2&&getComputedStyle(gpu).visibility==='visible'&&document.documentElement.scrollWidth<=innerWidth+2&&document.documentElement.scrollHeight<=innerHeight+2&&!!space&&space.scrollHeight<=space.clientHeight+2};
       };
       for(const [width,height] of [[1920,1080],[1366,768]]){
         await p.setViewportSize({width,height});
@@ -183,6 +258,19 @@ async function scenario(origin,count){
       await mode(true,false);
       return {desktop:true,details};
     });
+    if(count===2)await check("summary-viewer-terminal-privacy",async()=>{
+      const watcher=pages[1];
+      await watcher.evaluate(()=>window.captainsFixture.summary());
+      await watcher.waitForFunction(()=>document.querySelectorAll("[data-captains-score-seat]").length===8&&!document.querySelector("[data-captains-board] video"));
+      await watcher.evaluate(()=>window.captainsFixture.finishing());
+      await watcher.waitForFunction(()=>document.querySelector("[data-captains-board]")?.closest("[inert]"));
+      const privateViews="[data-captains-board] video,[data-captains-board] img,[data-captains-renderer]";
+      assert.equal(await watcher.locator(privateViews).count(),0);
+      await watcher.evaluate(()=>window.captainsFixture.finish());
+      await watcher.locator("[data-captains-result]").waitFor();
+      assert.equal(await watcher.locator(privateViews).count(),0);
+      await watcher.evaluate(()=>window.captainsFixture.rematch());
+    });
     if(profileSeconds)await check(`${count}:browser-performance`,async()=>{
       const p=page(),details=[];report.browserProfiles??=[];
       const evidence={count,seconds:profileSeconds,controlled,gpuMode:hardware?"headed-default":"headless-swiftshader",windows:details};report.browserProfiles.push(evidence);save();
@@ -194,7 +282,7 @@ async function scenario(origin,count){
         evidence.idle=await p.evaluate(measureIdleCadence,profileSeconds);save();
         assert.ok(evidence.idle.ok,"Idle control evidence invalid");
         await p.evaluate(()=>window.captainsFixture.show("board"));
-        await p.waitForFunction(()=>document.querySelector('[data-captains-renderer="pixi-webgl"]'),null,{timeout:30000});
+        await p.waitForFunction(()=>document.querySelector('[data-captains-renderer="three-webgl"]'),null,{timeout:30000});
       }
       const active=controlled?[p]:pages;
       await Promise.all(active.map(q=>q.evaluate(()=>window.captainsFixture.profileStart())));
@@ -209,7 +297,7 @@ async function scenario(origin,count){
           await p.evaluate(()=>window.captainsFixture.profileStop());
           // Fresh synthetic epoch avoids decreasing tick/map revision at feed restart.
           await p.evaluate(()=>window.captainsFixture.rematch());
-          await p.waitForFunction(()=>document.querySelector('[data-captains-renderer="pixi-webgl"]'),null,{timeout:30000});
+          await p.waitForFunction(()=>document.querySelector('[data-captains-renderer="three-webgl"]'),null,{timeout:30000});
           await mode(true,false);
           await p.evaluate(()=>window.captainsFixture.profileStart(true));await delay(1000);
           evidence.stableTerrain=await p.evaluate(measureBrowserWindow,{seconds:profileSeconds,expectedPeers:count-1,expectedVideos:count});save();
@@ -251,7 +339,7 @@ async function scenario(origin,count){
         const row={round:i+1,top,floating,passed:false};evidence.windows.push(row);save();
         try{
           await p.evaluate(()=>window.captainsFixture.rematch());
-          await p.waitForFunction(()=>document.querySelector('[data-captains-renderer="pixi-webgl"]'),null,{timeout:30000});
+          await p.waitForFunction(()=>document.querySelector('[data-captains-renderer="three-webgl"]'),null,{timeout:30000});
           await mode(top,floating);await p.bringToFront();
           await p.evaluate(()=>window.captainsFixture.profileStart());await delay(1000);
           try{row.measurement=await p.evaluate(measureBrowserWindow,{seconds:soakSeconds,expectedPeers:count-1,expectedVideos:count*(Number(top)+Number(floating))});}
@@ -264,7 +352,7 @@ async function scenario(origin,count){
           row.performanceWarning=m.frameCadence.fps<27||m.frameCadence.p95Ms>50;
           await assertRoomRetained();
           await p.evaluate(()=>window.captainsFixture.show("result"));
-          await p.waitForFunction(()=>document.querySelectorAll('[data-captains-result-seat]').length===8&&!document.querySelector('[data-captains-board]')&&!document.querySelector('[data-captains-pixi]')&&!document.querySelector('[data-captains-score-seat] video,[data-captains-boat-seat] video'));
+          await p.waitForFunction(()=>document.querySelectorAll('[data-captains-result-seat]').length===8&&!document.querySelector('[data-captains-board]')&&!document.querySelector('[data-captains-three]')&&!document.querySelector('[data-captains-score-seat] video,[data-captains-boat-seat] video'));
           await p.waitForFunction(n=>document.querySelectorAll('[data-test-voices] audio').length===n,count-1);
           await assertRoomRetained();assert.deepEqual(errors,[]);assert.deepEqual(unexpected,[]);
           row.passed=true;console.log(`Captains soak ${count}: round ${i+1}/${soakRounds} — ${m.frameCadence.fps} FPS, ${m.snapshots.hz} Hz`);
@@ -275,7 +363,7 @@ async function scenario(origin,count){
       return {rounds:soakRounds,secondsPerRound:soakSeconds,warnings:evidence.windows.filter(w=>w.performanceWarning).length};
     });
     await check(`${count}:camera-fallback`,async()=>{const p=page(),other=pages[1];await other.evaluate(()=>window.captainsFixture.camera());await p.waitForFunction(()=>document.querySelector('[data-captains-score-seat="1"] img')&&!document.querySelector('[data-captains-score-seat="1"] video'),null,{timeout:15000});await other.evaluate(()=>window.captainsFixture.camera());await ready(p,count-1);await mode(true,false);});
-    await check(`${count}:steering-pause-rematch-and-radio`,async()=>{const p=page();const before=await stateOf(p);await p.waitForFunction(()=>{const r=window.captainsFixture.state().radio;return !r.paused&&r.ready>=2&&r.time>0;},null,{timeout:15000});const old=await stateOf(p),canvas=p.locator('[data-captains-board] canvas[tabindex="0"]');await canvas.focus();await p.keyboard.down("ArrowUp");try{await p.waitForFunction(n=>window.captainsFixture.state().inputs>n,before.inputs);}finally{await p.keyboard.up("ArrowUp");}await p.evaluate(()=>window.captainsFixture.block(true));await p.waitForFunction(()=>document.querySelector('[data-captains-board]')?.closest('[inert]'));const blocked=await stateOf(p);await p.keyboard.down("Space");await delay(150);await p.keyboard.up("Space");assert.equal((await stateOf(p)).inputs,blocked.inputs,"pending transition accepted input");await p.evaluate(()=>window.captainsFixture.block(false));await p.waitForFunction(()=>!document.querySelector('[data-captains-board]')?.closest('[inert]'));await p.evaluate(()=>window.captainsFixture.step(2,true));const paused=await stateOf(p);await canvas.focus();await p.keyboard.down("Space");await delay(150);await p.keyboard.up("Space");assert.equal((await stateOf(p)).inputs,paused.inputs);await Promise.all(pages.map(q=>q.evaluate(()=>window.captainsFixture.rematch())));await mode(true,false);await p.waitForFunction(()=>document.querySelector('[data-captains-renderer="pixi-webgl"]'),null,{timeout:30000});const now=await stateOf(p);assert.equal(trackIds(now),trackIds(old),"rematch replaced media tracks");assert.equal(now.radio.source,old.radio.source,"rematch replaced radio source");assert.equal(now.radioBlocked,0);return {inputs:now.inputs,radioRetained:true};});
+    await check(`${count}:steering-pause-rematch-and-radio`,async()=>{const p=page();const before=await stateOf(p);await p.waitForFunction(()=>{const r=window.captainsFixture.state().radio;return !r.paused&&r.ready>=2&&r.time>0;},null,{timeout:15000});const old=await stateOf(p),canvas=p.locator('[data-captains-board] canvas[tabindex="0"]');await canvas.focus();await p.keyboard.down("ArrowUp");try{await p.waitForFunction(n=>window.captainsFixture.state().inputs>n,before.inputs);}finally{await p.keyboard.up("ArrowUp");}await p.evaluate(()=>window.captainsFixture.block(true));await p.waitForFunction(()=>document.querySelector('[data-captains-board]')?.closest('[inert]'));const blocked=await stateOf(p);await p.keyboard.down("Space");await delay(150);await p.keyboard.up("Space");assert.equal((await stateOf(p)).inputs,blocked.inputs,"pending transition accepted input");await p.evaluate(()=>window.captainsFixture.block(false));await p.waitForFunction(()=>!document.querySelector('[data-captains-board]')?.closest('[inert]'));await p.evaluate(()=>window.captainsFixture.step(2,true));const paused=await stateOf(p);await canvas.focus();await p.keyboard.down("Space");await delay(150);await p.keyboard.up("Space");assert.equal((await stateOf(p)).inputs,paused.inputs);await Promise.all(pages.map(q=>q.evaluate(()=>window.captainsFixture.rematch())));await mode(true,false);await p.waitForFunction(()=>document.querySelector('[data-captains-renderer="three-webgl"]'),null,{timeout:30000});const now=await stateOf(p);assert.equal(trackIds(now),trackIds(old),"rematch replaced media tracks");assert.equal(now.radio.source,old.radio.source,"rematch replaced radio source");assert.equal(now.radioBlocked,0);return {inputs:now.inputs,radioRetained:true};});
     await check(`${count}:observer-cannot-steer`,async()=>{const p=pages[count-1];await p.bringToFront();const old=await stateOf(p);await p.evaluate(()=>window.captainsFixture.observe());await p.waitForFunction(()=>document.querySelectorAll('[data-captains-score-seat]').length===8&&document.querySelector('[data-captains-helm]')?.hidden===true);const canvas=p.locator('[data-captains-board] canvas[tabindex="0"]');await canvas.focus();await p.keyboard.down("ArrowUp");await delay(180);await p.keyboard.up("ArrowUp");assert.equal((await stateOf(p)).inputs,old.inputs);assert.equal(trackIds(await stateOf(p)),trackIds(old));await page().bringToFront();});
     await check(`${count}:scope-exit-and-revocation`,async()=>{const p=page(),leaving=pages[count-1],old=await stateOf(leaving),remaining=await stateOf(p),oldLocal=old.local.map(t=>t.id).sort();await leaving.evaluate(()=>window.captainsFixture.revoke());await leaving.waitForFunction(()=>document.querySelectorAll('[data-captains-score-seat]').length===0&&document.querySelectorAll('[data-captains-board] video').length===0);locations[count-1]="lounge";revision++;await scope();await leaving.waitForFunction(()=>Object.keys(window.captainsFixture.state().remote).length===0);await p.waitForFunction(n=>Object.keys(window.captainsFixture.state().remote).length===n,count-2);const current=await stateOf(leaving);assert.deepEqual(current.local.map(t=>t.id).sort(),oldLocal,"scope exit stopped local capture");assert.notEqual(current.radio.source,old.radio.source);assert.equal((await stateOf(p)).radio.source,remaining.radio.source);await leaving.evaluate(()=>window.captainsFixture.show("none"));await leaving.waitForFunction(()=>!document.querySelector('[data-captains-board]'));await leaving.waitForFunction(()=>{const r=window.captainsFixture.state().radio;return !r.paused&&r.ready>=2&&r.time>0;});locations[count-1]=child;revision++;await scope();await Promise.all(pages.map(q=>ready(q,count-1)));await leaving.evaluate(()=>window.captainsFixture.observe());await leaving.waitForFunction(()=>document.querySelectorAll('[data-captains-score-seat]').length===8);assert.deepEqual((await stateOf(leaving)).local.map(t=>t.id).sort(),oldLocal);return {removedPeers:count-1,localCapturePreserved:true,rejoined:true};});
     await check(`${count}:result-tutorial-layout-and-cleanup`,async()=>{const p=page();await p.evaluate(()=>window.captainsFixture.show("result"));await p.waitForFunction(()=>document.querySelectorAll('[data-captains-result-seat]').length===8&&document.querySelector('[data-captains-result-seat="0"][data-winner="true"]'));for(const [width,height] of [[1920,1080],[1366,768],[600,800],[320,640]]){await p.setViewportSize({width,height});assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),`result overflow at ${width}`);}await p.setViewportSize({width:1366,height:768});await p.evaluate(()=>window.captainsFixture.show("tutorial"));await p.locator('[data-captains-tutorial] > button').click();await p.locator('[data-captains-tutorial] svg').waitFor();const inputBefore=(await stateOf(p)).inputs;await p.locator('[data-captains-tutorial] [tabindex="0"]').focus();for(const key of ["ArrowRight","ArrowRight","ArrowRight","ArrowUp","ArrowUp","ArrowLeft","ArrowLeft","ArrowLeft","ArrowDown"])await p.keyboard.press(key);await p.getByRole("button",{name:"\u0421\u043e\u043f\u0435\u0440\u043d\u0438\u043a \u0442\u0435\u0440\u044f\u0435\u0442 \u043b\u043e\u0434\u043a\u0443",exact:true}).click();await p.getByRole("button",{name:"\u0412\u0435\u0440\u043d\u0443\u0442\u044c\u0441\u044f \u043a \u0441\u043e\u0445\u0440\u0430\u043d\u0451\u043d\u043d\u043e\u043c\u0443 \u043a\u043e\u043d\u0446\u0443 \u0441\u0435\u0442\u0438",exact:true}).click();await p.getByRole("button",{name:"\u0417\u0430\u043a\u0440\u044b\u0442\u044c \u043e\u0431\u0443\u0447\u0435\u043d\u0438\u0435",exact:true}).waitFor();assert.equal((await stateOf(p)).inputs,inputBefore,"tutorial sent game commands");const done=await Promise.all(pages.map(q=>q.evaluate(()=>window.captainsFixture.dispose())));assert.ok(done.every(x=>x.tracks>0&&x.allEnded),"media tracks not ended");await Promise.all(pages.map(q=>q.waitForFunction(()=>!document.querySelector('[data-captains-board]')&&!document.querySelector('[data-test-voices] audio')&&!document.querySelector('[data-test-radio]').getAttribute('src'))));assert.deepEqual(errors,[]);assert.deepEqual(unexpected,[]);return {disposed:done.map(x=>x.tracks)};});

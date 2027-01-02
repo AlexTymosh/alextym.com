@@ -91,13 +91,15 @@ def test_cut_vs_later_or_earlier_hull_contact(distance_to_net, gap, victim_statu
         assert not game._near(attacker.position, victim.position)
 
 
-def steering_prefix():
+def steering_prefix(last_leg=5):
     match = make((2, 2))
     match.boats[0].heading = match.boats[0].desired = 0
-    for heading, ticks in ((0, 7), (4, 7), (8, 7), (12, 7)):
+    # A 90-degree turn now takes eleven ticks. Start half a turn closer
+    # to the base and finish the rounded circuit heading east.
+    for heading, ticks in ((0, 7), (4, 12), (8, 12), (12, 12), (0, last_leg)):
         for _ in range(ticks):
             game.advance(match, {0: game.Input(heading)})
-    assert match.tick == 28
+    assert match.tick == 43 + last_leg
     assert match.areas() == [1]
     assert match.boats[0].path
     return match
@@ -106,9 +108,9 @@ def steering_prefix():
 def test_steering_closure_on_final_tick_and_frozen_after():
     match = steering_prefix()
     match.tick = match.rules.duration * game.HZ - 1
-    game.advance(match, {0: game.Input(12)})
+    game.advance(match, {0: game.Input(0)})
     assert match.finished and match.reason == "time"
-    assert match.areas() == [16]
+    assert match.areas() == [27]
     assert not match.boats[0].path
     assert match.owners[match.arena.cell(*match.boats[0].position)] == 0
     snapshot = deepcopy(match)
@@ -121,20 +123,16 @@ def test_steering_closure_on_final_tick_and_frozen_after():
 def test_deadline_before_actual_steering_closure():
     match = steering_prefix()
     # Rewind the route by one tick without touching a trail directly.
-    earlier = make((2, 2))
-    earlier.boats[0].heading = earlier.boats[0].desired = 0
-    for heading, ticks in ((0, 7), (4, 7), (8, 7), (12, 6)):
-        for _ in range(ticks):
-            game.advance(earlier, {0: game.Input(heading)})
+    earlier = steering_prefix(4)
     earlier.tick = earlier.rules.duration * game.HZ - 1
-    game.advance(earlier, {0: game.Input(12)})
+    game.advance(earlier, {0: game.Input(0)})
     assert earlier.finished and earlier.areas() == [1]
-    game.advance(earlier, {0: game.Input(12)})
+    game.advance(earlier, {0: game.Input(0)})
     assert earlier.areas() == [1]
     assert match.areas() == [1]
 
 
-@pytest.mark.parametrize(("offset", "expected"), [(96, 9), (97, 1)])
+@pytest.mark.parametrize(("offset", "expected"), [(82, 9), (83, 1)])
 def test_exact_deadline_boundary(offset, expected):
     match = make((5, 5))
     route = [

@@ -61,8 +61,8 @@ export async function measureBrowserWindow({seconds,expectedPeers,expectedVideos
   for(const key of before.rows.keys())if(!after.rows.has(key))unmatched++;
   for(const s of Object.values(streams))s.kbps=round(s.kbps);
   const video=videos.map((v,i)=>({seat:v.closest('[data-captains-score-seat]')?.dataset.captainsScoreSeat??v.closest('[data-captains-boat-seat]')?.dataset.captainsBoatSeat??null,layout:v.closest('[data-captains-score-seat]')?"panel":"boat",frames:videoAfter[i].frames-videoBefore[i].frames,dropped:videoAfter[i].dropped-videoBefore[i].dropped,advanced:videoAfter[i].time>videoBefore[i].time,stillVisible:v.isConnected&&v.getBoundingClientRect().width>0&&v.getBoundingClientRect().height>0&&!v.paused}));
-  const renderer=document.querySelector('[data-captains-renderer="pixi-webgl"]')!==null;
-  const gpuCanvas=document.querySelector('[data-captains-pixi]');let gpu=null;
+  const renderer=document.querySelector('[data-captains-renderer="three-webgl"]')!==null;
+  const gpuCanvas=document.querySelector('[data-captains-three]');let gpu=null;
   try{const gl=gpuCanvas?.getContext("webgl2")??gpuCanvas?.getContext("webgl");if(gl){const ext=gl.getExtension("WEBGL_debug_renderer_info");gpu={renderer:ext?gl.getParameter(ext.UNMASKED_RENDERER_WEBGL):gl.getParameter(gl.RENDERER),vendor:ext?gl.getParameter(ext.UNMASKED_VENDOR_WEBGL):gl.getParameter(gl.VENDOR),width:gpuCanvas.width,height:gpuCanvas.height};}}catch{/* optional diagnostics only */}
   const snapshotCount=end.count-initial.count;
   const ok=!hidden&&renderer&&intervals.length>0&&samePeers&&before.peers.length===expectedPeers&&before.states.every(s=>s==="connected")&&after.states.every(s=>s==="connected")&&before.errors===0&&after.errors===0&&video.length===expectedVideos&&currentVideos.length===expectedVideos&&videos.every(v=>currentVideos.includes(v))&&video.every(v=>v.frames>=2&&v.advanced&&v.stillVisible)&&snapshotCount>0&&end.tick-initial.tick===3*snapshotCount&&streams.in_video?.matched>=expectedPeers&&streams.out_video?.matched>=expectedPeers&&streams.in_video?.kbps>0&&streams.out_video?.kbps>0;

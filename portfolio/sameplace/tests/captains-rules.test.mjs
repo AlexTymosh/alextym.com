@@ -14,7 +14,7 @@ test("defaults match server and one to eight human seats",()=>{for(let n=1;n<=8;
 test("mixed roster and exact difficulty limits",()=>{assert.equal(readRules({bots:["Easy","Hard"]},6).bots.length,2);assert.equal(readRules({bots:["Expert"]},1),null);assert.equal(readRules({bots:["Easy"]},8),null);});
 test("duration lives speed threshold and mode strict",()=>{for(const config of [{duration:29},{duration:901},{duration:true},{lives:0},{lives:11},{early_percent:0},{early_percent:100},{speed:31},{speed:257},{mode:"other"},{unknown:1}])assert.equal(readRules(config,1),null);assert.ok(readRules({duration:900,lives:null,early_percent:null,speed:256,mode:"guest"},1));});
 test("reduce bots when human seat count increases; preserve difficulty order",()=>{const raw=JSON.stringify({duration:200,bots:["Easy","Normal","Hard"]});assert.deepEqual(JSON.parse(resizeRules(raw,6)),{duration:200,bots:["Easy","Normal"]});assert.equal(resizeRules(raw,4),raw);assert.equal(resizeRules("bad",4),"bad");});
-test("server threshold feasibility at map size and no coercion",()=>{for(let n=1;n<=8;n++){const width=Math.max(24,2*Math.floor(Math.sqrt(180*n))),water=width*width-9;for(let percent=1;percent<100;percent++)assert.equal(!!readRules({early_percent:percent},n),100*(water-4*(n-1))>percent*water);}assert.equal(readRules({duration:"120"},1),null);});
+test("server threshold feasibility at map size and no coercion",()=>{assert.equal(defaults().speed,82);for(let n=1;n<=8;n++){const water=[651,1279,1619,2738,2659,3216,4891,5467][n-1];assert.equal(model.waterCells(n),water);for(let percent=1;percent<100;percent++)assert.equal(!!readRules({early_percent:percent},n),100*(water-4*(n-1))>percent*water);}assert.equal(readRules({duration:"120"},1),null);});
 test("template data stays strict and invalid values report an error",()=>{assert.deepEqual(parseRules("{}",1),defaults());assert.equal(parseRules("[]",1),null);assert.equal(parseRules("bad",1),null);assert.equal(validateRules({},1),null);assert.ok(validateRules({bots:["Easy"]},8));});
 
 const {initialLesson,moveLesson,answerLesson,lessonCells,directionForKey,MOVES,BASE,CAPTURE,ROUTE}=tutorial;
@@ -50,6 +50,11 @@ test("result displays server winners, including tied eligible bots, without deri
 test("result denominator and time use saved water and ticks",()=>{
   const r=resultRows(readCaptainsResult(savedResult({water:200,ticks:1799})))[1];
   assert.deepEqual([r.share,r.peakShare,r.largestShare],[15,15,5]);assert.equal(resultDuration(1799),"0:59");assert.equal(resultDuration(3600),"2:00");
+});
+test("match places use area, cuts and competition ties; retired boats are unranked",()=>{
+  const players=[resultPlayer(0),resultPlayer(1,{kills:2}),resultPlayer(2,{kills:2}),resultPlayer(3,{status:"dnf"})];
+  const value=readCaptainsResult(savedResult({players,winners:[1,2]}));
+  assert.deepEqual(resultRows(value).map(row=>row.place),[3,1,1,null]);
 });
 test("all eliminated or departed is no winner; departed area remains visible",()=>{
   const value=readCaptainsResult(savedResult({reason:"no_survivors",winners:[],players:[resultPlayer(0,{status:"dnf"}),resultPlayer(1,{status:"eliminated"})]}));

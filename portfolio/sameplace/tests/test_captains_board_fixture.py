@@ -5,6 +5,7 @@ from pathlib import Path
 
 from sameplace.games.battle_of_captains.game import Input, Rules, advance, create, project
 from sameplace.games.battle_of_captains.maps import tropical
+from sameplace.games.battle_of_captains_activity.runtime_adapter import CaptainsEngine
 
 
 def test_browser_fixture_matches_domain():
@@ -19,3 +20,25 @@ def test_browser_fixture_matches_domain():
             advance(match, {0: Input((tick // 25 * 4) % 16, tick == 15)})
     fixture = Path(__file__).with_name("captains-board.fixture.json")
     assert frames == json.loads(fixture.read_text(encoding="utf-8"))
+
+
+def coastal_frames():
+    frames = {
+        str(n): CaptainsEngine().project_for(
+            create(tropical(n), Rules(), [None, None] + ["Normal"] * (n - 2), 17),
+            "player",
+            None,
+        )
+        for n in (3, 5, 6)
+    }
+    # Show contested territories and trails, not only the initial four-cell bases.
+    match = create(tropical(6), Rules(), [None, None, "Normal", "Hard", "Hard", "Normal"], 17)
+    for tick in range(900):
+        advance(match, {seat: Input((tick // 22 * 4 + seat * 4) % 16) for seat in (0, 1)})
+    frames["contested"] = CaptainsEngine().project_for(match, "player", None)
+    return frames
+
+
+def test_polygon_fixtures_match_the_authorised_projection():
+    fixture = Path(__file__).with_name("captains-coasts.fixture.json")
+    assert coastal_frames() == json.loads(fixture.read_text(encoding="utf-8"))

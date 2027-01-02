@@ -6,6 +6,10 @@ import {CaptainsBoard} from "../src/activities/battle-of-captains-ui/CaptainsBoa
 import {CaptainsTutorial} from "../src/activities/battle-of-captains-ui/CaptainsTutorial.ru";
 import {CaptainsResult} from "../src/activities/battle-of-captains-ui/CaptainsResult.ru";
 import {RealtimeChannel} from "../src/activities/realtime-channel";
+import {RealtimeParty} from "../src/activities/RealtimeParty.ru";
+import spaceStyles from "../src/activities/activity-space.module.css";
+import {RoomHeader} from "../src/design-system/NavigationChrome.ru";
+import {t} from "../src/social/helpers";
 import {MeshProvider} from "../src/media/mesh";
 import {emptyView} from "../src/media/types";
 import {RemoteAudio} from "../src/media/MediaPanel";
@@ -13,10 +17,16 @@ import {DEFAULT_AUDIO} from "../src/media/preferences";
 import {RadioOutput} from "../src/decor/location-radio";
 import {demoWave} from "../src/decor/audio";
 import frames from "../board.json";
+import coasts from "../coasts.json";
 const id=i=>(i+1).toString(16).padStart(32,"0");
 const meeting="b".repeat(32),child="c".repeat(32);
 const activity=round=>(100+round).toString(16).padStart(32,"0");
 const epoch=round=>`epoch-${round}`;
+function Saved({result,onResult,close}){
+  const initial=useRef(result);
+  useEffect(()=>{onResult(initial.current);},[onResult]);
+  return <><CaptainsResult result={result}/><button data-test-close onClick={close}>{t("company.close")}</button></>;
+}
 function projection(count,frameIndex=1){
   const p=structuredClone(frames[frameIndex]);
   p.boats.forEach((b,i)=>{if(i<count)b.bot=null;});
@@ -45,7 +55,8 @@ export default function Fixture(){
     function stopProfile(){if(profileTimer!==null){clearInterval(profileTimer);profileTimer=null;}}
     function publish(v){live.current=v;setMedia(v);}
     function setBoard(round,index=1,role="player"){
-      const s=session.current, aid=activity(round);s.round=round;s.board=projection(role==="spectator"?s.count-1:s.count,index);s.role=role;
+      const s=session.current, aid=activity(round);s.round=round;delete s.revision;delete s.restricted;
+      s.board=projection(role==="spectator"?s.count-1:s.count,index);s.role=role;
       channel.current.setScope({room:"room",meeting,connection:id(s.index),space:child,activity:aid,roomRevision:round,activityRevision:round});
       channel.current.attach();
       const b=s.board;
@@ -56,9 +67,9 @@ export default function Fixture(){
       const t=Date.now();return {membership_id:location,state:{revision:1,source_id:source,playback:"playing",position_ms:0,started_at_ms:t},sources:{[source]:{id:source,mode:"recorded",available:true,duration_ms:8000}},can_dj:true,server_now_ms:t};
     }
     const api={
-      boot(count,index){
+      boot(count,index,mediaOnly=false){
         if(provider.current||![2,6,8].includes(count)||index<0||index>=count)throw Error("invalid boot");
-        session.current={count,index,round:1,location:child};
+        session.current={count,index,round:1,location:child,mediaOnly};
         const mesh=new MeshProvider(publish);provider.current=mesh;
         mesh.configureRoomVideo({mode:"original",fallback:"off",gazebo:false});
         mesh.transport(message=>{void window.captainsRelay(message).catch(()=>{failures.current++;});return true;});
@@ -66,6 +77,7 @@ export default function Fixture(){
         radio.current=new RadioOutput(radioNode.current,key=>URL.createObjectURL(demoWave(key)),url=>URL.revokeObjectURL(url),()=>{radioBlocked.current++;});
         radio.current.gain(.12);radio.current.set(child,radioPage(child));radio.current.enable();
         setBoard(1);
+        if(mediaOnly)setKind("none");
       },
       scope(location,revision,peers){
         provider.current.applyRoomScope({protocol:2,location_id:location,revision,peers},meeting,revision);
@@ -94,9 +106,34 @@ export default function Fixture(){
       },
       profileStatus(){return {count:profileCount,tick:channel.current?.state.snapshot?.tick??null};},
       profileStop(){stopProfile();return api.profileStatus();},
-      rematch(){setBoard(session.current.round+1);},
+      rematch(){setBoard(session.current.round+1);if(session.current.mediaOnly)setKind("none");},
+      coast(count){
+        const s=session.current,b=coasts[count],round=++s.round;
+        channel.current.setScope({room:"room",meeting,connection:id(s.index),space:child,activity:activity(round),roomRevision:round,activityRevision:round});
+        channel.current.attach();
+        channel.current.receive({type:"activity.realtime.snapshot",activity_id:activity(round),epoch:epoch(round),tick:b.tick,phase:"running",projection:b,role:"player",seat:s.index,generation:1,ack:-1});
+        setScene({...s});setKind("board");
+      },
       observe(){setBoard(session.current.round+1,1,"spectator");},
+      summary(){
+        const s=session.current;
+        setBoard(s.round+1,1,"spectator");
+        const b=s.board;
+        const projection={tick:b.tick,remaining_ticks:b.remaining_ticks,areas:b.boats.map(v=>v.area),
+          boats:b.boats.map(({seat,status,kills})=>({seat,status,kills}))};
+        channel.current.receive({type:"activity.realtime.snapshot",activity_id:activity(s.round),epoch:epoch(s.round),tick:b.tick,phase:"running",projection,role:"spectator"});
+        s.restricted=true;setScene({...s});
+      },
       block(value){setSuspended(value);},
+      finishing(){
+        const s=session.current;
+        s.revision=s.round+1;
+        channel.current.setScope({room:"room",meeting,connection:id(s.index),space:child,activity:activity(s.round),roomRevision:s.round,activityRevision:s.revision});
+        channel.current.receive({type:"activity.realtime.unavailable",activity_id:activity(session.current.round),code:"SESSION_TERMINAL"});
+        setScene({...s});
+        setKind("refreshing");
+      },
+      finish(){setKind("completed");},
       revoke(){channel.current.setScope(null);},
       show(value){setKind(value);},
       state(){const v=live.current,r=radioNode.current;return {camera:v.camera,microphone:v.microphone,connections:Object.values(v.connections),local:(v.local?.getTracks()??[]).map(describe),remote:Object.fromEntries(Object.entries(v.remote).map(([k,s])=>[k,s.getTracks().map(describe)])),status:v.status,relayFailures:failures.current,blocked:blocked.current,radioBlocked:radioBlocked.current,radio:{source:r?.getAttribute("src"),paused:r?.paused,ready:r?.readyState,time:r?.currentTime},inputs:inputs.current,phase:channel.current?.state.phase};},
@@ -108,11 +145,20 @@ export default function Fixture(){
   const profiles=people.map(p=>({public_id:p.id,display_name:p.nickname,photo_url:photo}));
   const seats=people.slice(0,scene?.role==="spectator"?scene.count-1:scene?.count??0).map((p,i)=>({seat_id:id(i+20),participant_id:p.id,ready:true}));
   const b=scene?.board, result=b?{reason:"time",category:b.boats.every(x=>x.bot===null)?(b.boats.length===1?"training":"human_only"):"mixed",ticks:3600,water:b.owners.filter(x=>x!==-2).length,winners:[0],players:b.boats.map(x=>({seat:x.seat,bot:x.bot,status:x.status,area:x.area,peak:x.area,largest:0,kills:x.kills,deaths:x.deaths}))}:null;
-  return <main style={{maxWidth:1500,margin:"auto",padding:8,minWidth:0}}>
+  const scope=scene&&{room:"room",meeting,connection:id(scene.index),space:child,activity:activity(scene.round),roomRevision:scene.round,activityRevision:scene.revision??scene.round};
+  const winner=b?.boats.slice().sort((a,b)=>b.area-a.area||b.kills-a.kills)[0];
+  const saved=result&&{...result,winners:b.boats.filter(v=>v.area===winner.area&&v.kills===winner.kills).map(v=>v.seat),chart:{width:b.width,height:b.height,protected:b.protected,owners:"d1:"+b.owners.map(owner=>String(owner+2)).join(""),poses:b.boats.map(v=>v.position?[...v.position,v.heading]:null)}};
+  return <main style={{minWidth:0}}>
     <audio ref={radioNode} data-test-radio="true"/>
     <div data-test-voices="true"><RemoteAudio view={media} audio={DEFAULT_AUDIO} retryRef={retry} onBlocked={onBlocked}/></div>
     {!scene?<p>Captains local acceptance fixture</p>:<>
-      {kind==="board"&&<div inert={suspended}><CaptainsBoard key={scene.round} activityId={activity(scene.round)} channel={channel.current} seats={seats} self={id(scene.index)} workspace={{media,people,profiles,showFps:false,audio:DEFAULT_AUDIO}} suspended={suspended}/></div>}
+      {["board","refreshing","completed"].includes(kind)&&<section className={spaceStyles.workspace} style={{height:"100dvh"}} data-activity-workspace="true" data-unified-room-chrome="true">
+        <RealtimeParty key={scene.round} scope={scope} channel={channel.current} fresh={kind!=="refreshing"} self={id(scene.index)} watching={scene.role==="spectator"} busy={suspended}
+        session={{activity_id:scope.activity,seats,revision:scene.round,lifecycle:kind==="completed"?"completed":"running",can_organize:true,result_available:kind==="completed"}}
+        Board={CaptainsBoard} workspace={{media,people,profiles,showFps:false,audio:DEFAULT_AUDIO}}
+        title={t("activities.battle_of_captains.name")} renderHeader={(title,context)=><RoomHeader title={title} context={context} theme="warm" activities={{}} assistant={{}} chat={{}} exit={()=>{}}/>}
+        result={(close,onResult)=><Saved result={scene.restricted?{...result,winners:saved.winners}:saved} close={close} onResult={onResult}/>}
+        rematch={{members:[id(scene.index)],accepted:[],canOrganize:true,onAction:()=>window.captainsFixture.rematch()}}/></section>}
       {kind==="result"&&<CaptainsResult result={result}/>}
       {kind==="tutorial"&&<CaptainsTutorial/>}
     </>}
