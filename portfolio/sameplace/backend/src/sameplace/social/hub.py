@@ -296,6 +296,19 @@ class Hub:
                     require(len(self.meetings) < 100, 429, "REALTIME_BUSY")
                     meeting = self.meetings[slug] = Meeting(room["id"])
                 person = Person(profile["public_id"], profile["nickname"], profile["avatar"])
+                # A dropped last socket removes Person, but a running realtime
+                # match retains joined players. Restore presence before publishing.
+                scope = getattr(meeting, "realtime_scope", None)
+                space = meeting.activity_space
+                if (
+                    scope
+                    and space
+                    and space.activity_id == scope[0]
+                    and person.public_id in scope[1]
+                ):
+                    from ..activities.spaces import sync_joined_location
+
+                    sync_joined_location(space, person)
                 meeting.people[uid] = person
                 if profile["privacy"]["show_online"] and profile["privacy"]["show_last_seen"]:
                     self.public_last_seen.add(uid)

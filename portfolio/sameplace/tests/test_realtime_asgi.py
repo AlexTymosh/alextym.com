@@ -79,6 +79,8 @@ class Peer:
                 msg = await self.outbox.get()
                 assert msg["type"] == "websocket.send", msg
                 frame = json.loads(msg["text"])
+                if frame["type"] == "room.snapshot":
+                    self.last_room = frame
                 if frame["type"] in {"error", PREFIX + "error"}:
                     raise AssertionError(frame)
                 if predicate(frame):
@@ -219,6 +221,12 @@ def test_two_real_asgi_peers_reconnect_and_slow_receiver(monkeypatch):
                 await bob.close()
                 new_conn = await returned.connect()
                 assert new_conn != b_conn
+                restored = returned.last_room
+                assert restored["activity_runtime"]["space"]["state"] == "joined"
+                assert restored["local_chat"]["location_id"] == child
+                assert restored["media_scope"]["location_id"] == child
+                assert next(p for p in restored["people"] if p["self"])["location"] == "table"
+                assert restored["activity_runtime"]["live_views"] is False
                 await returned.send({"type": PREFIX + "attach", "activity_id": aid})
                 new = await returned.until(lambda f: f["type"] == PREFIX + "snapshot")
                 assert new["seat"] == 1 and new["generation"] == second["generation"] + 1

@@ -210,6 +210,16 @@ class ActivityRuntime:
                     meeting.activity_isolated = False
                     self.hub._touch(meeting)
             snapshot = self.hub.snapshot(slug, uid, connection)
+            space = space_runtime.projection(meeting, uid) if self.spaces else None
+            # The socket suppresses activity.update for the pinned match. Advertising
+            # it here would make the room reconnect even as realtime frames arrive.
+            realtime = getattr(meeting, "realtime_scope", None)
+            uses_realtime = bool(
+                realtime
+                and space
+                and space["state"] == "joined"
+                and space["activity_id"] == realtime[0]
+            )
             pending_space = space_runtime.pending_projection(meeting, uid) if self.spaces else None
             cache = defense_hints.store(meeting, self.hub.version()) if self.spaces else None
             hints = cache.project(uid) if cache is not None else None
@@ -222,8 +232,8 @@ class ActivityRuntime:
                     **(
                         {
                             "spaces": True,
-                            "live_views": True,
-                            "space": space_runtime.projection(meeting, uid),
+                            "live_views": not uses_realtime,
+                            "space": space,
                             **(
                                 {"pending_space": pending_space}
                                 if pending_space is not None

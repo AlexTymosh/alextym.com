@@ -336,6 +336,11 @@ def exercise_full_roster(monkeypatch, human_count, bots, *, provider=None):
                         epoch = first["epoch"]
                         assert epoch != old_epoch
                         assert first["role"] == "player" and first["seat"] == 0
+                        # The room recovery timer must not wait for activity.update
+                        # while the game uses the dedicated realtime snapshot stream.
+                        playing = runtime.snapshot("friday", "alice", connections["alice"])
+                        assert playing["activity_runtime"]["space"]["activity_id"] == aid
+                        assert playing["activity_runtime"]["live_views"] is False
                         assert len(first["projection"]["boats"]) == 8
                         assert [b["bot"] for b in first["projection"]["boats"]] == [
                             None
@@ -393,6 +398,8 @@ def exercise_full_roster(monkeypatch, human_count, bots, *, provider=None):
                         if round_index == 0:
                             observer_location, observer_chat = chat_scope(observer)
                             assert observer_location == "lounge"
+                            outside = runtime.snapshot("friday", observer, connections[observer])
+                            assert outside["activity_runtime"]["live_views"] is True
                             await chat("page", "alice", original_alice_chat, expected=409)
                             await chat(
                                 "send",
@@ -517,6 +524,8 @@ def exercise_full_roster(monkeypatch, human_count, bots, *, provider=None):
                             timeout=10,
                         )
                         assert world.record(aid)["lifecycle"] == "completed"
+                        terminal = runtime.snapshot("friday", "alice", connections["alice"])
+                        assert terminal["activity_runtime"]["live_views"] is True
                         saved = deepcopy(world.store.records["activity_result_" + aid])
                         assert all(
                             world.store.records[p.lock_key(uid)] == {"activity_id": None}
