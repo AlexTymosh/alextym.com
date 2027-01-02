@@ -1,5 +1,14 @@
 # SamePlace — Session notes and implementation roadmap
 
+## Captains gameplay and presentation (2027-01-02)
+
+- Owner merged #447 at `e02b1b1`. Branch `feat/sameplace-captains-gameplay` starts there. Approved Three.js and original art; procedural assets used after the image service returned a quota error.
+- Implemented polygon masks, coast-aware capture, 4096 courses, 82-unit default speed, compact final charts with summary redaction, shared room navigation, 3D scene and result overlay. Updated SDK and contract docs.
+- Reproduced a video remount during the status refresh gap. Retain a media-only shell for the same room identity; clear chart and disable input. Party policy tests: 17 passed. Added a separate foreground-only browser mode after six simultaneous software-rendered boards timed out on screenshots.
+- Headed Chromium all-client run `19-38-00-952Z`: 30 stages passed (2/6/8 peers; 1366x768 and 1920x1080; 3/5/6 maps including tick 900; menu, result controls without scrolling, summary privacy and AV continuity). Local virtual cameras and loopback signalling, synthetic status, no full MeetingPanel.
+- Hardware profile `19-40-20-709Z` (GTX 1650, headed, one active board, real loopback AV): idle ~60 FPS; stable-territory feed ~29.6-29.8 FPS at every roster size; 2/6 players with video tiles ~27-30 FPS, without tiles 52-60 FPS; 8 players with tiles 13.8-15.2 FPS (p95 150-200 ms) and 21.2 FPS without tiles under the synthetic 10 Hz full-map churn. Virtual fake cameras run at 30 FPS, so the ~30 FPS plateau with tiles partly tracks the camera rate; the 8-client drop is real local decode load, not representative of one real user. Stable-territory ~30 FPS matches the CPU-side overlay and Three.js frame cost; further optimisation deferred until real-room testing.
+- `task backend:check`: 5395 passed, 34 skipped, one warning. Earlier unrelated storage dispatch failure did not recur. 146 focused client tests, Canvas/Pixi 52/68 assertions, typecheck, build, adapter contract, lint and repo checks passed with existing lint warnings. Reports in `.tmp/sameplace-captains-acceptance/`. No publication authorised. Multi-hour and deployed tests remain open.
+
 ## Captains room recovery (2027-01-02)
 
 - Owner merged #446 at `e2dd87a` and confirmed room availability. Follow-up branch: `fix/sameplace-captains-recovery` from that revision. The Owner reported a status wait soon after start, followed by a split lounge and board.

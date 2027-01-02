@@ -1,5 +1,20 @@
 # HTTP contract — room core v1
 
+### Captains course and final chart (2027-01-02)
+
+The realtime payload remains `{heading, boost}`. `heading` in input and projected
+boats is a number in `[0,16)` in exact multiples of `1/256`, clockwise from east.
+Old integer commands remain valid. Older clients requiring integer projections
+must refresh before joining a new game. Default speed is 82 fixed units per tick.
+
+`POST rooms/{slug}/activity/result` may include `result.chart` for Captains
+historical seats and `public_board` viewers. The chart contains `width`, `height`,
+`owners` (dense `d1:` digits, owner + 2), `protected` cell indices and `poses`
+in seat order (`[x,y,heading]` in fixed coordinates or null for inactive boats).
+The existing 8192-byte saved result limit applies. No media, participant IDs,
+input or trail history are included. Older results and summary-only projections
+omit the chart. The same result access checks apply to all variants.
+
 SP05.2 supersedes opt-in discovery below: POST `social/search` accepts `query` (empty for first page, otherwise name/nickname or exact account email) and optional `offset` 0–200; returns up to 20 cards and `has_more`. Only active granted accounts appear; no raw email or UID. POST `social/contact` saves accepted-contact private settings; POST `social/contact_rooms` returns only the caller-owned room access projection for that accepted contact. Existing versioned role/remove/invite endpoints remain authoritative. `social/me` includes optional account_name, photo_url and description. See ADR 0008 for current policy; earlier discovery details are historical.
 
 ## SP05.1 additive private routes

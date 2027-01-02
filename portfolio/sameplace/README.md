@@ -1,5 +1,16 @@
 # SamePlace
 
+Battle of Captains uses a lazy Three.js 0.188.0 renderer and a Canvas fallback.
+Click or drag to aim, hold A/D or left/right to turn, release to keep course,
+and press Space to boost. See the [room contract](docs/ROOM_SDK.md) and
+[Captains API notes](docs/API_CONTRACT.md). Run the local WebRTC and viewport
+fixture from the repository root with `node portfolio/sameplace/tests/browser/captains/run.mjs --players 2`.
+For 6 or 8 local clients, set `$env:CAPTAINS_BROWSER_FOREGROUND_ONLY='1'` to
+render one player board during AV checks while retaining every WebRTC peer.
+The observer mounts a separate board for role checks. The default renders all
+clients. Set `$env:CAPTAINS_BROWSER_GPU='hardware'` for headed Chromium;
+verify the renderer in the profile before attributing results to hardware.
+
 Private, persistent meeting rooms and independently versioned activities. SP02 adds private persistent room management on top of the disabled foundation; not a playable product.
 
 - [Canonical Russian requirements](docs/SAMEPLACE_FULL_TECHNICAL_SPECIFICATION.ru.md)

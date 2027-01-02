@@ -1,5 +1,16 @@
 # Realtime Activity SDK — proposed extension (BOC00)
 
+**Current integration (2027-01-02).** [Room SDK](../../ROOM_SDK.md) and
+[Activity SDK](../../ACTIVITY_SDK.md) header rules apply to realtime play and
+review. `RealtimeParty` supplies `GameMenu` to the host `RoomHeader`. A completed
+match uses the existing authorised result request and cannot attach or send input.
+The adapter renders the saved chart independently of the live channel. A role
+limited to a summary receives statistics only. See [API](../../API_CONTRACT.md).
+While status refreshes in the same room, meeting, connection, space and activity,
+`mediaOnly` retains admitted room video elements. The board receives `finalResult=null`
+and is inert: clear the live chart, scores and input until fresh authorisation.
+An identity change or revocation drops this presentation immediately.
+
 Status: design, not implemented. Baseline reviewed main `b6854af38242e739b169c4d4ca66e035668a03f0`; prior detailed audit at `366951bac74450d9ffc54bed191c93c482665353`. Re-audit changed seams before BOC02. No runtime changes in BOC00. The first consumer is `battle_of_captains`; do not introduce game-specific semantics into shared Room Core or turn-based games.
 
 ## Current architecture amendment (BOC02 CP6, 2026-12-07)

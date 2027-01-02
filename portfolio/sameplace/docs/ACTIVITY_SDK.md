@@ -1,5 +1,13 @@
 # Activity SDK — SP06 development contract
 
+**Current integration requirement (2027-01-02).** Turn-based and realtime adapters
+must follow the [shared room header contract](ROOM_SDK.md). Provide context actions
+via `GameMenu`, reuse the existing transition handlers and allocate the remaining
+viewport to the scene. Present results in an accessible dismissible overlay over
+the authorised final scene. Never use an old socket frame after access is lost.
+Modules with a restricted public summary can implement `project_result_summary`
+to omit the board for non-players without public-board access.
+
 **Status: DESIGN / not implemented by this documentation commit.** Read [start](SP06_START_HERE.md), [plan](SP06_IMPLEMENTATION_PLAN.md), [presentation](SP06_PRESENTATION_CONTRACT.md), [persistence](STATE_COMPATIBILITY.md) and [acceptance](SP06_ACCEPTANCE_MATRIX.md). Normative product scope: canonical requirements §§4, 8–10, 12–13, 15, 17–21 and SP06 addendum. The existing `ActivityManifest` is not a loader or executable game. This is an incremental extension, not a second room/realtime framework.
 
 ### Implemented presentation extension: UX06A GamePrompt

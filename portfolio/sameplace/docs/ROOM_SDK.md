@@ -1,5 +1,13 @@
 # Room SDK — implementation and extension contract
 
+**Required for every integrated game room (2027-01-02).** Follow [NAV01](NAV01_UNIFIED_NAVIGATION.md).
+`MeetingPanel` supplies exactly one `RoomHeader` through `ActivityWorkspace.renderHeader`.
+Keep its identity, central game menu, shared tools, responsive behaviour and confirmed
+departure actions in preparation, play, pause, recovery and review. Follow Domino and
+Preferans for `GameMenu`. A module may supply its own scoreboard below that header.
+Standalone test fixtures may use a fallback only when no host header was supplied.
+Keep the same authorised room media, voice, chat and music owners during results.
+
 > SP-MUSIC is a planned extension of the existing room-owned audio boundary. See [product requirements](SP_MUSIC_REQUIREMENTS.ru.md), [architecture candidate](SP_MUSIC_ARCHITECTURE.md) and [delivery plan](SP_MUSIC_PLAN.md). No wire contract or runtime change is implied by M00.
 
 > Current product standard: [Room & Activity Lifecycle v2.0](SAMEPLACE_ROOM_ACTIVITY_LIFECYCLE_SPECIFICATION.ru.md). ROOM01 (#388) requires individual entry and strict media scope protocol 2; the legacy `isolate` flag no longer enables shared AV. [ROOM01B](ROOM01B_NAVIGATION_AND_MEDIA.md) describes the navigation follow-up. Historical details below that conflict with the approved standard or implementation status must not be used as new contracts.
